@@ -35,8 +35,8 @@ describe('global ocean forecast integrity',()=>{
     expect(propagationVector(360)[1]).toBeCloseTo(-1);
   });
   it('uses the same quantitative stops as the legend',()=>{
-    expect(oceanColor(4)).toEqual([225,216,128]);
-    expect(oceanColor(20,true)).toEqual([225,216,128]);
-    expect(oceanColor(8)).toEqual([209,80,94]);
+    expect(oceanColor(4)).toEqual([90,209,181]);
+    expect(oceanColor(20,true)).toEqual([90,209,181]);
+    expect(oceanColor(8)).toEqual([248,190,80]);
   });
 });

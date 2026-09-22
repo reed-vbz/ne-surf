@@ -101,7 +101,10 @@ button{font-family:inherit}
     <span>6-8ft @ 14s (SSW) | NNE Wind</span>
   </div>
 
-  <!-- WIDGET DOCK (v5 2026-09-22) -->
+  <!-- Regional default: keep the coast visible; expand the forecast dock on demand. -->
+  <style>.forecast-panels summary{position:absolute;left:12px;bottom:16px;z-index:6;padding:10px 14px;background:#0b2634;color:#e8eef2;border:1px solid #577380;border-radius:8px;cursor:pointer}.forecast-panels[open] summary{bottom:180px}</style>
+  <details class="forecast-panels"><summary>Forecast panels</summary>
+  <!-- WIDGET DOCK -->
   <div style="position: absolute; left: 0px; right: 0px; bottom: 0px; padding: 0px 8px 8px 8px; display: flex; gap: 8px; align-items: stretch; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; z-index: 4;">
     <div role="button" tabindex="0" style="flex: none; width: 148px; height: 164px; border-radius: 12px; background: rgba(14,33,42,0.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.10); box-shadow: 0px 8px 24px rgba(0,0,0,0.35); box-sizing: border-box; padding: 10px 10px 8px 10px; display: flex; flex-direction: column; gap: 6px; scroll-snap-align: start; cursor: pointer;">
       <div style="font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #e8eef2;">Surf Quality Hotspot</div>
@@ -129,6 +132,7 @@ button{font-family:inherit}
       <div style="display: flex; justify-content: space-between; font-size: 10px; font-weight: 500; color: #ffffff;"><span>Offshore</span><span>Onshore</span></div>
     </div>
   </div>
+  </details>
 
 </div>
 

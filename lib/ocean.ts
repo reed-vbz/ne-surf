@@ -5,8 +5,8 @@ export interface OceanStep { hour: number; valid_time: string; file: string; sha
 export interface OceanIndex { version: number; model: string; grid: string; cycle: string; generated_at: string; shape: [number, number]; lat0: number; lon0: number; resolution: number; fields: string[]; scales: number[]; missing: number; steps: OceanStep[] }
 export interface OceanFrame { index: OceanIndex; step: OceanStep; fields: Record<string, Uint16Array> }
 export type OceanMode = "total" | "swell1" | "swell2" | "swell3" | "wind";
-export const HEIGHT_STOPS: [number, [number, number, number]][] = [[0,[19,54,78]],[1,[33,109,139]],[2,[29,162,161]],[3,[114,199,169]],[4,[225,216,128]],[6,[236,149,86]],[8,[209,80,94]],[12,[145,75,164]],[16,[239,210,247]]];
-export const WIND_STOPS: typeof HEIGHT_STOPS = [[0,[19,54,78]],[5,[33,109,139]],[10,[29,162,161]],[15,[114,199,169]],[20,[225,216,128]],[25,[236,149,86]],[30,[209,80,94]],[40,[145,75,164]],[50,[239,210,247]]];
+export const HEIGHT_STOPS: [number, [number, number, number]][] = [[0,[27,65,128]],[1,[37,102,190]],[2,[40,148,216]],[3,[49,189,218]],[4,[90,209,181]],[6,[200,221,112]],[8,[248,190,80]],[12,[232,105,91]],[16,[156,79,169]]];
+export const WIND_STOPS: typeof HEIGHT_STOPS = HEIGHT_STOPS.map(([,c],i)=>[[0,5,10,15,20,25,30,40,50][i],c] as [number,[number,number,number]]);
 export function oceanColor(value: number, wind = false): [number,number,number] {
   const stops = wind ? WIND_STOPS : HEIGHT_STOPS;
   for (let i=1; i<stops.length; i++) if (value <= stops[i][0]) {

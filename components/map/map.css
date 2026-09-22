@@ -21,3 +21,5 @@
 .nesurf-swell-key svg{width:100%;height:28px;margin:3px 0 4px}
 .nesurf-swell-note{font-size:10px;line-height:1.5;color:#bdd2df}
 @media(max-width:600px){.nesurf-map-tools{top:184px;max-width:222px}.nesurf-map-buttons button{min-height:38px;padding:0 11px}.nesurf-swell-note{font-size:9px}}
+
+.nesurf-map-buttons button:disabled{opacity:.35;cursor:default}.nesurf-map .maplibregl-canvas-container{cursor:default}

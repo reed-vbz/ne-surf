@@ -1,13 +1,7 @@
 "use client";
-/**
- * 1:1 port of design/ne-surf-handoff/ui-reference.html (v6, 2026-09-22: one compact glass header = title row + 7-day forecast timeline; widget dock). Every px, hex, radius, opacity and font value below is
- * copied from that file; only the text content and the map slot are props. Do not restyle from memory —
- * change ui-reference.html first, then this file, then pass `npm run diff`.
- *
- * Non-visual liberties (identical at 390×844): right-anchored panels use `right` instead of a hard `left`;
- * the 24px chevrons and 8px segments carry invisible ≥44px hit areas (.hit44 / .hit44-seg).
- */
-import type { CSSProperties, ReactNode } from "react";
+/** Regional chrome follows ui-reference.html; the optional forecast dock leaves
+ * the full coast visible on entry. Reference fixture mode keeps the legacy dock. */
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { WIND_ALIGN } from "@/lib/colors";
 
 export interface ScreenModel {
@@ -39,7 +33,9 @@ const pill = (hex: string) => (
   </div>
 );
 
-export default function OverviewScreen({ m, h, map, dockExtras, children }: { m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode }) {
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false }: { m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean }) {
+  const [dockOpen, setDockOpen] = useState(false);
+  const dockVisible = !collapsibleDock || dockOpen;
   const pct = ((m.selectedIndex + (m.knobFraction ?? 0.5)) / Math.max(1, m.days.length)) * 100;
   return (
     <div style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
@@ -94,7 +90,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children }: { m:
       ))}
 
       {/* WIDGET DOCK (v5 2026-09-22: OS-style row of uniform glass cards; scroll-snaps on phones, one row on desktop) */}
-      <div className="nesurf-dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 8px calc(8px + env(safe-area-inset-bottom))", display: "flex", gap: 8, alignItems: "stretch", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", zIndex: 4 }}>
+      {collapsibleDock && <button className="nesurf-dock-toggle" aria-expanded={dockOpen} aria-controls="forecast-panels" onClick={() => setDockOpen(v => !v)} style={{ bottom: dockOpen ? "calc(208px + env(safe-area-inset-bottom))" : "calc(16px + env(safe-area-inset-bottom))" }}>{dockOpen ? "Hide forecast panels ⌄" : "Forecast panels ⌃"}</button>}
+      <div id="forecast-panels" className="nesurf-dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 8px calc(8px + env(safe-area-inset-bottom))", display: dockVisible ? "flex" : "none", gap: 8, alignItems: "stretch", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", zIndex: 4 }}>
         <div role="button" tabIndex={0} onClick={h.onHotspot} onKeyDown={(e) => e.key === "Enter" && h.onHotspot()} style={{ ...dockCard, cursor: "pointer" }}>
           <div style={panelTitle9}>Surf Quality Hotspot</div>
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
@@ -121,7 +118,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children }: { m:
           <div style={{ fontSize: 11, color: "#b9d3df" }}>Pale: light wind · Gray: unavailable</div>
         </div>
       </div>
-      <style>{`.nesurf-dock::-webkit-scrollbar{display:none}`}</style>
+      <style>{`.nesurf-dock::-webkit-scrollbar{display:none}.nesurf-dock-toggle{position:absolute;left:12px;z-index:6;padding:10px 14px;min-height:44px;background:#0b2634f5;color:#e8eef2;border:1px solid #577380;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}.nesurf-dock-toggle:hover{background:#224858}.nesurf-dock-toggle:focus-visible{outline:2px solid #91edff;outline-offset:2px}`}</style>
 
       {children}
     </div>

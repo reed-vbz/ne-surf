@@ -36,7 +36,7 @@ const B = REGION_BBOX;
 const O = OCEAN_BBOX;
 const V = OFFSHORE_VIEW_BBOX;
 const BOUNDS: LngLatBoundsLike = [[V.west, V.south], [V.east, V.north]];
-const FIT = { padding: { top: 120, bottom: 184, left: 8, right: 8 } };
+const FIT = { padding: { top: 120, bottom: 64, left: 8, right: 8 } };
 const maskExtension = new MaskExtension();
 const contourCollision = new CollisionFilterExtension();
 const oceanClip = { extensions: [maskExtension], maskId: "ocean-mask", maskByInstance: false };
@@ -112,6 +112,8 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   const markers = useRef<Map<string, Marker>>(new Map());
   const [ready, setReady] = useState(false);
   const [view, setView] = useState("offshore");
+  const overviewZoom = useRef(0);
+  const fitRegionRef = useRef<(() => void) | null>(null);
   const [animationPaused, setAnimationPaused] = useState(false);
   const [legendOpen, setLegendOpen] = useState(true);
   useEffect(() => {
@@ -144,7 +146,23 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 6.8, maxZoom: 15, attributionControl: { compact: true } });
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[O.west, O.south], [O.east, O.north]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true } });
+    // Set the minimum from the constrained fit, never from an arbitrary zoom.
+    let framing = false;
+    const fitRegion = () => {
+      framing = true;
+      m.setMinZoom(0);
+      m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      m.fitBounds(BOUNDS, { ...FIT, duration: 0 });
+      overviewZoom.current = m.getZoom();
+      m.setMinZoom(overviewZoom.current);
+      setView("offshore");
+      framing = false;
+    };
+    fitRegionRef.current = fitRegion;
+    fitRegion();
+    const resized = () => { if (m.getZoom() <= overviewZoom.current + .01) fitRegion(); };
+    m.on("resize", resized);
     m.on("load", () => {
       // deck.gl 9.4's interleaved integration reads map.transform; MapLibre 6 no longer exposes it on Map
       const mm = m as unknown as { transform?: unknown; _camera?: { transform?: unknown }; painter?: { transform?: unknown } };
@@ -153,11 +171,15 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       m.touchZoomRotate.disableRotation();
     });
     m.on("click", () => propsRef.current.onSelect(null));
-    m.on("movestart", (event) => { propsRef.current.onHover(null); if (event.originalEvent) setView("custom"); });
+    m.on("movestart", () => propsRef.current.onHover(null));
+    m.on("zoomend", () => {
+      if (!framing && m.getZoom() <= overviewZoom.current + .01) fitRegion();
+      else if (!framing) setView("custom");
+    });
     map.current = m;
     if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap }).__map = m;
     const mk = markers.current;
-    return () => { cancelAnimationFrame(raf.current); mk.forEach((k) => k.remove()); mk.clear(); m.remove(); map.current = null; overlay.current = null; setReady(false); };
+    return () => { cancelAnimationFrame(raf.current); mk.forEach((k) => k.remove()); mk.clear(); fitRegionRef.current = null; m.remove(); map.current = null; overlay.current = null; setReady(false); };
   }, []);
 
   useEffect(() => {
@@ -339,21 +361,17 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
   }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused]);
 
-  const frame = (mode: "offshore" | "coast") => {
-    onOverview(); setView(mode);
-    const b = mode === "offshore" ? V : B;
-    map.current?.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    map.current?.fitBounds([[b.west,b.south],[b.east,b.north]], { ...FIT,
-      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650 });
-  };
+  const frame = () => { onOverview(); fitRegionRef.current?.(); };
   return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" /><div className="nesurf-map-tools">
       <div role="group" aria-label="Map view" className="nesurf-map-buttons">
-        <button aria-pressed={view === "offshore"} onClick={() => frame("offshore")}>Offshore</button>
-        <button aria-pressed={view === "coast"} onClick={() => frame("coast")}>Coast</button>
+        <button aria-pressed={view === "offshore"} onClick={frame}>Fit region</button>
+        <button aria-label="Zoom in on New England" onClick={() => map.current?.zoomIn({duration: 250})}>+</button>
+        <button aria-label="Zoom out to region" disabled={view === "offshore"} onClick={() => map.current?.zoomOut({duration: 250})}>−</button>
         <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} onClick={() => setAnimationPaused((p)=>!p)}>{animationPaused ? "▶" : "Ⅱ"}</button>
       </div>
       <details className="nesurf-swell-key" open={legendOpen} onToggle={(e) => setLegendOpen(e.currentTarget.open)}>
         <summary>Swell height · ft <span>Hs</span></summary>
+        <div className="nesurf-swell-note">Region framed · scroll or pinch to zoom</div>
         <svg viewBox="0 0 220 28" role="img" aria-label="Crest width and color show significant swell height: 3, 6, 10 and 16 feet">
           {[{ft:3,c:"#3dcdd7"},{ft:6,c:"#78e8ef"},{ft:10,c:"#a8ccff"},{ft:16,c:"#d3aeff"}].map(({ft,c},i) => <g key={ft} transform={`translate(${i*55},0)`}><line x1="3" x2="42" y1="6" y2="6" stroke={c} strokeWidth={1.1+1.04*Math.sqrt(ft)} strokeLinecap="round"/><text x="22" y="26" textAnchor="middle" fill="#d9e9f3" fontSize="11">{ft}{ft===16?"+":""}</text></g>)}
         </svg>

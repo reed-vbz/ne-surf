@@ -194,7 +194,7 @@ function PageInner() {
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
       {!refMode && <button className="ocean-return" onClick={() => setOceanOpen(true)}>← Ocean & storms</button>}
-      <OverviewScreen m={refMode ? REFERENCE_MODEL : model}
+      <OverviewScreen collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model}
         h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
         map={<MarineMap spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} />}
