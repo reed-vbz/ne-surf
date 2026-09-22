@@ -1,0 +1,24 @@
+{
+  "source": "OpenStreetMap contributors via Geofabrik public extracts",
+  "license": "ODbL 1.0",
+  "attribution_url": "https://www.openstreetmap.org/copyright",
+  "download_base": "https://download.geofabrik.de/north-america/us/",
+  "timestamps": {
+    "new-hampshire-latest.osm.pbf": "2026-09-21T20:21:51Z",
+    "maine-latest.osm.pbf": "2026-09-21T20:21:51Z",
+    "massachusetts-latest.osm.pbf": "2026-09-21T20:21:51Z"
+  },
+  "bounds": [
+    -70.85,
+    42.8,
+    -70.2,
+    43.6
+  ],
+  "coast_ways": 184,
+  "beach_areas": 772,
+  "incomplete_beach_area_ids_in_state_extracts": [
+    39283293
+  ],
+  "coastline_definition": "Mapped mean high-water springs; mapped beaches excluded from overlay",
+  "ocean_sha256": "add882744450d7b50ea8311c9ce66a861d5a37dc759e2892a977e631661275b3"
+}

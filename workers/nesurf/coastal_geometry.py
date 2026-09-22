@@ -1,4 +1,4 @@
-"""Derive shoreline and 100 m ribbon segments from the authoritative ocean polygon.
+"""Derive shoreline and 100 m ribbon segments from the shared display ocean polygon.
 
 No depth threshold or independently simplified shoreline is introduced here.
 """
@@ -27,7 +27,7 @@ def build(root: Path = REPO_ROOT / 'public/data/nh'):
             part = substring(line, start, min(start+100,line.length))
             if part.geom_type != 'LineString' or part.length < 0.01: continue
             mid = part.interpolate(0.5, normalized=True)
-            a, b = part.interpolate(0.45, normalized=True), part.interpolate(0.55, normalized=True)
+            a, b = part.interpolate(0.2, normalized=True), part.interpolate(0.8, normalized=True)
             dx,dy=b.x-a.x,b.y-a.y; length=math.hypot(dx,dy)
             if length < 1e-9: continue
             nx,ny=-dy/length,dx/length

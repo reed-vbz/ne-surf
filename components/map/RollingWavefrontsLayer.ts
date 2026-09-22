@@ -103,8 +103,9 @@ void main(void) {
     vec2 gp = uv * vec2(gsize) - 0.5; ivec2 g0 = ivec2(floor(gp)); vec2 gf = fract(gp); ivec2 gmx = gsize - 1;
     vec4 gx = bspline(gf.x), gy = bspline(gf.y); vec2 acc = vec2(0.0);
     for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) acc += gx[i + 1] * gy[j + 1] * geomTexel(clamp(g0 + ivec2(i, j), ivec2(0), gmx));
-    sdf = geomTexel(clamp(ivec2(uv * vec2(gsize)), ivec2(0), gmx)).x; depth = acc.y;
-    if (sdf <= 0.0) discard;
+    // The high-resolution ocean polygon clips land. This coarse solver SDF only
+    // fades energy; a nearest-cell discard would reintroduce a stair-step shore.
+    sdf = acc.x; depth = acc.y;
   }
 
   // phase: k·x ≡ ω t(x) from the eikonal field; crestEvery draws one crest per N wavelengths (spacing ratios stay physical)

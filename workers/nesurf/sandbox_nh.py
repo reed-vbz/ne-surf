@@ -109,8 +109,13 @@ def main() -> int:
     land = [g for g in (land_u.geoms if land_u.geom_type == "MultiPolygon" else [land_u]) if not g.is_empty]
     ocean = ocean_u
     def fc(feats): return {"type": "FeatureCollection", "features": feats}
-    (OUT / "land.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(g)} for g in land]), separators=(",", ":")))
-    (OUT / "ocean.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(ocean)}]), separators=(",", ":")))
+    # A depth-grid refresh must not replace the detailed display shoreline with
+    # the coarse CRM zero contour. OSM display geometry is regenerated separately.
+    if not (OUT / "shoreline-source.json").exists():
+        (OUT / "land.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(g)} for g in land]), separators=(",", ":")))
+        (OUT / "ocean.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(ocean)}]), separators=(",", ":")))
+    from .shoreline import depth_image
+    depth_image(OUT)
     print(f"land polygons {len(land)}", flush=True)
 
     # Isobaths: nested cumulative contours ("deeper than lo") cut from ONE lightly smoothed field, each cleaned of

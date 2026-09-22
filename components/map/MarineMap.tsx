@@ -7,7 +7,7 @@ import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSp
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { GeoJsonLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { BitmapLayer, GeoJsonLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { TripsLayer } from "@deck.gl/geo-layers";
 import RollingWavefrontsLayer from "./RollingWavefrontsLayer";
 import type { Wavefield } from "@/lib/wavefield";
@@ -27,7 +27,7 @@ export interface MapBuoy { id: string; lat: number; lon: number; ok: boolean; la
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
   spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
-  onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null;
+  onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean;
 }
 
 const B = REGION_BBOX;
@@ -35,12 +35,11 @@ const BOUNDS: LngLatBoundsLike = [[B.west, B.south], [B.east, B.north]];
 const FIT = { padding: { top: 120, bottom: 216, left: 8, right: 8 } };
 const maskExtension = new MaskExtension();
 const oceanClip = { extensions: [maskExtension], maskId: "ocean-mask", maskByInstance: false };
-const DEPTH_COLORS: Array<[number,string]> = [[0,"#387477"],[2,"#2E666F"],[5,"#235665"],[10,"#1A4659"],[20,"#13384C"],[40,"#102C40"],[80,"#0D2234"],[150,"#091725"]];
 const LAND = "#1a2a33";
 const STYLE: StyleSpecification = {
   version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    esri: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: "Imagery © Esri, Maxar, Earthstar Geographics · Bathymetry NOAA CRM" },
+    esri: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' },
     region: { type: "vector", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
     coastline: { type: "geojson", data: `/data/${REGION_ID}/coastline.geojson` },
     coverage: { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[B.west,B.south],[B.east,B.south],[B.east,B.north],[B.west,B.north],[B.west,B.south]] } } },
@@ -106,7 +105,7 @@ function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45
   } };
 }
 
-export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo }: Props) {
+export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
@@ -118,8 +117,15 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   const swellComets = useRef<Comet[]>([]);
   const thin = useRef({ key: -1, wind: [] as Comet[], swell: [] as Comet[] });
   const tpRef = useRef(9);
-  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; bathy: FeatureCollection } | null>(null);
-  useEffect(() => { let live = true; Promise.all(["ocean", "bathy"].map((name) => fetch(`/data/${REGION_ID}/${name}.geojson`).then((r) => { if (!r.ok) throw Error(name); return r.json() as Promise<FeatureCollection>; }))).then(([ocean,bathy]) => { if (live) setGeometry({ ocean,bathy }); }).catch(() => {}); return () => { live = false; }; }, []);
+  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; depthBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]> } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = async (file: string) => { const r = await fetch(`/data/${REGION_ID}/${file}`); if (!r.ok) throw Error(file); return r.json(); };
+    Promise.all([read("ocean.geojson"), read("depth-display.json"), read("beach-views.json")]).then(([ocean, display, beachViews]) => {
+      if (live) setGeometry({ ocean, depthBounds: display.bounds, beachViews });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const raf = useRef(0);
   const animationTime = useRef(0);
   const propsRef = useRef({ spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect });
@@ -136,13 +142,23 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       m.touchZoomRotate.disableRotation();
     });
     m.on("click", () => propsRef.current.onSelect(null));
+    m.on("movestart", () => propsRef.current.onHover(null));
     map.current = m;
     if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap }).__map = m;
     const mk = markers.current;
     return () => { cancelAnimationFrame(raf.current); mk.forEach((k) => k.remove()); mk.clear(); m.remove(); map.current = null; overlay.current = null; setReady(false); };
   }, []);
 
-  useEffect(() => { if (flyTo && map.current && ready) map.current.flyTo({ center: [flyTo.lon, flyTo.lat], zoom: Math.max(map.current.getZoom(), 12.2), padding: { top: 170, bottom: 220, left: 30, right: window.innerWidth >= 900 ? 420 : 30 }, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900 }); }, [flyTo, ready]);
+  useEffect(() => {
+    if (!flyTo || !map.current || !ready || !geometry) return;
+    const spot = propsRef.current.spots.find((s) => s.lon === flyTo.lon && s.lat === flyTo.lat);
+    const b = (spot && geometry.beachViews[spot.id]) || [flyTo.lon - .006, flyTo.lat - .004, flyTo.lon + .006, flyTo.lat + .004];
+    const wide = window.innerWidth >= 900, height = el.current?.clientHeight ?? window.innerHeight;
+    map.current.fitBounds([[b[0], b[1]], [b[2], b[3]]], {
+      maxZoom: 14.2, padding: { top: 140, bottom: !wide && drawerOpen ? Math.max(216, height * .64) : 216, left: 30, right: wide && drawerOpen ? 420 : 30 },
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 750,
+    });
+  }, [flyTo, ready, geometry, drawerOpen]);
 
   // L1 precompute per time step: streamlines (wind, swell) and ray fields (crests)
   useEffect(() => {
@@ -224,8 +240,13 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       const out: Layer[] = [];
       if (geometry) {
         out.push(new GeoJsonLayer({ id: "ocean-mask", data: geometry.ocean, operation: "mask", filled: true, stroked: false }));
-        out.push(new GeoJsonLayer({ id: "ocean-depth", data: geometry.bathy, ...oceanClip, filled: true, stroked: false,
-          getFillColor: (f) => [...ramp(DEPTH_COLORS, Number(f.properties?.min_depth ?? 0)), 225] as [number,number,number,number] }));
+        // The detailed coastline defines water independently of the coarse depth grid.
+        // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
+        out.push(new GeoJsonLayer({ id: "ocean-tint", data: geometry.ocean, filled: true, stroked: false,
+          getFillColor: [12, 38, 49, 28] }));
+        out.push(new BitmapLayer({ id: "ocean-depth", ...oceanClip, image: `/data/${REGION_ID}/depth-display.png`,
+          bounds: geometry.depthBounds, _imageCoordinateSystem: "lnglat",
+          textureParameters: { minFilter: "linear", magFilter: "linear" } }));
       }
       const beforeId = "deck-anchor";
       // L1 groundswell: the Rolling Wavefronts shader over the backend wave field; particle trails only while no field is loaded
@@ -238,7 +259,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
         trailLength: TRAIL.wind, currentTime: (t * 12) % LOOP.wind, fadeTrail: true, opacity: 0.55 }));
       if (R.length) out.push(new PathLayer({ id: "ribbon", beforeId, data: R, getPath: (f: RibbonFeature) => f.geometry.coordinates,
         getColor: (f: RibbonFeature) => { const w = Wf?.at(f.properties.m[1], f.properties.m[0]); if (!w) return [180, 180, 180, 120]; const c = ribbonColor((Math.atan2(w.u, w.v) * 180) / Math.PI, w.speed * 1.944, f.properties.n); return [c[0], c[1], c[2], 235]; },
-        updateTriggers: { getColor: [Wf] }, widthUnits: "pixels", getWidth: 4, widthMinPixels: 3, capRounded: true, jointRounded: true }));
+        updateTriggers: { getColor: [Wf] }, widthUnits: "pixels", getWidth: 2, widthMinPixels: 1.5, capRounded: true, jointRounded: true }));
       // L4 (above land): pulses on non-poor breaks (staggered per break, eased), buoy status dots, pickable spot targets
       { const ph = (s: MapSpot) => (t / 2.6 + hash01(s.id)) % 1, ease = (p: number) => 1 - (1 - p) * (1 - p);
         out.push(new ScatterplotLayer({ id: "pulses", beforeId: "deck-top", data: reduced.matches ? [] : S.filter((s) => s.id === propsRef.current.selectedId), getPosition: (s: MapSpot) => [s.lon, s.lat], radiusUnits: "meters", getRadius: (s: MapSpot) => 200 + 1000 * ease(ph(s)) * (s.hs_m / 2 + 0.5), stroked: true, filled: true,

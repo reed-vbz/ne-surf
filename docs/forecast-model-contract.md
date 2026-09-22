@@ -26,7 +26,7 @@ Surrogate checkpoints require matching geometry/teacher versions, finite held-ou
 
 ## Geometry and UX
 
-The published ocean polygon is the common render mask for depth, crests and particle trails. Deck's standalone overlay is used so its mask effect executes. A separate coastline omits the bounding-box edge; that edge is drawn as a dashed coverage limit. Ribbon paths follow the same polygon and retain bends within each at-most-100 m segment; 100 m describes **segment length**, not offshore width. This improves consistency with the chosen CRM-derived polygon, not the accuracy of that polygon against a surveyed shoreline.
+The published ocean polygon is the common render mask for depth, crests and particle trails. It is derived from detailed OSM coastline ways with mapped beach areas excluded, independently of the coarse CRM depth grid. Deck's standalone overlay is used so its mask effect executes. A separate coastline omits the bounding-box edge; that edge is drawn as a dashed coverage limit. Ribbon paths follow the same polygon and retain bends within each at-most-100 m segment; 100 m describes **segment length**, not offshore width. Continuous depth shading fades near shore to reveal beach imagery. This is mapped high-water geometry, not a surveyed waterline matched to the satellite image's tide. See [shoreline display](shoreline-display.md) for provenance and regeneration.
 
 The map marker layer stays above the ocean canvas. The dock scrolls horizontally on phones; charts expand into native modal dialogs. Hour selection works with keyboard and touch. Hidden drawers are inert. Contrast preferences persist locally; reduced-motion and hidden-tab states pause animation. Selected-spot pulses are the only pulses.
 

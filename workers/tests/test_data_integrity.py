@@ -37,8 +37,9 @@ class DataTest(unittest.TestCase):
         ocean=unary_union([shape(f['geometry']) for f in json.loads((root/'ocean.geojson').read_text())['features']])
         fs=json.loads((root/'ribbon.geojson').read_text())['features']
         self.assertGreater(len(fs),100)
+        coast_band=ocean.boundary.buffer(1e-8)
         for f in fs:
             line=shape(f['geometry'])
-            self.assertLess(line.difference(ocean.boundary.buffer(1e-8)).length,1e-7)
+            self.assertLess(line.difference(coast_band).length,1e-7)
             self.assertLessEqual(f['properties']['length_m'],100.00001)
             self.assertTrue(box(-70.85,42.8,-70.2,43.6).contains(line))
