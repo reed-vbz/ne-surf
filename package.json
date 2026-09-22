@@ -14,7 +14,8 @@
     "ingest": "cd workers && .venv/bin/python -m nesurf.fetch_ww3 --source aws && .venv/bin/python -m nesurf.fetch_hrrr --res 0.05 && .venv/bin/python -m nesurf.fetch_ndbc && .venv/bin/python -m nesurf.fetch_tides && .venv/bin/python -m nesurf.calibrate",
     "bathy": "cd workers && .venv/bin/python -m nesurf.bathy",
     "verify:spots": "cd workers && .venv/bin/python -m nesurf.verify_spots",
-    "diff": "node scripts/pixel-diff.mjs"
+    "diff": "node scripts/pixel-diff.mjs",
+    "ingest:ocean": "cd workers && .venv/bin/python -m nesurf.fetch_ocean"
   },
   "dependencies": {
     "@deck.gl/core": "^9.4.0",

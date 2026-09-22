@@ -33,9 +33,9 @@ export function useForecastData(): LoadedData {
         const entries = await Promise.all((ti?.stations ?? []).map(async (st) => [st.id, await loadTideStation(st.id, source.base)] as const));
         const tides = Object.fromEntries(entries.filter(([, v]) => v && Array.isArray(v.hilo) && Array.isArray(v.series))) as Record<string, TideStation>;
         if (!live) return;
-        setState({ ww3: { index: wi, spots: ws }, hrrr: validGrid(hi) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null,
+        setState({ ww3: { index: wi, spots: ws }, hrrr: validGrid(hi) && fresh(hi.cycle, 8) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null,
           tides, cal: cal?.cycle === wi.cycle ? cal : null, ndbc, bathy: BATHY, error: null, loading: false,
-          ...source, stale: !fresh(wi.generated_at, 12), checkedAt: Date.now() });
+          ...source, stale: !fresh(wi.cycle, 18) || !fresh(wi.generated_at, 12), checkedAt: Date.now() });
       } catch { if (live) setState((s) => ({ ...s, error: "Forecast refresh failed. Retrying shortly.", loading: false, stale: true })); } finally { busy = false; }
     };
     void refresh();

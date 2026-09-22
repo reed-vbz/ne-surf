@@ -40,7 +40,7 @@ const pill = (hex: string) => (
 );
 
 export default function OverviewScreen({ m, h, map, dockExtras, children }: { m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode }) {
-  const pct = ((m.selectedIndex + (m.knobFraction ?? 0.5)) / 7) * 100;
+  const pct = ((m.selectedIndex + (m.knobFraction ?? 0.5)) / Math.max(1, m.days.length)) * 100;
   return (
     <div style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
@@ -63,7 +63,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children }: { m:
           <button aria-label="Previous day" onClick={h.onPrev} className="hit44" style={{ width: 24, height: 24, marginLeft: -6, background: "transparent", border: 0, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e8eef2" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 5 8 12 15 19"></polyline></svg>
           </button>
-          <div style={{ flexGrow: 1, position: "relative", display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 2 }}>
+          <div style={{ flexGrow: 1, position: "relative", display: "grid", gridTemplateColumns: `repeat(${Math.max(1, m.days.length)}, minmax(0, 1fr))`, gap: 2 }}>
             {m.days.map((d, i) => (
               <button key={d.name + i} aria-label={`${d.name} best window ${d.range}`} onClick={() => h.onPickDay(i)} style={{ height: 56, padding: 0, background: "transparent", border: 0, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", gap: 2, minWidth: 0 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: d.active ? "#ffffff" : "#9fb1bc" }}>{d.name}</div>

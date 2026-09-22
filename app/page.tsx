@@ -24,6 +24,7 @@ import type { FlowField } from "@/lib/streamlines";
 import { useForecastData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 
+const OceanExplorer = dynamic(() => import("@/components/ocean/OceanExplorer"), { ssr: false });
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
 const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"]; // "Tue, Sept 22" as in ui-reference
@@ -58,6 +59,7 @@ function PageInner() {
   const router = useRouter();
   const refMode = useSearchParams().get("ref") === "1";   // pixel-diff hook: reference chrome content over the live map
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "standard");
+  const [oceanOpen, setOceanOpen] = useState(true);
   const [dayIdx, setDayIdx] = useState(0);
   const [drawerPref, setDrawerPref] = useState<boolean | null>(null);
   const drawerOpen = !refMode && (drawerPref ?? false);
@@ -77,19 +79,19 @@ function PageInner() {
   const todayKey = dayKeyOf(data.checkedAt || openedAt);
   const flyKey = useRef(0);
 
-  useEffect(() => { loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, []);
+  useEffect(() => { if (oceanOpen && !refMode) return; loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, [oceanOpen, refMode]);
 
   useEffect(() => {
     let live = true;
     loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 && index.domain_version === OCEAN_BBOX.version ? index : null); });
     return () => { live = false; };
-  }, [data.base, data.ww3?.index.cycle]);
+  }, [data.base, data.ww3?.index.cycle, data.checkedAt, oceanOpen]);
 
   const forecasts = useMemo(() => REGION_SPOTS.map((spot) => {
     const points = forecastFor(spot, data);
     return { spot, points, grouped: byDay(points) };
   }), [data.ww3, data.hrrr, data.tides, data.cal, data.bathy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const days = useMemo(() => (forecasts[0]?.grouped ?? []).filter((d) => d.day >= todayKey).slice(0, 7).map((d) => { const x = parts(d.best.valid_time); return { key: d.day, name: x.wd, label: `${x.wd}, ${MONTHS[x.mo - 1]} ${x.day}` }; }), [forecasts, todayKey]);
+  const days = useMemo(() => (forecasts[0]?.grouped ?? []).filter((d) => d.day >= todayKey).slice(0, 8).map((d) => { const x = parts(d.best.valid_time); return { key: d.day, name: x.wd, label: `${x.wd}, ${MONTHS[x.mo - 1]} ${x.day}` }; }), [forecasts, todayKey]);
   const day = days[dayIdx]?.key;
 
   const daily = useMemo(() => forecasts.map(({ spot, points, grouped }) => ({ spot, points, grouped, best: grouped.find((x) => x.day === day)?.best ?? null, rep: day ? representativePoint(points, day, todayKey) : null })).filter((x) => x.best), [forecasts, day, todayKey]);
@@ -116,7 +118,7 @@ function PageInner() {
   }, [data.base, data.ww3, data.hrrr, mapTime, hoverIso, gridKey]);
   // Layer 1 wave field (backend eikonal / PINN texture) for the map's active time
   useEffect(() => {
-    if (!wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
+    if ((oceanOpen && !refMode) || !wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
     const st = atTime(wfIndex.steps, mapTime, 90); if (!st) return;
     Promise.all([
       loadWavefieldImage(st.file, data.base, wfIndex.cycle, wfIndex.source_hash),
@@ -130,7 +132,7 @@ function PageInner() {
       setWavefieldFor(fieldKey);
     });
     return () => { live = false; };
-  }, [wfIndex, mapTime, data.base, data.ww3?.index.cycle, fieldKey]);
+  }, [wfIndex, mapTime, data.base, data.ww3?.index.cycle, fieldKey, oceanOpen, refMode]);
   // These bitmaps belong to this page, not the compressed-blob request cache.
   useEffect(() => () => { wavefieldData?.image.close(); wavefieldData?.geometry?.close(); }, [wavefieldData]);
   const stepLoading = !!mapTime && loadedFor !== gridKey;
@@ -181,8 +183,17 @@ function PageInner() {
       : { rating: "—", ratingColor: "#9c9ea1", pinColor: "#9c9ea1", line1: data.error ?? (data.loading ? "Loading forecast" : "No forecast available"), line2: "" },
   };
 
+  if (oceanOpen && !refMode) return <OceanExplorer onRegion={(validTime) => {
+    if (validTime) {
+      const nextDay = days.findIndex(d => d.key === dayKeyOf(Date.parse(validTime)));
+      if (nextDay >= 0) { setDayIdx(nextDay); setActiveTime(Date.parse(validTime)); }
+    }
+    setOceanOpen(false);
+  }} />;
+
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
+      {!refMode && <button className="ocean-return" onClick={() => setOceanOpen(true)}>← Ocean & storms</button>}
       <OverviewScreen m={refMode ? REFERENCE_MODEL : model}
         h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
@@ -191,13 +202,13 @@ function PageInner() {
           <ChartPanel title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
           <ChartPanel title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
         </> : null}>
-        {!refMode && <details className="nesurf-data-status" style={{ position: "absolute", top: 132, left: 10, zIndex: 7, maxWidth: "min(360px, calc(100vw - 20px))", padding: "6px 10px", borderRadius: 8, background: "rgba(9,23,35,.94)", color: data.stale ? "#f3c79e" : "#cfe0ea", fontSize: 12 }}>
+        {!refMode && <details className="nesurf-data-status" style={{ position: "absolute", top: 146, left: 10, zIndex: 7, maxWidth: "min(360px, calc(100vw - 20px))", padding: "6px 10px", borderRadius: 8, background: "rgba(9,23,35,.94)", color: data.stale ? "#f3c79e" : "#cfe0ea", fontSize: 12 }}>
           <summary>{data.error ?? (data.stale ? "Stale forecast · " : "") + (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</summary>
           <button onClick={() => { const next = theme === "contrast" ? "standard" : "contrast"; try { localStorage.setItem("ne-surf-theme", next); window.dispatchEvent(new Event("ne-surf-theme")); } catch {} }} style={{ padding: "8px", border: "1px solid #6b9db5", borderRadius: 6, margin: "8px 0" }}>Display: {theme}</button>
           <div>Run: {data.ww3 ? forecastTime(data.ww3.index.cycle) : "unavailable"}</div>
           <div>Wind: {hrrrStep ? "HRRR" : ww3Step ? "GFS" : "unavailable"}{(hrrrStep ?? ww3Step) ? ` · ${forecastTime((hrrrStep ?? ww3Step)!.valid_time)}` : ""}</div>
           <div>Primary swell field: {wavefield ? forecastTime(wavefield.step.valid_time) : "unavailable; offshore direction trails only"}</div>
-          <div>Dashed boundary: detailed coastal bathymetry. Offshore depths use coarser regional CRM. Crest width/color show modeled swell Hs, not surf face height.</div>
+          <div>Regional nearshore approximation with uniform offshore forcing; not a full spectral coastal model. Offshore depths use coarser regional CRM. Crest width/color show modeled swell Hs, not surf face height.</div>
           <div>Daily row and hotspot show best windows. Pins, radar and drawer follow selected time.</div>
           <div>Publication: {data.revision.slice(0, 12)}</div>
         </details>}
