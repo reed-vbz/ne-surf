@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from PIL import Image
 from .common import CACHE_DIR
+from .wavefield import SOLVER_VERSION
 
 def validate(root: Path = CACHE_DIR):
     read=lambda p:json.loads((root/p).read_text())
@@ -23,7 +24,7 @@ def validate(root: Path = CACHE_DIR):
                 assert len(xs)==shape[0]*shape[1], f'{model}/{p}: invalid {key} shape'
                 assert all(v is None or math.isfinite(v) for v in xs),f'{model}/{p}: nonfinite {key}'
     wi=read('ww3/index.json');wf=read('wavefield/index.json')
-    assert wf['cycle']==wi['cycle'] and wf['solver_version']==2
+    assert wf['cycle']==wi['cycle'] and wf['solver_version']==SOLVER_VERSION
     assert {x['valid_time'] for x in wf['steps']} <= {x['valid_time'] for x in wi['steps']}
     for st in wf['steps']:
         with Image.open(root/'wavefield'/st['file']) as image:

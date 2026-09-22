@@ -33,8 +33,8 @@ jobs:
       - if: github.event_name == 'workflow_dispatch' || github.event.schedule == '20 5,11,17,23 * * *'
         run: cd workers && .venv/bin/python -m nesurf.fetch_tides
       - run: cd workers && .venv/bin/python -m nesurf.calibrate
-      - if: github.event_name == 'workflow_dispatch' || github.event.schedule == '20 5,11,17,23 * * *'
-        run: cd workers && .venv/bin/python -m nesurf.wavefield
+      - name: generate wavefields when models or physics change
+        run: cd workers && .venv/bin/python -m nesurf.wavefield --if-needed
       - name: verify cache integrity
         run: cd workers && .venv/bin/python -m unittest discover -s tests && .venv/bin/python -m nesurf.validate_cache
       - name: publish immutable cache and manifest

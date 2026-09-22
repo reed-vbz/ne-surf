@@ -20,10 +20,11 @@ class PinnTest(unittest.TestCase):
         torch.testing.assert_close(a[...,-2:],b[...,-2:]);self.assertTrue((a[...,0]==0).all())
     def test_checkpoint_requires_matching_provenance(self):
         from pinn.api import checkpoint_passes
-        ck={'geometry_hash':'a'*64,'geometry_version':2,'teacher_version':2,'target_source':'physics-teacher','validation_source':'physics-teacher','metrics':{'hs_mae_m':.05,'k_rel_err':.1}}
+        ck={'geometry_hash':'a'*64,'geometry_version':2,'teacher_version':3,'target_source':'physics-teacher','validation_source':'physics-teacher','metrics':{'hs_mae_m':.05,'k_rel_err':.1}}
         self.assertTrue(checkpoint_passes(ck))
         self.assertFalse(checkpoint_passes(ck, "b"*64))
         self.assertFalse(checkpoint_passes({**ck,'geometry_version':1}))
+        self.assertFalse(checkpoint_passes({**ck,'teacher_version':2}))
         self.assertFalse(checkpoint_passes({**ck,'target_source':'swan'}))
         self.assertFalse(checkpoint_passes({**ck,'metrics':{'hs_mae_m':float('nan')}}))
 
@@ -38,10 +39,10 @@ class PinnTest(unittest.TestCase):
 
     def test_plane_energy_decay_matches_worker_friction_contract(self):
         import math
-        from pinn.physics import energy_balance_residual,group_speed,CF
+        from pinn.physics import energy_balance_residual,group_speed,bottom_friction_rate
         d=torch.full((1,1,8,30),40.,dtype=torch.float64);T=torch.full_like(d,10.);cg=group_speed(d,T)
         x=torch.arange(30,dtype=torch.float64)[None,None,None,:]*10
-        H=torch.exp(-.5*CF*x/(40*cg));theta=torch.full_like(d,math.pi/2)
+        H=torch.exp(-.5*bottom_friction_rate(d,T)*x/cg);theta=torch.full_like(d,math.pi/2)
         residual=energy_balance_residual(H,theta,d,T,torch.ones_like(d),(15,10))
         self.assertLess(residual[...,1:-1,1:-1].abs().max().item(),1e-6)
 
@@ -66,3 +67,12 @@ class PinnTest(unittest.TestCase):
             self.assertEqual(response.status_code,200)
             self.assertEqual(Image.open(io.BytesIO(response.content)).size,(20,16))
             self.assertEqual(client.get('/geometry.png').status_code,200)
+
+    def test_numpy_and_torch_friction_agree(self):
+        import numpy as np
+        from pinn.physics import bottom_friction_rate
+        from nesurf.wavefield import bottom_friction_rate as numpy_rate
+        h=torch.tensor([.1,5.,40.,150.],dtype=torch.float64,requires_grad=True);T=torch.full_like(h,11.)
+        rate=bottom_friction_rate(h,T)
+        np.testing.assert_allclose(rate.detach().numpy(),numpy_rate(h.detach().numpy(),11.),rtol=1e-10)
+        rate.sum().backward();self.assertTrue(torch.isfinite(h.grad).all())

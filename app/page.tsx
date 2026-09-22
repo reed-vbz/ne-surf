@@ -50,8 +50,6 @@ function partitionFlow(ww3: { index: GridIndex; step: Ww3Step }, dirKeys: string
   const uf = bilinearField(ww3.index, u), vf = bilinearField(ww3.index, v), hf = bilinearField(ww3.index, h);
   return { at: (lat, lon) => { const a = uf(lat, lon), b = vf(lat, lon); if (a === null || b === null) return null; const s = Math.hypot(a, b) || 1; return { u: a / s, v: b / s, speed: hf(lat, lon) ?? 0 }; } };
 }
-const mq = () => window.matchMedia("(min-width: 900px)");
-const subscribeDesktop = (cb: () => void) => { const m = mq(); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
 
 const readTheme = () => { try { return localStorage.getItem("ne-surf-theme") === "contrast" ? "contrast" : "standard"; } catch { return "standard"; } };
 const subscribeTheme = (cb: () => void) => { window.addEventListener("storage", cb); window.addEventListener("ne-surf-theme", cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener("ne-surf-theme", cb); }; };
@@ -59,11 +57,10 @@ function PageInner() {
   const data = useForecastData();
   const router = useRouter();
   const refMode = useSearchParams().get("ref") === "1";   // pixel-diff hook: reference chrome content over the live map
-  const isDesktop = useSyncExternalStore(subscribeDesktop, () => mq().matches, () => false);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "standard");
   const [dayIdx, setDayIdx] = useState(0);
   const [drawerPref, setDrawerPref] = useState<boolean | null>(null);
-  const drawerOpen = !refMode && (drawerPref ?? isDesktop);
+  const drawerOpen = !refMode && (drawerPref ?? false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<MapHover | null>(null);
   const [activeTime, setActiveTime] = useState<number | null>(null);
@@ -84,15 +81,18 @@ function PageInner() {
 
   useEffect(() => {
     let live = true;
-    loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 2 ? index : null); });
+    loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 ? index : null); });
     return () => { live = false; };
   }, [data.base, data.ww3?.index.cycle]);
 
-  const forecasts = useMemo(() => REGION_SPOTS.map((spot) => ({ spot, points: forecastFor(spot, data) })), [data]);
-  const days = useMemo(() => byDay(forecasts[0]?.points ?? []).filter((d) => d.day >= todayKey).slice(0, 7).map((d) => { const x = parts(d.best.valid_time); return { key: d.day, name: x.wd, label: `${x.wd}, ${MONTHS[x.mo - 1]} ${x.day}` }; }), [forecasts, todayKey]);
+  const forecasts = useMemo(() => REGION_SPOTS.map((spot) => {
+    const points = forecastFor(spot, data);
+    return { spot, points, grouped: byDay(points) };
+  }), [data.ww3, data.hrrr, data.tides, data.cal, data.bathy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const days = useMemo(() => (forecasts[0]?.grouped ?? []).filter((d) => d.day >= todayKey).slice(0, 7).map((d) => { const x = parts(d.best.valid_time); return { key: d.day, name: x.wd, label: `${x.wd}, ${MONTHS[x.mo - 1]} ${x.day}` }; }), [forecasts, todayKey]);
   const day = days[dayIdx]?.key;
 
-  const daily = useMemo(() => forecasts.map(({ spot, points }) => ({ spot, points, best: byDay(points).find((x) => x.day === day)?.best ?? null, rep: day ? representativePoint(points, day, todayKey) : null })).filter((x) => x.best), [forecasts, day, todayKey]);
+  const daily = useMemo(() => forecasts.map(({ spot, points, grouped }) => ({ spot, points, grouped, best: grouped.find((x) => x.day === day)?.best ?? null, rep: day ? representativePoint(points, day, todayKey) : null })).filter((x) => x.best), [forecasts, day, todayKey]);
   const ranked = useMemo(() => [...daily].sort((a, b) => b.best!.result.score - a.best!.result.score), [daily]);
   const top2 = new Set(ranked.slice(0, 2).map((r) => r.spot.id));
   const hot = ranked[0] ?? null;
@@ -118,9 +118,21 @@ function PageInner() {
   useEffect(() => {
     if (!wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
     const st = atTime(wfIndex.steps, mapTime, 90); if (!st) return;
-    Promise.all([loadWavefieldImage(st.file, data.base, wfIndex.cycle), wfIndex.encoding.geometry ? loadWavefieldImage(wfIndex.encoding.geometry.file, data.base, wfIndex.cycle) : Promise.resolve(null)]).then(([image, geometry]) => { if (live) { setWavefield(image ? { image, geometry, bounds: wfIndex.bounds, omega: st.omega, tScale: wfIndex.encoding.t_scale_s, hMax: wfIndex.encoding.h_max_m, step: st } : null); setWavefieldFor(fieldKey); } });
+    Promise.all([
+      loadWavefieldImage(st.file, data.base, wfIndex.cycle),
+      wfIndex.encoding.geometry ? loadWavefieldImage(wfIndex.encoding.geometry.file, data.base, wfIndex.cycle) : Promise.resolve(null),
+    ]).then(([image, geometry]) => {
+      if (!live) { image?.close(); geometry?.close(); return; }
+      const valid = image && image.height === wfIndex.shape[0] && image.width === wfIndex.shape[1]
+        && (!wfIndex.encoding.geometry || (geometry && geometry.width === image.width && geometry.height === image.height));
+      if (!valid) { image?.close(); geometry?.close(); setWavefield(null); }
+      else setWavefield({ image, geometry, bounds: wfIndex.bounds, omega: st.omega, tScale: wfIndex.encoding.t_scale_s, hMax: wfIndex.encoding.h_max_m, step: st });
+      setWavefieldFor(fieldKey);
+    });
     return () => { live = false; };
   }, [wfIndex, mapTime, data.base, data.ww3?.index.cycle, fieldKey]);
+  // These bitmaps belong to this page, not the compressed-blob request cache.
+  useEffect(() => () => { wavefieldData?.image.close(); wavefieldData?.geometry?.close(); }, [wavefieldData]);
   const stepLoading = !!mapTime && loadedFor !== gridKey;
   const wind = useMemo<FlowField | null>(() => data.hrrr && hrrrStep ? windVectorField({ index: data.hrrr.index, step: hrrrStep }) : data.ww3 && ww3Step ? windVectorField({ index: data.ww3.index, step: ww3Step }) : null, [data.hrrr, data.ww3, hrrrStep, ww3Step]);
   // L1: groundswell = the primary WW3 swell partition (whole-spectrum peak where no partition), wind waves = the WW3 wind-sea partition (HRRR wind where absent)
@@ -138,7 +150,7 @@ function PageInner() {
 
   const hotWind = hot?.best?.cond.wind ? assessWind(hot.spot, hot.best.cond.wind) : null;
   const windWord = !hotWind ? "" : hotWind.label === "offshore" || hotWind.label === "glassy" ? "Optimal" : hotWind.label === "onshore" || hotWind.label === "cross-on" ? "Onshore" : "Cross-shore";
-  const go = (id: string) => { const s = REGION_SPOTS.find((x) => x.id === id); if (!s) { router.push(`/spots/${id}`); return; } setSelected(id); setFlyTo({ lon: s.location.lon, lat: s.location.lat, key: ++flyKey.current }); };
+  const go = (id: string) => { const s = REGION_SPOTS.find((x) => x.id === id); if (!s) { router.push(`/spots/${id}`); return; } setSelected(id); setDrawerPref(true); setFlyTo({ lon: s.location.lon, lat: s.location.lat, key: ++flyKey.current }); };
 
   const hourWord = (t: number) => { const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", hour12: false }).format(new Date(t))) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
   const radarPoint = focus && mapTime ? atTime(focus.points, mapTime, 1) : null;
@@ -147,13 +159,13 @@ function PageInner() {
     return b ? { id: b.id, obs: data.ndbc?.buoys[b.id] ?? null } : null; }, [focus, data.ww3, data.ndbc]);
   const windAt = (h: HourPoint): WindLabel => (focus && h.windKts != null && h.windFrom != null ? assessWind(focus.spot, { speed_kts: h.windKts, dir_from_deg: h.windFrom }).label : "unknown");
 
-  const dayRows: DayRow[] = focus ? byDay(focus.points).filter((d) => d.day >= todayKey).slice(0, 7).map((d, i) => { const x = parts(d.best.valid_time); const b = d.best; const w = b.cond.wind ? assessWind(focus.spot, b.cond.wind) : null;
+  const dayRows: DayRow[] = focus ? focus.grouped.filter((d) => d.day >= todayKey).slice(0, 7).map((d, i) => { const x = parts(d.best.valid_time); const b = d.best; const w = b.cond.wind ? assessWind(focus.spot, b.cond.wind) : null;
     return { key: d.day, label: `${x.wd} ${x.day}`, tier: tierFor(b.result.score), range: faceLabel(b.result.face_ft), period: b.result.dominant ? `@ ${b.result.dominant.tp.toFixed(0)} s ${compass(b.result.dominant.dp)}` : "",
       wind: b.cond.wind ? `${compass(b.cond.wind.dir_from_deg)} ${Math.round(b.cond.wind.speed_kts)} kt${w ? ` · ${w.label}` : ""}` : "wind n/a", active: i === dayIdx }; }) : [];
   const tide = useMemo(() => tideDay(focus ? data.tides[focus.spot.tide.station_id] ?? null : null, day ?? ""), [focus, data.tides, day]);
 
   // the header's 7-day row: the region's best break per day
-  const dayBest = days.map((d) => forecasts.map(({ points }) => byDay(points).find((x) => x.day === d.key)?.best ?? null).reduce<ForecastPoint | null>((b, p) => (p && (!b || p.result.score > b.result.score) ? p : b), null));
+  const dayBest = useMemo(() => days.map((d) => forecasts.map(({ grouped }) => grouped.find((x) => x.day === d.key)?.best ?? null).reduce<ForecastPoint | null>((b, p) => (p && (!b || p.result.score > b.result.score) ? p : b), null)), [days, forecasts]);
   const model: ScreenModel = {
     dateLabel: days[dayIdx]?.label ?? "",
     days: (days.length ? days : Array.from({ length: 7 }, (_, i) => ({ key: String(i), name: "", label: "" }))).map((d, i) => { const b = dayBest[i];
@@ -174,7 +186,7 @@ function PageInner() {
       <OverviewScreen m={refMode ? REFERENCE_MODEL : model}
         h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} />}
+        map={<MarineMap spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} />}
         dockExtras={!refMode && focus ? <>
           <ChartPanel title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
           <ChartPanel title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
@@ -185,7 +197,7 @@ function PageInner() {
           <div>Run: {data.ww3 ? forecastTime(data.ww3.index.cycle) : "unavailable"}</div>
           <div>Wind: {hrrrStep ? "HRRR" : ww3Step ? "GFS" : "unavailable"}{(hrrrStep ?? ww3Step) ? ` · ${forecastTime((hrrrStep ?? ww3Step)!.valid_time)}` : ""}</div>
           <div>Primary swell field: {wavefield ? forecastTime(wavefield.step.valid_time) : "unavailable; offshore direction trails only"}</div>
-          <div>Dashed boundary: detailed bathymetry coverage. Nearshore heights are empirical estimates.</div>
+          <div>Dashed boundary: detailed coastal bathymetry. Offshore depths use coarser regional CRM. Crest width/color show modeled swell Hs, not surf face height.</div>
           <div>Daily row and hotspot show best windows. Pins, radar and drawer follow selected time.</div>
           <div>Publication: {data.revision.slice(0, 12)}</div>
         </details>}

@@ -5,7 +5,7 @@
  *          Hovering an hour reports it up (the page moves the timeline knob and swaps the map's vector fields to that hour).
  *   Tab 2  7-day overview: quality icon, wave range, dominant wind per day.
  */
-import { useState, type PointerEvent } from "react";
+import { useState } from "react";
 import { faceLabel } from "@/lib/display";
 import { TIER, type Tier } from "@/lib/colors";
 import type { HourPoint } from "@/lib/hourly";
@@ -38,7 +38,7 @@ function Row({ title, value, children, h = 54 }: { title: string; value: string;
 
 export default function ForecastDrawer({ open, onClose, spotName, tier, dayLabel, hours, tide, activeTime, onPickTime, days, onPickDay, windAt, defaultTime }: Props) {
   const [tab, setTab] = useState<"hourly" | "daily">("hourly");
-  const onMove = (e: PointerEvent<HTMLDivElement>) => { const r = e.currentTarget.getBoundingClientRect(); const f = (e.clientX - r.left - (PADL / W) * r.width) / (((X1 - X0) / W) * r.width); onPickTime(hours[Math.max(0, Math.min(hours.length - 1, Math.round(f * (hours.length - 1))))]?.t ?? null); };
+
   const shown = activeTime ?? defaultTime;
   const cur = shown !== null ? hours.find((p) => p.t === shown) ?? null : hours[Math.min(hours.length - 1, 12)] ?? null;
   const maxFace = Math.max(3, ...hours.map((p) => p.faceFt)) * 1.15, maxTp = Math.max(10, ...hours.map((p) => p.tp ?? 0)) * 1.1, maxWind = Math.max(15, ...hours.map((p) => p.windKts ?? 0)) * 1.1;
@@ -68,7 +68,7 @@ export default function ForecastDrawer({ open, onClose, spotName, tier, dayLabel
         </div>
 
         {tab === "hourly" ? (
-          <div className="nesurf-drawer-body" onPointerMove={(e) => { if (e.buttons) onMove(e); }} onPointerDown={onMove}  style={{ display: "flex", flexDirection: "column", gap: 10, touchAction: "pan-y" }}>
+          <div className="nesurf-drawer-body"  style={{ display: "flex", flexDirection: "column", gap: 10, touchAction: "pan-y" }}>
             {hours.length === 0 ? <div style={{ fontSize: 11, color: "#9fb1bc" }}>No hourly data for this day yet.</div> : <>
               <label style={{ fontSize: 12, color: "#cfe0ea" }}>Forecast time
                 <input aria-label="Forecast time" type="range" min={0} max={Math.max(0, hours.length - 1)} step={1}

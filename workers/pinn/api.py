@@ -28,7 +28,7 @@ from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from PIL import Image
-from nesurf.wavefield import encode_geometry
+from nesurf.wavefield import encode_geometry, SOLVER_VERSION
 
 from .model import SwanUNet
 from .teacher import teacher_fields
@@ -60,7 +60,7 @@ def checkpoint() -> dict | None:
 
 def checkpoint_passes(ck: dict | None, expected_geometry_hash: str | None = None) -> bool:
     m = (ck or {}).get("metrics")
-    if not ck or ck.get("geometry_version") != 2 or ck.get("teacher_version") != 2: return False
+    if not ck or ck.get("geometry_version") != 2 or ck.get("teacher_version") != SOLVER_VERSION: return False
     fingerprint = ck.get("geometry_hash", "")
     if not isinstance(fingerprint,str) or len(fingerprint) != 64: return False
     if expected_geometry_hash is not None and fingerprint != expected_geometry_hash: return False
@@ -132,7 +132,7 @@ def index():
     for st, step, idx in ww3_steps():
         hs0, tp, d, _ = boundary_from_ww3(step, idx, g)
         steps.append({"hour": st["hour"], "valid_time": st["valid_time"], "file": f"f{st['hour']:03d}.png", "hs0_m": round(hs0, 2), "tp_s": round(tp, 1), "dir_from_deg": round(d, 1), "omega": round(2 * math.pi / tp, 5), "t_max_s": None})
-    return JSONResponse({"cycle": idx["cycle"] if steps else None, "solver_version": 2, "source": "pinn.api " + ("checkpoint" if model() else "physics-teacher"), "bounds": [g["lon0"]-g["res_deg"]/2, g["lat0"]-g["res_deg"]/2, g["lon0"] + (w-0.5) * g["res_deg"], g["lat0"] + (h-0.5) * g["res_deg"]], "shape": [h, w], "res_deg": g["res_deg"], "encoding": {**ENCODING, "geometry": {"file": "geometry.png", "sdf_offset_m": 8192, "depth_scale_m": 2}}, "steps": steps})
+    return JSONResponse({"cycle": idx["cycle"] if steps else None, "solver_version": SOLVER_VERSION, "source": "pinn.api " + ("checkpoint" if model() else "physics-teacher"), "bounds": [g["lon0"]-g["res_deg"]/2, g["lat0"]-g["res_deg"]/2, g["lon0"] + (w-0.5) * g["res_deg"], g["lat0"] + (h-0.5) * g["res_deg"]], "shape": [h, w], "res_deg": g["res_deg"], "encoding": {**ENCODING, "geometry": {"file": "geometry.png", "sdf_offset_m": 8192, "depth_scale_m": 2}}, "steps": steps})
 
 
 @app.get("/f{hour}.png")

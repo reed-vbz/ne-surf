@@ -7,15 +7,13 @@
  *                  bathymetry (metric fast marching on a Gaussian-smoothed depth field), B = H_s (m / hMax), t = 0 = land
  *   geomTexture    static: R,G = signed distance to the shoreline (m + 8192, 16-bit), B = depth (m / 2)
  * Both are 8-bit PNGs carrying 16-bit data in two channels, so hardware LINEAR filtering would corrupt the values; the
- * shader therefore reconstructs each field with a cubic B-spline over 16 texels (smoother than gl.LINEAR, C² continuous),
- * weighted by water so land never drags the phase.
+ * shader decodes before filtering: phase/height use a water-weighted 16-texel cubic B-spline;
+ * geometry uses four decoded texels. Land never drags the phase.
  *
- * Crests   φ = ω·(t(x) − u_time·speed) / crestEvery ;  I = exp(−(sin φ / w)²)  with w widened to ≥ ~1 px by fwidth(φ)
- *          so thin crests never alias; white core → electric cyan edges; troughs fully transparent; additive blending.
- * Physics  local phase speed c = √(g·max(h, 0.5)) from the smoothed depth narrows the crest profile in the shallows
- *          (wavelength shrinks as c falls) and the crest intensity tapers to zero over the last 50 m of water (signed
- *          distance) — breaking-wave decay before the coastal ribbon. Land texels are discarded and the layer is also clipped
- *          by the authoritative ocean polygon through MaskExtension.
+ * Crests follow phase travel time and encode modeled local Hs with pixel width/color.
+ * 16 samples reconstruct travel time; 4 decoded geometry samples control the shore fade.
+ * This is a representative primary-swell visualization, not individual surf face height.
+ * The ocean mask clips land. Premultiplied blending keeps the height palette readable.
  */
 import { BitmapLayer, type BitmapLayerProps } from "@deck.gl/layers";
 import type { Texture } from "@luma.gl/core";
@@ -55,7 +53,6 @@ out vec4 fragColor;
 const float TILE_SIZE = 512.0;
 const float PI = 3.1415926536;
 const float WORLD_SCALE = TILE_SIZE / PI / 2.0;
-const float G = 9.81;
 vec2 mercator_to_lnglat(vec2 xy) { xy /= WORLD_SCALE; return degrees(vec2(xy.x - PI, atan(exp(xy.y - PI)) * 2.0 - PI * 0.5)); }
 vec2 getUV(vec2 pos) { return vec2((pos.x - bitmap.bounds[0]) / (bitmap.bounds[2] - bitmap.bounds[0]), (pos.y - bitmap.bounds[3]) / (bitmap.bounds[1] - bitmap.bounds[3])); }
 
@@ -96,36 +93,43 @@ void main(void) {
   if (wAcc <= 1e-4 || water < 0.02) discard;
   float t = tAcc / wAcc, hs = hAcc / wAcc;
 
-  // geometry: signed distance to the shoreline and smoothed depth (same 4×4 B-spline; shares the grid)
+  // Four decoded geometry samples suffice: it only controls the shore fade and
+  // breaking highlight. Keep 16-sample C² interpolation for the crest phase.
   float sdf = 200.0, depth = 30.0;
   if (rolling.hasGeom > 0.5) {
-    ivec2 gsize = textureSize(geomTexture, 0);
-    vec2 gp = uv * vec2(gsize) - 0.5; ivec2 g0 = ivec2(floor(gp)); vec2 gf = fract(gp); ivec2 gmx = gsize - 1;
-    vec4 gx = bspline(gf.x), gy = bspline(gf.y); vec2 acc = vec2(0.0);
-    for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) acc += gx[i + 1] * gy[j + 1] * geomTexel(clamp(g0 + ivec2(i, j), ivec2(0), gmx));
-    // The high-resolution ocean polygon clips land. This coarse solver SDF only
-    // fades energy; a nearest-cell discard would reintroduce a stair-step shore.
-    sdf = acc.x; depth = acc.y;
+    ivec2 gs = textureSize(geomTexture, 0), gm = gs - 1;
+    vec2 gp = uv * vec2(gs) - 0.5, gf = fract(gp);
+    ivec2 g0 = ivec2(floor(gp));
+    vec2 a = mix(geomTexel(clamp(g0, ivec2(0), gm)), geomTexel(clamp(g0+ivec2(1,0), ivec2(0), gm)), gf.x);
+    vec2 b = mix(geomTexel(clamp(g0+ivec2(0,1), ivec2(0), gm)), geomTexel(clamp(g0+ivec2(1,1), ivec2(0), gm)), gf.x);
+    vec2 g = mix(a,b,gf.y); sdf = g.x; depth = g.y;
   }
 
-  // phase: k·x ≡ ω t(x) from the eikonal field; crestEvery draws one crest per N wavelengths (spacing ratios stay physical)
+  // Travel-time contours preserve refraction and relative wavelength. At this
+  // map scale we show representative crests, not every individual wave.
   float phase = rolling.omega * (t - rolling.time * rolling.speed) / rolling.crestEvery;
-  // crest profile width: the requested w, narrowed in the shallows as c = sqrt(g·max(h, 0.5)) falls (shorter wavelength),
-  // and never thinner than ~one pixel (fwidth) so crests do not alias at low zoom
-  float c = sqrt(G * max(depth, 0.5)), cDeep = sqrt(G * 60.0);
-  float w = rolling.crestWidth * mix(0.6, 1.0, clamp(c / cDeep, 0.0, 1.0));
-  w = max(w, fwidth(phase) * 0.8);
-  // One crest per 2π; suppress frequencies that exceed the pixel Nyquist limit.
+  float pixelPhase = max(fwidth(phase), 1e-4);
+  // Height drives apparent thickness in pixels, on one fixed scale at all zooms.
+  // No 1.5 m saturation: storm swell remains distinguishable from small swell.
+  float halfWidthPx = 0.55 + 0.52 * sqrt(clamp(hs * 3.28084, 0.0, 32.8));
+  float w = max(rolling.crestWidth, min(0.65, pixelPhase * halfWidthPx));
   float s = 2.0 * sin(0.5 * phase);
-  float crest = exp(-(s * s) / (w * w));                                // I = exp(−(sin φ / w)²): the crisp white core
-  float halo = exp(-(s * s) / (16.0 * w * w)) * 0.45;                   // 4× wider cyan halo so the line reads at every zoom
-
-  float amp = smoothstep(0.02, 0.12, hs) * mix(0.45, 1.0, clamp(hs / 1.5, 0.0, 1.0)) * (1.0 - smoothstep(1.5, PI, fwidth(phase)));                               // small swell → dimmer crests
-  float shoreFade = smoothstep(0.0, 50.0, sdf) * smoothstep(0.05, 0.6, water);   // breaking-wave decay over the last 50 m
-  vec3 cyan = vec3(0.0, 0.898, 1.0);
-  vec3 col = cyan * halo + mix(cyan, vec3(1.0), crest * crest) * crest;   // #00E5FF halo + edges → #FFFFFF core
-  float alpha = clamp(crest + halo, 0.0, 1.0) * amp * shoreFade * layer.opacity;
-  fragColor = vec4(col * amp * shoreFade * layer.opacity, alpha);         // premultiplied for additive (one, one) blending
+  float crest = exp(-(s*s)/(w*w));
+  float halo = exp(-(s*s)/(6.25*w*w)) * 0.15;
+  // Same anchors as the visible legend: 0, 3, 6, 10, 16 ft.
+  float ft = hs * 3.28084;
+  vec3 color = mix(vec3(.259,.533,.663),vec3(.239,.804,.843),clamp(ft/3.0,0.0,1.0));
+  color = mix(color,vec3(.471,.910,.937),clamp((ft-3.0)/3.0,0.0,1.0));
+  color = mix(color,vec3(.659,.800,1.0),clamp((ft-6.0)/4.0,0.0,1.0));
+  color = mix(color,vec3(.827,.682,1.0),clamp((ft-10.0)/6.0,0.0,1.0));
+  float breaking = smoothstep(0.55,0.78,hs/max(depth,0.1));
+  color = mix(color,vec3(.94,1.0,1.0),breaking*.7);
+  float amp = smoothstep(0.02,0.18,hs) * (1.0-smoothstep(1.5,PI,pixelPhase));
+  float shoreFade = smoothstep(0.0,50.0,sdf)*smoothstep(.05,.6,water);
+  float edge = min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y));
+  float edgeFade = smoothstep(0.0,0.012,edge);
+  float alpha = clamp(crest+halo,0.0,1.0)*amp*shoreFade*edgeFade*layer.opacity;
+  fragColor = vec4(color*alpha,alpha);
   geometry.uv = uv;
   DECKGL_FILTER_COLOR(fragColor, geometry);
 }
@@ -133,9 +137,9 @@ void main(void) {
 
 export default class RollingWavefrontsLayer extends BitmapLayer<RollingExtra> {
   static layerName = "RollingWavefrontsLayer";
-  static defaultProps = { ...BitmapLayer.defaultProps, time: 0, omega: 0.7, speed: 1, tScale: 0.25, hMax: 10, crestEvery: 3, crestWidth: 0.08, geometry: null,
-    // additive luminance: crests glow over the floor, troughs add nothing
-    parameters: { blend: true, blendColorOperation: "add", blendColorSrcFactor: "one", blendColorDstFactor: "one", blendAlphaOperation: "add", blendAlphaSrcFactor: "one", blendAlphaDstFactor: "one", depthCompare: "always" } as const };
+  static defaultProps = { ...BitmapLayer.defaultProps, time: 0, omega: 0.7, speed: 1, tScale: 0.25, hMax: 10, crestEvery: 3, crestWidth: 0.025, geometry: null,
+    // Premultiplied alpha preserves the height palette and leaves troughs transparent.
+    parameters: { blend: true, blendColorOperation: "add", blendColorSrcFactor: "one", blendColorDstFactor: "one-minus-src-alpha", blendAlphaOperation: "add", blendAlphaSrcFactor: "one", blendAlphaDstFactor: "one-minus-src-alpha", depthCompare: "always" } as const };
 
   getShaders() {
     const s = super.getShaders();

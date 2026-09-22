@@ -12,17 +12,38 @@ export interface Wavefield { image: ImageBitmap; geometry: ImageBitmap | null; b
 /** Live PINN API when configured (NEXT_PUBLIC_PINN_API), else the published cache. */
 const liveBase = process.env.NEXT_PUBLIC_PINN_API?.replace(/\/$/, "");
 const fieldBase = (base: string) => liveBase ?? `${base}/wavefield`;
-export const loadWavefieldIndex = (base = CACHE_BASE) => loadJson<WavefieldIndex>(`${fieldBase(base)}/index.json`);
-const images = new Map<string, Promise<ImageBitmap | null>>();
-export function loadWavefieldImage(file: string, base = CACHE_BASE, cycle?: string): Promise<ImageBitmap | null> {
-  if (!/^(?:f\d+|geometry)\.png$/.test(file)) return Promise.resolve(null);
-  const url = `${fieldBase(base)}/${file}${liveBase && cycle ? `?cycle=${encodeURIComponent(cycle)}` : ""}`;
-  if (!images.has(url)) {
-    const promise = fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(20000) }).then((r) => r.ok ? r.blob() : null)
-      .then((b) => b ? createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none", imageOrientation: "none" }) : null)
-      .catch(() => null).then((image) => { if (!image) images.delete(url); return image; });
-    images.set(url, promise);
+export function validWavefieldIndex(value: unknown): value is WavefieldIndex {
+  if (!value || typeof value !== "object") return false;
+  const v = value as WavefieldIndex;
+  return Number.isFinite(Date.parse(v.cycle)) && Array.isArray(v.bounds) && v.bounds.length === 4 && v.bounds.every(Number.isFinite)
+    && v.bounds[0] < v.bounds[2] && v.bounds[1] < v.bounds[3]
+    && Array.isArray(v.shape) && v.shape.length === 2 && v.shape.every((n) => Number.isInteger(n) && n > 0)
+    && !!v.encoding && Number.isFinite(v.encoding.t_scale_s) && v.encoding.t_scale_s > 0 && Number.isFinite(v.encoding.h_max_m) && v.encoding.h_max_m > 0
+    && Array.isArray(v.steps) && v.steps.length > 0 && v.steps.every((s) => /^f\d+\.png$/.test(s.file)
+      && Number.isFinite(Date.parse(s.valid_time)) && Number.isFinite(s.hs0_m) && s.hs0_m >= 0
+      && Number.isFinite(s.tp_s) && s.tp_s > 0 && Number.isFinite(s.omega) && s.omega > 0
+      && Number.isFinite(s.dir_from_deg) && Number.isFinite(s.t_max_s) && s.t_max_s <= 65535*v.encoding.t_scale_s);
+}
+export const loadWavefieldIndex = async (base = CACHE_BASE) => {
+  const index = await loadJson<unknown>(`${fieldBase(base)}/index.json`);
+  return validWavefieldIndex(index) ? index : null;
+};
+// Cache compressed blobs only. Each caller owns its decoded bitmap and closes
+// it on replacement; evicting a shared ImageBitmap could invalidate a live layer.
+const images = new Map<string, Promise<Blob | null>>();
+export async function loadWavefieldImage(file: string, base = CACHE_BASE, cycle?: string): Promise<ImageBitmap | null> {
+  if (!/^(?:f\d+|geometry)\.png$/.test(file)) return null;
+  const url = `${fieldBase(base)}/${file}${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ""}`;
+  let request = images.get(url);
+  if (!request) {
+    request = fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(20000) })
+      .then((r) => r.ok ? r.blob() : null).catch(() => null)
+      .then((blob) => { if (!blob) images.delete(url); return blob; });
+    images.set(url, request);
     if (images.size > 16) images.delete(images.keys().next().value!);
   }
-  return images.get(url)!;
+  const blob = await request;
+  if (!blob) return null;
+  try { return await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none", imageOrientation: "none" }); }
+  catch { images.delete(url); return null; }
 }

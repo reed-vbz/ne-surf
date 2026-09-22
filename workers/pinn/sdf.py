@@ -9,8 +9,6 @@ shadowing and shoreline dissipation without ever seeing a coastline polygon.
 """
 from __future__ import annotations
 
-import base64
-import json
 import hashlib
 import math
 from pathlib import Path
@@ -21,16 +19,19 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parents[2]
 DEPTH_JSON = ROOT / "public" / "data" / "nh" / "depth.json"
 OUT = ROOT / "workers" / ".scratch" / "pinn" / "geometry.npz"
-STRIDE = 2   # 3 × 3″ CRM cells ≈ 270 m: the same grid the wave-field textures use
+STRIDE = 2   # 2 × 3″ CRM cells; same nested offshore grid as the wave-field textures
 
 
 def load_depth(stride: int = STRIDE):
-    j = json.loads(DEPTH_JSON.read_text())
-    a = np.frombuffer(base64.b64decode(j["data_b64"]), dtype="<u2").reshape(j["nlat"], j["nlon"]).astype(np.float32) / 10.0
-    a = a[::stride, ::stride]
-    res_deg = j["res"] * stride
-    res_m = (res_deg * 111320, res_deg * 111320 * math.cos(math.radians(j["lat0"] + (a.shape[0] - 1) * res_deg / 2)))
-    return a, float(j["lat0"]), float(j["lon0"]), float(res_deg), res_m
+    from nesurf.wavefield import load_depth as worker_depth, metric_spacing
+    a,lat0,lon0,res=worker_depth(); a=a[::stride,::stride].astype(np.float32)
+    res_deg=res*stride
+    return a,lat0,lon0,res_deg,metric_spacing(res_deg,lat0+(a.shape[0]-1)*res_deg/2)
+
+
+def source_fingerprint():
+    return hashlib.sha256(b''.join((ROOT/p).read_bytes() for p in
+        ('public/data/nh/depth.json','data/bathy-grid.json','data/ocean-domain.json'))).hexdigest()
 
 
 def signed_distance(water: np.ndarray, res_m: float) -> np.ndarray:
@@ -44,7 +45,7 @@ def build(stride: int = STRIDE):
     sdf = signed_distance(water, res_m)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     fingerprint = hashlib.sha256(depth.tobytes() + water.tobytes() + np.asarray([lat0,lon0,res_deg,*res_m],dtype="<f8").tobytes()).hexdigest()
-    np.savez_compressed(OUT, source_hash=hashlib.sha256(DEPTH_JSON.read_bytes()).hexdigest(), geometry_hash=fingerprint, geometry_version=2, depth=depth, sdf=sdf, water=water, lat0=lat0, lon0=lon0, res_deg=res_deg, res_m=res_m)
+    np.savez_compressed(OUT, source_hash=source_fingerprint(), geometry_hash=fingerprint, geometry_version=2, depth=depth, sdf=sdf, water=water, lat0=lat0, lon0=lon0, res_deg=res_deg, res_m=res_m)
     return depth, sdf, water, res_m
 
 

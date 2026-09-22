@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from nesurf.wavefield import metric_spacing, phase_speed, arrival_from_speed, travel_time, wave_height, path_integral, sdf_metres, encode, inflow_mask, GAMMA
+from nesurf.wavefield import metric_spacing, phase_speed, arrival_from_speed, travel_time, wave_height, path_integral, sdf_metres, encode, inflow_mask, GAMMA, T_SCALE, boundary_conditions
 
 class WavefieldTest(unittest.TestCase):
     def test_metric_axes_and_distance(self):
@@ -21,7 +21,7 @@ class WavefieldTest(unittest.TestCase):
         for d in [0,90,180,270,45,135,225,315]:
             t=arrival_from_speed(c,wet,d,(dy,dx))
             p=xx*dx*np.sin(np.radians(d))+yy*dy*np.cos(np.radians(d))
-            exact=(p.max()-p)/10+0.25
+            exact=(p.max()-p)/10+T_SCALE
             np.testing.assert_allclose(t,exact,atol=4)
     def test_enclosed_water_does_not_inject_waves(self):
         wet=np.ones((15,20),bool);wet[4:11,5:12]=False;wet[6:9,7:10]=True
@@ -41,7 +41,7 @@ class WavefieldTest(unittest.TestCase):
         self.assertTrue(np.isfinite(h).all());self.assertTrue((h<=GAMMA*d+1e-9).all())
         self.assertTrue((np.diff(t[15])<0).all())
     def test_invalid_land_and_overflow_not_encoded_as_water(self):
-        t=np.array([[np.nan,0,20000,50.]])
+        t=np.array([[np.nan,0,65536*T_SCALE,50.]])
         encoded=encode(t,np.ones_like(t),np.array([[1,-1,1,1.]]))
         self.assertTrue((encoded[0,:3,:3]==0).all());self.assertGreater(encoded[0,3,1],0)
 
@@ -49,3 +49,43 @@ class WavefieldTest(unittest.TestCase):
         d=np.full((15,30),40.);wet=d>0;t=travel_time(d,wet,10,90,(100,73));sources=inflow_mask(wet,90)
         a=wave_height(d,wet,t,.5,10,(100,73),sources);b=wave_height(d,wet,t,1.,10,(100,73),sources)
         np.testing.assert_allclose(b,2*a,rtol=1e-12)
+
+    def test_boundary_summary_conserves_variance_and_wraps_direction(self):
+        index={'lat':[43.0],'lon':[-70.5,-70.4],'shape':[1,2]}
+        step={'fields':{'hs':[1,3],'tp':[10,10],'dp':[350,10]}}
+        hs,tp,dp=boundary_conditions(step,index,np.ones((20,20),bool),42.9,-70.6,.02,(20,20))
+        self.assertAlmostEqual(hs**2,5.)
+        self.assertEqual(tp,10.)
+        self.assertLess(min(abs(dp),abs(dp-360)),10.)
+    def test_boundary_summary_rejects_nonfinite_forcing(self):
+        index={'lat':[43.0],'lon':[-70.5],'shape':[1,1]}
+        for hs in [-1,float('nan')]:
+            self.assertIsNone(boundary_conditions({'fields':{'hs':[hs],'tp':[10],'dp':[90]}},index,np.ones((2,2),bool),42.9,-70.6,.1,(2,2)))
+    def test_offshore_extension_preserves_shallows_and_inland_mask(self):
+        from nesurf.offshore import extend_depth, DOMAIN
+        coastal=np.tile([0.,2.,5.,10.,20.,40.],(5,1))
+        out=extend_depth(coastal,43.,-70.85,.01)
+        np.testing.assert_array_equal(out[:,:5],coastal[:,:5])
+        self.assertGreater(out.shape[1],coastal.shape[1])
+        self.assertGreater(out[:, -2].min(),30.)
+        self.assertAlmostEqual(-70.85+(out.shape[1]-1)*.01,DOMAIN['east'])
+    def test_long_swell_shoals_then_breaks_over_a_reef(self):
+        from unittest.mock import patch
+        depths=np.tile(np.linspace(.1,100,200),(10,1)); wet=depths>0; sources=inflow_mask(wet,90)
+        with patch('nesurf.wavefield.C_B',0):
+            t=travel_time(depths,wet,14,90,(100,73)); h=wave_height(depths,wet,t,1.,14,(100,73),sources)
+        self.assertGreater(h.max(),1.2)
+        self.assertLess(h[5,0],h[5,10])
+        self.assertLess(h[5,0],.1)
+
+    def test_bottom_friction_vanishes_in_deep_water(self):
+        from nesurf.wavefield import bottom_friction_rate
+        rate=bottom_friction_rate(np.array([5.,40.,150.,1000.]),11.)
+        self.assertTrue((np.diff(rate)<0).all())
+        self.assertLess(rate[2],rate[0]*.001)
+        self.assertLess(rate[3],1e-20)
+    def test_friction_preserves_deep_swell_over_100_km(self):
+        depth=np.full((5,101),200.);wet=depth>0;spacing=(1000,1000)
+        t=travel_time(depth,wet,11,90,spacing)
+        h=wave_height(depth,wet,t,2.,11,spacing,inflow_mask(wet,90))
+        self.assertGreater(h[2,0]/h[2,-1],.999)

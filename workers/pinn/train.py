@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from nesurf.wavefield import SOLVER_VERSION
 import torch
 
 from .losses import pinn_loss
@@ -81,7 +82,7 @@ def main(argv=None) -> int:
     metrics = held_out_metrics(model, geom)
     print("held-out vs teacher: " + ", ".join(f"{k} {v:.3f}" for k, v in metrics.items()))
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"geometry_hash": geom["geometry_hash"], "geometry_version": 2, "teacher_version": 2, "target_source": "swan" if a.swan else "physics-teacher", "validation_source": "physics-teacher", "state_dict": model.state_dict(), "base": a.base, "c_in": 8, "grid": list(geom["depth"].shape), "res_m": dx, "metrics": metrics, "epochs": a.epochs, "samples": len(data)}, a.out)
+    torch.save({"geometry_hash": geom["geometry_hash"], "geometry_version": 2, "teacher_version": SOLVER_VERSION, "target_source": "swan" if a.swan else "physics-teacher", "validation_source": "physics-teacher", "state_dict": model.state_dict(), "base": a.base, "c_in": 8, "grid": list(geom["depth"].shape), "res_m": dx, "metrics": metrics, "epochs": a.epochs, "samples": len(data)}, a.out)
     print(f"saved {a.out}")
     return 0
 

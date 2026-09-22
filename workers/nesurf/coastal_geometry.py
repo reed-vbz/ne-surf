@@ -8,6 +8,7 @@ from pathlib import Path
 from shapely.geometry import shape, mapping, box, Point
 from shapely.ops import unary_union, transform, substring, linemerge
 from .common import REPO_ROOT
+from .offshore import DOMAIN
 
 
 def build(root: Path = REPO_ROOT / 'public/data/nh'):
@@ -17,7 +18,7 @@ def build(root: Path = REPO_ROOT / 'public/data/nh'):
     to_ll = lambda x,y,z=None: (x/sx,y/sy)
     wet = transform(to_m, ocean)
     # The domain perimeter is a coverage limit, never a coastline.
-    interior = box(-70.85*sx+10,42.8*sy+10,-70.2*sx-10,43.6*sy-10)
+    interior = box(DOMAIN["west"]*sx+10,DOMAIN["south"]*sy+10,DOMAIN["east"]*sx-10,DOMAIN["north"]*sy-10)
     coast = wet.boundary.intersection(interior)
     if coast.geom_type == 'MultiLineString': coast = linemerge(coast)
     lines = list(coast.geoms) if hasattr(coast, 'geoms') else [coast]

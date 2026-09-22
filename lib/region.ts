@@ -1,7 +1,9 @@
 /**
  * Regional map data (MA · NH · southern ME), produced by workers/nesurf/sandbox_nh.py into public/data/nh + public/tiles/nh.
- * The bbox is Reed's 2026-09-22 directive: it bounds the default camera, the vector-tile source and the deck.gl physics.
+ * Coastal bounds identify detailed bathymetry and spots; ocean bounds include the offshore approach.
  */
+import oceanDomain from "@/data/ocean-domain.json";
+export const OCEAN_BBOX = oceanDomain;
 export const REGION_BBOX = { south: 42.8, north: 43.6, west: -70.85, east: -70.2 };
 export const REGION_ID = "nh";
 export const inRegion = (lat: number, lon: number) => lat >= REGION_BBOX.south && lat <= REGION_BBOX.north && lon >= REGION_BBOX.west && lon <= REGION_BBOX.east;

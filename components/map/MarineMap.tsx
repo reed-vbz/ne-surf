@@ -15,8 +15,8 @@ import { CollisionFilterExtension, MaskExtension } from "@deck.gl/extensions";
 import type { FeatureCollection } from "geojson";
 import type { Color, Layer } from "@deck.gl/core";
 import { useEffect, useRef, useState } from "react";
-import { hexToRgb, ramp, ribbonColor, windAlignment, windTier, TIER, type Tier } from "@/lib/colors";
-import { REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import { ramp, ribbonColor, windAlignment, windTier, TIER, type Tier } from "@/lib/colors";
+import { OCEAN_BBOX, REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import { isLand } from "@/lib/overlays";
 import { phaseSpeed } from "@/lib/refraction";
 import type { FlowField, Streamline } from "@/lib/streamlines";
@@ -29,11 +29,12 @@ interface DepthContour { geometry: { coordinates: [number, number][] }; properti
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
   spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
-  onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean;
+  onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean; onOverview: () => void;
 }
 
 const B = REGION_BBOX;
-const BOUNDS: LngLatBoundsLike = [[B.west, B.south], [B.east, B.north]];
+const O = OCEAN_BBOX;
+const BOUNDS: LngLatBoundsLike = [[O.west, O.south], [O.east, O.north]];
 const FIT = { padding: { top: 120, bottom: 216, left: 8, right: 8 } };
 const maskExtension = new MaskExtension();
 const contourCollision = new CollisionFilterExtension();
@@ -68,7 +69,7 @@ setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 
 const pin = (tier: Tier, state: string) => `<svg width="22" height="28" viewBox="0 0 22 28"><path d="M11 0 C5 0 0 4.8 0 10.8 C0 18.5 11 28 11 28 C11 28 22 18.5 22 10.8 C22 4.8 17 0 11 0 Z" fill="${TIER[tier]}" stroke="#0e2029" stroke-width="1.5"/><text x="11" y="14.5" text-anchor="middle" font-family="Barlow, sans-serif" font-size="8" font-weight="800" fill="#0e2029">${state}</text></svg>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
-const FLOW_BBOX = { south: B.south - 0.15, north: B.north + 0.15, west: B.west - 0.15, east: B.east + 0.15 };   // physics runs a little past the tile bbox so comets never stop on a hard line
+const FLOW_BBOX = { south: B.south - 0.15, north: B.north + 0.15, west: B.west - 0.15, east: O.east + 0.15 };   // physics runs a little past the tile bbox so comets never stop on a hard line
 const LOOP = { wind: 30, swell: 52 };   // points between particle heads on one streamline
 const TRAIL = { wind: 5, swell: 14 };   // wind waves: short fast dashes · groundswell: longer smooth trails
 const GS_STOPS: Array<[number, string]> = [[6, "#7FF6FF"], [9, "#00E5FF"], [12, "#2F8CFF"], [16, "#3B4CFF"]];   // groundswell trail colour by period: cyan (short) → blue (long)
@@ -88,7 +89,6 @@ function comets(lines: Streamline[], loop: number, trail: number, clock: (lon: n
   }
   return out;
 }
-const hash01 = (id: string) => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return (h % 1000) / 1000; };
 /** Snell-refract a deep-water swell field on the depth grid inside `maxDepth`: sin θ₂ = (c₂ / c₁) sin θ₁ about the up-slope normal. */
 function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45): FlowField {
   const c1 = phaseSpeed(2000, tpS), dl = 400 / 110540;
@@ -106,28 +106,38 @@ function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45
   } };
 }
 
-export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen }: Props) {
+export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
   const markers = useRef<Map<string, Marker>>(new Map());
   const [ready, setReady] = useState(false);
+  const [view, setView] = useState("offshore");
+  const [animationPaused, setAnimationPaused] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(true);
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 600px)");
+    const adapt = () => setLegendOpen(!narrow.matches);
+    adapt(); narrow.addEventListener("change", adapt);
+    return () => narrow.removeEventListener("change", adapt);
+  }, []);
   const windLines = useRef<Streamline[]>([]);
   const swellLines = useRef<Streamline[]>([]);
   const windComets = useRef<Comet[]>([]);
   const swellComets = useRef<Comet[]>([]);
   const thin = useRef({ key: -1, wind: [] as Comet[], swell: [] as Comet[] });
   const tpRef = useRef(9);
-  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; depthBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]>; shorePaths: ShorePath[]; contours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
+  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; depthBounds: [number, number, number, number]; offshoreBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]>; shorePaths: ShorePath[]; contours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
   useEffect(() => {
     let live = true;
     const read = async (file: string) => { const r = await fetch(`/data/${REGION_ID}/${file}`); if (!r.ok) throw Error(file); return r.json(); };
-    Promise.all([read("ocean.geojson"), read("depth-display.json"), read("beach-views.json"), read("ribbon-paths.geojson"), read("depth-contours.geojson")]).then(([ocean, display, beachViews, paths, contours]) => {
-      if (live) setGeometry({ ocean, depthBounds: display.bounds, beachViews, shorePaths: paths.features, contours: contours.features,
+    Promise.all([read("ocean.geojson"), read("depth-display.json"), read("beach-views.json"), read("ribbon-paths.geojson"), read("depth-contours.geojson"), read("offshore-depth.json")]).then(([ocean, display, beachViews, paths, contours, offshore]) => {
+      if (live) setGeometry({ ocean, depthBounds: display.bounds, offshoreBounds: offshore.bounds, beachViews, shorePaths: paths.features, contours: contours.features,
         contourLabels: contours.features.filter((f: DepthContour) => f.properties.label) });
     }).catch(() => {});
     return () => { live = false; };
   }, []);
+  const perfEl = useRef<HTMLOutputElement>(null);
   const raf = useRef(0);
   const animationTime = useRef(0);
   const propsRef = useRef({ spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect });
@@ -135,12 +145,12 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 7.5, maxZoom: 15, attributionControl: { compact: true } });
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 6.8, maxZoom: 15, attributionControl: { compact: true } });
     m.on("load", () => {
       // deck.gl 9.4's interleaved integration reads map.transform; MapLibre 6 no longer exposes it on Map
       const mm = m as unknown as { transform?: unknown; _camera?: { transform?: unknown }; painter?: { transform?: unknown } };
       if (mm.transform === undefined) Object.defineProperty(m, "transform", { get: () => mm._camera?.transform ?? mm.painter?.transform, configurable: true });
-      overlay.current = new MapboxOverlay({ interleaved: false, layers: [] }); m.addControl(overlay.current); setReady(true);
+      overlay.current = new MapboxOverlay({ interleaved: false, useDevicePixels: Math.min(window.devicePixelRatio || 1, 1.5), layers: [] }); m.addControl(overlay.current); setReady(true);
       m.touchZoomRotate.disableRotation();
     });
     m.on("click", () => propsRef.current.onSelect(null));
@@ -153,6 +163,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
 
   useEffect(() => {
     if (!flyTo || !map.current || !ready || !geometry) return;
+    setView("beach");
     const spot = propsRef.current.spots.find((s) => s.lon === flyTo.lon && s.lat === flyTo.lat);
     const b = (spot && geometry.beachViews[spot.id]) || [flyTo.lon - .006, flyTo.lat - .004, flyTo.lon + .006, flyTo.lat + .004];
     const wide = window.innerWidth >= 900, height = el.current?.clientHeight ?? window.innerHeight;
@@ -162,18 +173,19 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     });
   }, [flyTo, ready, geometry, drawerOpen]);
 
+  const swellPeriod = wavefield?.step.tp_s ?? 9;
   // L1 precompute per time step: streamlines (wind, swell) and ray fields (crests)
   useEffect(() => {
     if (!depth) return;
     const isOcean = (lat: number, lon: number) => (inGrid(depth, lat, lon) ? depthAt(depth, lat, lon) > 0 : !isLand(lat, lon));
-    const tp = spots.find((s) => s.tp !== null)?.tp ?? 9; tpRef.current = tp;
+    const tp = swellPeriod; tpRef.current = tp;
     windLines.current = windSea ? integrateStreamlines(windSea, FLOW_BBOX, isOcean, { seedsAcross: 40, stepM: 160, maxSteps: 40, seed: 3 }) : [];
     swellLines.current = swell ? integrateStreamlines(refractSwell(swell, depth, tp), FLOW_BBOX, isOcean, { seedsAcross: 28, stepM: 220, maxSteps: 80, seed: 11 }) : [];
     windComets.current = comets(windLines.current, LOOP.wind, TRAIL.wind); thin.current.key = -1;
     const cDeep = phaseSpeed(2000, tp);
     swellComets.current = comets(swellLines.current, LOOP.swell, TRAIL.swell, (lon, lat) => { if (!inGrid(depth, lat, lon)) return 1; const h = depthAt(depth, lat, lon); return h <= 0 ? 1 : Math.min(3, cDeep / phaseSpeed(h, tp)); });
 
-  }, [windSea, swell, spots, depth]);
+  }, [windSea, swell, depth, swellPeriod]);
 
   // Label collision: the selected break first, then by score; a label (with its callout) is shown only when its screen
   // rect does not overlap an already-placed one. Re-run on every camera move. Widths are estimated from the text
@@ -227,26 +239,38 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     if (!ready) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let last = 0, paused = performance.now();
+    let cachedLayers: Layer[] | null = null, cachedZoom = -1;
+    const samples: number[] = [];
+    const profiling = process.env.NODE_ENV !== "production" && new URLSearchParams(location.search).has("perf");
     const tick = () => {
       if (document.hidden) return;
-      raf.current = reduced.matches ? 0 : requestAnimationFrame(tick);
+      const animate = !reduced.matches && !animationPaused;
+      raf.current = animate ? requestAnimationFrame(tick) : 0;
       const now = performance.now();
-      if (!reduced.matches && now-last < 1000/30) return;
-      if (!reduced.matches) animationTime.current += Math.min(0.1, Math.max(0, (now-paused)/1000));
-      paused = now; last = now;
+      if (animate && now-last < 1000/30) return;
+      if (animate) animationTime.current += Math.min(0.1, Math.max(0, (now-paused)/1000));
+      paused = now; last = animate ? now - ((now-last) % (1000/30)) : now;
       const ov = overlay.current; if (!ov) return;
       const { ribbon: R, wind: Wf, spots: S, buoys: Bu, wavefield: WF, onHover: hov } = propsRef.current;
       const t = animationTime.current;
       const zoom = map.current?.getZoom() ?? 12;
       const keep = Math.round(Math.min(1, Math.pow(3, zoom - 11.5)) * 40) / 40;   // density follows zoom
       if (keep !== thin.current.key) thin.current = { key: keep, wind: windComets.current.filter((c) => c.rank < keep), swell: swellComets.current.filter((c) => c.rank < keep) };
-      const out: Layer[] = [];
+      let out: Layer[];
+      if (cachedLayers && cachedZoom === zoom) {
+        out = cachedLayers.map((layer) => layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
+          : layer.id === "groundswell" ? (layer as TripsLayer).clone({currentTime:(t*4.5)%LOOP.swell})
+          : layer.id === "wind-waves" ? (layer as TripsLayer).clone({currentTime:(t*12)%LOOP.wind}) : layer);
+      } else {
+      out = [];
       if (geometry) {
         out.push(new GeoJsonLayer({ id: "ocean-mask", data: geometry.ocean, operation: "mask", filled: true, stroked: false }));
         // The detailed coastline defines water independently of the coarse depth grid.
         // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
         out.push(new GeoJsonLayer({ id: "ocean-tint", data: geometry.ocean, filled: true, stroked: false,
           getFillColor: [12, 38, 49, 28] }));
+        out.push(new BitmapLayer({ id: "offshore-depth", ...oceanClip, image: `/data/${REGION_ID}/offshore-depth.png`,
+          bounds: geometry.offshoreBounds, _imageCoordinateSystem: "lnglat", textureParameters: { minFilter: "linear", magFilter: "linear" } }));
         out.push(new BitmapLayer({ id: "ocean-depth", ...oceanClip, image: `/data/${REGION_ID}/depth-display.png`,
           bounds: geometry.depthBounds, _imageCoordinateSystem: "lnglat",
           textureParameters: { minFilter: "linear", magFilter: "linear" } }));
@@ -258,7 +282,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       }
       const beforeId = "deck-anchor";
       // L1 groundswell: the Rolling Wavefronts shader over the backend wave field; particle trails only while no field is loaded
-      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: 1, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.08, opacity: 0.85, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: 20, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.025, opacity: 0.94, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
       else if (geometry && thin.current.swell.length) out.push(new TripsLayer({ id: "groundswell", beforeId, ...oceanClip, data: thin.current.swell,
         getPath: (d: Comet) => d.path, getTimestamps: (d: Comet) => d.times.map((t) => t + d.shift), getColor: () => { const c = groundswellColor(tpRef.current); return [c[0], c[1], c[2], 230]; }, updateTriggers: { getColor: tpRef.current },
         widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, trailLength: TRAIL.swell, currentTime: (t * 4.5) % LOOP.swell, fadeTrail: true, opacity: 0.9 }));
@@ -278,10 +302,10 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
           return [c[0],c[1],c[2],245];
         }),
         updateTriggers: { getColor: [Wf] }, widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, antialiasing: true }));
-      // L4 (above land): pulses on non-poor breaks (staggered per break, eased), buoy status dots, pickable spot targets
-      { const ph = (s: MapSpot) => (t / 2.6 + hash01(s.id)) % 1, ease = (p: number) => 1 - (1 - p) * (1 - p);
-        out.push(new ScatterplotLayer({ id: "pulses", beforeId: "deck-top", data: reduced.matches ? [] : S.filter((s) => s.id === propsRef.current.selectedId), getPosition: (s: MapSpot) => [s.lon, s.lat], radiusUnits: "meters", getRadius: (s: MapSpot) => 200 + 1000 * ease(ph(s)) * (s.hs_m / 2 + 0.5), stroked: true, filled: true,
-          getFillColor: (s: MapSpot) => { const c = hexToRgb(TIER[s.tier]); return [c[0], c[1], c[2], Math.round(36 * (1 - ph(s)))]; }, getLineColor: (s: MapSpot) => { const c = hexToRgb(TIER[s.tier]); return [c[0], c[1], c[2], Math.round(200 * (1 - ph(s)) ** 2)]; }, lineWidthUnits: "pixels", getLineWidth: 1.5, updateTriggers: { getRadius: t, getFillColor: t, getLineColor: t } })); }
+      // A stable selection ring avoids suggesting a physical wave or radar pulse.
+      out.push(new ScatterplotLayer({ id: "selection", data: S.filter((s) => s.id === selectedId),
+        getPosition: (s: MapSpot) => [s.lon,s.lat], radiusUnits: "pixels", getRadius: 20,
+        stroked: true, filled: false, getLineColor: [202,240,255,180], lineWidthUnits: "pixels", getLineWidth: 1.5 }));
       out.push(new ScatterplotLayer({ id: "buoys", beforeId: "deck-top", data: Bu, getPosition: (b: MapBuoy) => [b.lon, b.lat], radiusUnits: "pixels", getRadius: 5, stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: 1.5,
         getFillColor: (b: MapBuoy) => (b.ok ? [65, 199, 118, 230] : [156, 158, 161, 200]), getLineColor: [14, 32, 41, 255], pickable: true, updateTriggers: { getFillColor: [Bu] },
         onHover: (info) => { if (!info.object) { hov(null); return; } hov({ kind: "buoy", buoy: info.object as MapBuoy, x: info.x, y: info.y }); } }));
@@ -292,13 +316,46 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
           const ang = best && toward !== null ? Math.abs((((toward - best.properties.n) + 540) % 360) - 180) : null;
           const rt = best && toward !== null ? windTier(windAlignment(toward, best.properties.n), (w?.speed ?? 0) * 1.944) : null;
           hov({ kind: "spot", spot: s, x: info.x, y: info.y, ribbonAngle: ang, ribbonTier: rt }); } }));
+      cachedLayers = out; cachedZoom = zoom;
+      }
       ov.setProps({ layers: out });
+      if (profiling) {
+        samples.push(performance.now() - now);
+        if (samples.length === 120 && perfEl.current) {
+          const sorted = [...samples].sort((a,b) => a-b);
+          perfEl.current.hidden = false;
+          perfEl.current.textContent = `Layer update CPU: mean ${(samples.reduce((a,b)=>a+b,0)/120).toFixed(2)} ms · p95 ${sorted[113].toFixed(2)} ms (120 updates; excludes GPU)`;
+          samples.length = 0;
+        }
+      }
     };
     const resume = () => { cancelAnimationFrame(raf.current); paused = performance.now(); last = 0; if (!document.hidden) tick(); };
-    document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", resume);
+    const cameraChanged = () => { if (reduced.matches || animationPaused) tick(); };
+    document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
-    return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", resume); };
-  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys]);
+    return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
+  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused]);
 
-  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" /></div>;
+  const frame = (mode: "offshore" | "coast") => {
+    onOverview(); setView(mode);
+    const b = mode === "offshore" ? O : B;
+    map.current?.fitBounds([[b.west,b.south],[b.east,b.north]], { ...FIT,
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650 });
+  };
+  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" /><div className="nesurf-map-tools">
+      <div role="group" aria-label="Map view" className="nesurf-map-buttons">
+        <button aria-pressed={view === "offshore"} onClick={() => frame("offshore")}>Offshore</button>
+        <button aria-pressed={view === "coast"} onClick={() => frame("coast")}>Coast</button>
+        <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} onClick={() => setAnimationPaused((p)=>!p)}>{animationPaused ? "▶" : "Ⅱ"}</button>
+      </div>
+      <details className="nesurf-swell-key" open={legendOpen} onToggle={(e) => setLegendOpen(e.currentTarget.open)}>
+        <summary>Swell height · ft <span>Hs</span></summary>
+        <svg viewBox="0 0 220 28" role="img" aria-label="Crest width and color show significant swell height: 3, 6, 10 and 16 feet">
+          {[{ft:3,c:"#3dcdd7"},{ft:6,c:"#78e8ef"},{ft:10,c:"#a8ccff"},{ft:16,c:"#d3aeff"}].map(({ft,c},i) => <g key={ft} transform={`translate(${i*55},0)`}><line x1="3" x2="42" y1="6" y2="6" stroke={c} strokeWidth={1.1+1.04*Math.sqrt(ft)} strokeLinecap="round"/><text x="22" y="26" textAnchor="middle" fill="#d9e9f3" fontSize="11">{ft}{ft===16?"+":""}</text></g>)}
+        </svg>
+        <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Height field unavailable · direction trails"}</div>
+        <div className="nesurf-swell-note">{wavefield ? "Modeled primary swell · not surf face height" : "Direction trails do not encode wave height"}</div>
+        <div className="nesurf-swell-note">Animation 20× · representative crests</div>
+      </details>
+    </div><output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;
 }

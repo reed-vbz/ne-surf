@@ -44,16 +44,19 @@ export function byDay(points: ForecastPoint[]): Array<{ day: string; points: For
   const groups = new Map<string, ForecastPoint[]>();
   for (const p of points) {
     const k = dayKey.format(new Date(p.valid_time));
-    groups.set(k, [...(groups.get(k) ?? []), p]);
+    const group = groups.get(k);
+    if (group) group.push(p); else groups.set(k, [p]);
   }
   return [...groups.entries()].map(([day, pts]) => ({ day, points: pts, best: bestWindow(pts)! }));
 }
+
+const localHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
 
 /** The step used to draw the map layers for a day: the one nearest 12:00 New York time (today: nearest to now). */
 export function representativePoint(points: ForecastPoint[], day: string, todayKey: string): ForecastPoint | null {
   const pts = points.filter((p) => dayKey.format(new Date(p.valid_time)) === day);
   if (!pts.length) return null;
-  const noon = pts.find((p) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date(p.valid_time)) === "12");
+  const noon = pts.find((p) => localHour.format(new Date(p.valid_time)) === "12");
   const target = day === todayKey ? Date.now() : Date.parse((noon ?? pts[Math.floor(pts.length / 2)]).valid_time);
   return pts.reduce((b, p) => (Math.abs(Date.parse(p.valid_time) - target) < Math.abs(Date.parse(b.valid_time) - target) ? p : b), pts[0]);
 }

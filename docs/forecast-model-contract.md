@@ -1,6 +1,6 @@
 # Forecast and rendering contract
 
-Implementation version: 2. This is an empirical forecasting app, not a validated local surf model or navigation chart.
+Implementation version: 3. This is an empirical forecasting app, not a validated local surf model or navigation chart.
 
 ## Selected state and publication
 
@@ -12,7 +12,9 @@ The publisher retains data commits and atomically advances `manifest.json`. Ever
 
 ## Wave physics
 
-The regional field solves a monotone eikonal approximation with metric `(dy, dx)` spacing and phased inflow boundaries. Disconnected water has no injected energy. Empirical attenuation is integrated along local upstream characteristics; no global sorted-cell cumulative loss is used. Linear dispersion supplies phase/group velocities, shoaling and a depth cap. Texture encoding reserves zero for land/unreachable cells and rejects travel times beyond the encoding range. The shader reconstructs decoded data, antialiases crests and suppresses unresolved frequencies. This is a single primary-swell visualization: it does not resolve spectral diffraction, reflection, currents or ray focusing.
+The domain extends offshore to −69.45° W. Coastal 3″ CRM and regional 0.02° CRM overlap over 3 km in water deeper than 30 m; the original shallow cells and land mask are preserved. One variance-averaged regional height and energy-weighted representative period/direction force the current field. It is not a spatial boundary spectrum.
+
+The regional field solves a monotone eikonal approximation with metric `(dy, dx)` spacing and phased inflow boundaries. Disconnected water has no injected energy. JONSWAP bottom friction, `Cb σ² / (g² sinh²(kh))` with default `Cb = 0.038 m²/s³`, is integrated along local upstream characteristics at group speed. Seabed orbital influence decays exponentially in deep water. This coefficient is not locally calibrated; no global sorted-cell cumulative loss is used. See [SWAN technical documentation, Eq. 2.59](https://swanmodel.sourceforge.io/download/zip/swantech.pdf). Linear dispersion supplies phase/group velocities, shoaling and a depth cap. Texture encoding reserves zero for land/unreachable cells and rejects travel times beyond the encoding range. The shader reconstructs decoded data, antialiases crests and suppresses unresolved frequencies. This is a single primary-swell visualization: it does not resolve spectral diffraction, reflection, currents or ray focusing.
 
 Spot height uses period-dependent empirical transfers weighted by each partition's usable variance. Transfer factors share total offshore height so splitting an equal-period system does not increase the resulting estimate. Bottom slope informs shape, not a surveyed reef-depth model. Tides use supplied hourly predictions where available. Existing local orientation/exposure preferences remain provisional. A rounded estimate is shown instead of inventing a set-height range.
 
@@ -28,12 +30,12 @@ Surrogate checkpoints require matching geometry/teacher versions, finite held-ou
 
 The published ocean polygon is the common render mask for depth, crests and particle trails. It is derived from detailed OSM coastline ways with mapped beach areas excluded, independently of the coarse CRM depth grid. Deck's standalone overlay is used so its mask effect executes. A separate coastline omits the bounding-box edge; that edge is drawn as a dashed coverage limit. Ribbon paths follow the same polygon and retain bends within each at-most-100 m segment; 100 m describes **segment length**, not offshore width. Continuous depth shading fades near shore to reveal beach imagery. This is mapped high-water geometry, not a surveyed waterline matched to the satellite image's tide. See [shoreline display](shoreline-display.md) for provenance and regeneration.
 
-The map marker layer stays above the ocean canvas. The dock scrolls horizontally on phones; charts expand into native modal dialogs. Hour selection works with keyboard and touch. Hidden drawers are inert. Contrast preferences persist locally; reduced-motion and hidden-tab states pause animation. Selected-spot pulses are the only pulses.
+The map marker layer stays above the ocean canvas. The dock scrolls horizontally on phones; charts expand into native modal dialogs. Hour selection works with keyboard and touch. Hidden drawers are inert. Contrast preferences persist locally; reduced-motion and hidden-tab states pause animation. Selection uses a stable ring. Offshore/Coast buttons frame the region, with the drawer initially closed; a spot opens its forecast. The height key collapses on phones. Animation is 20×, with representative crests; their color and width show local modeled swell Hs, not surf-face height.
 
 ## Validation and release
 
 Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `cd workers && .venv/bin/python -m unittest discover -s tests`. The optional PINN tests require the `pinn` dependency extra. After ingestion, run `python -m nesurf.validate_cache` before publication. CI performs the worker tests and cache checks before publishing.
 
-First release should run a full ingestion to create version-2 textures and the retained manifest. Until then, legacy publication fallback is commit-pinned and incompatible textures are omitted. Existing data-branch history will grow; an immutable object store with an explicit retention policy is the long-term storage path.
+First release should create version-3 textures and the retained manifest. The ingestion workflow regenerates fields on either a new model cycle or a solver-version change, including buoy-only runs. Until then, legacy publication fallback is commit-pinned and incompatible textures are omitted. Existing data-branch history will grow; an immutable object store with an explicit retention policy is the long-term storage path.
 
 Still requiring external evidence: chart/survey review of reef depth and shoreline/orientation; held-out storm and local face-height observations by spot/lead/period band; validated calibration transfer; real SWAN target/holdout runs; predictive-alert false-alarm/miss calibration. Do not enable confident notifications or claim these scientific validations are complete based on unit tests.

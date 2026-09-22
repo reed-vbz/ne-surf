@@ -32,6 +32,7 @@ from PIL import Image
 from scipy import ndimage
 
 from .common import REPO_ROOT
+from .offshore import extend_depth, DOMAIN
 
 G = 9.81
 GRID = REPO_ROOT / "public" / "data" / "nh" / "depth.json"
@@ -39,17 +40,18 @@ OUT = REPO_ROOT / "public" / "cache" / "wavefield"
 WW3 = REPO_ROOT / "public" / "cache" / "ww3"
 STRIDE = 2            # 2 CRM cells → ≈180 m texture cells (480 × 390 for the region)
 DEPTH_SIGMA = 1.0     # Gaussian smoothing of the depth field (cells) before the speed map: no stair-steps along contours
-T_SCALE = 0.25        # seconds per 16-bit unit (max ≈ 4.5 h of travel)
+T_SCALE = 0.5         # seconds per 16-bit unit (max ≈ 9.1 h across the offshore domain)
 H_MAX = 10.0          # metres at B = 255
 GAMMA = 0.78          # depth-limited breaking H / h
-CF = 0.012            # empirical energy damping velocity (m/s); rate = CF / depth, not a validated Collins coefficient
+C_B = 0.038           # JONSWAP bottom friction coefficient, m²/s³ (SWAN technical documentation Eq. 2.59)
+SOLVER_VERSION = 3
 
 
 def load_depth():
     import base64
     j = json.loads(GRID.read_text())
     a = np.frombuffer(base64.b64decode(j["data_b64"]), dtype="<u2").reshape(j["nlat"], j["nlon"]).astype(float) / 10.0
-    return a, j["lat0"], j["lon0"], j["res"]
+    return extend_depth(a, j["lat0"], j["lon0"], j["res"]), j["lat0"], j["lon0"], j["res"]
 
 
 def phase_speed(h, T):
@@ -164,8 +166,20 @@ def path_integral(t: np.ndarray, weight: np.ndarray, water: np.ndarray, spacing,
     return out
 
 
+def bottom_friction_rate(depth, T):
+    """Energy damping rate (1/s): Cb σ² / [g² sinh²(kh)].
+
+    JONSWAP formulation from SWAN technical documentation Eq. 2.59. The
+    seabed-orbital term tends exponentially to zero in deep water. The default
+    coefficient is a model assumption, not a regional calibration.
+    """
+    _, k = phase_speed(depth, T)
+    kh = np.clip(k*np.maximum(depth,.05),1e-6,50)
+    return C_B*(2*math.pi/T)**2/(G*G*np.sinh(kh)**2)
+
+
 def wave_height(depth: np.ndarray, water: np.ndarray, t: np.ndarray, H0: float, T: float, res_m, sources=None) -> np.ndarray:
-    """Linear shoaling plus empirical path-local friction and a depth-limited cap.
+    """Linear shoaling plus JONSWAP path-local friction and a depth-limited cap.
 
     This monochromatic approximation does not model spectral transfer, reflection or diffraction.
     """
@@ -174,7 +188,7 @@ def wave_height(depth: np.ndarray, water: np.ndarray, t: np.ndarray, H0: float, 
     wet = water & np.isfinite(t)
     c, _ = phase_speed(depth, T)
     # Travel time follows phase; energy travels at group speed. Convert dt_phase to dt_group.
-    weight = np.where(wet & (depth < 1.56*T*T*1.5), CF * c / np.maximum(cg, 1e-3) / np.maximum(depth, 1.0), 0.0)
+    weight = np.where(wet, bottom_friction_rate(depth,T) * c / np.maximum(cg, 1e-3), 0.0)
     loss = path_integral(t, weight, wet, res_m, sources)
     H = H0 * ks * np.exp(-0.5 * loss)  # E ∝ H²
     return np.where(wet, np.minimum(H, GAMMA * np.maximum(depth, 0.05)), 0.0)
@@ -195,10 +209,14 @@ def boundary_conditions(step: dict, index: dict, water: np.ndarray, lat0: float,
             hs = F.get("swell1_hs", F["hs"])[k]; tp = F.get("swell1_tp", F["tp"])[k]; dp = F.get("swell1_dp", F["dp"])[k]
             if hs is None or tp is None or dp is None: hs, tp, dp = F["hs"][k], F["tp"][k], F["dp"][k]
             if hs is None or tp is None or dp is None: continue
+            if not all(math.isfinite(v) for v in (hs,tp,dp)) or hs < 0 or tp <= 0: continue
             vals.append((hs, tp, dp))
     if not vals: return None
-    a = np.array(vals); hs = float(a[:, 0].mean()); tp = float(np.median(a[:, 1]))
-    r = np.radians(a[:, 2]); dp = float(math.degrees(math.atan2(np.sin(r).mean(), np.cos(r).mean())) % 360)
+    a = np.array(vals); energy = a[:,0]**2
+    hs = float(np.sqrt(energy.mean()))  # Hs² is proportional to spectral variance
+    weights = energy if energy.sum() > 0 else np.ones(len(a))
+    tp = float(np.average(a[:,1],weights=weights))  # representative period, not a spectral peak reconstruction
+    r = np.radians(a[:,2]); dp = float(math.degrees(math.atan2(np.dot(np.sin(r),weights),np.dot(np.cos(r),weights))) % 360)
     return hs, max(3.0, tp), dp
 
 
@@ -222,6 +240,19 @@ def encode(t: np.ndarray, H: np.ndarray, sdf: np.ndarray) -> np.ndarray:
 
 
 def main() -> int:
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--if-needed',action='store_true',help='Reuse a complete cache with the current cycle, domain and physics')
+    args=parser.parse_args()
+    index = json.loads((WW3 / "index.json").read_text())
+    if args.if_needed and (OUT/'index.json').exists():
+        old=json.loads((OUT/'index.json').read_text())
+        if (old.get('solver_version')==SOLVER_VERSION and old.get('domain_version')==1
+            and old.get('cycle')==index['cycle'] and old.get('generated_at')==index.get('generated_at')
+            and old.get('steps') and (OUT/'geometry.png').exists()
+            and all((OUT/st['file']).exists() for st in old['steps'])):
+            print('Current wavefield cache is complete; reusing it')
+            return 0
     depth_full, lat0, lon0, res = load_depth()
     depth = depth_full[::STRIDE, ::STRIDE]; water = depth > 0
     res_deg = res * STRIDE; res_m = metric_spacing(res_deg, lat0 + (depth.shape[0] - 1) * res_deg / 2)
@@ -237,6 +268,8 @@ def main() -> int:
         if not bc: continue
         hs, tp, dp = bc
         t = travel_time(depth, water, tp, dp, res_m)
+        if np.nanmax(t) > 65535*T_SCALE:
+            raise ValueError("Travel time exceeds texture capacity; do not publish clipped wavefields")
         H = wave_height(depth, water, t, hs, tp, res_m, inflow_mask(water, dp))
         rgba = encode(t, H, sdf)
         name = f"f{st['hour']:03d}.png"
@@ -245,7 +278,8 @@ def main() -> int:
                       "omega": round(2 * math.pi / tp, 5), "t_max_s": round(float(np.nanmax(t[water])), 1)})
         print(f"{name}: swell {hs:.2f} m @ {tp:.1f} s from {dp:.0f}°, travel ≤ {np.nanmax(t[water]) / 60:.0f} min, H ≤ {H.max():.2f} m", flush=True)
     (OUT / "index.json").write_text(json.dumps({
-        "cycle": index["cycle"], "generated_at": index.get("generated_at"), "solver_version": 2, "source": "WW3 primary swell; metric eikonal, empirical path-local friction, linear shoaling and depth cap; not a validated surf-height model",
+        "cycle": index["cycle"], "generated_at": index.get("generated_at"), "solver_version": SOLVER_VERSION, "source": "WW3 primary swell (bulk fallback); variance-averaged Hs and energy-weighted period/direction; spatially uniform boundary; metric eikonal, JONSWAP bottom friction, shoaling, depth cap; not validated surf height",
+        "domain_version": 1, "bathymetry": DOMAIN["offshore_depth_source"],
         "bounds": [lon0 - res_deg/2, lat0 - res_deg/2, lon0 + (depth.shape[1] - 0.5) * res_deg, lat0 + (depth.shape[0] - 0.5) * res_deg], "shape": [depth.shape[0], depth.shape[1]], "res_deg": res_deg,
         "encoding": {"t_scale_s": T_SCALE, "h_max_m": H_MAX, "land": "t == 0", "rows": "north first", "geometry": {"file": "geometry.png", "sdf_offset_m": 8192, "depth_scale_m": 2}},
         "steps": steps}, indent=0))

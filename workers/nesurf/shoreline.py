@@ -23,7 +23,8 @@ from .common import REPO_ROOT, load_spots
 from .depth_contours import measured_surface, build as build_contours
 from .shoreline_traces import apply_traces
 
-BOUNDS = (-70.85, 42.8, -70.2, 43.6)
+from .offshore import DOMAIN
+BOUNDS = tuple(DOMAIN[k] for k in ("west","south","east","north"))
 OUT = REPO_ROOT / 'public/data/nh'
 BEACH_TYPES = {'beach', 'sand', 'shingle'}
 

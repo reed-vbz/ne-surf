@@ -42,4 +42,5 @@ class DataTest(unittest.TestCase):
             line=shape(f['geometry'])
             self.assertLess(line.difference(coast_band).length,1e-7)
             self.assertLessEqual(f['properties']['length_m'],100.00001)
-            self.assertTrue(box(-70.85,42.8,-70.2,43.6).contains(line))
+            from nesurf.offshore import DOMAIN
+            self.assertTrue(box(*(DOMAIN[k] for k in ("west","south","east","north"))).contains(line))

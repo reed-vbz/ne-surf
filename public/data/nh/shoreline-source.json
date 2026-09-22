@@ -11,14 +11,14 @@
   "bounds": [
     -70.85,
     42.8,
-    -70.2,
+    -69.45,
     43.6
   ],
   "coast_ways": 184,
-  "beach_areas": 772,
+  "beach_areas": 773,
   "incomplete_beach_area_ids_in_state_extracts": [
     39283293
   ],
   "coastline_definition": "Mapped mean high-water springs with beach cutouts; reviewed imagery waterline overrides in shoreline-traces.geojson",
-  "ocean_sha256": "ae2a45694749407c7884d298835b17ade91545b2c17118406812f73d55656a62"
+  "ocean_sha256": "e949cada30a3c6cf00766d483bd3d7d3a8d3e18ada4eb3d13b215e8f629c3911"
 }
