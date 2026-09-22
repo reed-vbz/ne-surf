@@ -18,7 +18,7 @@ import { bilinearField, windVectorField } from "@/lib/overlays";
 import { faceLabel, forecastTime } from "@/lib/display";
 import { BAND_LABEL } from "@/lib/quality/score";
 import { assessWind } from "@/lib/quality";
-import { REGION_BBOX, inRegion, loadDepth, loadRibbon, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import { OCEAN_BBOX, REGION_BBOX, inRegion, loadDepth, loadRibbon, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import { SPOTS } from "@/lib/spots";
 import type { FlowField } from "@/lib/streamlines";
 import { useForecastData } from "@/lib/useForecastData";
@@ -81,7 +81,7 @@ function PageInner() {
 
   useEffect(() => {
     let live = true;
-    loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 ? index : null); });
+    loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 && index.domain_version === OCEAN_BBOX.version ? index : null); });
     return () => { live = false; };
   }, [data.base, data.ww3?.index.cycle]);
 
@@ -103,7 +103,7 @@ function PageInner() {
   const hoverIso = activeTime !== null ? hours.find((h) => h.t === activeTime)?.iso ?? null : null;
   const mapTime = hoverIso ?? daily[0]?.rep?.valid_time ?? null;
   const gridKey = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|${mapTime}`;
-  const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${mapTime}`;
+  const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|${mapTime}`;
   const ww3Step = loadedFor === gridKey ? ww3StepData : null;
   const hrrrStep = loadedFor === gridKey ? hrrrStepData : null;
   const wavefield = wavefieldFor === fieldKey ? wavefieldData : null;
@@ -119,8 +119,8 @@ function PageInner() {
     if (!wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
     const st = atTime(wfIndex.steps, mapTime, 90); if (!st) return;
     Promise.all([
-      loadWavefieldImage(st.file, data.base, wfIndex.cycle),
-      wfIndex.encoding.geometry ? loadWavefieldImage(wfIndex.encoding.geometry.file, data.base, wfIndex.cycle) : Promise.resolve(null),
+      loadWavefieldImage(st.file, data.base, wfIndex.cycle, wfIndex.source_hash),
+      wfIndex.encoding.geometry ? loadWavefieldImage(wfIndex.encoding.geometry.file, data.base, wfIndex.cycle, wfIndex.source_hash) : Promise.resolve(null),
     ]).then(([image, geometry]) => {
       if (!live) { image?.close(); geometry?.close(); return; }
       const valid = image && image.height === wfIndex.shape[0] && image.width === wfIndex.shape[1]

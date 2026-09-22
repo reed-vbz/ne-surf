@@ -64,11 +64,14 @@ class WavefieldTest(unittest.TestCase):
     def test_offshore_extension_preserves_shallows_and_inland_mask(self):
         from nesurf.offshore import extend_depth, DOMAIN
         coastal=np.tile([0.,2.,5.,10.,20.,40.],(5,1))
-        out=extend_depth(coastal,43.,-70.85,.01)
-        np.testing.assert_array_equal(out[:,:5],coastal[:,:5])
-        self.assertGreater(out.shape[1],coastal.shape[1])
-        self.assertGreater(out[:, -2].min(),30.)
-        self.assertAlmostEqual(-70.85+(out.shape[1]-1)*.01,DOMAIN['east'])
+        out,lat,lon,res=extend_depth(coastal,43.,-70.85,.01)
+        y,x=round((43.-lat)/res),round((-70.85-lon)/res)
+        np.testing.assert_array_equal(out[y:y+5,x:x+5],coastal[:,:5])
+        self.assertLess(lat,43.);self.assertLess(lon,-70.85)
+        self.assertAlmostEqual(lon+(out.shape[1]-1)*res,DOMAIN['east'])
+        self.assertAlmostEqual(lat+(out.shape[0]-1)*res,DOMAIN['north'])
+        for la,lo in [(42.4,-70.4),(42.7,-69.3),(43.7,-69.0)]:
+            self.assertGreater(out[round((la-lat)/res),round((lo-lon)/res)],0)
     def test_long_swell_shoals_then_breaks_over_a_reef(self):
         from unittest.mock import patch
         depths=np.tile(np.linspace(.1,100,200),(10,1)); wet=depths>0; sources=inflow_mask(wet,90)

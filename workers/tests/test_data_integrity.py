@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 import numpy as np
-from shapely.geometry import shape,box
+from shapely.geometry import shape,box,LineString
+from shapely.strtree import STRtree
 from shapely.ops import unary_union
 from nesurf.common import write_json,REPO_ROOT
 from nesurf.fetch_ndbc import build_buoy,parse_data_spec
@@ -37,10 +38,17 @@ class DataTest(unittest.TestCase):
         ocean=unary_union([shape(f['geometry']) for f in json.loads((root/'ocean.geojson').read_text())['features']])
         fs=json.loads((root/'ribbon.geojson').read_text())['features']
         self.assertGreater(len(fs),100)
-        coast_band=ocean.boundary.buffer(1e-8)
+        boundary=ocean.boundary
+        lines=list(boundary.geoms) if hasattr(boundary,'geoms') else [boundary]
+        pieces=[]
+        for part in lines:
+            coords=list(part.coords)
+            pieces.extend(LineString(coords[i:i+17]) for i in range(0,len(coords)-1,16))
+        tree=STRtree(pieces)
         for f in fs:
             line=shape(f['geometry'])
-            self.assertLess(line.difference(coast_band).length,1e-7)
+            nearby=unary_union([pieces[i] for i in tree.query(line.buffer(1e-8))])
+            self.assertLess(line.difference(nearby.buffer(1e-8)).length,1e-7)
             self.assertLessEqual(f['properties']['length_m'],100.00001)
             from nesurf.offshore import DOMAIN
             self.assertTrue(box(*(DOMAIN[k] for k in ("west","south","east","north"))).contains(line))

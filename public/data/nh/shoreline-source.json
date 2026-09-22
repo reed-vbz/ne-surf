@@ -9,16 +9,16 @@
     "massachusetts-latest.osm.pbf": "2026-09-21T20:21:51Z"
   },
   "bounds": [
-    -70.85,
-    42.8,
-    -69.45,
-    43.6
+    -71.25,
+    42.0,
+    -68.25,
+    44.0
   ],
-  "coast_ways": 184,
-  "beach_areas": 773,
+  "coast_ways": 3295,
+  "beach_areas": 4469,
   "incomplete_beach_area_ids_in_state_extracts": [
     39283293
   ],
   "coastline_definition": "Mapped mean high-water springs with beach cutouts; reviewed imagery waterline overrides in shoreline-traces.geojson",
-  "ocean_sha256": "e949cada30a3c6cf00766d483bd3d7d3a8d3e18ada4eb3d13b215e8f629c3911"
+  "ocean_sha256": "d68c08fcdc2f33694a39ce535dcd228b87015ecb57013022b46a256940e9c7a6"
 }

@@ -30,8 +30,8 @@ def load_depth(stride: int = STRIDE):
 
 
 def source_fingerprint():
-    return hashlib.sha256(b''.join((ROOT/p).read_bytes() for p in
-        ('public/data/nh/depth.json','data/bathy-grid.json','data/ocean-domain.json'))).hexdigest()
+    from nesurf.offshore import source_fingerprint as bathymetry_fingerprint
+    return bathymetry_fingerprint()
 
 
 def signed_distance(water: np.ndarray, res_m: float) -> np.ndarray:

@@ -26,3 +26,17 @@ it("retries failed image downloads and refuses traversal paths", async () => {
   expect(await loadWavefieldImage("f000.png")).toBeNull();expect(await loadWavefieldImage("f000.png")).not.toBeNull();
   expect(await loadWavefieldImage("../secrets")).toBeNull();expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it("refreshes changed geometry without changing the forecast cycle query", async () => {
+  const fetcher=vi.fn(async (url: string) => ({ok:url.startsWith("/cache/"),blob:async()=>new Blob(["png"])}));
+  vi.stubGlobal("fetch",fetcher);
+  vi.stubGlobal("createImageBitmap",vi.fn(async()=>({width:2,height:2,close:vi.fn()})));
+  const {loadWavefieldImage}=await import("../wavefield");
+  const cycle="2026-09-22T00:00:00Z";
+  await loadWavefieldImage("f000.png","/cache",cycle,"old-domain");
+  await loadWavefieldImage("f000.png","/cache",cycle,"new-domain");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  const url=new URL(fetcher.mock.calls[1][0] as unknown as string,"http://localhost");
+  expect(url.searchParams.get("cycle")).toBe(cycle);
+  expect(url.searchParams.get("revision")).toBe("new-domain");
+});

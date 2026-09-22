@@ -4,6 +4,8 @@
  */
 import oceanDomain from "@/data/ocean-domain.json";
 export const OCEAN_BBOX = oceanDomain;
+/** Camera framing is inset from the model edges, so the approach remains visible. */
+export const OFFSHORE_VIEW_BBOX = oceanDomain.overview;
 export const REGION_BBOX = { south: 42.8, north: 43.6, west: -70.85, east: -70.2 };
 export const REGION_ID = "nh";
 export const inRegion = (lat: number, lon: number) => lat >= REGION_BBOX.south && lat <= REGION_BBOX.north && lon >= REGION_BBOX.west && lon <= REGION_BBOX.east;
@@ -35,4 +37,4 @@ export function tileAround(g: DepthGrid, lat: number, lon: number) {
 }
 
 export interface RibbonFeature { type: "Feature"; id: number; geometry: { type: "LineString"; coordinates: [number, number][] }; properties: { n: number; e: number; m: [number, number] } }
-export const loadRibbon = () => fetch(`/data/${REGION_ID}/ribbon.geojson`).then((r) => r.json()) as Promise<{ features: RibbonFeature[] }>;
+export const loadRibbon = () => fetch(`/data/${REGION_ID}/ribbon-spots.geojson`).then((r) => r.json()) as Promise<{ features: RibbonFeature[] }>;

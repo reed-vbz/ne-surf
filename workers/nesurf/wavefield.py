@@ -32,13 +32,13 @@ from PIL import Image
 from scipy import ndimage
 
 from .common import REPO_ROOT
-from .offshore import extend_depth, DOMAIN
+from .offshore import extend_depth, DOMAIN, source_fingerprint
 
 G = 9.81
 GRID = REPO_ROOT / "public" / "data" / "nh" / "depth.json"
 OUT = REPO_ROOT / "public" / "cache" / "wavefield"
 WW3 = REPO_ROOT / "public" / "cache" / "ww3"
-STRIDE = 2            # 2 CRM cells → ≈180 m texture cells (480 × 390 for the region)
+STRIDE = 2            # 2 CRM cells → ≈185 m north/south; retain coastal computational resolution
 DEPTH_SIGMA = 1.0     # Gaussian smoothing of the depth field (cells) before the speed map: no stair-steps along contours
 T_SCALE = 0.5         # seconds per 16-bit unit (max ≈ 9.1 h across the offshore domain)
 H_MAX = 10.0          # metres at B = 255
@@ -51,7 +51,7 @@ def load_depth():
     import base64
     j = json.loads(GRID.read_text())
     a = np.frombuffer(base64.b64decode(j["data_b64"]), dtype="<u2").reshape(j["nlat"], j["nlon"]).astype(float) / 10.0
-    return extend_depth(a, j["lat0"], j["lon0"], j["res"]), j["lat0"], j["lon0"], j["res"]
+    return extend_depth(a, j["lat0"], j["lon0"], j["res"])
 
 
 def phase_speed(h, T):
@@ -239,18 +239,49 @@ def encode(t: np.ndarray, H: np.ndarray, sdf: np.ndarray) -> np.ndarray:
     return rgba
 
 
+def _init_field_worker(depth, water, sdf, spacing, out):
+    global _FIELD_GEOMETRY
+    _FIELD_GEOMETRY=(depth,water,sdf,spacing,out)
+
+
+def _solve_step(task):
+    st,(hs,tp,dp)=task
+    depth,water,sdf,spacing,out=_FIELD_GEOMETRY
+    t=travel_time(depth,water,tp,dp,spacing)
+    maximum=float(np.nanmax(t))
+    if maximum > 65535*T_SCALE:
+        raise ValueError("Travel time exceeds texture capacity; do not publish clipped wavefields")
+    h=wave_height(depth,water,t,hs,tp,spacing,inflow_mask(water,dp))
+    name=f"f{st['hour']:03d}.png"
+    Image.fromarray(encode(t,h,sdf)[::-1]).save(out/name,optimize=True)
+    print(f"{name}: swell {hs:.2f} m @ {tp:.1f} s from {dp:.0f}°, travel ≤ {maximum/60:.0f} min, H ≤ {h.max():.2f} m",flush=True)
+    return {"hour":st["hour"],"valid_time":st["valid_time"],"file":name,"hs0_m":round(hs,2),
+            "tp_s":round(tp,1),"dir_from_deg":round(dp,1),"omega":round(2*math.pi/tp,5),"t_max_s":round(maximum,1)}
+
+
+def cache_is_current(old, index, out, fingerprint):
+    return (old.get('solver_version')==SOLVER_VERSION
+        and old.get('domain_version')==DOMAIN['version'] and old.get('source_hash')==fingerprint
+        and old.get('cycle')==index['cycle'] and old.get('generated_at')==index.get('generated_at')
+        and bool(old.get('steps'))
+        and {s['valid_time'] for s in old['steps']}=={s['valid_time'] for s in index['steps']}
+        and (out/'geometry.png').exists()
+        and all((out/s['file']).exists() for s in old['steps']))
+
+
 def main() -> int:
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--if-needed',action='store_true',help='Reuse a complete cache with the current cycle, domain and physics')
+    parser.add_argument('--output',type=Path,default=OUT,help='Stage a complete field before replacing a served cache')
+    parser.add_argument('--jobs',type=int,choices=range(1,5),default=2,help='Independent forecast workers (1–4)')
     args=parser.parse_args()
+    out=args.output
+    fingerprint=source_fingerprint()
     index = json.loads((WW3 / "index.json").read_text())
-    if args.if_needed and (OUT/'index.json').exists():
-        old=json.loads((OUT/'index.json').read_text())
-        if (old.get('solver_version')==SOLVER_VERSION and old.get('domain_version')==1
-            and old.get('cycle')==index['cycle'] and old.get('generated_at')==index.get('generated_at')
-            and old.get('steps') and (OUT/'geometry.png').exists()
-            and all((OUT/st['file']).exists() for st in old['steps'])):
+    if args.if_needed and (out/'index.json').exists():
+        old=json.loads((out/'index.json').read_text())
+        if cache_is_current(old,index,out,fingerprint):
             print('Current wavefield cache is complete; reusing it')
             return 0
     depth_full, lat0, lon0, res = load_depth()
@@ -258,32 +289,29 @@ def main() -> int:
     res_deg = res * STRIDE; res_m = metric_spacing(res_deg, lat0 + (depth.shape[0] - 1) * res_deg / 2)
     sdf = sdf_metres(water, res_m)
     index = json.loads((WW3 / "index.json").read_text())
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.save(OUT / "sdf.npy", sdf.astype(np.float32)); np.save(OUT / "depth.npy", depth.astype(np.float32))
-    Image.fromarray(encode_geometry(sdf, depth)[::-1], "RGBA").save(OUT / "geometry.png", optimize=True)
-    steps = []
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / "sdf.npy", sdf.astype(np.float32)); np.save(out / "depth.npy", depth.astype(np.float32))
+    Image.fromarray(encode_geometry(sdf, depth)[::-1], "RGBA").save(out / "geometry.png", optimize=True)
+    tasks=[]
     for st in index["steps"]:
-        step = json.loads((WW3 / st["file"]).read_text())
-        bc = boundary_conditions(step, index, water, lat0, lon0, res_deg, depth.shape)
-        if not bc: continue
-        hs, tp, dp = bc
-        t = travel_time(depth, water, tp, dp, res_m)
-        if np.nanmax(t) > 65535*T_SCALE:
-            raise ValueError("Travel time exceeds texture capacity; do not publish clipped wavefields")
-        H = wave_height(depth, water, t, hs, tp, res_m, inflow_mask(water, dp))
-        rgba = encode(t, H, sdf)
-        name = f"f{st['hour']:03d}.png"
-        Image.fromarray(rgba[::-1], "RGBA").save(OUT / name, optimize=True)      # row 0 = north for the texture
-        steps.append({"hour": st["hour"], "valid_time": st["valid_time"], "file": name, "hs0_m": round(hs, 2), "tp_s": round(tp, 1), "dir_from_deg": round(dp, 1),
-                      "omega": round(2 * math.pi / tp, 5), "t_max_s": round(float(np.nanmax(t[water])), 1)})
-        print(f"{name}: swell {hs:.2f} m @ {tp:.1f} s from {dp:.0f}°, travel ≤ {np.nanmax(t[water]) / 60:.0f} min, H ≤ {H.max():.2f} m", flush=True)
-    (OUT / "index.json").write_text(json.dumps({
+        step=json.loads((WW3/st["file"]).read_text())
+        bc=boundary_conditions(step,index,water,lat0,lon0,res_deg,depth.shape)
+        if bc: tasks.append((st,bc))
+    if not tasks: raise ValueError("No valid swell boundary conditions")
+    # Independent forecast hours share immutable geometry; two processes bound
+    # generation time without increasing the browser's rendering workload.
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+    with ProcessPoolExecutor(max_workers=args.jobs,mp_context=get_context('spawn'),
+            initializer=_init_field_worker,initargs=(depth,water,sdf,res_m,out)) as pool:
+        steps=list(pool.map(_solve_step,tasks))
+    (out / "index.json").write_text(json.dumps({
         "cycle": index["cycle"], "generated_at": index.get("generated_at"), "solver_version": SOLVER_VERSION, "source": "WW3 primary swell (bulk fallback); variance-averaged Hs and energy-weighted period/direction; spatially uniform boundary; metric eikonal, JONSWAP bottom friction, shoaling, depth cap; not validated surf height",
-        "domain_version": 1, "bathymetry": DOMAIN["offshore_depth_source"],
+        "domain_version": DOMAIN["version"], "source_hash": fingerprint, "bathymetry": DOMAIN["offshore_depth_source"],
         "bounds": [lon0 - res_deg/2, lat0 - res_deg/2, lon0 + (depth.shape[1] - 0.5) * res_deg, lat0 + (depth.shape[0] - 0.5) * res_deg], "shape": [depth.shape[0], depth.shape[1]], "res_deg": res_deg,
         "encoding": {"t_scale_s": T_SCALE, "h_max_m": H_MAX, "land": "t == 0", "rows": "north first", "geometry": {"file": "geometry.png", "sdf_offset_m": 8192, "depth_scale_m": 2}},
         "steps": steps}, indent=0))
-    print(f"wrote {len(steps)} wavefield textures to {OUT}")
+    print(f"wrote {len(steps)} wavefield textures to {out}")
     return 0
 
 

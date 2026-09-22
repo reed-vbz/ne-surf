@@ -6,7 +6,7 @@
 import { CACHE_BASE, loadJson } from "./cache";
 
 export interface WavefieldStep { hour: number; valid_time: string; file: string; hs0_m: number; tp_s: number; dir_from_deg: number; omega: number; t_max_s: number }
-export interface WavefieldIndex { cycle: string; solver_version?: number; bounds: [number, number, number, number]; shape: [number, number]; res_deg: number; encoding: { t_scale_s: number; h_max_m: number; geometry?: { file: string; sdf_offset_m: number; depth_scale_m: number } }; steps: WavefieldStep[] }
+export interface WavefieldIndex { cycle: string; solver_version?: number; domain_version?: number; source_hash?: string; bounds: [number, number, number, number]; shape: [number, number]; res_deg: number; encoding: { t_scale_s: number; h_max_m: number; geometry?: { file: string; sdf_offset_m: number; depth_scale_m: number } }; steps: WavefieldStep[] }
 export interface Wavefield { image: ImageBitmap; geometry: ImageBitmap | null; bounds: [number, number, number, number]; omega: number; tScale: number; hMax: number; step: WavefieldStep }
 
 /** Live PINN API when configured (NEXT_PUBLIC_PINN_API), else the published cache. */
@@ -31,9 +31,12 @@ export const loadWavefieldIndex = async (base = CACHE_BASE) => {
 // Cache compressed blobs only. Each caller owns its decoded bitmap and closes
 // it on replacement; evicting a shared ImageBitmap could invalidate a live layer.
 const images = new Map<string, Promise<Blob | null>>();
-export async function loadWavefieldImage(file: string, base = CACHE_BASE, cycle?: string): Promise<ImageBitmap | null> {
+export async function loadWavefieldImage(file: string, base = CACHE_BASE, cycle?: string, revision?: string): Promise<ImageBitmap | null> {
   if (!/^(?:f\d+|geometry)\.png$/.test(file)) return null;
-  const url = `${fieldBase(base)}/${file}${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ""}`;
+  const query=new URLSearchParams();
+  if (cycle) query.set("cycle",cycle);
+  if (revision) query.set("revision",revision);
+  const url = `${fieldBase(base)}/${file}${query.size ? `?${query}` : ""}`;
   let request = images.get(url);
   if (!request) {
     request = fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(20000) })

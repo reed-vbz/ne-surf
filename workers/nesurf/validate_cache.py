@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image
 from .common import CACHE_DIR
 from .wavefield import SOLVER_VERSION
+from .offshore import DOMAIN, source_fingerprint
 
 def validate(root: Path = CACHE_DIR):
     read=lambda p:json.loads((root/p).read_text())
@@ -25,7 +26,13 @@ def validate(root: Path = CACHE_DIR):
                 assert all(v is None or math.isfinite(v) for v in xs),f'{model}/{p}: nonfinite {key}'
     wi=read('ww3/index.json');wf=read('wavefield/index.json')
     assert wf['cycle']==wi['cycle'] and wf['solver_version']==SOLVER_VERSION
-    assert {x['valid_time'] for x in wf['steps']} <= {x['valid_time'] for x in wi['steps']}
+    assert wf.get('domain_version')==DOMAIN['version'] and wf.get('source_hash')==source_fingerprint(), 'stale wavefield geometry'
+    assert {x['valid_time'] for x in wf['steps']} == {x['valid_time'] for x in wi['steps']}, 'incomplete wavefield hours'
+    w,s,e,n=wf['bounds'];r=wf['res_deg']
+    assert abs(w-DOMAIN['west']) <= r and abs(e-DOMAIN['east']) <= r
+    assert abs(s-DOMAIN['south']) <= r and abs(n-DOMAIN['north']) <= r
+    with Image.open(root/'wavefield'/wf['encoding']['geometry']['file']) as image:
+        assert image.mode=='RGBA' and image.size==tuple(wf['shape'][::-1])
     for st in wf['steps']:
         with Image.open(root/'wavefield'/st['file']) as image:
             assert image.mode=='RGBA' and image.size==tuple(wf['shape'][::-1])

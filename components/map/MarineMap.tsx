@@ -16,7 +16,7 @@ import type { FeatureCollection } from "geojson";
 import type { Color, Layer } from "@deck.gl/core";
 import { useEffect, useRef, useState } from "react";
 import { ramp, ribbonColor, windAlignment, windTier, TIER, type Tier } from "@/lib/colors";
-import { OCEAN_BBOX, REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import { OFFSHORE_VIEW_BBOX, OCEAN_BBOX, REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import { isLand } from "@/lib/overlays";
 import { phaseSpeed } from "@/lib/refraction";
 import type { FlowField, Streamline } from "@/lib/streamlines";
@@ -34,8 +34,9 @@ interface Props {
 
 const B = REGION_BBOX;
 const O = OCEAN_BBOX;
-const BOUNDS: LngLatBoundsLike = [[O.west, O.south], [O.east, O.north]];
-const FIT = { padding: { top: 120, bottom: 216, left: 8, right: 8 } };
+const V = OFFSHORE_VIEW_BBOX;
+const BOUNDS: LngLatBoundsLike = [[V.west, V.south], [V.east, V.north]];
+const FIT = { padding: { top: 120, bottom: 184, left: 8, right: 8 } };
 const maskExtension = new MaskExtension();
 const contourCollision = new CollisionFilterExtension();
 const oceanClip = { extensions: [maskExtension], maskId: "ocean-mask", maskByInstance: false };
@@ -45,7 +46,6 @@ const STYLE: StyleSpecification = {
   sources: {
     esri: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' },
     region: { type: "vector", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
-    coverage: { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[B.west,B.south],[B.east,B.south],[B.east,B.north],[B.west,B.north],[B.west,B.south]] } } },
     dem: { type: "raster-dem", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}-dem/{z}/{x}/{y}.png`], tileSize: 256, encoding: "mapbox", minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
   },
 
@@ -61,7 +61,6 @@ const STYLE: StyleSpecification = {
     { id: "deck-anchor", type: "background", paint: { "background-opacity": 0 } },   // L1 + L2 (deck.gl) interleave before this
     // Satellite land stays visible. Only the shared wind ribbon strokes the coast.
     { id: "land-fill", type: "fill", source: "region", "source-layer": "land", paint: { "fill-color": LAND, "fill-opacity": 0, "fill-antialias": true } },
-    { id: "coverage", type: "line", source: "coverage", paint: { "line-color": "#9fb1bc", "line-dasharray": [3, 4], "line-width": 1, "line-opacity": 0.55 } },
     { id: "deck-top", type: "background", paint: { "background-opacity": 0 } },      // L4 deck layers interleave before this
   ],
 };
@@ -69,7 +68,7 @@ setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 
 const pin = (tier: Tier, state: string) => `<svg width="22" height="28" viewBox="0 0 22 28"><path d="M11 0 C5 0 0 4.8 0 10.8 C0 18.5 11 28 11 28 C11 28 22 18.5 22 10.8 C22 4.8 17 0 11 0 Z" fill="${TIER[tier]}" stroke="#0e2029" stroke-width="1.5"/><text x="11" y="14.5" text-anchor="middle" font-family="Barlow, sans-serif" font-size="8" font-weight="800" fill="#0e2029">${state}</text></svg>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
-const FLOW_BBOX = { south: B.south - 0.15, north: B.north + 0.15, west: B.west - 0.15, east: O.east + 0.15 };   // physics runs a little past the tile bbox so comets never stop on a hard line
+const FLOW_BBOX = { south: O.south - 0.15, north: O.north + 0.15, west: O.west - 0.15, east: O.east + 0.15 };   // physics runs a little past the tile bbox so comets never stop on a hard line
 const LOOP = { wind: 30, swell: 52 };   // points between particle heads on one streamline
 const TRAIL = { wind: 5, swell: 14 };   // wind waves: short fast dashes · groundswell: longer smooth trails
 const GS_STOPS: Array<[number, string]> = [[6, "#7FF6FF"], [9, "#00E5FF"], [12, "#2F8CFF"], [16, "#3B4CFF"]];   // groundswell trail colour by period: cyan (short) → blue (long)
@@ -127,12 +126,12 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   const swellComets = useRef<Comet[]>([]);
   const thin = useRef({ key: -1, wind: [] as Comet[], swell: [] as Comet[] });
   const tpRef = useRef(9);
-  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; depthBounds: [number, number, number, number]; offshoreBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]>; shorePaths: ShorePath[]; contours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
+  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; offshoreBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]>; shorePaths: ShorePath[]; contours: DepthContour[]; regionalContours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
   useEffect(() => {
     let live = true;
-    const read = async (file: string) => { const r = await fetch(`/data/${REGION_ID}/${file}`); if (!r.ok) throw Error(file); return r.json(); };
-    Promise.all([read("ocean.geojson"), read("depth-display.json"), read("beach-views.json"), read("ribbon-paths.geojson"), read("depth-contours.geojson"), read("offshore-depth.json")]).then(([ocean, display, beachViews, paths, contours, offshore]) => {
-      if (live) setGeometry({ ocean, depthBounds: display.bounds, offshoreBounds: offshore.bounds, beachViews, shorePaths: paths.features, contours: contours.features,
+    const read = async (file: string) => { const r = await fetch(`/data/${REGION_ID}/${file}?v=${O.version}`); if (!r.ok) throw Error(file); return r.json(); };
+    Promise.all([read("ocean-mask.geojson"), read("beach-views.json"), read("ribbon-paths.geojson"), read("depth-contours.geojson"), read("offshore-depth.json"), read("offshore-contours.geojson").catch(() => ({ features: [] }))]).then(([ocean, beachViews, paths, contours, offshore, regionalContours]) => {
+      if (live) setGeometry({ ocean, offshoreBounds: offshore.bounds, beachViews, shorePaths: paths.features, contours: contours.features, regionalContours: regionalContours.features,
         contourLabels: contours.features.filter((f: DepthContour) => f.properties.label) });
     }).catch(() => {});
     return () => { live = false; };
@@ -272,11 +271,12 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
         // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
         out.push(new GeoJsonLayer({ id: "ocean-tint", data: geometry.ocean, filled: true, stroked: false,
           getFillColor: [12, 38, 49, 28] }));
-        out.push(new BitmapLayer({ id: "offshore-depth", ...oceanClip, image: `/data/${REGION_ID}/offshore-depth.png`,
+        out.push(new BitmapLayer({ id: "offshore-depth", ...oceanClip, image: `/data/${REGION_ID}/offshore-depth.png?v=${O.version}`,
           bounds: geometry.offshoreBounds, _imageCoordinateSystem: "lnglat", textureParameters: { minFilter: "linear", magFilter: "linear" } }));
-        out.push(new BitmapLayer({ id: "ocean-depth", ...oceanClip, image: `/data/${REGION_ID}/depth-display.png`,
-          bounds: geometry.depthBounds, _imageCoordinateSystem: "lnglat",
-          textureParameters: { minFilter: "linear", magFilter: "linear" } }));
+        out.push(new PathLayer<DepthContour>({ id: "regional-depth-contours", ...oceanClip, data: geometry.regionalContours,
+          getPath: (f) => f.geometry.coordinates, getColor: [106,157,178,100], getWidth: 1,
+          widthUnits: "pixels", capRounded: true, jointRounded: true, antialiasing: true,
+          opacity: Math.min(.65, Math.max(0, (zoom-7)/2)) }));
         // Actual depth isolines, not polygon outlines: never double-stroke adjacent bands.
         out.push(new PathLayer<DepthContour>({ id: "depth-contours", ...oceanClip, data: geometry.contours,
           getPath: (f) => f.geometry.coordinates, getColor: (f) => f.properties.major ? [126, 179, 192, 205] : [93, 151, 173, 150],
@@ -341,7 +341,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
 
   const frame = (mode: "offshore" | "coast") => {
     onOverview(); setView(mode);
-    const b = mode === "offshore" ? O : B;
+    const b = mode === "offshore" ? V : B;
     map.current?.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     map.current?.fitBounds([[b.west,b.south],[b.east,b.north]], { ...FIT,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650 });
@@ -360,6 +360,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
         <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Height field unavailable · direction trails"}</div>
         <div className="nesurf-swell-note">{wavefield ? "Modeled primary swell · not surf face height" : "Direction trails do not encode wave height"}</div>
         <div className="nesurf-swell-note">Animation 20× · representative crests</div>
+        <div className="nesurf-swell-note">Regional depth outside the detailed coast</div>
       </details>
     </div><output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;
 }

@@ -1,1 +1,14 @@
-{"west":-70.85,"south":42.8,"east":-69.45,"north":43.6,"offshore_depth_source":"NOAA CRM, regional 0.02 degree grid; coastal 3 arc-second CRM retained inside original domain"}
+{
+  "west": -71.25,
+  "south": 42.0,
+  "east": -68.25,
+  "north": 44.0,
+  "offshore_depth_source": "NOAA CRM, regional 0.02 degree grid; coastal 3 arc-second CRM retained inside original domain",
+  "version": 2,
+  "overview": {
+    "west": -71.1,
+    "south": 42.65,
+    "east": -69.55,
+    "north": 43.6
+  }
+}

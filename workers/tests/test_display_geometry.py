@@ -49,4 +49,4 @@ class DisplayGeometryTest(unittest.TestCase):
         for f in features:
             self.assertEqual(len(f['geometry']['coordinates']),len(f['properties']['normals']))
         ocean=unary_union([shape(f['geometry']) for f in json.loads((root/'ocean.geojson').read_text())['features']])
-        self.assertLess(coast.difference(ocean.boundary.buffer(1e-9)).length,1e-8)
+        self.assertLess(coast.difference(ocean.boundary.intersection(local.buffer(1e-7)).buffer(1e-9)).length,1e-8)

@@ -36,7 +36,9 @@ def ocean_from_coastlines(lines, domain):
     if not cells:
         raise ValueError('Coastline does not partition the display domain')
     used = unary_union([p.boundary for p in cells])
-    if coast.difference(used.buffer(1e-9)).length > 1e-7:
+    # Polygonization reuses the noded coastline coordinates exactly. Buffering
+    # every boundary creates millions of unnecessary arcs on the wider coast.
+    if coast.difference(used).length > 1e-7:
         raise ValueError('Unclosed coastline inside domain; supply complete adjoining extracts')
     tree = STRtree(lines)
     wet = []
@@ -171,6 +173,8 @@ def build(paths, root=OUT):
     from .coastal_geometry import build as build_ribbon
     build_ribbon(root)
     depth_image(root)
+    from .display_tiles import build as build_display_tiles
+    build_display_tiles(root)
 
 
 if __name__=='__main__':
