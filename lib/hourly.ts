@@ -2,8 +2,9 @@
 import type { TideStation } from "./cache";
 import { tierFor, type Tier } from "./colors";
 import type { ForecastPoint } from "./forecast";
+import type { ScoreBreakdown } from "./quality/types";
 
-export interface HourPoint { iso: string; t: number; hour: number; faceFt: number; tp: number | null; dp: number | null; windKts: number | null; windFrom: number | null; score: number; tier: Tier }
+export interface HourPoint { iso: string; t: number; hour: number; faceFt: number; tp: number | null; dp: number | null; windKts: number | null; windFrom: number | null; score: number; tier: Tier; nearshore: ScoreBreakdown["nearshore"] }
 const NY = "America/New_York";
 const partsFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit" });
 
@@ -26,7 +27,7 @@ export function hourlySeries(points: ForecastPoint[], dayKey: string): HourPoint
   const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
   return points.filter((p) => dayFmt.format(new Date(p.valid_time)) === dayKey && p.result.available !== false).map((p) => ({
     iso: p.valid_time, t: Date.parse(p.valid_time), hour: Number(partsFmt.formatToParts(new Date(p.valid_time)).find((x) => x.type === "hour")?.value) % 24,
-    faceFt: p.result.face_ft, tp: p.result.dominant?.tp ?? null, dp: p.result.dominant?.dp ?? null,
+    faceFt: p.result.face_ft, tp: p.result.dominant?.tp ?? null, dp: p.result.dominant?.dp ?? null, nearshore: p.result.nearshore,
     windKts: p.cond.wind?.speed_kts ?? null, windFrom: p.cond.wind?.dir_from_deg ?? null, score: p.result.score, tier: tierFor(p.result.score),
   }));
 }

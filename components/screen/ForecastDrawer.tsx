@@ -76,7 +76,7 @@ export default function ForecastDrawer({ open, onClose, spotName, tier, dayLabel
                   onChange={(e) => onPickTime(hours[Number(e.target.value)]?.t ?? null)} style={{ display: "block", width: "100%", height: 32 }} />
               </label>
               <div style={{ fontSize: 12 }}>Quality {cur ? `${Math.round(cur.score)}/100` : "unavailable"} · estimated, not locally validated</div>
-              {cur && cur.faceFt >= 0.5 && <div style={{ borderRadius: 12, background: "linear-gradient(180deg, rgba(0,229,255,.06), rgba(11,25,44,.35))", border: "1px solid rgba(255,255,255,.08)", padding: "4px 6px 2px" }}><WaveAvatar faceFt={cur.faceFt} tpS={cur.tp} wind={windAt(cur)} width={320} /></div>}
+              {cur && <div style={{ borderRadius: 12, background: "linear-gradient(180deg, rgba(54,121,145,.12), rgba(8,24,39,.75))", border: "1px solid rgba(155,206,219,.12)", overflow: "hidden" }}><WaveAvatar faceFt={cur.faceFt} tpS={cur.tp} wind={windAt(cur)} windKts={cur.windKts} nearshore={cur.nearshore} /></div>}
               <Row title="Estimated face height" value={cur ? faceLabel(cur.faceFt) : "—"}>
                 <path d={`${path(hours.map((p) => [xT(p.t), 54 - (p.faceFt / maxFace) * 50]))} L${xT(hours[hours.length - 1].t)},54 L${xT(hours[0].t)},54 Z`} fill="#00E5FF" fillOpacity={0.18} />
                 <path d={path(hours.map((p) => [xT(p.t), 54 - (p.faceFt / maxFace) * 50]))} fill="none" stroke="#00E5FF" strokeWidth={1.8} strokeLinejoin="round" />
