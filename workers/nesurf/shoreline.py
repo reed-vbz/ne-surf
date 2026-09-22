@@ -7,7 +7,6 @@ The NOAA depth grid remains unchanged: display geometry is not surveyed depth.
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 import math
@@ -21,6 +20,8 @@ from shapely.ops import polygonize, unary_union, transform
 from shapely.strtree import STRtree
 
 from .common import REPO_ROOT, load_spots
+from .depth_contours import measured_surface, build as build_contours
+from .shoreline_traces import apply_traces
 
 BOUNDS = (-70.85, 42.8, -70.2, 43.6)
 OUT = REPO_ROOT / 'public/data/nh'
@@ -93,24 +94,27 @@ def depth_image(root=OUT):
     convolution avoids zero-valued land depressing adjacent measurements. Alpha fades over
     90–360 m of the coarse grid so satellite sand/rock detail remains visible near shore.
     """
-    j = json.loads((root/'depth.json').read_text())
-    depth = np.frombuffer(base64.b64decode(j['data_b64']), dtype='<u2').reshape(j['nlat'], j['nlon']) / 10.
-    wet = depth > 0
-    weights = ndimage.gaussian_filter(wet.astype(float), 1.0)
-    smooth = ndimage.gaussian_filter(depth, 1.0) / np.maximum(weights, 1e-6)
+    j, wet, smooth = measured_surface(root)
     stops = np.array([0, 2, 5, 10, 20, 40, 80, 150])
     colors = ['387477','2E666F','235665','1A4659','13384C','102C40','0D2234','091725']
     rgb = np.array([[int(c[i:i+2],16) for i in (0,2,4)] for c in colors])
-    rgba = np.zeros((*depth.shape,4),np.uint8)
-    for channel in range(3): rgba[...,channel] = np.interp(smooth,stops,rgb[:,channel]).round().astype(np.uint8)
+    rgba = np.zeros((*smooth.shape,4),np.uint8)
     dy=j['res']*111320; dx=dy*math.cos(math.radians(j['lat0']+j['nlat']*j['res']/2))
+    # Illuminate the measured seabed slopes. Display-only vertical exaggeration
+    # brings out shoals without changing the underlying depth or forecast grid.
+    gy,gx = np.gradient(smooth,dy,dx)
+    gx,gy = gx*14,gy*14
+    illumination = (0.46*gx-0.46*gy+0.76)/np.sqrt(1+gx*gx+gy*gy)
+    relief = np.clip(1+(illumination-0.76)*1.4,0.65,1.3)
+    for channel in range(3): rgba[...,channel] = np.clip(np.interp(smooth,stops,rgb[:,channel])*relief,0,255).round().astype(np.uint8)
     distance=ndimage.distance_transform_edt(wet,sampling=(dy,dx))
     fade=np.clip((distance-90)/270,0,1);fade=fade*fade*(3-2*fade)
     rgba[...,3]=np.round(225*fade*wet).astype(np.uint8)
     Image.fromarray(rgba[::-1]).save(root/'depth-display.png',optimize=True)
     bounds=[j['lon0']-j['res']/2,j['lat0']-j['res']/2,
             j['lon0']+(j['nlon']-.5)*j['res'],j['lat0']+(j['nlat']-.5)*j['res']]
-    (root/'depth-display.json').write_text(json.dumps({'bounds':bounds,'source':'NOAA CRM; display interpolation only; shore fringe transparent'}))
+    (root/'depth-display.json').write_text(json.dumps({'bounds':bounds,'source':'NOAA CRM; display interpolation and shaded relief only; shore fringe transparent'}))
+    if (root/'ocean.geojson').exists(): build_contours(root)
 
 
 def beach_views(beach, spots):
@@ -143,6 +147,7 @@ def build(paths, root=OUT):
     ocean=ocean_from_coastlines(lines,domain)
     beach=unary_union(beaches).intersection(domain)
     ocean=exclude_beaches(ocean,beach,domain)
+    ocean=apply_traces(ocean,root)
     assert ocean.contains(Point(-70.3,43.2)), 'Offshore control point must remain water'
     assert not ocean.contains(Point(-70.8,43.0)), 'Inland control point must remain land'
     def write(name,geometry):
@@ -159,7 +164,7 @@ def build(paths, root=OUT):
         'download_base':'https://download.geofabrik.de/north-america/us/',
         'timestamps':timestamps,'bounds':BOUNDS,'coast_ways':len(lines),'beach_areas':len(beaches),
         'incomplete_beach_area_ids_in_state_extracts':skipped,
-        'coastline_definition':'Mapped mean high-water springs; mapped beaches excluded from overlay',
+        'coastline_definition':'Mapped mean high-water springs with beach cutouts; reviewed imagery waterline overrides in shoreline-traces.geojson',
         'ocean_sha256':hashlib.sha256((root/'ocean.geojson').read_bytes()).hexdigest(),
     },indent=2))
     from .coastal_geometry import build as build_ribbon

@@ -19,6 +19,6 @@
   "incomplete_beach_area_ids_in_state_extracts": [
     39283293
   ],
-  "coastline_definition": "Mapped mean high-water springs; mapped beaches excluded from overlay",
-  "ocean_sha256": "add882744450d7b50ea8311c9ce66a861d5a37dc759e2892a977e631661275b3"
+  "coastline_definition": "Mapped mean high-water springs with beach cutouts; reviewed imagery waterline overrides in shoreline-traces.geojson",
+  "ocean_sha256": "ae2a45694749407c7884d298835b17ade91545b2c17118406812f73d55656a62"
 }

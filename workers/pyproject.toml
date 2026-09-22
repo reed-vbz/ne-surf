@@ -16,6 +16,7 @@ dependencies = [
     "scikit-fmm>=2024.05",
     "mapbox-vector-tile>=2.0",
     "shapely>=2.0",
+    "contourpy>=1.3",
 ]
 
 [project.optional-dependencies]
