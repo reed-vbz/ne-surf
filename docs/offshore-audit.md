@@ -8,7 +8,7 @@ Local review only. No deployment or push. Audited against local baseline `f745b2
 
 | Verified defect | Implemented correction |
 |---|---|
-| The original domain ended at `east: -70.2`; zooming out could not reveal additional wave data. | Extended ocean geometry and the propagation grid to −69.45° W, approximately 61 km farther east at 43.2° N. Default Offshore framing shows the approach; Coast and spot framing retain beach access. |
+| The original domain ended at `east: -70.2`; zooming out could not reveal additional wave data. | Extended ocean geometry and the propagation grid to −69.45° W, approximately 61 km farther east at 43.2° N. Default Offshore framing shows the approach; Coast and spot framing retain beach access. Camera padding is cleared before reframing, so returning from a drawer does not shrink the region a second time. |
 | The shader used `clamp(hs / 1.5, 0.0, 1.0)`: height styling saturated above 1.5 m. | Fixed height-to-width/color encoding in feet, using the local packed Hs field. Crests retain travel-time refraction and tighten with local phase speed; shallower breaking cells receive a foam highlight. A visible legend separates Hs from surf-face estimates. |
 | A desktop drawer obscured much of the offshore area; the whole drawer body handled `onPointerDown={onMove}`. | Drawer starts closed, opens on selecting a beach, and uses its explicit slider for time changes. Illustration clicks no longer scrub time. Added pause and responsive, collapsible height key. |
 
@@ -39,6 +39,7 @@ Decoded ImageBitmaps have explicit ownership and are closed on replacement or ca
 ### Still limited by data and model scope
 
 - The map is a monochromatic eikonal approximation with a spatially uniform boundary. It does not solve spectral interactions, diffraction, reflection, currents or ray focusing. A fuller model would solve the spectral action balance, as described in the [SWAN introduction](https://swanmodel.sourceforge.io/online_doc/swantech/node1.html).
+- Configured swell windows can zero out a spot while swell exists offshore. For example, `data/spots.json` gives Gooch’s a 140–220° window; E/ESE input outside that window is rejected. The UI can consequently say Flat. That is a model exposure assumption, not a flat-ocean observation; these windows need local validation before treating zeros as reliable.
 - Spot face-height and quality estimates remain empirical. Unit tests protect partition variance, period-dependent transfer and wind alignment, but cannot establish local forecast accuracy. Reef/bar surveys, tide-aware depth and held-out local observations are still needed.
 - Buoy calibration code deliberately retains `validated: False` for bulk-only fits. Applying that ratio to every swell partition and beach would assert an unvalidated transfer; the audit did not enable it.
 - OSM/beach polygons and the reviewed imagery trace are not an instantaneous tidal waterline. Only the reviewed trace has image-specific alignment evidence.

@@ -154,7 +154,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       m.touchZoomRotate.disableRotation();
     });
     m.on("click", () => propsRef.current.onSelect(null));
-    m.on("movestart", () => propsRef.current.onHover(null));
+    m.on("movestart", (event) => { propsRef.current.onHover(null); if (event.originalEvent) setView("custom"); });
     map.current = m;
     if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap }).__map = m;
     const mk = markers.current;
@@ -167,6 +167,9 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     const spot = propsRef.current.spots.find((s) => s.lon === flyTo.lon && s.lat === flyTo.lat);
     const b = (spot && geometry.beachViews[spot.id]) || [flyTo.lon - .006, flyTo.lat - .004, flyTo.lon + .006, flyTo.lat + .004];
     const wide = window.innerWidth >= 900, height = el.current?.clientHeight ?? window.innerHeight;
+    // MapLibre adds existing camera padding to fit padding; clear prior drawer
+    // offsets before framing a different area.
+    map.current.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     map.current.fitBounds([[b[0], b[1]], [b[2], b[3]]], {
       maxZoom: 14.2, padding: { top: 140, bottom: !wide && drawerOpen ? Math.max(216, height * .64) : 216, left: 30, right: wide && drawerOpen ? 420 : 30 },
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 750,
@@ -339,6 +342,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   const frame = (mode: "offshore" | "coast") => {
     onOverview(); setView(mode);
     const b = mode === "offshore" ? O : B;
+    map.current?.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     map.current?.fitBounds([[b.west,b.south],[b.east,b.north]], { ...FIT,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650 });
   };
