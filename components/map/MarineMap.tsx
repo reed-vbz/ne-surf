@@ -18,7 +18,7 @@ import type { FeatureCollection } from "geojson";
 import type { Color, Layer } from "@deck.gl/core";
 import { useEffect, useRef, useState } from "react";
 import { ramp, ribbonColor, windAlignment, windTier, TIER, type Tier } from "@/lib/colors";
-import { OFFSHORE_VIEW_BBOX, OCEAN_BBOX, REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import { OCEAN_BBOX, REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import { isLand } from "@/lib/overlays";
 import { phaseSpeed } from "@/lib/refraction";
 import type { FlowField, Streamline } from "@/lib/streamlines";
@@ -36,8 +36,7 @@ interface Props {
 
 const B = REGION_BBOX;
 const O = OCEAN_BBOX;
-const V = OFFSHORE_VIEW_BBOX;
-const BOUNDS: LngLatBoundsLike = [[V.west, V.south], [V.east, V.north]];
+const BOUNDS: LngLatBoundsLike = [[-74.5, 40], [-63.5, 45.5]];
 const FIT = { padding: { top: 120, bottom: 64, left: 8, right: 8 } };
 const maskExtension = new MaskExtension();
 const contourCollision = new CollisionFilterExtension();
@@ -144,7 +143,7 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[O.west, O.south], [O.east, O.north]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT} · Depth NOAA CRM · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` } });
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT} · Depth NOAA CRM · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` } });
     // Set the minimum from the constrained fit, never from an arbitrary zoom.
     let framing = false;
     const fitRegion = () => {
@@ -214,7 +213,9 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
   const layoutLabels = () => {
     const m = map.current; if (!m) return;
     const { spots: S, selectedId: sel } = propsRef.current;
-    const order = [...S].sort((a, b) => (a.id === sel ? -1 : b.id === sel ? 1 : b.score - a.score));
+    const visibleSpots = S.filter(s => m.getZoom() >= 7.5 || s.id === (sel ?? "wells-me"));
+    for (const s of S) { const marker = markers.current.get(s.id); if (marker) marker.getElement().style.display = visibleSpots.includes(s) ? "" : "none"; }
+    const order = [...visibleSpots].sort((a, b) => (a.id === sel ? -1 : b.id === sel ? 1 : b.score - a.score));
     const kept: Array<[number, number, number, number]> = [];
     const hits = (r: [number, number, number, number]) => kept.some((k) => r[0] < k[2] && r[2] > k[0] && r[1] < k[3] && r[3] > k[1]);
     const at = new Map(order.map((s) => [s.id, m.project([s.lon, s.lat])]));
@@ -287,10 +288,11 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
       if (geometry) {
         out.push(new GeoJsonLayer({ id: "ocean-mask", data: geometry.ocean, operation: "mask", filled: true, stroked: false }));
         {
-          out.push(new GeoJsonLayer({id:"terrain-land-base",...oceanClip,maskInverted:true,filled:true,stroked:false,getFillColor:[230,235,225,255],data:{type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[[[O.west,O.south],[O.east,O.south],[O.east,O.north],[O.west,O.north],[O.west,O.south]]]}}}));
-          out.push(...terrainLayers("ocean-mask", true));
+          out.push(new GeoJsonLayer({id:"terrain-land-mask",data:"/data/terrain/coastal-land.geojson",operation:"mask",filled:true,stroked:false}));
+          out.push(new GeoJsonLayer({id:"terrain-land-base",data:"/data/terrain/coastal-land.geojson",filled:true,stroked:false,getFillColor:[230,235,225,255]}));
+          out.push(...terrainLayers("terrain-land-mask"));
           out.push(new GeoJsonLayer({id:"terrain-borders", data:"/data/terrain/borders.geojson", filled:false, stroked:true,getLineColor:[103,120,114,150],getLineWidth:1,lineWidthUnits:"pixels"}));
-          out.push(new TextLayer<{name:string;position:[number,number]}>({id:"terrain-towns",data:"/data/terrain/towns.json",extensions:[contourCollision],getPosition:d=>d.position,getText:d=>d.name,getSize:12,getColor:[53,76,74,255],background:true,getBackgroundColor:[238,242,232,210],backgroundPadding:[3,2],fontFamily:"Arial, sans-serif",pickable:false}));
+          out.push(new TextLayer<{name:string;position:[number,number];minZoom:number}>({id:"terrain-towns",data:"/data/terrain/towns.json",extensions:[contourCollision],getPosition:d=>d.position,getText:d=>zoom>=d.minZoom?d.name:"",updateTriggers:{getText:zoom},getSize:12,getColor:[53,76,74,255],background:true,getBackgroundColor:[238,242,232,210],backgroundPadding:[3,2],fontFamily:"Arial, sans-serif",pickable:false}));
         }
         // The detailed coastline defines water independently of the coarse depth grid.
         // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
@@ -365,21 +367,21 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
   return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
 <div className="nesurf-map-tools">
       <div role="group" aria-label="Map view" className="nesurf-map-buttons">
-        <button aria-pressed={view === "offshore"} onClick={frame}>Fit region</button>
+        <button aria-pressed={view === "offshore"} onClick={frame}>New England</button>
         <button aria-label="Zoom in on New England" onClick={() => map.current?.zoomIn({duration: 250})}>+</button>
         <button aria-label="Zoom out to region" disabled={view === "offshore"} onClick={() => map.current?.zoomOut({duration: 250})}>−</button>
         <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} onClick={() => setAnimationPaused((p)=>!p)}>{animationPaused ? "▶" : "Ⅱ"}</button>
       </div>
       <details className="nesurf-swell-key" open={legendOpen} onToggle={(e) => setLegendOpen(e.currentTarget.open)}>
         <summary>Swell height · ft <span>Hs</span></summary>
-        <div className="nesurf-swell-note">Region framed · scroll or pinch to zoom</div>
+        <div className="nesurf-swell-note">New England · scroll or pinch to zoom</div>
         <svg viewBox="0 0 220 28" role="img" aria-label="Crest width and color show significant swell height: 3, 6, 10 and 16 feet">
           {[{ft:3,c:"#3dcdd7"},{ft:6,c:"#78e8ef"},{ft:10,c:"#a8ccff"},{ft:16,c:"#d3aeff"}].map(({ft,c},i) => <g key={ft} transform={`translate(${i*55},0)`}><line x1="3" x2="42" y1="6" y2="6" stroke={c} strokeWidth={1.1+1.04*Math.sqrt(ft)} strokeLinecap="round"/><text x="22" y="26" textAnchor="middle" fill="#d9e9f3" fontSize="11">{ft}{ft===16?"+":""}</text></g>)}
         </svg>
         <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Height field unavailable · direction trails"}</div>
         <div className="nesurf-swell-note">{wavefield ? "Modeled primary swell · not surf face height" : "Direction trails do not encode wave height"}</div>
         <div className="nesurf-swell-note">Animation 20× · representative crests</div>
-        <div className="nesurf-swell-note">Regional depth outside the detailed coast</div>
+        <div className="nesurf-swell-note">Swell and seabed detail cover the coastal model area</div>
       </details>
     </div><output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;
 }
