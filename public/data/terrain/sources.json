@@ -1,0 +1,10 @@
+{
+  "towns": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson",
+  "borders": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_1_states_provinces_lines.geojson",
+  "license": "Natural Earth public domain",
+  "elevation": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer",
+  "contours": "USGS Preset 10ft Contour Interval; zoom 13+",
+  "purpose": "Land cartography only, not bathymetry or forecast data",
+  "land": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_land.geojson",
+  "land_note": "1:10 million cartographic coastline clipped to regional surroundings; not a surveyed tide-dependent waterline"
+}

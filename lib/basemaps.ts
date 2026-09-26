@@ -11,3 +11,5 @@ export const USGS_TOPO_SOURCE: RasterSourceSpecification = {
   maxzoom: 16,
   attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS The National Map</a>',
 };
+
+export const TERRAIN_CREDIT = '<a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> · <a href="https://www.naturalearthdata.com/">Natural Earth</a>';

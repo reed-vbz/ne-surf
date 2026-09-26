@@ -1,12 +1,13 @@
 "use client";
-/** Satellite basemap plus a standalone deck canvas with a shared ocean mask.
+/** Terrain or satellite basemap plus a standalone deck canvas with a shared ocean mask.
  * Depth, wavefronts and particle fragments are clipped by the published ocean polygon.
  * The ribbon follows the polygon boundary; pins sit above the deck canvas.
  */
 import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
-import { USGS_TOPO_SOURCE } from "@/lib/basemaps";
+import { terrainLayers } from "./TerrainLayers";
+import { TERRAIN_CREDIT } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { BitmapLayer, GeoJsonLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { TripsLayer } from "@deck.gl/geo-layers";
@@ -41,20 +42,18 @@ const FIT = { padding: { top: 120, bottom: 64, left: 8, right: 8 } };
 const maskExtension = new MaskExtension();
 const contourCollision = new CollisionFilterExtension();
 const oceanClip = { extensions: [maskExtension], maskId: "ocean-mask", maskByInstance: false };
-const LAND = "#1a2a33";
+const LAND = "#e6ebe1";
 const STYLE: StyleSpecification = {
   version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    "usgs-topo": { ...USGS_TOPO_SOURCE, attribution: `${USGS_TOPO_SOURCE.attribution} · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` },
     esri: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' },
     region: { type: "vector", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
     dem: { type: "raster-dem", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}-dem/{z}/{x}/{y}.png`], tileSize: 256, encoding: "mapbox", minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
   },
 
   layers: [
-    { id: "bg", type: "background", paint: { "background-color": LAND } },
+    { id: "bg", type: "background", paint: { "background-color": "#142c3b" } },
     { id: "esri", type: "raster", source: "esri", layout: { visibility: "none" }, paint: { "raster-saturation": -0.3, "raster-brightness-max": 0.75 } },
-    { id: "usgs-topo", type: "raster", source: "usgs-topo", paint: { "raster-fade-duration": 200 } },
     // L0 — ocean floor: data-driven on the isobath polygon's min_depth
     { id: "bathy", type: "fill", source: "region", "source-layer": "bathy", paint: {
       "fill-color": ["interpolate", ["linear"], ["get", "min_depth"], 0, "#387477", 2, "#2E666F", 5, "#235665", 10, "#1A4659", 20, "#13384C", 40, "#102C40", 80, "#0D2234", 150, "#091725"],
@@ -114,12 +113,11 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   const overlay = useRef<MapboxOverlay | null>(null);
   const markers = useRef<Map<string, Marker>>(new Map());
   const [ready, setReady] = useState(false);
-  const [topographic, setTopographic] = useState(true);
+  const [satellite, setSatellite] = useState(false);
   useEffect(() => {
     if (!ready) return;
-    map.current?.setLayoutProperty("usgs-topo", "visibility", topographic ? "visible" : "none");
-    map.current?.setLayoutProperty("esri", "visibility", topographic ? "none" : "visible");
-  }, [ready, topographic]);
+    map.current?.setLayoutProperty("esri", "visibility", satellite ? "visible" : "none");
+  }, [ready, satellite]);
   const [view, setView] = useState("offshore");
   const overviewZoom = useRef(0);
   const fitRegionRef = useRef<(() => void) | null>(null);
@@ -155,7 +153,7 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[O.west, O.south], [O.east, O.north]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true } });
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[O.west, O.south], [O.east, O.north]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT} · Depth NOAA CRM · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` } });
     // Set the minimum from the constrained fit, never from an arbitrary zoom.
     let framing = false;
     const fitRegion = () => {
@@ -298,6 +296,12 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       out = [];
       if (geometry) {
         out.push(new GeoJsonLayer({ id: "ocean-mask", data: geometry.ocean, operation: "mask", filled: true, stroked: false }));
+        if (!satellite) {
+          out.push(new GeoJsonLayer({id:"terrain-land-base",...oceanClip,maskInverted:true,filled:true,stroked:false,getFillColor:[230,235,225,255],data:{type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[[[O.west,O.south],[O.east,O.south],[O.east,O.north],[O.west,O.north],[O.west,O.south]]]}}}));
+          out.push(...terrainLayers("ocean-mask", true));
+          out.push(new GeoJsonLayer({id:"terrain-borders", data:"/data/terrain/borders.geojson", filled:false, stroked:true,getLineColor:[103,120,114,150],getLineWidth:1,lineWidthUnits:"pixels"}));
+          out.push(new TextLayer<{name:string;position:[number,number]}>({id:"terrain-towns",data:"/data/terrain/towns.json",extensions:[contourCollision],getPosition:d=>d.position,getText:d=>d.name,getSize:12,getColor:[53,76,74,255],background:true,getBackgroundColor:[238,242,232,210],backgroundPadding:[3,2],fontFamily:"Arial, sans-serif",pickable:false}));
+        }
         // The detailed coastline defines water independently of the coarse depth grid.
         // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
         out.push(new GeoJsonLayer({ id: "ocean-tint", data: geometry.ocean, filled: true, stroked: false,
@@ -368,12 +372,12 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused]);
+  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused, satellite]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />      <div role="group" aria-label="Coastal basemap" className="nesurf-map-buttons nesurf-basemap-picker">
-        <button aria-pressed={topographic} onClick={() => setTopographic(true)}>Topographic</button>
-        <button aria-pressed={!topographic} onClick={() => setTopographic(false)}>Satellite</button>
+        <button aria-pressed={!satellite} onClick={() => {setSatellite(false);}}>Terrain</button>
+        <button aria-pressed={satellite} onClick={() => {setSatellite(true);}}>Satellite</button>
       </div>
 <div className="nesurf-map-tools">
       <div role="group" aria-label="Map view" className="nesurf-map-buttons">

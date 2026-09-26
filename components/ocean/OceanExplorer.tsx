@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Map as MLMap, Marker, NavigationControl, setWorkerUrl, type StyleSpecification } from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { MaskExtension } from "@deck.gl/extensions";
-import { USGS_TOPO_SOURCE } from "@/lib/basemaps";
+import { terrainLayers } from "../map/TerrainLayers";
+import { USGS_TOPO_SOURCE, TERRAIN_CREDIT } from "@/lib/basemaps";
 import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
 import SmoothOceanLayer from "./SmoothOceanLayer";
 import type { FeatureCollection } from "geojson";
@@ -12,9 +13,9 @@ import { resolveDataSource } from "@/lib/cache";
 import { HEIGHT_STOPS, WIND_STOPS, fetchOceanFrame, heightField, oceanCell, oceanSample, oceanValue, propagationVector, validOceanIndex, type OceanFrame, type OceanIndex, type OceanMode } from "@/lib/ocean";
 import "./ocean.css";
 
-const STYLE: StyleSpecification = {version:8,sources:{"usgs-topo":USGS_TOPO_SOURCE},layers:[{id:"background",type:"background",paint:{"background-color":"#1b4180"}},{id:"usgs-topo",type:"raster",source:"usgs-topo",paint:{"raster-fade-duration":200}}]};
+const STYLE: StyleSpecification = {version:8,sources:{"usgs-topo":USGS_TOPO_SOURCE},layers:[{id:"background",type:"background",paint:{"background-color":"#1b4180"}},{id:"usgs-topo",type:"raster",source:"usgs-topo",layout:{visibility:"none"},paint:{"raster-fade-duration":200}}]};
 const landClip={extensions:[new MaskExtension()],maskId:"chart-land-mask",maskByInstance:false,maskInverted:true};
-interface CountryLabel {name:string;position:[number,number];rank:number}
+interface CountryLabel {name:string;position:[number,number];rank:number;minZoom?:number}
 const TIME = new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",hour:"numeric",timeZone:"UTC",hour12:false});
 const timeLabel = (iso:string)=>`${TIME.format(new Date(iso))} UTC`;
 const MODES: [OceanMode,string][] = [["total","Total waves"],["swell1","Swell 1"],["swell2","Swell 2"],["swell3","Swell 3"],["wind","Ocean wind"]];
@@ -43,8 +44,8 @@ function frameImage(frame: OceanFrame, mode: OceanMode): HTMLCanvasElement {
 export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|null)=>void}) {
   const container=useRef<HTMLDivElement>(null), canvas=useRef<HTMLCanvasElement>(null), map=useRef<MLMap|null>(null), deck=useRef<MapboxOverlay|null>(null);
   const [cartographyError,setCartographyError]=useState<string|null>(null);
-  const [cartography,setCartography]=useState<{land:FeatureCollection;labels:CountryLabel[]}|null>(null);
-  const [topographic,setTopographic]=useState(true), [showWaves,setShowWaves]=useState(true);
+  const [cartography,setCartography]=useState<{land:FeatureCollection;labels:CountryLabel[];borders:FeatureCollection}|null>(null);
+  const [terrain,setTerrain]=useState(true), [topographic,setTopographic]=useState(false), [showWaves,setShowWaves]=useState(true);
   const [cameraRevision,setCameraRevision]=useState(0);
   const [retry,setRetry]=useState(0), [ready,setReady]=useState(false), [index,setIndex]=useState<OceanIndex|null>(null), [base,setBase]=useState(""), [step,setStep]=useState(0);
   const [result,setResult]=useState<{key:string;frame:OceanFrame|null;error:string|null}|null>(null), [mode,setMode]=useState<OceanMode>("total"), [playing,setPlaying]=useState(false), [motion,setMotion]=useState(true);
@@ -60,7 +61,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
   useEffect(()=>{regionRef.current=onRegion;},[onRegion]);
   useEffect(()=>{state.current={frame,mode,motion,showWaves};},[frame,mode,motion,showWaves]);
 
-  useEffect(()=>{let live=true;Promise.all([fetch("/data/world/land.geojson").then(r=>{if(!r.ok)throw Error("land");return r.json();}),fetch("/data/world/labels.json").then(r=>{if(!r.ok)throw Error("labels");return r.json();})]).then(([land,labels])=>{if(live){setCartography({land,labels});setCartographyError(null);}}).catch(()=>{if(live)setCartographyError("Chart coastline unavailable. Retry forecast to reload the chart.");});return()=>{live=false;};},[retry]);
+  useEffect(()=>{let live=true;Promise.all([fetch("/data/terrain/land.geojson").then(r=>{if(!r.ok)throw Error("land");return r.json();}),fetch("/data/terrain/towns.json").then(r=>{if(!r.ok)throw Error("labels");return r.json();}),fetch("/data/terrain/borders.geojson").then(r=>{if(!r.ok)throw Error("borders");return r.json();})]).then(([land,labels,borders])=>{if(live){setCartography({land,labels,borders});setCartographyError(null);}}).catch(()=>{if(live)setCartographyError("Chart coastline unavailable. Retry forecast to reload the chart.");});return()=>{live=false;};},[retry]);
 
   useEffect(()=>{
     let live=true, signature="", busy=false;
@@ -112,7 +113,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
 
   useEffect(()=>{
     if(!container.current) return;
-    const m=new MLMap({container:container.current,style:STYLE,bounds:NEW_ENGLAND,fitBoundsOptions:{padding:{top:110,bottom:160,left:24,right:24}},minZoom:0.8,maxZoom:16,maxPitch:0,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
+    const m=new MLMap({container:container.current,style:STYLE,attributionControl:{customAttribution:TERRAIN_CREDIT},bounds:NEW_ENGLAND,fitBoundsOptions:{padding:{top:110,bottom:160,left:24,right:24}},minZoom:0.8,maxZoom:16,maxPitch:0,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
     // Keep navigation regional; the opening overview is the furthest zoom out.
     m.setMaxBounds([[-78,35],[-55,50]]);
     m.setMinZoom(m.getZoom());
@@ -149,6 +150,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
     const measuring=document.createElement("canvas").getContext("2d")!;
     measuring.font="600 10px Arial";
     const labels=(cartography?.labels??[]).filter(d=>{
+      if(map.current!.getZoom()<(d.minZoom??5))return false;
       const p=map.current!.project(d.position), half=measuring.measureText(d.name.toUpperCase()).width/2;
       if(p.x+half<0||p.x-half>container.current!.clientWidth||p.y<0||p.y>container.current!.clientHeight)return false;
       const r=[p.x-half-7,p.y-10,p.x+half+7,p.y+10];
@@ -158,10 +160,12 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
     deck.current.setProps({layers:[
       new GeoJsonLayer({id:"chart-land-mask",data:cartography?.land,operation:"mask",filled:true,stroked:false,getFillColor:[255,255,255,255]}),
       ...(image?[-360,0,360].map(offset=>new SmoothOceanLayer({...landClip,visible:showWaves,id:`global-waves-${offset}`,image,wind:mode==="wind",bounds:[-180.125+offset,-85.125,179.875+offset,85.125],_imageCoordinateSystem:"lnglat",textureParameters:{minFilter:"nearest",magFilter:"nearest"},pickable:false})):[]),
-      new GeoJsonLayer({id:"chart-land",visible:!topographic,data:cartography?.land,filled:true,stroked:true,getFillColor:[230,235,239,255],getLineColor:[255,255,255,170],getLineWidth:.65,lineWidthUnits:"pixels",wrapLongitude:true,pickable:false}),
-      new TextLayer<CountryLabel>({id:"chart-country-labels",visible:!topographic,data:labels,getPosition:d=>d.position,getText:d=>d.name.toUpperCase(),getSize:10,getColor:[81,102,119,255],fontFamily:"Arial, sans-serif",fontWeight:600,getTextAnchor:"middle",getAlignmentBaseline:"center",wrapLongitude:true,pickable:false}),
+      new GeoJsonLayer({id:"chart-land",visible:!topographic,data:cartography?.land,filled:true,stroked:true,getFillColor:[230,235,225,255],getLineColor:[255,255,255,170],getLineWidth:.65,lineWidthUnits:"pixels",wrapLongitude:true,pickable:false}),
+      ...(!topographic&&terrain?terrainLayers("chart-land-mask"):[]),
+      new GeoJsonLayer({id:"state-borders",visible:!topographic,data:cartography?.borders,filled:false,stroked:true,getLineColor:[103,120,114,150],getLineWidth:.8,lineWidthUnits:"pixels",pickable:false}),
+      new TextLayer<CountryLabel>({id:"chart-country-labels",visible:!topographic,data:labels,getPosition:d=>d.position,getText:d=>d.name,getSize:12,getColor:[53,76,74,255],background:true,getBackgroundColor:[238,242,232,200],backgroundPadding:[3,2],fontFamily:"Arial, sans-serif",fontWeight:600,getTextAnchor:"middle",getAlignmentBaseline:"center",wrapLongitude:true,pickable:false}),
     ]});
-  },[ready,frame,mode,cartography,cameraRevision,topographic,showWaves]);
+  },[ready,frame,mode,cartography,cameraRevision,topographic,showWaves,terrain]);
 
   useEffect(()=>{
     if(!ready||!canvas.current||!map.current) return;
@@ -220,8 +224,8 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
     </header>
     <div className="ocean-tools">
       <div className="ocean-modes" role="group" aria-label="Forecast layer">{MODES.map(([value,label])=><button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{label}</button>)}</div>
-      <div className="ocean-tools-row"><div className="ocean-basemaps" role="group" aria-label="Land map"><button aria-pressed={topographic} onClick={()=>setTopographic(true)}>Topographic</button><button aria-pressed={!topographic} onClick={()=>setTopographic(false)}>Simple</button></div><button aria-pressed={showWaves} onClick={()=>{setShowWaves(v=>!v);setProbe(null);}}>{showWaves?"Hide waves":"Show waves"}</button><button onClick={()=>{const m=map.current;if(!m)return;m.setPadding({top:0,bottom:0,left:0,right:0});m.fitBounds(NEW_ENGLAND,{padding:{top:110,bottom:160,left:24,right:24},duration:0});setProbe(null);}}>Fit region</button><button aria-pressed={motion} onClick={()=>setMotion(v=>!v)}>{motion?"Pause lines":"Animate lines"}</button><button aria-expanded={details} onClick={()=>setDetails(v=>!v)}>Model & accuracy</button></div>
-      {details&&<section className="ocean-method"><b>Direct NOAA model output</b><p>0.25° output grid (about 28 km north–south). Colors are smoothly interpolated between model cells; click readings use the original native cells. Smoothing adds no forecast resolution.</p><p>Topographic land detail is provided by USGS The National Map. Use Hide waves to inspect the full basemap near shore; the ocean color mask uses a generalized coastline.</p><p>Moving crests indicate swell direction; width indicates partition Hs. Their spacing and motion are illustrative, not actual wavelength, speed or arrival time. In Total waves, lines show swell partition 1.</p><p>Play forecast advances actual 6-hour forecasts. Swell partition numbers can switch between systems; they are not persistent storm IDs. This is a deterministic forecast, not a live satellite observation or a validated surf-height prediction.</p><a href="https://polar.ncep.noaa.gov/waves/Model_Description.pdf" target="_blank" rel="noreferrer">NOAA model documentation ↗</a><output className="ocean-perf" ref={performanceLabel}>Measuring renderer…</output></section>}
+      <div className="ocean-tools-row"><div className="ocean-basemaps" role="group" aria-label="Land map"><button aria-pressed={!topographic&&terrain} onClick={()=>{setTopographic(false);setTerrain(true);}}>Terrain</button><button aria-pressed={!topographic&&!terrain} onClick={()=>{setTopographic(false);setTerrain(false);}}>Simple</button><button aria-pressed={topographic} onClick={()=>{setTopographic(true);setShowWaves(false);}}>Topo reference</button></div><button aria-pressed={showWaves} onClick={()=>{setShowWaves(v=>!v);setProbe(null);}}>{showWaves?"Hide waves":"Show waves"}</button><button onClick={()=>{const m=map.current;if(!m)return;m.setPadding({top:0,bottom:0,left:0,right:0});m.fitBounds(NEW_ENGLAND,{padding:{top:110,bottom:160,left:24,right:24},duration:0});setProbe(null);}}>Fit region</button><button aria-pressed={motion} onClick={()=>setMotion(v=>!v)}>{motion?"Pause lines":"Animate lines"}</button><button aria-expanded={details} onClick={()=>setDetails(v=>!v)}>Model & accuracy</button></div>
+      {details&&<section className="ocean-method"><b>Direct NOAA model output</b><p>0.25° output grid (about 28 km north–south). Colors are smoothly interpolated between model cells; click readings use the original native cells. Smoothing adds no forecast resolution.</p><p>Land relief uses USGS 3DEP elevations; 10 ft elevation contours appear at close zoom (13+). Natural Earth supplies town labels and state borders. Terrain and ocean colors share one generalized coastline mask. Topo reference is a separate USGS reference map and hides waves when selected. Land elevation is not ocean bathymetry.</p><p>Moving crests indicate swell direction; width indicates partition Hs. Their spacing and motion are illustrative, not actual wavelength, speed or arrival time. In Total waves, lines show swell partition 1.</p><p>Play forecast advances actual 6-hour forecasts. Swell partition numbers can switch between systems; they are not persistent storm IDs. This is a deterministic forecast, not a live satellite observation or a validated surf-height prediction.</p><a href="https://polar.ncep.noaa.gov/waves/Model_Description.pdf" target="_blank" rel="noreferrer">NOAA model documentation ↗</a><output className="ocean-perf" ref={performanceLabel}>Measuring renderer…</output></section>}
     </div>
     {probe&&<aside className="ocean-probe"><button className="ocean-close" aria-label="Close ocean reading" onClick={()=>setProbe(null)}>×</button><span className="ocean-eyebrow">{Math.abs(probe[1]).toFixed(2)}°{probe[1]>=0?"N":"S"} · {Math.abs(((probe[0]+540)%360)-180).toFixed(2)}°{((probe[0]+540)%360)-180>=0?"E":"W"}</span>{sample?<><h2>{fmt(sample.hs===null?null:sample.hs*3.28084,"ft")} <small>total Hs</small></h2><p>Wind {fmt(sample.wind_speed===null?null:sample.wind_speed*1.94384,"kt")} · from {fmt(sample.wind_dir,"°",0)}</p>{[1,2,3].map(p=><div className="ocean-partition" key={p}><span>Swell {p}</span><b>{fmt(sample[`swell${p}_hs`]===null?null:sample[`swell${p}_hs`]!*3.28084,"ft")}</b><span>{fmt(sample[`swell${p}_tp`],"s")} · from {fmt(sample[`swell${p}_dp`],"°",0)}</span></div>)}<small>Nearest native model cell · {frame&&timeLabel(frame.step.valid_time)}<br/>Hs is not surf face height.</small></>:<p>{loading?"Loading selected forecast…":"No wet model cell here. Select open water."}</p>}</aside>}
     <footer className="ocean-timeline">
@@ -229,7 +233,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
       <div className="ocean-time-row"><button className="ocean-play" disabled={!frame||!!error} onClick={()=>{if(index&&step===index.steps.length-1)setStep(0);setPlaying(v=>!v);}}>{playing?"Ⅱ Pause forecast":"▶ Play forecast"}</button><div><strong>{selectedTime?timeLabel(selectedTime):"Loading NOAA forecast"}</strong><span className={stale?"ocean-stale":""}>{index?`${stale?"Stale run · ":""}Run ${timeLabel(index.cycle)} · +${index.steps[step].hour}h`:"Global waves & swell"}</span></div><div className="ocean-step-buttons"><button disabled={!index||step===0} aria-label="Previous forecast frame" onClick={()=>{setPlaying(false);setStep(s=>s-1);}}>←</button><button disabled={!index||step===index.steps.length-1} aria-label="Next forecast frame" onClick={()=>{setPlaying(false);setStep(s=>s+1);}}>→</button></div></div>
       <input aria-label="Ocean forecast time" type="range" min="0" max={Math.max(1,(index?.steps.length??1)-1)} value={step} disabled={!index} onChange={e=>{setPlaying(false);setStep(Number(e.target.value));}}/>
       <div className="ocean-timeline-labels"><span>{index?timeLabel(index.steps[0].valid_time):""}</span><span>6-hour forecasts · click ocean to inspect</span><span>{index?timeLabel(index.steps.at(-1)!.valid_time):""}</span></div>
-      <div role="status" className="ocean-status">{error&&<button onClick={()=>{cache.current.clear();setRetry(v=>v+1);}}>Retry forecast</button>}{error??(loading?"Loading selected model frame…":"NOAA GFS-Wave · 0.25° model · smooth display")}</div>
+      <div role="status" className="ocean-status">{error&&<button onClick={()=>{cache.current.clear();setRetry(v=>v+1);}}>Retry forecast</button>}{error??(loading?"Loading selected model frame…":"USGS 3DEP · Natural Earth · NOAA GFS-Wave 0.25°")}</div>
     </footer>
   </main>;
 }
