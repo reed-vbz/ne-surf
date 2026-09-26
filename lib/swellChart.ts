@@ -3,7 +3,7 @@ export type SwellCell=[number,number,number,number]; // Hs m, Tp s, FROM degrees
 export interface SwellGrid {shape:[number,number];lon0:number;lat0:number;resolution:number;cells:(SwellCell|null)[]}
 export interface SwellChart {cycle:string;validTime:string;grid:SwellGrid;stale:boolean;imageUrl?:string}
 export interface SwellPacket {samples:{lon:number;lat:number;cell:SwellCell}[];offset:number}
-export const PACKET_SECONDS=7200, SAMPLE_SECONDS=120, DISPLAY_SPEED=200;
+export const PACKET_SECONDS=7200, SAMPLE_SECONDS=120, DISPLAY_SPEED=20;
 export function sampleSwell(g:SwellGrid,lon:number,lat:number):SwellCell|null {
   const x=(lon-g.lon0)/g.resolution,y=(lat-g.lat0)/g.resolution,i=Math.floor(x),j=Math.floor(y);
   if(i<0||j<0||i>=g.shape[1]-1||j>=g.shape[0]-1)return null;
@@ -38,7 +38,39 @@ export function buildPackets(g:SwellGrid):SwellPacket[] {
   }
   return packets;
 }
-export function packetCrests(packets:SwellPacket[],seconds:number,coastBlend:number) {
+/** Trace a long display crest across the local direction field. Stop at gaps or sharp regime changes. */
+export function traceDisplayCrest(g:SwellGrid,lon:number,lat:number):[number,number][] {
+  const center:[number,number]=[lon,lat];
+  const side=(sign:number)=>{
+    const points:[number,number][]=[];let x=lon,y=lat,previous:number|null=null;
+    for(let n=0;n<12;n++) {
+      const cell=sampleSwell(g,x,y);if(!cell)break;
+      const angle=cell[2]*Math.PI/180;
+      if(previous!==null&&Math.cos(angle-previous)<.8)break;
+      const dx=sign*Math.cos(angle)*4000/(111320*Math.cos(y*Math.PI/180));
+      const dy=-sign*Math.sin(angle)*4000/110540;
+      const mid=sampleSwell(g,x+dx/2,y+dy/2);if(!mid)break;
+      const a=mid[2]*Math.PI/180;if(Math.cos(a-angle)<.8)break;
+      const next:[number,number]=[x+sign*Math.cos(a)*4000/(111320*Math.cos(y*Math.PI/180)),y-sign*Math.sin(a)*4000/110540];
+      if(!sampleSwell(g,...next))break;
+      points.push(next);[x,y]=next;previous=a;
+    }
+    return points;
+  };
+  return [...side(-1).reverse(),center,...side(1)];
+}
+// Reuse local curvature over at most 150 m (well below the 0.25° source grid).
+// Translate every frame so the slow motion remains smooth without retracing thousands of cells.
+const crestCache=new WeakMap<SwellPacket,{grid:SwellGrid;lon:number;lat:number;path:[number,number][]}>();
+function movingCrest(p:SwellPacket,g:SwellGrid,lon:number,lat:number):[number,number][] {
+  let cached=crestCache.get(p);
+  if(!cached||cached.grid!==g||Math.hypot((lon-cached.lon)*111320*Math.cos(lat*Math.PI/180),(lat-cached.lat)*110540)>150) {
+    cached={grid:g,lon,lat,path:traceDisplayCrest(g,lon,lat)};crestCache.set(p,cached);
+  }
+  const dx=lon-cached.lon,dy=lat-cached.lat;
+  return cached.path.map(([x,y])=>[x+dx,y+dy]);
+}
+export function packetCrests(packets:SwellPacket[],seconds:number,coastBlend:number,grid?:SwellGrid) {
   return packets.map(p=>{
     const life=(p.samples.length-1)*SAMPLE_SECONDS;
     const f=((seconds*DISPLAY_SPEED/life+p.offset)%1+1)%1;
@@ -59,6 +91,6 @@ export function packetCrests(packets:SwellPacket[],seconds:number,coastBlend:num
       rgb=stops[n-1][1].map((v,k)=>Math.round(v+f*(stops[n][1][k]-v))) as [number,number,number];break;
     }
     const color:[number,number,number,number]=[...rgb,Math.round(230*alpha)];
-    return {path:[[lon-dx,lat-dy],[lon,lat],[lon+dx,lat+dy]] as [number,number][],color,width:1+Math.sqrt(ft)*.55};
+    return {path:grid?movingCrest(p,grid,lon,lat):[[lon-dx,lat-dy],[lon,lat],[lon+dx,lat+dy]] as [number,number][],color,width:1+Math.sqrt(ft)*.55};
   });
 }

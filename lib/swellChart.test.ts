@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {advance,sampleSwell,buildPackets,packetCrests,type SwellGrid} from './swellChart';
+import {advance,traceDisplayCrest,sampleSwell,buildPackets,packetCrests,type SwellGrid} from './swellChart';
 import {phaseSpeed} from './refraction';
 const grid=(directions=[359,1,359,1]):SwellGrid=>({shape:[2,2],lon0:0,lat0:0,resolution:.25,cells:directions.map(d=>[2,10,d,1000])});
 describe('NOAA swell rendering integrity',()=>{
@@ -16,6 +16,17 @@ describe('NOAA swell rendering integrity',()=>{
   expect((-68-lon)*111320*Math.cos(43*Math.PI/180)).toBeCloseTo(phaseSpeed(1000,10)*60,6);
  });
  it('slows crest motion in shallow water',()=>{expect(phaseSpeed(3,14)).toBeLessThan(phaseSpeed(1000,14));});
+ it('extends crests across the direction field and stops at unavailable coverage',()=>{
+  const g:SwellGrid={shape:[12,12],lon0:-70,lat0:40,resolution:.25,cells:Array.from({length:144},()=>[2,10,90,1000])};
+  const path=traceDisplayCrest(g,-69,41);
+  expect(path.length).toBe(25);
+  expect(Math.abs(path.at(-1)![1]-path[0][1])*110540).toBeCloseTo(96000,5);
+  expect(path.every(([x,y])=>sampleSwell(g,x,y)!==null)).toBe(true);
+  g.cells.fill(null,6*12,7*12);
+  const clipped=traceDisplayCrest(g,-69,41.25);
+  expect(clipped.length).toBeLessThan(path.length);
+  expect(clipped.every(([x,y])=>sampleSwell(g,x,y)!==null)).toBe(true);
+ });
  it('rejects unavailable coverage and produces finite deterministic animation',()=>{
   const g:SwellGrid={shape:[8,8],lon0:-70,lat0:40,resolution:.25,cells:Array.from({length:64},()=>[2,10,90,1000])};
   const p=buildPackets(g);expect(p.length).toBeGreaterThan(0);
