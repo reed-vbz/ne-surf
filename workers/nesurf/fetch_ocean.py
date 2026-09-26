@@ -113,7 +113,7 @@ def run(out: Path, hours: list[int], cycle=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, default=CACHE_DIR / "ocean")
-    ap.add_argument("--hours", default="0:168:6")
+    ap.add_argument("--hours", default="0:168:3")
     ap.add_argument("--cycle")
     a = ap.parse_args()
     hours = sorted(set(parse_hours(a.hours)))

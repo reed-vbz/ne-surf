@@ -3,7 +3,7 @@ import gzip,hashlib,json
 import numpy as np
 import xarray as xr
 from PIL import Image
-from .common import REPO_ROOT
+from .common import REPO_ROOT, CACHE_DIR
 
 def dominant_component(source):
     """Choose actual component values, never use wind direction as wave direction."""
@@ -13,13 +13,13 @@ def dominant_component(source):
     return values,largest,np.any(valid,axis=0)
 
 def main():
-    root=REPO_ROOT/'public/cache/ocean'; index=json.loads((root/'index.json').read_text())
+    root=CACHE_DIR/'ocean'; index=json.loads((root/'index.json').read_text())
     ds=xr.open_dataset(REPO_ROOT/'data/wide-etopo.nc')
     xs=np.arange(-78,-55.001+.25,.25); ys=np.arange(35,50.001,.25)
     depth=np.maximum(0,-ds.altitude.interp(longitude=xs+360,latitude=ys).values)
     xi=np.rint((xs-index['lon0'])/.25).astype(int); yi=np.rint((ys-index['lat0'])/.25).astype(int)
     key=''.join(c for c in index['cycle'] if c.isdigit())[:10]
-    out=REPO_ROOT/'public/cache/swell-chart'; target=out/key;target.mkdir(parents=True,exist_ok=True)
+    out=CACHE_DIR/'swell-chart'; target=out/key;target.mkdir(parents=True,exist_ok=True)
     steps=[]
     for step in index['steps']:
         blob=(root/step['file']).read_bytes()

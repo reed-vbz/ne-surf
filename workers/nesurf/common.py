@@ -43,7 +43,7 @@ NE_BBOX = BBox()
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
-CACHE_DIR = REPO_ROOT / "public" / "cache"
+CACHE_DIR = Path(os.environ.get("NESURF_CACHE_DIR", str(REPO_ROOT / "public" / "cache")))
 SCRATCH_DIR = REPO_ROOT / "workers" / ".scratch"
 
 USER_AGENT = os.environ.get(

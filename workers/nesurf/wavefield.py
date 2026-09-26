@@ -31,13 +31,13 @@ import heapq
 from PIL import Image
 from scipy import ndimage
 
-from .common import REPO_ROOT
+from .common import REPO_ROOT, CACHE_DIR
 from .offshore import extend_depth, DOMAIN, source_fingerprint
 
 G = 9.81
 GRID = REPO_ROOT / "public" / "data" / "nh" / "depth.json"
-OUT = REPO_ROOT / "public" / "cache" / "wavefield"
-WW3 = REPO_ROOT / "public" / "cache" / "ww3"
+OUT = CACHE_DIR / "wavefield"
+WW3 = CACHE_DIR / "ww3"
 STRIDE = 2            # 2 CRM cells → ≈185 m north/south; retain coastal computational resolution
 DEPTH_SIGMA = 1.0     # Gaussian smoothing of the depth field (cells) before the speed map: no stair-steps along contours
 T_SCALE = 0.5         # seconds per 16-bit unit (max ≈ 9.1 h across the offshore domain)

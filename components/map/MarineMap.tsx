@@ -32,7 +32,7 @@ interface ShorePath { geometry: { coordinates: [number, number][] }; properties:
 interface DepthContour { geometry: { coordinates: [number, number][] }; properties: { depth_m: number; major: boolean; label: [number, number] | null } }
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
-  forecastTime?: string | null; forecastBase?: string;
+  forecastTime?: string | null; forecastBase?: string; forecastCycle?:string|null;
   spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
   onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean; onOverview: () => void;
 }
@@ -107,8 +107,8 @@ function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45
   } };
 }
 
-export default function MarineMap({ forecastTime=null, forecastBase="/cache", spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
-  const {chart,packets,error:wideError}=useSwellChart(forecastBase,forecastTime);
+export default function MarineMap({ forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
+  const {chart,packets,error:wideError}=useSwellChart(forecastBase,forecastTime,forecastCycle);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);

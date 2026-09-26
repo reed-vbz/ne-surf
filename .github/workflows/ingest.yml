@@ -11,7 +11,7 @@ permissions: { contents: write }
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -33,10 +33,17 @@ jobs:
       - if: github.event_name == 'workflow_dispatch' || github.event.schedule == '20 5,11,17,23 * * *'
         run: cd workers && .venv/bin/python -m nesurf.fetch_tides
       - run: cd workers && .venv/bin/python -m nesurf.calibrate
+      - name: fetch the offshore grid for the regional forecast cycle
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '20 5,11,17,23 * * *'
+        run: |
+          cd workers
+          CYCLE=$(.venv/bin/python -c "import json; print(json.load(open('../public/cache/ww3/index.json'))['cycle'].replace('-','').replace(':','').replace('T','')[:10])")
+          .venv/bin/python -m nesurf.fetch_ocean --cycle "$CYCLE"
+          .venv/bin/python -m nesurf.swell_chart
       - name: generate wavefields when models or physics change
         run: cd workers && .venv/bin/python -m nesurf.wavefield --if-needed
       - name: verify cache integrity
-        run: cd workers && .venv/bin/python -m unittest discover -s tests && .venv/bin/python -m nesurf.validate_cache
+        run: cd workers && .venv/bin/python -m unittest discover -s tests && .venv/bin/python -m nesurf.validate_cache && .venv/bin/python -c "from nesurf.refresh_forecast import validate_models; from nesurf.common import CACHE_DIR; validate_models(CACHE_DIR)"
       - name: publish immutable cache and manifest
         run: |
           set -euo pipefail

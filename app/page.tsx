@@ -187,7 +187,7 @@ function PageInner() {
       <OverviewScreen collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model}
         h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap forecastTime={mapTime} forecastBase={data.base} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} />}
+        map={<MarineMap forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} />}
         dockExtras={!refMode && focus ? <>
           <ChartPanel title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
           <ChartPanel title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
@@ -197,9 +197,10 @@ function PageInner() {
           <button onClick={() => { const next = theme === "contrast" ? "standard" : "contrast"; try { localStorage.setItem("ne-surf-theme", next); window.dispatchEvent(new Event("ne-surf-theme")); } catch {} }} style={{ padding: "8px", border: "1px solid #6b9db5", borderRadius: 6, margin: "8px 0" }}>Display: {theme}</button>
           <div>Run: {data.ww3 ? forecastTime(data.ww3.index.cycle) : "unavailable"}</div>
           <div>Wind: {hrrrStep ? "HRRR" : ww3Step ? "GFS" : "unavailable"}{(hrrrStep ?? ww3Step) ? ` · ${forecastTime((hrrrStep ?? ww3Step)!.valid_time)}` : ""}</div>
-          <div>Primary swell field: {wavefield ? forecastTime(wavefield.step.valid_time) : "unavailable; offshore direction trails only"}</div>
+          <div>Primary swell field: {wavefield ? forecastTime(wavefield.step.valid_time) : "unavailable; waiting for matching model data"}</div>
           <div>Regional nearshore approximation with uniform offshore forcing; not a full spectral coastal model. Offshore depths use coarser regional CRM. Crest width/color show modeled swell Hs, not surf face height.</div>
           <div>Daily row and hotspot show best windows. Pins, radar and drawer follow selected time.</div>
+          {data.refreshStatus&&<div>Source updates: {data.refreshStatus.state==="error"?"retrying; previous run retained":data.checkedAt-Date.parse(data.refreshStatus.checked_at)>45*60000?"updater check overdue":data.refreshStatus.state==="checking"?"checking / building next complete run":"checking every 10 minutes"}. Last check: {new Date(data.refreshStatus.checked_at).toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit",timeZoneName:"short"})}</div>}
           <div>Publication: {data.revision.slice(0, 12)}</div>
         </details>}
         {/* progress line under the search bar while data or an hour's grids load */}

@@ -1,8 +1,15 @@
 import {describe,it,expect} from 'vitest';
-import {advance,traceDisplayCrest,sampleSwell,buildPackets,packetCrests,type SwellGrid} from './swellChart';
+import {matchingSwellStep,advance,traceDisplayCrest,sampleSwell,buildPackets,packetCrests,type SwellGrid} from './swellChart';
 import {phaseSpeed} from './refraction';
 const grid=(directions=[359,1,359,1]):SwellGrid=>({shape:[2,2],lon0:0,lat0:0,resolution:.25,cells:directions.map(d=>[2,10,d,1000])});
 describe('NOAA swell rendering integrity',()=>{
+ it('requires the same run and exact regional model hour',()=>{
+  const index={cycle:'2026-09-25T18:00:00Z',steps:[{valid_time:'2026-09-26T03:00:00Z',file:'frame.json'}]};
+  expect(matchingSwellStep(index,index.cycle,'2026-09-26T03:00:00.000Z').file).toBe('frame.json');
+  expect(()=>matchingSwellStep(index,'2026-09-25T12:00:00Z',index.steps[0].valid_time)).toThrow(/matching model run/);
+  expect(()=>matchingSwellStep(index,index.cycle,'2026-09-26T02:00:00Z')).toThrow(/selected regional forecast hour/);
+  expect(()=>matchingSwellStep(index,index.cycle,'invalid')).toThrow(/Invalid/);
+ });
  it('interpolates direction across north, not through south',()=>{
   const c=sampleSwell(grid(),.125,.125)!;expect(Math.min(c[2],360-c[2])).toBeLessThan(.01);expect(c[0]).toBe(2);
  });

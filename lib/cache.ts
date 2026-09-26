@@ -82,6 +82,8 @@ export function loadJson<T>(path: string): Promise<T | null> {
 /** The mutable manifest points at an immutable, retained data commit. */
 export async function resolveDataSource(): Promise<{ base: string; revision: string; published: string | null }> {
   const m = await loadJson<{ revision?: string; generated_at?: string }>(`${CACHE_BASE}/manifest.json`);
+  if (CACHE_BASE.startsWith("/") && m?.revision && /^\d{10}-[a-f0-9]{8}$/.test(m.revision))
+    return {base:`${CACHE_BASE}/runs/${m.revision}`,revision:m.revision,published:m.generated_at??null};
   const match = CACHE_BASE.match(/^(https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+)\/[^/]+\/public\/cache$/);
   if (match && m?.revision && /^[a-f0-9]{40}$/.test(m.revision))
     return { base: `${match[1]}/${m.revision}/public/cache`, revision: m.revision, published: m.generated_at ?? null };
