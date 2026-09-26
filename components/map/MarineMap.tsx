@@ -1,5 +1,5 @@
 "use client";
-/** Terrain or satellite basemap plus a standalone deck canvas with a shared ocean mask.
+/** Terrain basemap plus a standalone deck canvas with a shared ocean mask.
  * Depth, wavefronts and particle fragments are clipped by the published ocean polygon.
  * The ribbon follows the polygon boundary; pins sit above the deck canvas.
  */
@@ -46,14 +46,12 @@ const LAND = "#e6ebe1";
 const STYLE: StyleSpecification = {
   version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
-    esri: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' },
     region: { type: "vector", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
     dem: { type: "raster-dem", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}-dem/{z}/{x}/{y}.png`], tileSize: 256, encoding: "mapbox", minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
   },
 
   layers: [
     { id: "bg", type: "background", paint: { "background-color": "#142c3b" } },
-    { id: "esri", type: "raster", source: "esri", layout: { visibility: "none" }, paint: { "raster-saturation": -0.3, "raster-brightness-max": 0.75 } },
     // L0 — ocean floor: data-driven on the isobath polygon's min_depth
     { id: "bathy", type: "fill", source: "region", "source-layer": "bathy", paint: {
       "fill-color": ["interpolate", ["linear"], ["get", "min_depth"], 0, "#387477", 2, "#2E666F", 5, "#235665", 10, "#1A4659", 20, "#13384C", 40, "#102C40", 80, "#0D2234", 150, "#091725"],
@@ -61,7 +59,7 @@ const STYLE: StyleSpecification = {
     { id: "bathy-edge", type: "line", source: "region", "source-layer": "bathy", paint: { "line-color": "#00E5FF", "line-opacity": 0, "line-width": 0.6 } },
     { id: "hillshade", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 0.20, "hillshade-shadow-color": "#03101d", "hillshade-highlight-color": "#bff4ff", "hillshade-accent-color": "#00E5FF", "hillshade-illumination-direction": 320 } },
     { id: "deck-anchor", type: "background", paint: { "background-opacity": 0 } },   // L1 + L2 (deck.gl) interleave before this
-    // Satellite land stays visible. Only the shared wind ribbon strokes the coast.
+    // Terrain land stays visible. Only the shared wind ribbon strokes the coast.
     { id: "land-fill", type: "fill", source: "region", "source-layer": "land", paint: { "fill-color": LAND, "fill-opacity": 0, "fill-antialias": true } },
     { id: "deck-top", type: "background", paint: { "background-opacity": 0 } },      // L4 deck layers interleave before this
   ],
@@ -107,17 +105,12 @@ function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45
   } };
 }
 
-export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
+export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
   const markers = useRef<Map<string, Marker>>(new Map());
   const [ready, setReady] = useState(false);
-  const [satellite, setSatellite] = useState(false);
-  useEffect(() => {
-    if (!ready) return;
-    map.current?.setLayoutProperty("esri", "visibility", satellite ? "visible" : "none");
-  }, [ready, satellite]);
   const [view, setView] = useState("offshore");
   const overviewZoom = useRef(0);
   const fitRegionRef = useRef<(() => void) | null>(null);
@@ -129,11 +122,9 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     adapt(); narrow.addEventListener("change", adapt);
     return () => narrow.removeEventListener("change", adapt);
   }, []);
-  const windLines = useRef<Streamline[]>([]);
   const swellLines = useRef<Streamline[]>([]);
-  const windComets = useRef<Comet[]>([]);
   const swellComets = useRef<Comet[]>([]);
-  const thin = useRef({ key: -1, wind: [] as Comet[], swell: [] as Comet[] });
+  const thin = useRef({ key: -1, swell: [] as Comet[] });
   const tpRef = useRef(9);
   const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; offshoreBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]>; shorePaths: ShorePath[]; contours: DepthContour[]; regionalContours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
   useEffect(() => {
@@ -205,18 +196,17 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   }, [flyTo, ready, geometry, drawerOpen]);
 
   const swellPeriod = wavefield?.step.tp_s ?? 9;
-  // L1 precompute per time step: streamlines (wind, swell) and ray fields (crests)
+  // L1 precompute per time step: swell streamlines and ray fields (crests)
   useEffect(() => {
     if (!depth) return;
     const isOcean = (lat: number, lon: number) => (inGrid(depth, lat, lon) ? depthAt(depth, lat, lon) > 0 : !isLand(lat, lon));
     const tp = swellPeriod; tpRef.current = tp;
-    windLines.current = windSea ? integrateStreamlines(windSea, FLOW_BBOX, isOcean, { seedsAcross: 40, stepM: 160, maxSteps: 40, seed: 3 }) : [];
     swellLines.current = swell ? integrateStreamlines(refractSwell(swell, depth, tp), FLOW_BBOX, isOcean, { seedsAcross: 28, stepM: 220, maxSteps: 80, seed: 11 }) : [];
-    windComets.current = comets(windLines.current, LOOP.wind, TRAIL.wind); thin.current.key = -1;
+    thin.current.key = -1;
     const cDeep = phaseSpeed(2000, tp);
     swellComets.current = comets(swellLines.current, LOOP.swell, TRAIL.swell, (lon, lat) => { if (!inGrid(depth, lat, lon)) return 1; const h = depthAt(depth, lat, lon); return h <= 0 ? 1 : Math.min(3, cDeep / phaseSpeed(h, tp)); });
 
-  }, [windSea, swell, depth, swellPeriod]);
+  }, [swell, depth, swellPeriod]);
 
   // Label collision: the selected break first, then by score; a label (with its callout) is shown only when its screen
   // rect does not overlap an already-placed one. Re-run on every camera move. Widths are estimated from the text
@@ -286,17 +276,17 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       const t = animationTime.current;
       const zoom = map.current?.getZoom() ?? 12;
       const keep = Math.round(Math.min(1, Math.pow(3, zoom - 11.5)) * 40) / 40;   // density follows zoom
-      if (keep !== thin.current.key) thin.current = { key: keep, wind: windComets.current.filter((c) => c.rank < keep), swell: swellComets.current.filter((c) => c.rank < keep) };
+      if (keep !== thin.current.key) thin.current = { key: keep, swell: swellComets.current.filter((c) => c.rank < keep) };
       let out: Layer[];
       if (cachedLayers && cachedZoom === zoom) {
         out = cachedLayers.map((layer) => layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
           : layer.id === "groundswell" ? (layer as TripsLayer).clone({currentTime:(t*4.5)%LOOP.swell})
-          : layer.id === "wind-waves" ? (layer as TripsLayer).clone({currentTime:(t*12)%LOOP.wind}) : layer);
+          : layer);
       } else {
       out = [];
       if (geometry) {
         out.push(new GeoJsonLayer({ id: "ocean-mask", data: geometry.ocean, operation: "mask", filled: true, stroked: false }));
-        if (!satellite) {
+        {
           out.push(new GeoJsonLayer({id:"terrain-land-base",...oceanClip,maskInverted:true,filled:true,stroked:false,getFillColor:[230,235,225,255],data:{type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[[[O.west,O.south],[O.east,O.south],[O.east,O.north],[O.west,O.north],[O.west,O.south]]]}}}));
           out.push(...terrainLayers("ocean-mask", true));
           out.push(new GeoJsonLayer({id:"terrain-borders", data:"/data/terrain/borders.geojson", filled:false, stroked:true,getLineColor:[103,120,114,150],getLineWidth:1,lineWidthUnits:"pixels"}));
@@ -324,9 +314,6 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
       else if (geometry && thin.current.swell.length) out.push(new TripsLayer({ id: "groundswell", beforeId, ...oceanClip, data: thin.current.swell,
         getPath: (d: Comet) => d.path, getTimestamps: (d: Comet) => d.times.map((t) => t + d.shift), getColor: () => { const c = groundswellColor(tpRef.current); return [c[0], c[1], c[2], 230]; }, updateTriggers: { getColor: tpRef.current },
         widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, trailLength: TRAIL.swell, currentTime: (t * 4.5) % LOOP.swell, fadeTrail: true, opacity: 0.9 }));
-      if (geometry && thin.current.wind.length) out.push(new TripsLayer({ id: "wind-waves", beforeId, ...oceanClip, data: thin.current.wind,
-        getPath: (d: Comet) => d.path, getTimestamps: (d: Comet) => d.times.map((t) => t + d.shift), getColor: () => [255, 255, 255, 150], widthUnits: "pixels", getWidth: 1.1, capRounded: true,
-        trailLength: TRAIL.wind, currentTime: (t * 12) % LOOP.wind, fadeTrail: true, opacity: 0.55 }));
       if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels,
         visible: zoom >= 12, extensions: [contourCollision],
         getPosition: (f) => f.properties.label!, getText: (f) => `${f.properties.depth_m} m`,
@@ -372,13 +359,10 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused, satellite]);
+  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
-  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />      <div role="group" aria-label="Coastal basemap" className="nesurf-map-buttons nesurf-basemap-picker">
-        <button aria-pressed={!satellite} onClick={() => {setSatellite(false);}}>Terrain</button>
-        <button aria-pressed={satellite} onClick={() => {setSatellite(true);}}>Satellite</button>
-      </div>
+  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
 <div className="nesurf-map-tools">
       <div role="group" aria-label="Map view" className="nesurf-map-buttons">
         <button aria-pressed={view === "offshore"} onClick={frame}>Fit region</button>

@@ -24,7 +24,6 @@ import type { FlowField } from "@/lib/streamlines";
 import { useForecastData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 
-const OceanExplorer = dynamic(() => import("@/components/ocean/OceanExplorer"), { ssr: false });
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
 const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"]; // "Tue, Sept 22" as in ui-reference
@@ -59,7 +58,6 @@ function PageInner() {
   const router = useRouter();
   const refMode = useSearchParams().get("ref") === "1";   // pixel-diff hook: reference chrome content over the live map
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "standard");
-  const [oceanOpen, setOceanOpen] = useState(true);
   const [dayIdx, setDayIdx] = useState(0);
   const [drawerPref, setDrawerPref] = useState<boolean | null>(null);
   const drawerOpen = !refMode && (drawerPref ?? false);
@@ -79,13 +77,13 @@ function PageInner() {
   const todayKey = dayKeyOf(data.checkedAt || openedAt);
   const flyKey = useRef(0);
 
-  useEffect(() => { if (oceanOpen && !refMode) return; loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, [oceanOpen, refMode]);
+  useEffect(() => { loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, []);
 
   useEffect(() => {
     let live = true;
     loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 && index.domain_version === OCEAN_BBOX.version ? index : null); });
     return () => { live = false; };
-  }, [data.base, data.ww3?.index.cycle, data.checkedAt, oceanOpen]);
+  }, [data.base, data.ww3?.index.cycle, data.checkedAt]);
 
   const forecasts = useMemo(() => REGION_SPOTS.map((spot) => {
     const points = forecastFor(spot, data);
@@ -118,7 +116,7 @@ function PageInner() {
   }, [data.base, data.ww3, data.hrrr, mapTime, hoverIso, gridKey]);
   // Layer 1 wave field (backend eikonal / PINN texture) for the map's active time
   useEffect(() => {
-    if ((oceanOpen && !refMode) || !wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
+    if (!wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
     const st = atTime(wfIndex.steps, mapTime, 90); if (!st) return;
     Promise.all([
       loadWavefieldImage(st.file, data.base, wfIndex.cycle, wfIndex.source_hash),
@@ -132,7 +130,7 @@ function PageInner() {
       setWavefieldFor(fieldKey);
     });
     return () => { live = false; };
-  }, [wfIndex, mapTime, data.base, data.ww3?.index.cycle, fieldKey, oceanOpen, refMode]);
+  }, [wfIndex, mapTime, data.base, data.ww3?.index.cycle, fieldKey, refMode]);
   // These bitmaps belong to this page, not the compressed-blob request cache.
   useEffect(() => () => { wavefieldData?.image.close(); wavefieldData?.geometry?.close(); }, [wavefieldData]);
   const stepLoading = !!mapTime && loadedFor !== gridKey;
@@ -183,17 +181,9 @@ function PageInner() {
       : { rating: "—", ratingColor: "#9c9ea1", pinColor: "#9c9ea1", line1: data.error ?? (data.loading ? "Loading forecast" : "No forecast available"), line2: "" },
   };
 
-  if (oceanOpen && !refMode) return <OceanExplorer onRegion={(validTime) => {
-    if (validTime) {
-      const nextDay = days.findIndex(d => d.key === dayKeyOf(Date.parse(validTime)));
-      if (nextDay >= 0) { setDayIdx(nextDay); setActiveTime(Date.parse(validTime)); }
-    }
-    setOceanOpen(false);
-  }} />;
 
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
-      {!refMode && <button className="ocean-return" onClick={() => setOceanOpen(true)}>← New England</button>}
       <OverviewScreen collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model}
         h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
