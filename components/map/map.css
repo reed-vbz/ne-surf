@@ -23,3 +23,5 @@
 @media(max-width:600px){.nesurf-map-tools{top:184px;max-width:222px}.nesurf-map-buttons button{min-height:38px;padding:0 11px}.nesurf-swell-note{font-size:9px}}
 
 .nesurf-map-buttons button:disabled{opacity:.35;cursor:default}.nesurf-map .maplibregl-canvas-container{cursor:default}
+
+.nesurf-basemap-picker{position:absolute;right:10px;top:166px;z-index:6;font:12px Barlow,system-ui,sans-serif}

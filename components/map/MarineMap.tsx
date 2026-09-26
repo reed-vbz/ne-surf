@@ -6,6 +6,7 @@
 import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
+import { USGS_TOPO_SOURCE } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { BitmapLayer, GeoJsonLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { TripsLayer } from "@deck.gl/geo-layers";
@@ -44,6 +45,7 @@ const LAND = "#1a2a33";
 const STYLE: StyleSpecification = {
   version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
+    "usgs-topo": { ...USGS_TOPO_SOURCE, attribution: `${USGS_TOPO_SOURCE.attribution} · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` },
     esri: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Depth NOAA CRM · Shoreline <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>' },
     region: { type: "vector", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
     dem: { type: "raster-dem", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}-dem/{z}/{x}/{y}.png`], tileSize: 256, encoding: "mapbox", minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
@@ -51,7 +53,8 @@ const STYLE: StyleSpecification = {
 
   layers: [
     { id: "bg", type: "background", paint: { "background-color": LAND } },
-    { id: "esri", type: "raster", source: "esri", paint: { "raster-saturation": -0.3, "raster-brightness-max": 0.75 } },
+    { id: "esri", type: "raster", source: "esri", layout: { visibility: "none" }, paint: { "raster-saturation": -0.3, "raster-brightness-max": 0.75 } },
+    { id: "usgs-topo", type: "raster", source: "usgs-topo", paint: { "raster-fade-duration": 200 } },
     // L0 — ocean floor: data-driven on the isobath polygon's min_depth
     { id: "bathy", type: "fill", source: "region", "source-layer": "bathy", paint: {
       "fill-color": ["interpolate", ["linear"], ["get", "min_depth"], 0, "#387477", 2, "#2E666F", 5, "#235665", 10, "#1A4659", 20, "#13384C", 40, "#102C40", 80, "#0D2234", 150, "#091725"],
@@ -111,6 +114,12 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   const overlay = useRef<MapboxOverlay | null>(null);
   const markers = useRef<Map<string, Marker>>(new Map());
   const [ready, setReady] = useState(false);
+  const [topographic, setTopographic] = useState(true);
+  useEffect(() => {
+    if (!ready) return;
+    map.current?.setLayoutProperty("usgs-topo", "visibility", topographic ? "visible" : "none");
+    map.current?.setLayoutProperty("esri", "visibility", topographic ? "none" : "visible");
+  }, [ready, topographic]);
   const [view, setView] = useState("offshore");
   const overviewZoom = useRef(0);
   const fitRegionRef = useRef<(() => void) | null>(null);
@@ -362,7 +371,11 @@ export default function MarineMap({ spots, buoys, wind, windSea, swell, wavefiel
   }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
-  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" /><div className="nesurf-map-tools">
+  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />      <div role="group" aria-label="Coastal basemap" className="nesurf-map-buttons nesurf-basemap-picker">
+        <button aria-pressed={topographic} onClick={() => setTopographic(true)}>Topographic</button>
+        <button aria-pressed={!topographic} onClick={() => setTopographic(false)}>Satellite</button>
+      </div>
+<div className="nesurf-map-tools">
       <div role="group" aria-label="Map view" className="nesurf-map-buttons">
         <button aria-pressed={view === "offshore"} onClick={frame}>Fit region</button>
         <button aria-label="Zoom in on New England" onClick={() => map.current?.zoomIn({duration: 250})}>+</button>
