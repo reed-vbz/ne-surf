@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Map as MLMap, Marker, NavigationControl, setWorkerUrl, type StyleSpecification } from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
@@ -15,7 +15,8 @@ interface CountryLabel {name:string;position:[number,number];rank:number}
 const TIME = new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",hour:"numeric",timeZone:"UTC",hour12:false});
 const timeLabel = (iso:string)=>`${TIME.format(new Date(iso))} UTC`;
 const MODES: [OceanMode,string][] = [["total","Total waves"],["swell1","Swell 1"],["swell2","Swell 2"],["swell3","Swell 3"],["wind","Ocean wind"]];
-const ATLANTIC: [[number,number],[number,number]] = [[-100,-15],[20,65]];
+// New England, Long Island, Nova Scotia and the adjacent offshore swell field.
+const NEW_ENGLAND: [[number,number],[number,number]] = [[-74.5,40],[-63.5,45.5]];
 const fmt = (n:number|null|undefined,suffix:string,digits=1)=>n==null?"—":`${n.toFixed(digits)} ${suffix}`;
 setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 
@@ -40,7 +41,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
   const container=useRef<HTMLDivElement>(null), canvas=useRef<HTMLCanvasElement>(null), map=useRef<MLMap|null>(null), deck=useRef<MapboxOverlay|null>(null);
   const [cartographyError,setCartographyError]=useState<string|null>(null);
   const [cartography,setCartography]=useState<{land:FeatureCollection;labels:CountryLabel[]}|null>(null);
-  const [extent,setExtent]=useState("atlantic"), [cameraRevision,setCameraRevision]=useState(0);
+  const [cameraRevision,setCameraRevision]=useState(0);
   const [retry,setRetry]=useState(0), [ready,setReady]=useState(false), [index,setIndex]=useState<OceanIndex|null>(null), [base,setBase]=useState(""), [step,setStep]=useState(0);
   const [result,setResult]=useState<{key:string;frame:OceanFrame|null;error:string|null}|null>(null), [mode,setMode]=useState<OceanMode>("total"), [playing,setPlaying]=useState(false), [motion,setMotion]=useState(true);
   const [indexError,setIndexError]=useState<string|null>(null), [probe,setProbe]=useState<[number,number]|null>(null), [details,setDetails]=useState(false);
@@ -106,11 +107,11 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
 
   useEffect(()=>{
     if(!container.current) return;
-    const m=new MLMap({container:container.current,style:STYLE,bounds:ATLANTIC,fitBoundsOptions:{padding:{top:110,bottom:160,left:24,right:24}},minZoom:0.8,maxZoom:9,maxPitch:0,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
-    // MapLibre wraps exact ±180 to the same x coordinate; keep a nonzero span.
-    m.setMaxBounds([[-179.999999,-85],[179.999999,85]]);
+    const m=new MLMap({container:container.current,style:STYLE,bounds:NEW_ENGLAND,fitBoundsOptions:{padding:{top:110,bottom:160,left:24,right:24}},minZoom:0.8,maxZoom:9,maxPitch:0,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
+    // Keep navigation regional; the opening overview is the furthest zoom out.
+    m.setMaxBounds([[-78,35],[-55,50]]);
+    m.setMinZoom(m.getZoom());
     m.addControl(new NavigationControl({showCompass:false}),"top-right");
-    m.on("movestart",e=>{if(e.originalEvent)setExtent("custom");});
     m.on("load",()=>{
       const mm=m as unknown as {transform?:unknown;_camera?:{transform?:unknown};painter?:{transform?:unknown}};
       if(mm.transform===undefined)Object.defineProperty(m,"transform",{get:()=>mm._camera?.transform??mm.painter?.transform,configurable:true});
@@ -118,7 +119,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
     });
     m.on("click",e=>setProbe([e.lngLat.lng,e.lngLat.lat]));
     m.on("moveend",()=>{setCameraRevision(v=>v+1);const c=m.getCenter();if(c.lng < -180 || c.lng > 180){m.jumpTo({center:[((c.lng+180)%360+360)%360-180,c.lat]});return;}if(m.getZoom()>=7.2&&c.lng>=-71.25&&c.lng<=-68.25&&c.lat>=42&&c.lat<=44)regionRef.current(state.current.frame?.step.valid_time??null);});
-    const target=document.createElement("button");target.className="ocean-region-pin";target.type="button";target.textContent="New England ↗";target.setAttribute("aria-label","Open New England coastal forecast");
+    const target=document.createElement("button");target.className="ocean-region-pin";target.type="button";target.textContent="New England";target.setAttribute("aria-label","Open New England coastal forecast");
     target.onclick=e=>{e.stopPropagation();regionRef.current(state.current.frame?.step.valid_time??null);};
     const marker=new Marker({element:target}).setLngLat([-70.6,43.15]).addTo(m);
     map.current=m;
@@ -191,7 +192,6 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
     return()=>{cancelAnimationFrame(raf);m.off("move",redraw);m.off("resize",redraw);};
   },[ready,frame,mode,motion]);
 
-  const fit=useCallback((world:boolean)=>{setExtent(world?"world":"atlantic");const m=map.current;if(!m)return;m.setPadding({top:0,bottom:0,left:0,right:0});m.fitBounds(world?[[-179,-65],[179,75]]:ATLANTIC,{padding:{top:110,bottom:160,left:24,right:24},duration:window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:700});},[]);
   const sample=frame&&probe?oceanSample(frame,...probe):null;
   const selectedTime=index?.steps[step]?.valid_time;
   const stale=index&&(clock-Date.parse(index.cycle)>18*3600000||Date.parse(index.cycle)>clock+300000);
@@ -200,11 +200,11 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
   const scaleGradient=`linear-gradient(90deg, ${colorStops.map(([v,c])=>`rgb(${c.join(",")}) ${100*v/scaleMax}%`).join(",")})`;
   const colorName=mode==="wind"?"10 m wind · knots":mode==="total"?"Total significant wave height · ft":`Swell ${mode.slice(-1)} significant height · ft`;
   return <main className="ocean-explorer">
-    <div className="ocean-map" ref={container} aria-label="Global ocean forecast map" />
+    <div className="ocean-map" ref={container} aria-label="New England ocean forecast map" />
     <canvas className="ocean-glyphs" ref={canvas} aria-hidden="true" />
     <header className="ocean-header">
-      <div><span className="ocean-eyebrow">NE SURF / OCEAN EXPLORER</span><h1>Ocean forecast</h1></div>
-      <nav aria-label="Ocean map views"><button aria-pressed={extent==="atlantic"} onClick={()=>fit(false)}>Atlantic</button><button aria-pressed={extent==="world"} onClick={()=>fit(true)}>World</button><button className="ocean-primary" onClick={()=>onRegion(selectedTime??null)}>New England ↗</button></nav>
+      <div><span className="ocean-eyebrow">NE SURF</span><h1>New England</h1></div>
+      <nav aria-label="Regional forecast"><button className="ocean-primary" onClick={()=>onRegion(selectedTime??null)}>New England</button></nav>
     </header>
     <div className="ocean-tools">
       <div className="ocean-modes" role="group" aria-label="Forecast layer">{MODES.map(([value,label])=><button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{label}</button>)}</div>

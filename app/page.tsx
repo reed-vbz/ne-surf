@@ -193,7 +193,7 @@ function PageInner() {
 
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
-      {!refMode && <button className="ocean-return" onClick={() => setOceanOpen(true)}>← Ocean & storms</button>}
+      {!refMode && <button className="ocean-return" onClick={() => setOceanOpen(true)}>← New England</button>}
       <OverviewScreen collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model}
         h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
