@@ -15,7 +15,7 @@
     "bathy": "cd workers && .venv/bin/python -m nesurf.bathy",
     "verify:spots": "cd workers && .venv/bin/python -m nesurf.verify_spots",
     "diff": "node scripts/pixel-diff.mjs",
-    "ingest:ocean": "cd workers && .venv/bin/python -m nesurf.fetch_ocean && .venv/bin/python -m nesurf.wide_wavefield ../data/wide-etopo.nc",
+    "ingest:ocean": "cd workers && .venv/bin/python -m nesurf.fetch_ocean && .venv/bin/python -m nesurf.swell_chart",
     "bathy:wide": "cd workers && .venv/bin/python -m nesurf.wide_ocean ../data/wide-etopo.nc",
     "ingest:wide-wavefield": "cd workers && .venv/bin/python -m nesurf.wide_wavefield ../data/wide-etopo.nc"
   },

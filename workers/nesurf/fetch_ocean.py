@@ -17,9 +17,9 @@ from .fetch_ww3 import AWS_BASE, _parse_idx, messages_to_fields
 
 LOG = logging.getLogger("nesurf.ocean")
 GRID = "global.0p25"
-FIELDS = ["hs", "wind_speed", "wind_dir", "wind_hs"] + [f"swell{p}_{v}" for p in (1, 2, 3) for v in ("hs", "tp", "dp")]
+FIELDS = ["hs", "wind_speed", "wind_dir", "wind_hs", "wind_tp", "wind_dp"] + [f"swell{p}_{v}" for p in (1, 2, 3) for v in ("hs", "tp", "dp")]
 SCALES = [100] * len(FIELDS)
-WANTED = {"HTSGW", "WIND", "WDIR", "WVHGT", "SWELL", "SWPER", "SWDIR"}
+WANTED = {"HTSGW", "WIND", "WDIR", "WVHGT", "WVPER", "WVDIR", "SWELL", "SWPER", "SWDIR"}
 MAGIC = 0x314F534E  # NSO1, little endian
 
 def url_for(cycle, hour):

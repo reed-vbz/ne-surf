@@ -1,6 +1,6 @@
 /** Native NOAA global grid. No extrapolation across land, temporal morphing,
  * fabricated storm tracks, or assumption that swell partition IDs track a storm. */
-export const OCEAN_FIELDS = ["hs", "wind_speed", "wind_dir", "wind_hs", ...[1, 2, 3].flatMap(p => [`swell${p}_hs`, `swell${p}_tp`, `swell${p}_dp`])];
+export const OCEAN_FIELDS = ["hs", "wind_speed", "wind_dir", "wind_hs", "wind_tp", "wind_dp", ...[1, 2, 3].flatMap(p => [`swell${p}_hs`, `swell${p}_tp`, `swell${p}_dp`])];
 export interface OceanStep { hour: number; valid_time: string; file: string; sha256: string; bytes: number }
 export interface OceanIndex { version: number; model: string; grid: string; cycle: string; generated_at: string; shape: [number, number]; lat0: number; lon0: number; resolution: number; fields: string[]; scales: number[]; missing: number; steps: OceanStep[] }
 export interface OceanFrame { index: OceanIndex; step: OceanStep; fields: Record<string, Uint16Array> }

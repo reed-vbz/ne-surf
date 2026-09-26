@@ -6,7 +6,8 @@
 import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
-import { useWideWavefield } from "@/lib/useWideWavefield";
+import { useSwellChart } from "@/lib/useSwellChart";
+import { packetCrests } from "@/lib/swellChart";
 import { terrainLayers } from "./TerrainLayers";
 import { TERRAIN_CREDIT } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
@@ -107,7 +108,7 @@ function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45
 }
 
 export default function MarineMap({ forecastTime=null, forecastBase="/cache", spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
-  const {field:wideField,error:wideError}=useWideWavefield(forecastBase,forecastTime);
+  const {chart,packets,error:wideError}=useSwellChart(forecastBase,forecastTime);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
@@ -284,7 +285,7 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", sp
       if (keep !== thin.current.key) thin.current = { key: keep, swell: swellComets.current.filter((c) => c.rank < keep) };
       let out: Layer[];
       if (cachedLayers && cachedZoom === zoom) {
-        out = cachedLayers.map((layer) => layer.id === "wide-swell" ? (layer as RollingWavefrontsLayer).clone({time:t}) : layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
+        out = cachedLayers.map((layer) => layer.id === "wide-swell" ? (layer as PathLayer).clone({data:packetCrests(packets,t,WF?coastBlend:0)}) : layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
           : layer.id === "groundswell" ? (layer as TripsLayer).clone({currentTime:(t*4.5)%LOOP.swell})
           : layer);
       } else {
@@ -317,11 +318,12 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", sp
           getWidth: (f) => f.properties.major ? 1.6 : 1, widthUnits: "pixels", capRounded: true, jointRounded: true, antialiasing: true,
           opacity: Math.min(1, Math.max(0, (zoom-10)/2)) }));
       }
-      if(wideField) out.push(new RollingWavefrontsLayer({id:"wide-swell",...{extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false},image:wideField.image,geometry:wideField.geometry,bounds:wideField.bounds,_imageCoordinateSystem:"lnglat",time:t,omega:wideField.omega,speed:20,tScale:wideField.tScale,hMax:wideField.hMax,crestEvery:Math.max(64,3*2**(12.5-zoom)),crestWidth:.025,opacity:.8,hideBounds:[O.west,O.south,O.east,O.north],hideStrength:WF?coastBlend:0,textureParameters:{minFilter:"nearest",magFilter:"nearest"}}));
+      if(chart?.imageUrl) out.push(new BitmapLayer({id:"forecast-height",extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false,image:chart.imageUrl,bounds:[chart.grid.lon0-.125,chart.grid.lat0-.125,chart.grid.lon0+(chart.grid.shape[1]-.5)*.25,chart.grid.lat0+(chart.grid.shape[0]-.5)*.25],_imageCoordinateSystem:"lnglat",opacity:.10*(1-.8*coastBlend),textureParameters:{minFilter:"linear",magFilter:"linear"}}));
+      if(chart) out.push(new PathLayer({id:"wide-swell",extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false,data:packetCrests(packets,t,WF?coastBlend:0),getPath:d=>d.path,getColor:d=>d.color,getWidth:d=>d.width,widthUnits:"pixels",jointRounded:true,capRounded:true,pickable:false,parameters:{depthCompare:"always"}}));
       const beforeId = "deck-anchor";
       // L1 groundswell: the Rolling Wavefronts shader over the backend wave field; particle trails only while no field is loaded
-      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: 20, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.025, opacity: 0.94*coastBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
-      else if (geometry && thin.current.swell.length) out.push(new TripsLayer({ id: "groundswell", beforeId, ...oceanClip, data: thin.current.swell,
+      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: 200, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.025, opacity: 0.94*coastBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      else if (!chart && geometry && thin.current.swell.length) out.push(new TripsLayer({ id: "groundswell", beforeId, ...oceanClip, data: thin.current.swell,
         getPath: (d: Comet) => d.path, getTimestamps: (d: Comet) => d.times.map((t) => t + d.shift), getColor: () => { const c = groundswellColor(tpRef.current); return [c[0], c[1], c[2], 230]; }, updateTriggers: { getColor: tpRef.current },
         widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, trailLength: TRAIL.swell, currentTime: (t * 4.5) % LOOP.swell, fadeTrail: true, opacity: 0.9 }));
       if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels,
@@ -369,7 +371,7 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", sp
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused, wideField]);
+  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused, chart, packets]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
@@ -381,16 +383,18 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", sp
         <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} onClick={() => setAnimationPaused((p)=>!p)}>{animationPaused ? "▶" : "Ⅱ"}</button>
       </div>
       <details className="nesurf-swell-key" open={legendOpen} onToggle={(e) => setLegendOpen(e.currentTarget.open)}>
-        <summary>Swell height · ft <span>Hs</span></summary>
+        <summary>Wave height · ft <span>Hs</span></summary>
         <div className="nesurf-swell-note">New England · scroll or pinch to zoom</div>
-        <svg viewBox="0 0 220 28" role="img" aria-label="Crest width and color show significant swell height: 3, 6, 10 and 16 feet">
+        <svg viewBox="0 0 220 28" role="img" aria-label="Crest width and color show significant component wave height: 3, 6, 10 and 16 feet">
           {[{ft:3,c:"#3dcdd7"},{ft:6,c:"#78e8ef"},{ft:10,c:"#a8ccff"},{ft:16,c:"#d3aeff"}].map(({ft,c},i) => <g key={ft} transform={`translate(${i*55},0)`}><line x1="3" x2="42" y1="6" y2="6" stroke={c} strokeWidth={1.1+1.04*Math.sqrt(ft)} strokeLinecap="round"/><text x="22" y="26" textAnchor="middle" fill="#d9e9f3" fontSize="11">{ft}{ft===16?"+":""}</text></g>)}
         </svg>
-        <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Height field unavailable · direction trails"}</div>
-        <div className="nesurf-swell-note">{wavefield ? "Modeled primary swell · not surf face height" : "Direction trails do not encode wave height"}</div>
-        <div className="nesurf-swell-note">Animation 20× · representative crests</div>
-        <div className="nesurf-swell-note">{wideError??(wideField?`Offshore NOAA 0.25° · ${new Date(wideField.step.valid_time).toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric",hour:"numeric",hour12:false})} UTC`:"Loading offshore swell…")}</div>
-        <div className="nesurf-swell-note">Continuous modeled fronts · representative incoming direction · unvalidated buoy corrections excluded.</div>
+        <div className="nesurf-swell-note">Tint: total Hs · crests: dominant component</div>
+        <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Coastal refraction field loading"}</div>
+        <div className="nesurf-swell-note">{wavefield ? "Coastal primary swell · not surf face height" : "Crests: dominant component · tint: total wave height"}</div>
+        <div className="nesurf-swell-note">Motion 200× at every zoom · illustrative crests</div>
+        <div className="nesurf-swell-note">{wideError??(chart?`Offshore NOAA 0.25° · ${new Date(chart.validTime).toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric",hour:"numeric",hour12:false})} UTC`:"Loading offshore swell…")}</div>
+        <div className="nesurf-swell-note">Offshore crests follow local dominant-wave direction and dispersion speed. Crest length and spacing are illustrative, not resolved waves.</div>
+        {chart&&<div className="nesurf-swell-note">{chart.stale?"STALE RUN · ":"Run · "}{new Date(chart.cycle).toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric",hour:"numeric",hour12:false})} UTC</div>}
         <div className="nesurf-swell-note">NOAA ETOPO1 offshore · detailed CRM near shore</div>
       </details>
     </div><output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;

@@ -1,0 +1,17 @@
+# Offshore swell rendering
+
+The active offshore layer uses NOAA GFS-Wave height, period, and direction for the largest available wave component (wind sea or one of three swell partitions) at each native 0.25° grid cell. The component ID is retained in the exported JSON. This is necessary because the September 25 run has wind sea but no separate swell partition across much of the Gulf of Maine. It no longer uses the wide-domain mean direction or the wide eikonal texture.
+
+Run `npm run ingest:ocean` to fetch the latest complete run and publish all chart frames. Publication updates the manifest after every frame is written. The browser checks the manifest every five minutes, displays the model run and forecast valid time, and identifies runs older than 18 hours. This is a browser refresh, not a scheduled server ingestion job.
+
+The chart uses the closest six-hour frame within three hours of the selected time; it does not manufacture intervening model forecasts. JSON files retain source height, period, and direction to their existing 0.01-unit cache precision. The subtle **total** significant-wave-height wash is smoothed for display and does not add forecast resolution. Missing cells remain unavailable.
+
+Crest centers follow local propagation direction (opposite NOAA's FROM bearing), integrated with a midpoint step. Velocity uses the existing finite-depth linear dispersion solver and ETOPO depth. Direction interpolation uses circular components; missing coastal cells and strongly conflicting directions terminate a trajectory. Short trajectories are illustrative in a frozen forecast and do not identify or track storm systems. Crest motion uses phase velocity, not the slower energy/group velocity. Time runs at 200× offshore and near shore, with the same acceleration at every zoom.
+
+Crest width/color encode the selected component height; the tint encodes total significant wave height. Crest length, spacing and fade are display choices. They are not individual physical wavefronts, exact phase, spectral energy packets, or breaking surf height. A geographically anchored crest remains anchored when zooming. The close coastal view still uses a representative boundary swell and its bathymetric eikonal solution, not a full spatial spectral wave model. NDBC observations are refreshed separately; unvalidated bulk buoy corrections are not applied to swell partitions.
+
+Reference verified on September 25, 2026: NOAA MAG GFS-Wave Atlantic, cycle September 25 18 UTC, forecast hour 006 valid September 26 00 UTC, `swell1_dir_per`. Also compare `sig_wv_ht` for total height and `wsea_dir_per` for wind-sea direction/period. The corresponding primary-height product is `swell1_wv_ht`; total significant wave height is a different quantity. Chart selection: https://mag.ncep.noaa.gov/model-guidance-model-parameter.php?area=ATLANTIC&group=Model%20Guidance&model=GFS-WAVE&ps=area
+
+No phase-averaged forecast can establish 100% agreement with observed individual ocean waves. This implementation improves fidelity to the supplied forecast; it is not a validated hydrodynamic hindcast.
+
+Verification for this change: 101,835 wet cells across 29 frames were compared with the decoded NOAA cache; selected-component Hs, period, direction and total Hs matched exactly at cache precision. This verifies extraction, not forecast skill. Six browser-side rendering/physics tests and three worker component-selection tests cover FROM/TO conversion, circular interpolation, missing data, shallow-water slowing and wind-sea fallback.
