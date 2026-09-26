@@ -6,6 +6,7 @@
 import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
+import { useWideWavefield } from "@/lib/useWideWavefield";
 import { terrainLayers } from "./TerrainLayers";
 import { TERRAIN_CREDIT } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
@@ -30,6 +31,7 @@ interface ShorePath { geometry: { coordinates: [number, number][] }; properties:
 interface DepthContour { geometry: { coordinates: [number, number][] }; properties: { depth_m: number; major: boolean; label: [number, number] | null } }
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
+  forecastTime?: string | null; forecastBase?: string;
   spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
   onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean; onOverview: () => void;
 }
@@ -104,7 +106,8 @@ function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45
   } };
 }
 
-export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
+export default function MarineMap({ forecastTime=null, forecastBase="/cache", spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
+  const {field:wideField,error:wideError}=useWideWavefield(forecastBase,forecastTime);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
@@ -143,7 +146,7 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT} · Depth NOAA CRM · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` } });
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT} · Depth NOAA ETOPO1 + CRM · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` } });
     // Set the minimum from the constrained fit, never from an arbitrary zoom.
     let framing = false;
     const fitRegion = () => {
@@ -276,11 +279,12 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
       const { ribbon: R, wind: Wf, spots: S, buoys: Bu, wavefield: WF, onHover: hov } = propsRef.current;
       const t = animationTime.current;
       const zoom = map.current?.getZoom() ?? 12;
+      const coastBlend = Math.max(0,Math.min(1,(zoom-7)/2));
       const keep = Math.round(Math.min(1, Math.pow(3, zoom - 11.5)) * 40) / 40;   // density follows zoom
       if (keep !== thin.current.key) thin.current = { key: keep, swell: swellComets.current.filter((c) => c.rank < keep) };
       let out: Layer[];
       if (cachedLayers && cachedZoom === zoom) {
-        out = cachedLayers.map((layer) => layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
+        out = cachedLayers.map((layer) => layer.id === "wide-swell" ? (layer as RollingWavefrontsLayer).clone({time:t}) : layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
           : layer.id === "groundswell" ? (layer as TripsLayer).clone({currentTime:(t*4.5)%LOOP.swell})
           : layer);
       } else {
@@ -294,11 +298,14 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
           out.push(new GeoJsonLayer({id:"terrain-borders", data:"/data/terrain/borders.geojson", filled:false, stroked:true,getLineColor:[103,120,114,150],getLineWidth:1,lineWidthUnits:"pixels"}));
           out.push(new TextLayer<{name:string;position:[number,number];minZoom:number}>({id:"terrain-towns",data:"/data/terrain/towns.json",extensions:[contourCollision],getPosition:d=>d.position,getText:d=>zoom>=d.minZoom?d.name:"",updateTriggers:{getText:zoom},getSize:12,getColor:[53,76,74,255],background:true,getBackgroundColor:[238,242,232,210],backgroundPadding:[3,2],fontFamily:"Arial, sans-serif",pickable:false}));
         }
+        const wideClip={extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false};
+        out.push(new BitmapLayer({id:"wide-seabed",...wideClip,image:"/data/wide-ocean/depth.png",bounds:[-78-1/120,35-1/120,-55+1/120,50+1/120],_imageCoordinateSystem:"lnglat",textureParameters:{minFilter:"linear",magFilter:"linear"}}));
+        out.push(new GeoJsonLayer({id:"wide-isobaths",...wideClip,data:"/data/wide-ocean/contours.geojson",filled:false,stroked:true,getLineColor:[115,179,190,90],getLineWidth:.8,lineWidthUnits:"pixels",pickable:false}));
         // The detailed coastline defines water independently of the coarse depth grid.
         // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
         out.push(new GeoJsonLayer({ id: "ocean-tint", data: geometry.ocean, filled: true, stroked: false,
-          getFillColor: [12, 38, 49, 28] }));
-        out.push(new BitmapLayer({ id: "offshore-depth", ...oceanClip, image: `/data/${REGION_ID}/offshore-depth.png?v=${O.version}`,
+          opacity:coastBlend,getFillColor: [12, 38, 49, 28] }));
+        out.push(new BitmapLayer({ id: "offshore-depth", ...oceanClip, opacity:coastBlend, image: `/data/${REGION_ID}/offshore-depth.png?v=${O.version}`,
           bounds: geometry.offshoreBounds, _imageCoordinateSystem: "lnglat", textureParameters: { minFilter: "linear", magFilter: "linear" } }));
         out.push(new PathLayer<DepthContour>({ id: "regional-depth-contours", ...oceanClip, data: geometry.regionalContours,
           getPath: (f) => f.geometry.coordinates, getColor: [106,157,178,100], getWidth: 1,
@@ -310,9 +317,10 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
           getWidth: (f) => f.properties.major ? 1.6 : 1, widthUnits: "pixels", capRounded: true, jointRounded: true, antialiasing: true,
           opacity: Math.min(1, Math.max(0, (zoom-10)/2)) }));
       }
+      if(wideField) out.push(new RollingWavefrontsLayer({id:"wide-swell",...{extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false},image:wideField.image,geometry:wideField.geometry,bounds:wideField.bounds,_imageCoordinateSystem:"lnglat",time:t,omega:wideField.omega,speed:20,tScale:wideField.tScale,hMax:wideField.hMax,crestEvery:Math.max(64,3*2**(12.5-zoom)),crestWidth:.025,opacity:.8,hideBounds:[O.west,O.south,O.east,O.north],hideStrength:WF?coastBlend:0,textureParameters:{minFilter:"nearest",magFilter:"nearest"}}));
       const beforeId = "deck-anchor";
       // L1 groundswell: the Rolling Wavefronts shader over the backend wave field; particle trails only while no field is loaded
-      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: 20, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.025, opacity: 0.94, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: 20, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.025, opacity: 0.94*coastBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
       else if (geometry && thin.current.swell.length) out.push(new TripsLayer({ id: "groundswell", beforeId, ...oceanClip, data: thin.current.swell,
         getPath: (d: Comet) => d.path, getTimestamps: (d: Comet) => d.times.map((t) => t + d.shift), getColor: () => { const c = groundswellColor(tpRef.current); return [c[0], c[1], c[2], 230]; }, updateTriggers: { getColor: tpRef.current },
         widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, trailLength: TRAIL.swell, currentTime: (t * 4.5) % LOOP.swell, fadeTrail: true, opacity: 0.9 }));
@@ -361,7 +369,7 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused]);
+  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused, wideField]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
@@ -381,7 +389,9 @@ export default function MarineMap({ spots, buoys, wind, swell, wavefield, depth,
         <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Height field unavailable · direction trails"}</div>
         <div className="nesurf-swell-note">{wavefield ? "Modeled primary swell · not surf face height" : "Direction trails do not encode wave height"}</div>
         <div className="nesurf-swell-note">Animation 20× · representative crests</div>
-        <div className="nesurf-swell-note">Swell and seabed detail cover the coastal model area</div>
+        <div className="nesurf-swell-note">{wideError??(wideField?`Offshore NOAA 0.25° · ${new Date(wideField.step.valid_time).toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric",hour:"numeric",hour12:false})} UTC`:"Loading offshore swell…")}</div>
+        <div className="nesurf-swell-note">Continuous modeled fronts · representative incoming direction · unvalidated buoy corrections excluded.</div>
+        <div className="nesurf-swell-note">NOAA ETOPO1 offshore · detailed CRM near shore</div>
       </details>
     </div><output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;
 }

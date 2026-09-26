@@ -18,7 +18,7 @@
 import { BitmapLayer, type BitmapLayerProps } from "@deck.gl/layers";
 import type { Texture } from "@luma.gl/core";
 
-export interface RollingProps { time: number; omega: number; speed: number; tScale: number; hMax: number; crestEvery: number; crestWidth: number; geometry: ImageBitmap | null }
+export interface RollingProps { time: number; omega: number; speed: number; tScale: number; hMax: number; crestEvery: number; crestWidth: number; geometry: ImageBitmap | null; hideBounds: [number,number,number,number]; hideStrength: number }
 export type RollingExtra = Partial<RollingProps> & { beforeId?: string };
 export type RollingWavefrontsLayerProps = BitmapLayerProps & RollingExtra;
 
@@ -32,11 +32,13 @@ layout(std140) uniform rollingUniforms {
   float crestEvery;
   float crestWidth;
   float hasGeom;
+  vec4 hideBounds;
+  float hideStrength;
 } rolling;
 `;
 const rollingUniforms = {
   name: "rolling", vs: rollingBlock, fs: rollingBlock,
-  uniformTypes: { time: "f32", omega: "f32", speed: "f32", tScale: "f32", hMax: "f32", crestEvery: "f32", crestWidth: "f32", hasGeom: "f32" },
+  uniformTypes: { time: "f32", omega: "f32", speed: "f32", tScale: "f32", hMax: "f32", crestEvery: "f32", crestWidth: "f32", hasGeom: "f32", hideBounds:"vec4<f32>", hideStrength:"f32" },
 } as const;
 
 const FS = /* glsl */ `\
@@ -129,6 +131,9 @@ void main(void) {
   float edge = min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y));
   float edgeFade = smoothstep(0.0,0.012,edge);
   float alpha = clamp(crest+halo,0.0,1.0)*amp*shoreFade*edgeFade*layer.opacity;
+  vec2 ll = vec2(mix(bitmap.bounds[0],bitmap.bounds[2],uv.x),mix(bitmap.bounds[3],bitmap.bounds[1],uv.y));
+  float innerEdge = min(min(ll.x-rolling.hideBounds.x,rolling.hideBounds.z-ll.x),min(ll.y-rolling.hideBounds.y,rolling.hideBounds.w-ll.y));
+  alpha *= 1.0-rolling.hideStrength*smoothstep(0.0,0.15,innerEdge);
   fragColor = vec4(color*alpha,alpha);
   geometry.uv = uv;
   DECKGL_FILTER_COLOR(fragColor, geometry);
@@ -137,7 +142,7 @@ void main(void) {
 
 export default class RollingWavefrontsLayer extends BitmapLayer<RollingExtra> {
   static layerName = "RollingWavefrontsLayer";
-  static defaultProps = { ...BitmapLayer.defaultProps, time: 0, omega: 0.7, speed: 1, tScale: 0.25, hMax: 10, crestEvery: 3, crestWidth: 0.025, geometry: null,
+  static defaultProps = { ...BitmapLayer.defaultProps, time: 0, omega: 0.7, speed: 1, tScale: 0.25, hMax: 10, crestEvery: 3, crestWidth: 0.025, geometry: null, hideBounds:[0,0,0,0],hideStrength:0,
     // Premultiplied alpha preserves the height palette and leaves troughs transparent.
     parameters: { blend: true, blendColorOperation: "add", blendColorSrcFactor: "one", blendColorDstFactor: "one-minus-src-alpha", blendAlphaOperation: "add", blendAlphaSrcFactor: "one", blendAlphaDstFactor: "one-minus-src-alpha", depthCompare: "always" } as const };
 
@@ -160,8 +165,8 @@ export default class RollingWavefrontsLayer extends BitmapLayer<RollingExtra> {
   }
   draw(opts: Parameters<BitmapLayer["draw"]>[0]) {
     const st = this.state as { model?: { shaderInputs: { setProps: (p: Record<string, unknown>) => void }; setBindings: (b: Record<string, unknown>) => void }; geomTexture?: Texture };
-    const { time, omega, speed, tScale, hMax, crestEvery, crestWidth } = this.props as RollingProps;
-    st.model?.shaderInputs.setProps({ rolling: { time, omega, speed, tScale, hMax, crestEvery, crestWidth, hasGeom: st.geomTexture ? 1 : 0 } });
+    const { time, omega, speed, tScale, hMax, crestEvery, crestWidth, hideBounds, hideStrength } = this.props as RollingProps;
+    st.model?.shaderInputs.setProps({ rolling: { time, omega, speed, tScale, hMax, crestEvery, crestWidth, hideBounds, hideStrength, hasGeom: st.geomTexture ? 1 : 0 } });
     if (st.geomTexture) st.model?.setBindings({ geomTexture: st.geomTexture });
     super.draw(opts);
   }

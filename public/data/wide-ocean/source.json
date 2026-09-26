@@ -1,0 +1,15 @@
+{
+  "source": "NOAA ETOPO1",
+  "source_url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/etopo360.graph",
+  "input_sha256": "2aceaa7e3f2e5a9f4e2e8e121412feee59f4082b302a0c373a20470525aa36d6",
+  "bounds": [
+    -78.00833333333334,
+    34.99166666666667,
+    -54.99166666666667,
+    50.00833333333333
+  ],
+  "resolution_deg": 0.016666666666666666,
+  "vertical_units": "metres",
+  "display_only": true,
+  "note": "Relief vertically exaggerated; coastal CRM retains higher resolution."
+}
