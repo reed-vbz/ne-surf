@@ -217,3 +217,29 @@ describe("snow chip text support", () => {
     expect(snowChipTooltip({ mountain: m, inches: 14.2 }, Date.UTC(2026, 0, 3, 12))).toBe("Mount Washington · summit 6,289 ft · 14 in by Sat 7 AM");
   });
 });
+
+import { snowDryLine, snowChipTooltip as tip2 } from "@/components/map/snowChips";
+describe("snowDryLine (the bar's dry line) and the names style", () => {
+  const origin = Date.UTC(2026, 9, 13, 0);
+  const pts = { version: 1 as const, run: "r", origin: new Date(origin).toISOString(), hours: [0, 6, 12, 18, 24], scale: 0.1,
+    windows: { "24h": { start: "", end: "" }, "72h": { start: "", end: "" } },
+    points: { a: { cum: [[0, 0, 0, 3, 9], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], flag: null }, b: { cum: [[0, 0, 0, 1, 2], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], flag: null } } } as never;
+  const ms = [{ id: "a", name: "A Peak" }, { id: "b", name: "B Peak" }];
+  it("names the first snowy step after the shown time, the biggest total winning a tie", () => {
+    const d = snowDryLine(pts, ms, origin + 1 * 3_600_000)!;
+    expect(d.through).toBe(origin + 24 * 3_600_000);
+    expect(d.first).toEqual({ t: origin + 18 * 3_600_000, id: "a", name: "A Peak" });
+  });
+  it("is null once any summit reads 0.1 in at the shown time", () => {
+    expect(snowDryLine(pts, ms, origin + 18 * 3_600_000)).toBeNull();
+  });
+  it("has no first snow when the run stays dry", () => {
+    const dry = { ...(pts as Record<string, unknown>), points: { a: { cum: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], flag: null } } } as never;
+    expect(snowDryLine(dry, ms.slice(0, 1), origin)!.first).toBeNull();
+  });
+  it("a dry tooltip says through the run's end", () => {
+    const m = { name: "A Peak", summit_m: 1000, tz: "America/New_York" } as never;
+    expect(tip2({ mountain: m, inches: 0 }, origin, origin + 24 * 3_600_000)).toMatch(/no new snow through /);
+    expect(tip2({ mountain: m, inches: 2 }, origin)).toMatch(/2 in by /);
+  });
+});

@@ -112,8 +112,11 @@ export function MountainPeek({ mountain, group, snow, flip, sheet, lift, onOpen,
           <b className="nesurf-mpeek-name">{mountain.name}</b>
         </div>
         <div>
-          <span className="nesurf-mbig"><b style={{ color: snowInk(h.total ? h.total[0] : null) }}>{h.total ? inches(h.total[0]) : h.loading ? "…" : "—"}</b><span>in</span></span>
-          <span className="nesurf-mkick" style={{ letterSpacing: ".06em" }}>{h.endWord ? `new by ${h.endWord}` : h.loading ? "loading" : "no forecast"}</span>
+          {h.total && !(h.total[0] >= 0.1)
+            ? <><span className="nesurf-mbig"><b style={{ fontSize: 17, color: "#dbe7ee" }}>No new snow</b></span>
+                <span className="nesurf-mkick" style={{ letterSpacing: ".06em" }}>{h.endWord ? `through ${h.endWord}` : ""}</span></>
+            : <><span className="nesurf-mbig"><b style={{ color: snowInk(h.total ? h.total[0] : null) }}>{h.total ? inches(h.total[0]) : h.loading ? "…" : "—"}</b><span>in</span></span>
+                <span className="nesurf-mkick" style={{ letterSpacing: ".06em" }}>{h.endWord ? `new by ${h.endWord}` : h.loading ? "loading" : "no forecast"}</span></>}
         </div>
         <button type="button" className="nesurf-mx" aria-label="Close" onClick={onClose}><CloseIcon /></button>
       </div>

@@ -235,11 +235,52 @@ export function formatSnowTime(t: number, tz: string): string {
   return `${get("weekday")} ${get("hour")} ${get("dayPeriod")}`.trim();
 }
 
-/** Desktop hover tip: "Mount Washington · summit 6,289 ft · 14 in by Sat 7 AM". */
-export function snowChipTooltip(chip: Pick<SnowChip, "mountain" | "inches">, t: number): string {
+/** Desktop hover tip: "Mount Washington · summit 6,289 ft · 14 in by Sat 7 AM"; dry, with the run's end: "… · no new snow through Sat 2 AM". */
+export function snowChipTooltip(chip: Pick<SnowChip, "mountain" | "inches">, t: number, end?: number): string {
   const m = chip.mountain;
   const ft = Math.round(m.summit_m * 3.28084).toLocaleString("en-US");
+  if (!(chip.inches >= SNOW_CHIP_ZERO_IN) && end !== undefined) return `${m.name} · summit ${ft} ft · no new snow through ${formatSnowTime(end, m.tz)}`;
   return `${m.name} · summit ${ft} ft · ${formatSnowInches(chip.inches)} in by ${formatSnowTime(t, m.tz)}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------- the dry line
+
+export interface SnowDryLine {
+  /** the run's last step, epoch ms */
+  through: number;
+  /** the first step after `t` where any catalogue mountain's summit reaches 0.1 in, or null when the whole run stays dry */
+  first: { t: number; id: string; name: string } | null;
+}
+
+/**
+ * When every mountain reads 0 at the displayed time, what the snow bar says instead of "new snow since …" (Reed picked the
+ * "names" chips, 2026-10-13: the map no longer says "dry" per mountain, so the bar says it once). Null while any summit has
+ * ≥ 0.1 in at `t`. "First snow" is the earliest step after `t` where any summit crosses 0.1 in (ties: the biggest total at
+ * that step), so the line can read "Dry now · first snow Thu 7 PM at Mount Washington".
+ */
+export function snowDryLine(points: SnowPoints, mountains: readonly Pick<Mountain, "id" | "name">[], t: number): SnowDryLine | null {
+  const origin = Date.parse(points.origin), hours = points.hours;
+  if (!hours.length || !Number.isFinite(origin)) return null;
+  const through = origin + hours[hours.length - 1] * 3_600_000;
+  for (const m of mountains) {
+    const v = snowPointValue(points, m.id, 0, t);
+    if (v !== null && v >= SNOW_CHIP_ZERO_IN) return null;
+  }
+  let best: SnowDryLine["first"] = null, bestStep = Infinity, bestIn = 0;
+  for (const m of mountains) {
+    const p = points.points[m.id];
+    if (!p) continue;
+    const row = p.cum[0];
+    for (let i = 0; i < hours.length && i <= bestStep; i++) {
+      const at = origin + hours[i] * 3_600_000;
+      if (at <= t) continue;
+      const inches = row[i] * points.scale;
+      if (!(inches >= SNOW_CHIP_ZERO_IN)) continue;
+      if (i < bestStep || (i === bestStep && inches > bestIn)) { bestStep = i; bestIn = inches; best = { t: at, id: m.id, name: m.name }; }
+      break;
+    }
+  }
+  return { through, first: best };
 }
 
 // ---------------------------------------------------------------------------------------------------------------- layer

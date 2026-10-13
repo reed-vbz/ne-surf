@@ -32,7 +32,7 @@ import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
 import type { PickingInfo } from "@deck.gl/core";
-import { buildSnowChips, snowChipCharacterSet, snowChipLayer, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type SnowChip, type SnowChipStyle } from "./snowChips";
+import { buildSnowChips, snowChipCharacterSet, snowChipLayer, snowDryLine, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type SnowChip, type SnowChipStyle } from "./snowChips";
 import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
 import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { useWebcams } from "@/lib/useWebcams";
@@ -155,6 +155,8 @@ const CAM_CONE = { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent("
 const CAM_CLUSTER_PX = 28;
 /** Snow mode: how far below its summit point a mountain's camera mark sits, clear of the snow chip on the point. */
 const MTN_MARK_DROP_PX = 16;
+/** under a name label (the "names" chip style) the camera mark steps further, clear of the label's baseline */
+const MTN_MARK_DROP_NAME_PX = 24;
 /** "merge" chip style: the camera mark sits this far right of a mountain's snow chip instead of under it */
 const MTN_MARK_SIDE_PX = 24;
 /** phone-width screens: the mountain peek card sits at the foot of the screen instead of on the map */
@@ -383,8 +385,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // F7: snow has its own manifest under /cache/snow (never the wave run's folder that `forecastBase` names)
   const [snowBase] = useState(() => snowSourceBase(typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null));
   const [snowView, setSnowView] = useState<SnowView>(() => ({ ...DEFAULT_SNOW_VIEW }));
-  // how dry curated mountains read (snowChips.ts SnowChipStyle); `?chips=` picks one for the ballot, "zeros" until Reed decides
-  const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "zeros"; });
+  // how dry curated mountains read (snowChips.ts SnowChipStyle): "names" (Reed's pick, 2026-10-13); `?chips=` still shows the others
+  const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "names"; });
   const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played clock, epoch ms; null = the run's starting clock
   const [snowPlaying, setSnowPlaying] = useState(false);
   const [mtnsOpen, setMtnsOpen] = useState(false);
@@ -415,6 +417,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     return () => { live = false; };
   }, [snowOn, mtnSel, mountains]);
   const chipChars = useMemo(() => (mountains ? snowChipCharacterSet(mountains) : ""), [mountains]);
+  // every mountain dry at the shown time → the bar says so once ("Dry through Sat 2 AM" / "Dry now · first snow Thu 7 PM at …")
+  // (over the curated headline set: that is what the overview chips show, and "first snow at Mont du Lac à Foin" helps no one)
+  const curatedMountains = useMemo(() => mountains?.filter((m) => m.curated) ?? null, [mountains]);
+  const snowDry = useMemo(() => (snowOn && snowPoints && curatedMountains && snowTime !== null && snowView.show === "new" ? snowDryLine(snowPoints, curatedMountains, snowTime) : null), [snowOn, snowPoints, curatedMountains, snowTime, snowView.show]);
+
   const chipRef = useRef<SnowChip[]>([]);
   // Swell, Snow, Radar and Depth are independent switches (Reed, 2026-10-13): any of them on or off together
   const toggleSnow = () => { const next = !snowOn; setSnowOn(next); setMtnsOpen(false); if (next) setSnowPlaying(false); };
@@ -1210,11 +1217,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // snow mode: the mountain's chip sits on its summit point, so the camera mark steps 16 px south of it (world-anchored,
       // so it stays put while panning; a pixel offset on the chip layer itself stops it drawing, snowChips.ts)
       if (snowOn) {
-        const chipIds = new Set(chipRef.current.filter((c) => c.kind !== "name").map((c) => c.id));
+        const chipIds = new Set(chipRef.current.filter((c) => c.kind !== "name").map((c) => c.id)), nameIds = new Set(chipRef.current.filter((c) => c.kind === "name").map((c) => c.id));
         for (const m of marks) if (isMountainGroup(m.lead)) {
-          const mpp = (40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom);   // metres per pixel here
-          if (chipStyle === "merge") { if (chipIds.has(mountainIdOf(m.lead) ?? "")) m.lon += (MTN_MARK_SIDE_PX * mpp) / (111320 * Math.cos((m.lat * Math.PI) / 180)); }   // beside the chip; on the summit when dry
-          else m.lat -= (MTN_MARK_DROP_PX * mpp) / 111320;
+          const mid = mountainIdOf(m.lead) ?? "", mpp = (40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom);   // metres per pixel here
+          if (chipStyle === "merge") { if (chipIds.has(mid)) m.lon += (MTN_MARK_SIDE_PX * mpp) / (111320 * Math.cos((m.lat * Math.PI) / 180)); }   // beside the chip; on the summit when dry
+          else m.lat -= ((nameIds.has(mid) ? MTN_MARK_DROP_NAME_PX : MTN_MARK_DROP_PX) * mpp) / 111320;
         }
       }
       if (marks.length) {
@@ -1312,7 +1319,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     {radarOn && radar && radar.frames.length > 0 && (radarFresh
       ? <RadarBar radar={radar} index={radarIndex} playing={radarPlaying} onPlay={() => setRadarPlaying((p) => !p)} onScrub={(i) => { setRadarPlaying(false); setRadarPick(i === radar.frames.length - 1 ? null : i); }} />
       : <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>Radar paused</b><span>newest scan is {Math.round(radar.ageMin)} min old</span></div></div>)}
-    {snowOn && <SnowBar index={snowIndex} t={snowTime ?? 0} playing={snowPlaying} view={snowView} error={snowField.error} dark={!!land.dark}
+    {snowOn && <SnowBar index={snowIndex} t={snowTime ?? 0} playing={snowPlaying} view={snowView} error={snowField.error} dark={!!land.dark} dry={snowDry}
       onScrub={(t) => { setSnowPlaying(false); setSnowPick(t); }} onPlay={() => setSnowPlaying((p) => !p)} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
     {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
     {peekHost && mtnSel?.stage === "peek" && mtnSelM && createPortal(<MountainPeek key={mtnSelM.id} mountain={mtnSelM} group={mtnSelGroup} snow={mtnSnow} flip={!narrow && peekFlip} sheet={narrow} lift={snowOn}

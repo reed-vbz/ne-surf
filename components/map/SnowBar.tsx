@@ -6,13 +6,15 @@
  * Mountains (the list), About (the sources). Empty run: "No snow forecast through <date>" instead of the scrub.
  */
 import type { SnowIndex, SnowView } from "@/lib/snow";
-import { SNOW_RAMP_BREAKS, snowChipColor } from "./snowChips";
+import { SNOW_RAMP_BREAKS, snowChipColor, type SnowDryLine } from "./snowChips";
 import { HOUR_MS, isEmptySnowRun, snowClock, snowOriginLabel, snowRunRange } from "./snowMode";
 
 const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
 
-export default function SnowBar({ index, t, playing, view, error, dark, onScrub, onPlay, onView, onMountains }: {
+export default function SnowBar({ index, t, playing, view, error, dark, dry, onScrub, onPlay, onView, onMountains }: {
   index: SnowIndex | null; t: number; playing: boolean; view: SnowView; error: string | null; dark: boolean;
+  /** set when every mountain reads 0 at `t` (snowChips.ts snowDryLine): the bar says "dry" once instead of the map saying it 36 times */
+  dry?: SnowDryLine | null;
   onScrub: (t: number) => void; onPlay: () => void; onView: (patch: Partial<SnowView>) => void; onMountains: () => void;
 }) {
   if (!index) {
@@ -35,7 +37,9 @@ export default function SnowBar({ index, t, playing, view, error, dark, onScrub,
         <div className="nesurf-radar-mid">
           <div className="nesurf-radar-time">
             <b>{snowClock(t)}</b>
-            <span>{view.show === "ground" ? `snow on the ground · ${index.ground ? "estimated" : "not available"}` : `new snow since ${snowOriginLabel(origin)}`}</span>
+            <span>{view.show === "ground" ? `snow on the ground · ${index.ground ? "estimated" : "not available"}`
+              : dry ? (dry.first ? `Dry now · first snow ${snowClock(dry.first.t)} at ${dry.first.name}` : `Dry through ${snowClock(dry.through)}`)
+              : `new snow since ${snowOriginLabel(origin)}`}</span>
           </div>
           {empty
             ? <div className="nesurf-snow-empty">No snow forecast through {endLabel}</div>
