@@ -243,3 +243,82 @@ describe("snowDryLine (the bar's dry line) and the names style", () => {
     expect(tip2({ mountain: m, inches: 2 }, origin)).toMatch(/2 in by /);
   });
 });
+
+import { shortMountainName } from "@/components/map/snowChips";
+describe("shortMountainName (the map label)", () => {
+  it("drops resort boilerplate and keeps real names", () => {
+    expect(shortMountainName("Loon Mountain Resort")).toBe("Loon Mountain");
+    expect(shortMountainName("Blue Mountain Resort")).toBe("Blue Mountain");
+    expect(shortMountainName("Elk Mountain Ski Resort")).toBe("Elk Mountain");
+    expect(shortMountainName("Stowe Mountain Resort")).toBe("Stowe");
+    expect(shortMountainName("Cannon Mountain")).toBe("Cannon Mountain");
+    expect(shortMountainName("Bretton Woods Ski Area")).toBe("Bretton Woods");
+    expect(shortMountainName("Kanc Recreation Area")).toBe("Kanc");
+    expect(shortMountainName("Waterville Valley Resort")).toBe("Waterville Valley");
+    expect(shortMountainName("Red Hill Outing Club")).toBe("Red Hill");
+    expect(shortMountainName("Crotched Mountain Ski & Ride")).toBe("Crotched");
+    expect(shortMountainName("Bromley Mountain Ski Resort;Bromley Mountain")).toBe("Bromley");
+    expect(shortMountainName("Mont Tremblant Resort, Station Mont Tremblant")).toBe("Mont Tremblant");
+    expect(shortMountainName("The Hermitage Club at Haystack Mountain")).toBe("The Hermitage Club");
+    expect(shortMountainName("Mount Washington")).toBe("Mount Washington");
+    expect(shortMountainName("Sunday River")).toBe("Sunday River");
+    expect(shortMountainName("Middlebury College Snow Bowl")).toBe("Middlebury College Snow Bowl");
+  });
+});
+
+import { CHIP_BOX_PX, CHIP_PX_PER_CHAR, NAME_PX_PER_CHAR, POI_LABEL_GAP_PX, lonPerPx } from "@/components/map/snowChips";
+describe("the poi style (one mark per mountain, the label beside it)", () => {
+  const ms = [mountain("washington", { name: "Mount Washington", curated: true }), mountain("loon", { name: "Loon Mountain Resort", summit: [-71.62, 44.05, 900], summit_m: 900, base_m: 300 })];
+  it("keeps the summit for the names style and moves a poi label east by the gap plus half its width, never north or south", () => {
+    const pts = points({ washington: [0, 0, 0], loon: [0, 0, 0] });
+    const named = buildSnowChips({ mountains: ms, points: pts, t: T0 + 3 * HOUR, zoom: 9, dark: true, style: "names" });
+    expect(named.map((c) => c.position[0])).toEqual([-71.3033, -71.62]);
+    const poi = buildSnowChips({ mountains: ms, points: pts, t: T0 + 3 * HOUR, zoom: 9, dark: true, style: "poi" });
+    expect(poi.map((c) => c.text)).toEqual(["Mount Washington", "Loon Mountain"]);
+    expect(poi[0].position[0] + 71.3033).toBeCloseTo((POI_LABEL_GAP_PX + ("Mount Washington".length * NAME_PX_PER_CHAR) / 2) * lonPerPx(9), 9);
+    expect(poi[1].position[1]).toBe(44.05);
+    expect(poi[1].position[2]).toBe(900 + SNOW_CHIP_LIFT_M);
+  });
+  it("moves a snowy chip by its box too, and the shift halves per zoom level", () => {
+    const pts = points({ washington: [0, 40, 140], loon: [0, 0, 0] });
+    const at = (zoom: number) => buildSnowChips({ mountains: ms, points: pts, t: T0 + 6 * HOUR, zoom, dark: true, style: "poi" })[0];
+    const c9 = at(9), c10 = at(10);
+    expect(c9.kind).toBe("snow");
+    expect(c9.text).toBe(c10.text);
+    const w = c9.text.length * CHIP_PX_PER_CHAR + 2 * CHIP_BOX_PX;
+    expect(c9.position[0] + 71.3033).toBeCloseTo((POI_LABEL_GAP_PX + w / 2) * lonPerPx(9), 9);
+    expect((c10.position[0] + 71.3033) / (c9.position[0] + 71.3033)).toBeCloseTo(0.5, 6);
+  });
+});
+
+import { placePoiChips, poiLabelPosition, type MapMark } from "@/components/map/snowChips";
+describe("placePoiChips (poi layout: right of the mark, else left, else dropped)", () => {
+  const Z = 9, px = lonPerPx(Z);
+  const ms = [mountain("washington", { name: "Mount Washington", curated: true }), mountain("wildcat", { name: "Wildcat Mountain", curated: true, summit: [-71.2, 44.2, 1370], summit_m: 1370 })];   // 75 px east, 60 px south at zoom 9
+  const pts = points({ washington: [0, 0, 0], wildcat: [0, 0, 0] });
+  const built = () => buildSnowChips({ mountains: ms, points: pts, t: T0 + 3 * HOUR, zoom: Z, dark: true, style: "poi" });
+  const own: MapMark[] = ms.map((m) => ({ lon: m.summit[0], lat: m.summit[1], r: 8 }));
+  it("ignores each label's own mark and keeps the right side when nothing is in the way", () => {
+    const out = placePoiChips(built(), own, Z);
+    expect(out.map((c) => c.text).sort()).toEqual(["Mount Washington", "Wildcat Mountain"]);
+    for (const c of out) expect(c.position).toEqual(poiLabelPosition(c.mountain, c.text, false, Z, 1));
+  });
+  it("flips a label to the left when a neighbouring pin sits under its text", () => {
+    const pin: MapMark = { lon: -71.3033 + 40 * px, lat: 44.2706, r: 8 };   // 40 px east of Washington's summit, inside "Mount Washington"
+    const out = placePoiChips(built(), [...own, pin], Z);
+    const w = out.find((c) => c.id === "washington")!;
+    expect(w.position).toEqual(poiLabelPosition(w.mountain, w.text, false, Z, -1));
+    expect(w.position[0]).toBeLessThan(-71.3033);
+  });
+  it("drops a label hemmed in on both sides, and one whose only free side would run into a placed label", () => {
+    const pins: MapMark[] = [{ lon: -71.3033 + 40 * px, lat: 44.2706, r: 8 }, { lon: -71.3033 - 40 * px, lat: 44.2706, r: 8 }];
+    expect(placePoiChips(built(), [...own, ...pins], Z).map((c) => c.id)).toEqual(["wildcat"]);
+    // a ski area 120 px east of Washington on its latitude, a pin 160 px east: right of its mark is the pin, left is Washington's name
+    const near = [...ms, mountain("tuck", { name: "Tuckerman Ravine", summit: [-71.3033 + 120 * px, 44.2706, 1500], summit_m: 1500, base_m: 600 })];
+    const chips = buildSnowChips({ mountains: near, points: points({ washington: [0, 0, 0], wildcat: [0, 0, 0], tuck: [0, 0, 0] }), t: T0 + 3 * HOUR, zoom: Z, dark: true, style: "poi" });
+    const marks = [...near.map((m) => ({ lon: m.summit[0], lat: m.summit[1], r: 8 })), { lon: -71.3033 + 160 * px, lat: 44.2706, r: 8 }];
+    const out = placePoiChips(chips, marks, Z);
+    expect(out.map((c) => c.id).sort()).toEqual(["washington", "wildcat"]);
+    expect(out.find((c) => c.id === "washington")!.position[0]).toBeGreaterThan(-71.3033);   // Washington kept its right side
+  });
+});

@@ -28,9 +28,29 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## The "0" chips: dry-mountain ballot (2026-10-13, evening) — DECIDED: C · Names, built
+## The "0" chips → one mark per mountain, "poi" style (2026-10-13, evening → night) — current
 
-Reed (`/design:ux-copy`): in October every headline mountain reads "0" on the snow map, which looks nothing like a high-level app; he wants a few options, mobile and desktop. Ballot https://claude.ai/artifact/Wa3Nw9vK9kN3WfTP8416Km (private; pick writes `picks/snow-dry-chips` {option, at} in the artifact's db): A zeros (today) · B dots (a 9 px summit dot, tappable) · C names (the name as a town-style label, no box) · D dash (a ghosted "–" chip) · E one mark (recommended: the camera mark alone where a dry mountain has cameras, a dot where it has none, the chip only with snow, camera mark beside the chip not under it). All five are LIVE behind `?chips=zeros|hide|names|dash|merge` (`SnowChipStyle` in snowChips.ts: `buildSnowChips({style})`, chips carry `kind` snow/zero/dash/name, `snowNameLayer` for C, a `snow-dots` ScatterplotLayer for B/E, `MTN_MARK_SIDE_PX` for E); Reed picked **C · Names** in chat ("names"): the default is now `"names"` (`?chips=` still shows the others), the camera mark under a name label steps 24 px instead of 16 (`MTN_MARK_DROP_NAME_PX`), the bar says "dry" once (`snowDryLine` in snowChips.ts over the curated set: "Dry through Sat 2 AM", or "Dry now · first snow Wed 8 PM at Mount Washington"; SnowBar `dry` prop), the chip tooltip helper reads "no new snow through …" when dry, and the peek's headline reads "No new snow · through Fri 8 PM" instead of a big "0". Verified headless: names at desktop + phone, the bar line at the run start, 275 tests green. Renders: `scratchpad/chips/{desktop,phone}-<style>.jpg` via `scratchpad/chips/shoot.mjs`. Copy proposed with the pick (not built yet): snow bar line "Dry through Sat 2 AM" / "Dry now · first snow Thu 7 PM at Mount Washington" when every chip reads 0 at the shown time; hover tip and peek headline "no new snow through Sat 2 AM" instead of "0 in by …". Known nit in C: the camera mark sits on the label's baseline (drop it ~6 px more if C wins).
+Reed (`/design:ux-copy`): in October every headline mountain reads "0" on the snow map, which looks nothing like a high-level app; he wants a few options, mobile and desktop. Ballot https://claude.ai/artifact/Wa3Nw9vK9kN3WfTP8416Km (private; its db pick `picks/snow-dry-chips` still says "names"): A zeros · B dots · C names · D dash · E one mark. All are LIVE behind `?chips=zeros|hide|names|dash|merge|poi` (`SnowChipStyle` in snowChips.ts). Reed picked **C · Names**, then "you're missing mountain names for ski areas" (every ski area is labelled from its own zoom: `skiNameZoom` = vertical ≥ 300 m → 7.5, ≥ 150 → 8.5, else 10; curated always), then, seeing names stacked over camera pins with count badges, "find me a better looking less cluttered way of showing these" → the default is now **`"poi"`**:
+
+- One mark per mountain: the camera pin (or a summit dot where it has no cameras) sits EXACTLY on the summit; the short name
+  (`shortMountainName`: "Loon Mountain", "Stowe", "Bretton Woods", "Kanc") reads beside it; no count badge in snow mode; a
+  mountain with snow gets its inch chip beside the mark instead of the name.
+- `placePoiChips` (pure, zoom-bound) lays the labels out in pixel space: highest priority first (curated −100, ski areas by
+  vertical), each takes the right of its mark, else the left, else is dropped, so no label runs under a pin, a dot or another
+  label (Cannon flips left of Mount Lafayette's pin; Mount Washington left of Wildcat's). Label widths are canvas-measured
+  (`labelWidthPx`, cached once Barlow has loaded; per-character estimate in tests), turned into degrees with `lonPerPx`.
+- Kept from C: the bar's dry line (`snowDryLine`: "Dry through Sat 2 AM" / "Dry now · first snow Wed 8 PM at Mount
+  Washington"), "no new snow through …" tooltips, the peek's "No new snow" headline.
+- Verified headless at desktop (center −71.55, 43.95, z8.6) and phone (−71.5, 44.0, z8.2): `scratchpad/chips/verify-ski.mjs`,
+  0 errors; 281 tests green (33 chip tests incl. the layout rules).
+
+deck 9.4 traps met on the way (all verified 2026-10-13, no error logged for any of them):
+- `getTextAnchor` other than `"middle"` on these layers — constant OR accessor — blanks EVERY TextLayer on the map (towns, lakes,
+  chips). The label's POSITION is shifted by its measured half-width instead.
+- `getPixelOffset` on the chip layers draws nothing (already known); same workaround.
+- A TextLayer pushed with EMPTY data blanks the other TextLayers too: every push is guarded (`if (rows.length)`).
+- deck's `CollisionFilterExtension` tests only a label's centre point (5×5 px fade around it): partial overlaps draw as faint
+  ghost text. Hence the pure placement pass; the collision pass stays on behind it.
 
 ## Mountain weather + the panel's loose ends (2026-10-13, afternoon) — current
 
@@ -775,6 +795,9 @@ east of 68.5°W only where it agrees with the Natural Earth coast (±0.03°), an
 - The app's animation loop stops while the browser pane is hidden; front the tab, screenshot, then dispatch
   `visibilitychange` in a separate short call. Long JS awaits hide the pane.
 - Turbopack refuses symlinked `node_modules`; use a real copy.
+- deck 9.4 TextLayer: `getTextAnchor` ≠ "middle" (constant or accessor) blanks every TextLayer on the map; a TextLayer with
+  empty data does the same; `getPixelOffset` with a collision extension + modelMatrix draws nothing. Shift positions instead
+  (snowChips.ts `poiLabelPosition`) and guard every text-layer push. The collision filter only tests a label's centre point.
 - Offline reproduction of the coastal field: vitest probe loading `public/data/nh/depth.json`, the swell-chart step and
   the backend `f012.png` (pngjs), then `coastalSeed → refineCoastal → smoothTravelTime` exactly as the worker does.
 

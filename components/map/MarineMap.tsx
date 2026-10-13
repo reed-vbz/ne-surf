@@ -32,7 +32,7 @@ import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
 import type { PickingInfo } from "@deck.gl/core";
-import { buildSnowChips, snowChipCharacterSet, snowChipLayer, snowDryLine, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type SnowChip, type SnowChipStyle } from "./snowChips";
+import { buildSnowChips, placePoiChips, snowChipCharacterSet, snowChipLayer, snowDryLine, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type MapMark, type SnowChip, type SnowChipStyle } from "./snowChips";
 import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
 import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { useWebcams } from "@/lib/useWebcams";
@@ -385,8 +385,9 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // F7: snow has its own manifest under /cache/snow (never the wave run's folder that `forecastBase` names)
   const [snowBase] = useState(() => snowSourceBase(typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null));
   const [snowView, setSnowView] = useState<SnowView>(() => ({ ...DEFAULT_SNOW_VIEW }));
-  // how dry curated mountains read (snowChips.ts SnowChipStyle): "names" (Reed's pick, 2026-10-13); `?chips=` still shows the others
-  const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "names"; });
+  // how dry mountains read (snowChips.ts SnowChipStyle): "poi" = one mark per mountain, a dot or its camera pin on the summit with
+  // the short name beside it (Reed, 2026-10-13: names, then "less cluttered"); `?chips=` still shows the others
+  const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "poi"; });
   const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played clock, epoch ms; null = the run's starting clock
   const [snowPlaying, setSnowPlaying] = useState(false);
   const [mtnsOpen, setMtnsOpen] = useState(false);
@@ -1133,17 +1134,34 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         getColor: [...hexRgb(land.waterText), 255], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 600, characterSet: TOWN_CHARS,
         fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 }, outlineWidth: 3, outlineColor: land.dark ? [10, 30, 40, 230] : [240, 248, 250, 230],
         modelMatrix: waterMatrix.current.m, updateTriggers: { getColor: landId }, pickable: false }));
+      // Webcam markers: one per beach on the waterline, merged with their neighbours below zoom 9 (camMarks) so the cameras never
+      // outshout the surf spots. Amber disc = plays here (the owner's stream, player or still); amber ring = opens on the owner's
+      // site; the count is the cameras under the marker. No other text on the map. Built here, drawn after the snow layers below.
+      const marks = camMarks(shownCams, zoom, camId), camR = zoom < 8 ? 4 : zoom < 10 ? 6.5 : 8.5;
+      // snow "poi": the pin IS the mountain's mark, exactly on the summit; the name or snow chip reads beside it (placePoiChips)
+      if (snowOn && chipStyle === "poi" && mountains) for (const m of marks) if (isMountainGroup(m.lead)) {
+        const mt = mountains.find((x) => x.id === mountainIdOf(m.lead));
+        if (mt) { m.lon = mt.summit[0]; m.lat = mt.summit[1]; }
+      }
       // Snow mode: the inch chips on the summits (snowChips.ts) and, tilted, the falling flakes (SnowFlakesLayer.ts)
       if (snowOn && mountains && snowPoints && snowTime !== null) {
-        const chips = stableSnowChips(chipRef.current, buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show, style: chipStyle }));
+        const built = buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show, style: chipStyle });
+        const camIds = new Set(mountainGroups.map((g) => mountainIdOf(g) ?? ""));
+        // "poi": every chip whose mountain has no camera pin gets a summit dot, and the labels are laid out round every pin and dot
+        const poiDots = chipStyle === "poi" ? built.filter((c) => !camIds.has(c.id)).map((c) => c.mountain) : [];
+        const poiMarks: MapMark[] = chipStyle === "poi"
+          ? [...marks.map((m) => ({ lon: m.lon, lat: m.lat, r: camR + 1.5 })), ...poiDots.map((m) => ({ lon: m.summit[0], lat: m.summit[1], r: 5.5 }))] : [];
+        const chips = stableSnowChips(chipRef.current, chipStyle === "poi" ? placePoiChips(built, poiMarks, zoom) : built);
         chipRef.current = chips;
         const boxed = chips.filter((c) => c.kind !== "name"), named = chips.filter((c) => c.kind === "name");
         if (boxed.length) out.push(snowChipLayer({ chips: boxed, characterSet: chipChars, dark: !!land.dark, modelMatrix: waterMatrix.current.m, onPick: pickMountain }));
         if (named.length) out.push(snowNameLayer({ chips: named, characterSet: chipChars, dark: !!land.dark, modelMatrix: waterMatrix.current.m, onPick: pickMountain }));
-        // "hide" / "merge": a dry curated mountain keeps a quiet summit dot (tap = its peek); in "merge" its camera mark stands in where it has one
-        if ((chipStyle === "hide" || chipStyle === "merge") && snowView.show === "new") {
-          const chipIds = new Set(chips.map((c) => c.id)), camIds = new Set(mountainGroups.map((g) => mountainIdOf(g) ?? ""));
-          const dots = mountains.filter((m) => m.curated && !chipIds.has(m.id) && !(chipStyle === "merge" && camIds.has(m.id)));
+        // "hide" / "merge": a dry curated mountain keeps a quiet summit dot (tap = its peek); in "merge" its camera mark stands in where it
+        // has one. "poi": every chip's mountain without cameras gets the dot (its camera pin otherwise), the label beside it.
+        if ((chipStyle === "hide" || chipStyle === "merge" || chipStyle === "poi") && snowView.show === "new") {
+          const chipIds = new Set(chips.map((c) => c.id));
+          const dots = chipStyle === "poi" ? poiDots
+            : mountains.filter((m) => m.curated && !chipIds.has(m.id) && !(chipStyle === "merge" && camIds.has(m.id)));
           if (dots.length) out.push(new ScatterplotLayer<Mountain>({ id: "snow-dots", data: dots, billboard: true, getPosition: (m) => [m.summit[0], m.summit[1], m.summit_m + 30], modelMatrix: waterMatrix.current.m,
             radiusUnits: "pixels", getRadius: 4, stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: 1.5,
             getFillColor: land.dark ? [226, 238, 244, 235] : [20, 30, 38, 235], getLineColor: land.dark ? [10, 20, 28, 220] : [255, 255, 255, 235],
@@ -1210,22 +1228,19 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           const ang = best && toward !== null ? Math.abs((((toward - best.properties.n) + 540) % 360) - 180) : null;
           const rt = best && toward !== null ? windTier(windAlignment(toward, best.properties.n), (w?.speed ?? 0) * 1.944) : null;
           hov({ kind: "spot", spot: s, x, y, ribbonAngle: ang, ribbonTier: rt }); };
-      // Webcam markers: one per beach on the waterline, merged with their neighbours below zoom 9 (camMarks) so the cameras never
-      // outshout the surf spots. Amber disc = plays here (the owner's stream, player or still); amber ring = opens on the owner's
-      // site; the count is the cameras under the marker. No other text on the map.
-      const marks = camMarks(shownCams, zoom, camId);
-      // snow mode: the mountain's chip sits on its summit point, so the camera mark steps 16 px south of it (world-anchored,
-      // so it stays put while panning; a pixel offset on the chip layer itself stops it drawing, snowChips.ts)
-      if (snowOn) {
-        const chipIds = new Set(chipRef.current.filter((c) => c.kind !== "name").map((c) => c.id)), nameIds = new Set(chipRef.current.filter((c) => c.kind === "name").map((c) => c.id));
+      // snow mode, the other chip styles: the mountain's chip sits on its summit point, so the camera mark steps 16 px south of it
+      // (world-anchored, so it stays put while panning; a pixel offset on the chip layer itself stops it drawing, snowChips.ts)
+      if (snowOn && chipStyle !== "poi") {
+        const boxedById = new Map(chipRef.current.filter((c) => c.kind !== "name").map((c) => [c.id, c])), nameIds = new Set(chipRef.current.filter((c) => c.kind === "name").map((c) => c.id));
         for (const m of marks) if (isMountainGroup(m.lead)) {
           const mid = mountainIdOf(m.lead) ?? "", mpp = (40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom);   // metres per pixel here
-          if (chipStyle === "merge") { if (chipIds.has(mid)) m.lon += (MTN_MARK_SIDE_PX * mpp) / (111320 * Math.cos((m.lat * Math.PI) / 180)); }   // beside the chip; on the summit when dry
+          const pxLon = (px: number) => (px * mpp) / (111320 * Math.cos((m.lat * Math.PI) / 180));
+          if (chipStyle === "merge") { if (boxedById.has(mid)) m.lon += pxLon(MTN_MARK_SIDE_PX); }   // beside the chip; on the summit when dry
           else m.lat -= ((nameIds.has(mid) ? MTN_MARK_DROP_NAME_PX : MTN_MARK_DROP_PX) * mpp) / 111320;
         }
       }
       if (marks.length) {
-        const camR = zoom < 8 ? 4 : zoom < 10 ? 6.5 : 8.5, open = (c: CamMark) => c.lead.id === camId;
+        const open = (c: CamMark) => c.lead.id === camId;
         const setCursor = (on: boolean) => { const c = map.current?.getCanvasContainer(); if (c) c.style.cursor = on ? "pointer" : ""; };
         out.push(new ScatterplotLayer<CamMark>({ id: "cams", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], radiusUnits: "pixels",
           getRadius: (c) => (open(c) ? camR + 2 : camR), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: (c) => (open(c) ? 2.2 : 1.5),
@@ -1234,7 +1249,10 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         if (zoom >= 8) out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], getIcon: () => CAM_ICON,
           getSize: (c) => (open(c) ? camR + 2 : camR) * 1.5, sizeUnits: "pixels", getColor: (c) => (groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]), pickable: false,
           updateTriggers: { getSize: [camId, camR] } }));
-        out.push(new TextLayer<CamMark>({ id: "cam-counts", data: marks.filter((c) => c.cams > 1), billboard: true, getPosition: (c) => [c.lon, c.lat],
+        // TRAP (deck 9.4, verified 2026-10-13): a TextLayer with EMPTY data blanks every other TextLayer on the map (towns, lakes,
+        // snow labels all vanish, no error logged) — never push a text layer without rows
+        const counted = marks.filter((c) => c.cams > 1 && !(snowOn && chipStyle === "poi" && isMountainGroup(c.lead)));
+        if (counted.length) out.push(new TextLayer<CamMark>({ id: "cam-counts", data: counted, billboard: true, getPosition: (c) => [c.lon, c.lat],
           getText: (c) => String(c.cams), getSize: 9, getPixelOffset: [camR + 2, -(camR + 1)], getColor: [28, 18, 4, 255], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 800,
           characterSet: "0123456789", background: true, getBackgroundColor: [255, 255, 255, 245], backgroundPadding: [3, 1], getBorderColor: [36, 22, 2, 255], getBorderWidth: 1,
           pickable: false, updateTriggers: { getPixelOffset: camR } }));
