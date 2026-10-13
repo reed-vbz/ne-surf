@@ -322,3 +322,14 @@ describe("placePoiChips (poi layout: right of the mark, else left, else dropped)
     expect(out.find((c) => c.id === "washington")!.position[0]).toBeGreaterThan(-71.3033);   // Washington kept its right side
   });
 });
+
+describe("poi: a mountain with a camera pin on screen is always named", () => {
+  it("labels a small pinned ski area below its own zoom gates, in poi only", () => {
+    const ms = [mountain("kingpine", { name: "King Pine Ski Area", minZoom: 9, summit_m: 500, base_m: 400 })];   // vertical 100 m: names from zoom 10
+    const pts = points({ kingpine: [0, 0, 0] });
+    const at = (style: "poi" | "names", pinned?: Set<string>) => buildSnowChips({ mountains: ms, points: pts, t: T0 + 3 * HOUR, zoom: 8.6, dark: true, style, pinned }).map((c) => c.text);
+    expect(at("poi")).toEqual([]);
+    expect(at("poi", new Set(["kingpine"]))).toEqual(["King Pine"]);
+    expect(at("names", new Set(["kingpine"]))).toEqual([]);
+  });
+});

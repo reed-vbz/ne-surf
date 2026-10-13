@@ -283,14 +283,17 @@ export interface SnowChipInput {
   show?: "new" | "ground";
   /** How dry curated mountains read (default "zeros"). */
   style?: SnowChipStyle;
+  /** "poi": the mountains whose camera pin is on screen right now; each gets its name whatever its zoom gates say (a pin with no name was the first complaint). */
+  pinned?: ReadonlySet<string>;
 }
 
 /** The chips for one moment and zoom (no layer; pure). Mountains missing from points.json get no chip. */
-export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new", style = "zeros" }: SnowChipInput): SnowChip[] {
+export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new", style = "zeros", pinned }: SnowChipInput): SnowChip[] {
   if (!points || show === "ground" || !Number.isFinite(t)) return [];
   const out: SnowChip[] = [];
   for (const m of mountains) {
-    if (!isSnowChipCandidate(m, zoom)) continue;
+    const pinnedHere = style === "poi" && !!pinned?.has(m.id);
+    if (!pinnedHere && !isSnowChipCandidate(m, zoom)) continue;
     const v = snowPointValue(points, m.id, 0, t);
     if (v === null || !Number.isFinite(v)) continue;
     const inches = Math.max(0, v);
@@ -300,7 +303,7 @@ export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new",
     // names for ski areas"); dry peaks that are not headline mountains stay bare (993 of them).
     const dry = !(inches >= SNOW_CHIP_ZERO_IN);
     const labelled = style === "names" || style === "poi";
-    if (dry && !m.curated && !(labelled && m.kind === "ski" && zoom >= skiNameZoom(m))) continue;
+    if (dry && !m.curated && !pinnedHere && !(labelled && m.kind === "ski" && zoom >= skiNameZoom(m))) continue;
     const position: SnowChip["position"] = [m.summit[0], m.summit[1], m.summit_m + SNOW_CHIP_LIFT_M];
     if (dry) {   // a dry mountain, in the chosen style
       if (style === "hide" || style === "merge") continue;

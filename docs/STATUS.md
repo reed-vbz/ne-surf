@@ -35,6 +35,8 @@ Reed (`/design:ux-copy`): in October every headline mountain reads "0" on the sn
 - One mark per mountain: the camera pin (or a summit dot where it has no cameras) sits EXACTLY on the summit; the short name
   (`shortMountainName`: "Loon Mountain", "Stowe", "Bretton Woods", "Kanc") reads beside it; no count badge in snow mode; a
   mountain with snow gets its inch chip beside the mark instead of the name.
+- A mountain whose camera pin is on screen is always named (`pinned` in `buildSnowChips`), whatever its zoom gates say: a pin
+  with no name was the first complaint (King Pine at z8.6 earns its label only from z10 otherwise).
 - `placePoiChips` (pure, zoom-bound) lays the labels out in pixel space: highest priority first (curated −100, ski areas by
   vertical), each takes the right of its mark, else the left, else is dropped, so no label runs under a pin, a dot or another
   label (Cannon flips left of Mount Lafayette's pin; Mount Washington left of Wildcat's). Label widths are canvas-measured

@@ -1145,10 +1145,12 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       }
       // Snow mode: the inch chips on the summits (snowChips.ts) and, tilted, the falling flakes (SnowFlakesLayer.ts)
       if (snowOn && mountains && snowPoints && snowTime !== null) {
-        const built = buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show, style: chipStyle });
+        // "poi": the mountains with a camera pin on screen (the lead of a merged mark) are always named; every other chip's mountain
+        // gets a summit dot; the labels are then laid out round every pin and dot
         const camIds = new Set(mountainGroups.map((g) => mountainIdOf(g) ?? ""));
-        // "poi": every chip whose mountain has no camera pin gets a summit dot, and the labels are laid out round every pin and dot
-        const poiDots = chipStyle === "poi" ? built.filter((c) => !camIds.has(c.id)).map((c) => c.mountain) : [];
+        const pinned = new Set(marks.filter((m) => isMountainGroup(m.lead)).map((m) => mountainIdOf(m.lead) ?? ""));
+        const built = buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show, style: chipStyle, pinned });
+        const poiDots = chipStyle === "poi" ? built.filter((c) => !pinned.has(c.id)).map((c) => c.mountain) : [];
         const poiMarks: MapMark[] = chipStyle === "poi"
           ? [...marks.map((m) => ({ lon: m.lon, lat: m.lat, r: camR + 1.5 })), ...poiDots.map((m) => ({ lon: m.summit[0], lat: m.summit[1], r: 5.5 }))] : [];
         const chips = stableSnowChips(chipRef.current, chipStyle === "poi" ? placePoiChips(built, poiMarks, zoom) : built);
