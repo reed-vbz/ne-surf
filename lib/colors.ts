@@ -60,8 +60,12 @@ export function ribbonColor(windTowardDeg: number, speedKts: number, normalDeg: 
 export const ribbonHex = (windTowardDeg: number, speedKts: number, normalDeg: number) => rgbToHex(ribbonColor(windTowardDeg, speedKts, normalDeg));
 
 // ---------------------------------------------------------------- quality tiers (pins, callouts, hotspot)
-export const TIER = { green: "#41C776", moderate: "#F3C79E", poor: "#9C9EA1" } as const;   // build-spec tokens, unchanged
+/** Good green, Fair amber, Poor slate: the day cards' palette (Reed, 2026-10-12: simple, easy to read, pleasing), now the tokens
+ *  every pin, chip, bar and card uses, so one rating looks the same everywhere. */
+export const TIER = { green: "#3FE08A", moderate: "#FFC247", poor: "#7C8A94" } as const;
 export type Tier = keyof typeof TIER;
+/** The rating words used everywhere a tier is written out (widget chip, hourly graph, forecast drawer, hotspot card, legend). */
+export const TIER_WORD: Record<Tier, string> = { green: "Good", moderate: "Fair", poor: "Poor" };
 export const tierFor = (score: number): Tier => (score >= 60 ? "green" : score >= 30 ? "moderate" : "poor");
 
 // ---------------------------------------------------------------- legend descriptors (what the HUD should show)

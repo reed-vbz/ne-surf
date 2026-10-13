@@ -1,7 +1,7 @@
 """
 Nearshore wave field per WW3 step → GPU data textures for the Rolling Wavefronts shader (Layer 1).
 
-    python -m nesurf.wavefield            # -> public/cache/wavefield/index.json + fNNN.png (one RGBA texture per WW3 step)
+    python -m nesurf.wavefield            # -> public/cache/wavefield/index.json + fNNN.png (one RGBA texture per 3-hourly WW3 step)
 
 Physics (the "teacher" the PINN in workers/pinn is trained against, and the runtime fallback when no checkpoint exists):
   • phase speed c(h, T) from the linear dispersion relation ω² = g k tanh(k h)
@@ -12,7 +12,9 @@ Physics (the "teacher" the PINN in workers/pinn is trained against, and the runt
     breaking H ≤ γ h (γ = 0.78), starting from the WW3 primary swell partition at the boundary.
 
 Texture packing (RGBA8 PNG, one per step, `shape` cells at `res_deg`); plus geometry.png (R,G = sdf m + 8192 16-bit, B = depth/2 m):
-  R,G  travel time t, 16-bit big-endian, seconds × T_SCALE (0 = land: the shader discards it and fades crests toward it)
+  R,G  travel time t, 16-bit big-endian, in units of the step's t_scale_s (0 = land: the shader discards it and fades
+       crests toward it). T_SCALE unless the slowest arrival would not fit: short-period wind sea (3-5 s) crosses the
+       domain in up to ~18 h, and a step is then packed at a coarser scale instead of being clipped or rejected
   B    H_s metres × (255 / H_MAX)
   A    255 (data never rides in alpha: browsers may premultiply alpha on image upload)
   The signed distance field (sdf.npy, metres, negative over land) is written next to the textures for the PINN.
@@ -31,7 +33,7 @@ import heapq
 from PIL import Image
 from scipy import ndimage
 
-from .common import REPO_ROOT, CACHE_DIR
+from .common import REPO_ROOT, CACHE_DIR, three_hourly
 from .offshore import extend_depth, DOMAIN, source_fingerprint
 
 G = 9.81
@@ -40,7 +42,7 @@ OUT = CACHE_DIR / "wavefield"
 WW3 = CACHE_DIR / "ww3"
 STRIDE = 2            # 2 CRM cells → ≈185 m north/south; retain coastal computational resolution
 DEPTH_SIGMA = 1.0     # Gaussian smoothing of the depth field (cells) before the speed map: no stair-steps along contours
-T_SCALE = 0.5         # seconds per 16-bit unit (max ≈ 9.1 h across the offshore domain)
+T_SCALE = 0.5         # seconds per 16-bit unit (max ≈ 9.1 h); a step whose travel is longer gets its own coarser scale
 H_MAX = 10.0          # metres at B = 255
 GAMMA = 0.78          # depth-limited breaking H / h
 C_B = 0.038           # JONSWAP bottom friction coefficient, m²/s³ (SWAN technical documentation Eq. 2.59)
@@ -229,9 +231,15 @@ def encode_geometry(sdf: np.ndarray, depth: np.ndarray) -> np.ndarray:
     return rgba
 
 
-def encode(t: np.ndarray, H: np.ndarray, sdf: np.ndarray) -> np.ndarray:
-    valid = (sdf > 0) & np.isfinite(t) & (t <= 65535 * T_SCALE)
-    q = np.where(valid, np.clip(np.round(np.nan_to_num(t) / T_SCALE), 1, 65535), 0).astype(np.uint32)
+def time_scale(t_max: float) -> float:
+    """Seconds per 16-bit unit for one step: T_SCALE, or the smallest millisecond step that still fits its slowest arrival."""
+    if not math.isfinite(t_max) or t_max <= 65535 * T_SCALE: return T_SCALE
+    return math.ceil(t_max / 65534 * 1000) / 1000   # a unit of headroom, so rounding never pushes t_max past 65535
+
+
+def encode(t: np.ndarray, H: np.ndarray, sdf: np.ndarray, scale: float = T_SCALE) -> np.ndarray:
+    valid = (sdf > 0) & np.isfinite(t) & (t <= 65535 * scale)
+    q = np.where(valid, np.clip(np.round(np.nan_to_num(t) / scale), 1, 65535), 0).astype(np.uint32)
     rgba = np.zeros(t.shape + (4,), np.uint8)
     rgba[..., 0] = (q >> 8) & 255; rgba[..., 1] = q & 255
     rgba[..., 2] = np.where(valid, np.clip(np.round(H / H_MAX * 255), 0, 255), 0)
@@ -239,8 +247,21 @@ def encode(t: np.ndarray, H: np.ndarray, sdf: np.ndarray) -> np.ndarray:
     return rgba
 
 
+def exit_with_parent():
+    """For a process-pool worker: end when the process that made the pool dies. A killed solver (the refresh timeout, an
+    updater restart) otherwise leaves its spawn workers running, holding the geometry in memory, never seeing their
+    task queue close."""
+    import os, threading, time
+    parent = os.getppid()
+    def watch():
+        while os.getppid() == parent: time.sleep(2)
+        os._exit(1)
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def _init_field_worker(depth, water, sdf, spacing, out):
     global _FIELD_GEOMETRY
+    exit_with_parent()
     _FIELD_GEOMETRY=(depth,water,sdf,spacing,out)
 
 
@@ -249,14 +270,14 @@ def _solve_step(task):
     depth,water,sdf,spacing,out=_FIELD_GEOMETRY
     t=travel_time(depth,water,tp,dp,spacing)
     maximum=float(np.nanmax(t))
-    if maximum > 65535*T_SCALE:
-        raise ValueError("Travel time exceeds texture capacity; do not publish clipped wavefields")
+    # Never clipped: a step too slow for T_SCALE is packed at its own coarser scale, which the client reads per step.
+    scale=time_scale(maximum)
     h=wave_height(depth,water,t,hs,tp,spacing,inflow_mask(water,dp))
     name=f"f{st['hour']:03d}.png"
-    Image.fromarray(encode(t,h,sdf)[::-1]).save(out/name,optimize=True)
-    print(f"{name}: swell {hs:.2f} m @ {tp:.1f} s from {dp:.0f}°, travel ≤ {maximum/60:.0f} min, H ≤ {h.max():.2f} m",flush=True)
+    Image.fromarray(encode(t,h,sdf,scale)[::-1]).save(out/name,optimize=True)
+    print(f"{name}: swell {hs:.2f} m @ {tp:.1f} s from {dp:.0f}°, travel ≤ {maximum/60:.0f} min{f' (packed at {scale:g} s)' if scale!=T_SCALE else ''}, H ≤ {h.max():.2f} m",flush=True)
     return {"hour":st["hour"],"valid_time":st["valid_time"],"file":name,"hs0_m":round(hs,2),
-            "tp_s":round(tp,1),"dir_from_deg":round(dp,1),"omega":round(2*math.pi/tp,5),"t_max_s":round(maximum,1)}
+            "tp_s":round(tp,1),"dir_from_deg":round(dp,1),"omega":round(2*math.pi/tp,5),"t_max_s":round(maximum,1),"t_scale_s":scale}
 
 
 def cache_is_current(old, index, out, fingerprint):
@@ -264,7 +285,7 @@ def cache_is_current(old, index, out, fingerprint):
         and old.get('domain_version')==DOMAIN['version'] and old.get('source_hash')==fingerprint
         and old.get('cycle')==index['cycle'] and old.get('generated_at')==index.get('generated_at')
         and bool(old.get('steps'))
-        and {s['valid_time'] for s in old['steps']}=={s['valid_time'] for s in index['steps']}
+        and {s['valid_time'] for s in old['steps']}=={s['valid_time'] for s in three_hourly(index['steps'],index['cycle'])}
         and (out/'geometry.png').exists()
         and all((out/s['file']).exists() for s in old['steps']))
 
@@ -293,7 +314,10 @@ def main() -> int:
     np.save(out / "sdf.npy", sdf.astype(np.float32)); np.save(out / "depth.npy", depth.astype(np.float32))
     Image.fromarray(encode_geometry(sdf, depth)[::-1], "RGBA").save(out / "geometry.png", optimize=True)
     tasks=[]
-    for st in index["steps"]:
+    # The regional WW3 index is hourly to +120 h (137 steps). One eikonal solve per hour would ~2.4x the build for the
+    # same boundary physics, so the coastal field stays on the 3-hourly ladder (57 steps) the offshore products use;
+    # refresh_forecast.validate_models requires exactly that coverage.
+    for st in three_hourly(index["steps"], index["cycle"]):
         step=json.loads((WW3/st["file"]).read_text())
         bc=boundary_conditions(step,index,water,lat0,lon0,res_deg,depth.shape)
         if bc: tasks.append((st,bc))
@@ -309,7 +333,7 @@ def main() -> int:
         "cycle": index["cycle"], "generated_at": index.get("generated_at"), "solver_version": SOLVER_VERSION, "source": "WW3 primary swell (bulk fallback); variance-averaged Hs and energy-weighted period/direction; spatially uniform boundary; metric eikonal, JONSWAP bottom friction, shoaling, depth cap; not validated surf height",
         "domain_version": DOMAIN["version"], "source_hash": fingerprint, "bathymetry": DOMAIN["offshore_depth_source"],
         "bounds": [lon0 - res_deg/2, lat0 - res_deg/2, lon0 + (depth.shape[1] - 0.5) * res_deg, lat0 + (depth.shape[0] - 0.5) * res_deg], "shape": [depth.shape[0], depth.shape[1]], "res_deg": res_deg,
-        "encoding": {"t_scale_s": T_SCALE, "h_max_m": H_MAX, "land": "t == 0", "rows": "north first", "geometry": {"file": "geometry.png", "sdf_offset_m": 8192, "depth_scale_m": 2}},
+        "encoding": {"t_scale_s": T_SCALE, "t_scale": "per step (steps[].t_scale_s)", "h_max_m": H_MAX, "land": "t == 0", "rows": "north first", "geometry": {"file": "geometry.png", "sdf_offset_m": 8192, "depth_scale_m": 2}},
         "steps": steps}, indent=0))
     print(f"wrote {len(steps)} wavefield textures to {out}")
     return 0

@@ -394,6 +394,22 @@
             }
           },
           "additionalProperties": false
+        },
+        "nws_surf_zone": {
+          "type": "object",
+          "description": "The NWS surf-zone forecast (SRF product, Gray ME or Boston/Norton) zone this spot's beach is in, and the sub-coast when the zone splits one. Reference for the face calibration (scripts/calibrate-faces.ts).",
+          "required": [
+            "zone"
+          ],
+          "properties": {
+            "zone": {
+              "type": "string"
+            },
+            "coast": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

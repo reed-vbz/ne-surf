@@ -1,240 +1,886 @@
 "use client";
-/** Terrain basemap plus a standalone deck canvas with a shared ocean mask.
- * Depth, wavefronts and particle fragments are clipped by the published ocean polygon.
- * The ribbon follows the polygon boundary; pins sit above the deck canvas.
+/** Client map: one continuous Deck.gl crest layer over land terrain and ocean bathymetry.
+ * Phase fields are computed off-thread from the active forecast; no streamlines or particle fallbacks.
+ * Refraction is a representative travel-time solution, not reconstructed individual ocean waves.
  */
 import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
+import { swanStatus, useSwanPreview } from "@/lib/useSwanPreview";
 import { useSwellChart } from "@/lib/useSwellChart";
-import { packetCrests, DISPLAY_SPEED } from "@/lib/swellChart";
-import { terrainLayers } from "./TerrainLayers";
+import { useSwellField } from "@/lib/useSwellField";
+import { useWideWavefield } from "@/lib/useWideWavefield";
+import { decodeTravelTime, decodeGeometry } from "@/lib/wideWavefield";
+import { useOceanFrame } from "@/lib/useOceanFrame";
+import { cropOceanFrame } from "@/lib/swellTrains";
+import { gridBounds, sampleGrid, tieredStreamlines, type FlowSampler, type SwellLine } from "@/lib/swellField";
+import { TripsLayer } from "@deck.gl/geo-layers";
+import { crestLod } from "@/lib/crestDisplay";
+import { DISPLAY_SPEED } from "@/lib/swellChart";
+import { hexRgb, LAND_PALETTES, lakeLabels, onLakeLabels, overlayPixelRatio, reliefExaggeration, setLandCoverage, stylizedTerrain, TERRAIN_CREDIT_DEM, type LandPaletteId } from "./StylizedTerrainLayer";
+import type { LakeLabel } from "./terrainTile.worker";
 import { TERRAIN_CREDIT } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { BitmapLayer, GeoJsonLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
-import { TripsLayer } from "@deck.gl/geo-layers";
+import { BitmapLayer, ColumnLayer, GeoJsonLayer, IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import CamViewer from "./CamViewer";
+import RadarBar from "./RadarBar";
+import SnowBar from "./SnowBar";
+import MountainsSheet from "./MountainsSheet";
+import { swellLayer, initialSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
+import { useSnowField } from "@/lib/useSnowField";
+import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from "@/lib/snow";
+import { loadMountains, type Mountain } from "@/lib/mountains";
+import { setSnowFrame } from "./snowGpu";
+import { buildSnowChips, snowChipCharacterSet, snowChipLayer, stableSnowChips, type SnowChip } from "./snowChips";
+import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
+import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
+import { useWebcams } from "@/lib/useWebcams";
+import { useMountainCams } from "@/lib/useMountainCams";
+import { groupMountainCams, isMountainGroup, mountainIdOf, MOUNTAIN_CAM_ZOOM, MOUNTAIN_GROUP_PREFIX } from "@/lib/mountainCams";
+import MountainPanel, { MountainPeek } from "./MountainPanel";
+import { useMountainSnow } from "@/components/mountains/useMountainSnow";
+import { groupCams, groupPlays, type CamGroup, type Webcam } from "@/lib/webcams";
+import { stormColor, useStorms, type StormCell } from "@/lib/useStorms";
+import FeatheredBitmapLayer from "./FeatheredBitmapLayer";
+import { seafloorLayer } from "./SeafloorLayer";
 import RollingWavefrontsLayer from "./RollingWavefrontsLayer";
+import { arcColor, heightImage, hsColor, hsPeaks, PALETTES, type Contour, type HsPeak, type PaletteId } from "./swellChartLook";
+import { EXTRA_STYLES } from "./swellStyles/index";
+import { setShelterLand } from "./shelter";
+import { setSurfCoast } from "./surfZone";
+import { FlowParticles, type DepthRaster, type FlowTrail, type RegionalWaves } from "./swellFlow";
+import { arrowPaths, arrowSeeds, boxInside, flowLines, linePulses, padBox, LINE_GAP_S, LINE_PULSE_S, type ArrowPath, type ArrowSeed, type Box, type FlowLine, type Pulse } from "./swellStyles";
+import { useSwellFlow } from "./useSwellFlow";
 import type { Wavefield } from "@/lib/wavefield";
 import { CollisionFilterExtension, MaskExtension } from "@deck.gl/extensions";
 import type { FeatureCollection } from "geojson";
 import type { Color, Layer } from "@deck.gl/core";
-import { useEffect, useRef, useState } from "react";
-import { ramp, ribbonColor, windAlignment, windTier, TIER, type Tier } from "@/lib/colors";
-import { OCEAN_BBOX, REGION_BBOX, REGION_ID, depthAt, inGrid, type DepthGrid, type RibbonFeature } from "@/lib/region";
-import { isLand } from "@/lib/overlays";
-import { phaseSpeed } from "@/lib/refraction";
-import type { FlowField, Streamline } from "@/lib/streamlines";
-import { integrateStreamlines } from "@/lib/streamlines";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { ribbonColor, windAlignment, windTier, TIER, TIER_WORD, type Tier } from "@/lib/colors";
+import { faceLabel, heightNumber } from "@/lib/display";
+import type { Unit } from "@/lib/units";
+import { OCEAN_BBOX, REGION_ID, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import type { FlowField } from "@/lib/streamlines";
 
 export interface MapSpot { id: string; name: string; state: string; lat: number; lon: number; tier: Tier; score: number; face_ft: number; tp: number | null; dp: number | null; hs_m: number; windKts: number | null; windFrom: number | null; callout?: string }
 export interface MapBuoy { id: string; lat: number; lon: number; ok: boolean; label: string }
 interface ShorePath { geometry: { coordinates: [number, number][] }; properties: { normals: number[] } }
+interface RibbonChunk { path: [number, number][]; normal: number; mid: [number, number] }
 interface DepthContour { geometry: { coordinates: [number, number][] }; properties: { depth_m: number; major: boolean; label: [number, number] | null } }
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
   forecastTime?: string | null; forecastBase?: string; forecastCycle?:string|null;
-  spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
+  spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; waves?: RegionalWaves | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
+  /** swell chart colour ramp (PALETTES id), chosen in the top widget */
+  palette?: string;
   onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean; onOverview: () => void;
+  /** the break the top widget features (the selected one, else the day's best): the one pin named at the overview zoom */
+  featuredId?: string | null;
+  /** the viewer's unit: the size inside every pin */
+  unit?: Unit;
+  /** the viewer's position (Near me): a blue dot; a new key eases the map to it */
+  here?: { lat: number; lon: number; key: number } | null;
+  /** the rail's Near me button (the page asks the browser for the position) */
+  onNearMe?: () => void;
+  /** open this break's webcams once its cameras are known (the spot page's camera mark links here with ?cams=1) */
+  openCamsFor?: string | null;
 }
+type Rect = [number, number, number, number];
+/** One webcam marker: a beach, or below zoom 9 the beaches that sit closer than CAM_CLUSTER_PX on screen, led by one of them. */
+interface CamMark { lon: number; lat: number; lead: CamGroup; groups: CamGroup[]; cams: number }
 
-const B = REGION_BBOX;
 const O = OCEAN_BBOX;
 const BOUNDS: LngLatBoundsLike = [[-74.5, 40], [-63.5, 45.5]];
-const FIT = { padding: { top: 120, bottom: 64, left: 8, right: 8 } };
+/** The forecast breaks' own stretch of coast (this region's spots, data/spots.json): the first framing, and the rail's "Coast"
+ *  fit. Before the spots arrive, the region's whole surf coast. */
+const COAST_FALLBACK: LngLatBoundsLike = [[-71.95, 41.15], [-69.65, 43.85]];
+const coastBounds = (spots: MapSpot[]): LngLatBoundsLike => {
+  if (!spots.length) return COAST_FALLBACK;
+  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+  for (const x of spots) { w = Math.min(w, x.lon); e = Math.max(e, x.lon); s = Math.min(s, x.lat); n = Math.max(n, x.lat); }
+  return [[w - .06, s - .04], [e + .06, n + .04]];
+};
+/** Pins whose 44 px circles would overlap share one pin (layoutLabels). */
+const CLUSTER_PX = 48;
+/** Height of the app header (OverviewScreen measures it into --nesurf-top): the map fits below it. */
+const headerTop = () => { const v = typeof document !== "undefined" ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nesurf-top")) : NaN; return Number.isFinite(v) ? v : 107; };
+const fitOpts = () => ({ padding: { top: headerTop() + 13, bottom: 64, left: 8, right: 8 } });
+/** Chrome over the map that pins and names must clear; the top widget is the whole band above --nesurf-top. */
+const CHROME = ".nesurf-rail, .nesurf-cam, .nesurf-drawer[aria-hidden='false'], .nesurf-spots[aria-hidden='false'], .nesurf-dock-toggle, .nesurf-dock > *, .nesurf-map .maplibregl-ctrl-attrib, .nesurf-radar";
+/** Width in CSS px of a line of text in a canvas font, cached: the map tags are sized without being shown. The cache clears
+ *  whenever a web font finishes loading (text measured in the fallback font is wider or narrower). */
+const textWidth = (() => {
+  const cache = new Map<string, number>(); let ctx: CanvasRenderingContext2D | null = null;
+  return (font: string, text: string, letterSpacing = 0) => {
+    const k = `${font}|${text}`; let w = cache.get(k);
+    if (w === undefined) {
+      if (!ctx) { ctx = document.createElement("canvas").getContext("2d"); document.fonts?.addEventListener("loadingdone", () => cache.clear()); }
+      if (!ctx) return text.length * 7;
+      ctx.font = font; w = ctx.measureText(text).width + letterSpacing * text.length; cache.set(k, w);
+    }
+    return w;
+  };
+})();
+/** Chrome that is on screen: not hidden, faded out, or inside a closed popover (a closed <details> keeps its layout box). */
+const onScreen = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+/** The right edge of the spot list when it stands at the left of the map (not the phone sheet), else 0: framing clears it. */
+const leftPanelEdge = () => {
+  const p = document.querySelector<HTMLElement>(".nesurf-spots[aria-hidden='false']"); if (!p || !onScreen(p)) return 0;
+  const r = p.getBoundingClientRect(); return r.width < window.innerWidth * .6 ? r.right : 0;
+};
+/** The part of the map no panel covers: below the top widget, left of the rail and the side drawer, right of the webcam
+ *  panel, above a bottom sheet (a panel wider than 60 % of the map). */
+function openBand(w: number, h: number) {
+  const b = { left: 0, top: headerTop(), right: w, bottom: h };
+  for (const el of document.querySelectorAll<HTMLElement>(".nesurf-rail, .nesurf-cam, .nesurf-drawer[aria-hidden='false'], .nesurf-spots[aria-hidden='false']")) {
+    const r = el.getBoundingClientRect(); if (!r.width || !onScreen(el)) continue;
+    if (r.width > w * .6) b.bottom = Math.min(b.bottom, r.top);
+    else if (r.left > w / 2) b.right = Math.min(b.right, r.left);
+    else b.left = Math.max(b.left, r.right);
+  }
+  return b;
+}
 const maskExtension = new MaskExtension();
 const contourCollision = new CollisionFilterExtension();
-const oceanClip = { extensions: [maskExtension], maskId: "ocean-mask", maskByInstance: false };
-const LAND = "#e6ebe1";
+// fixed glyph set for town names (ASCII + the accents in towns.json): "auto" builds a 0-px-tall atlas before the data loads
+const TOWN_CHARS = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("") + "éèêëàâçôûüîïœÉÈÊÀÂÇÔÛÎ’";
+/** Video-camera glyph for the webcam markers (white, tinted by the layer). */
+const CAM_PATH = "M3.5 7h10a2 2 0 0 1 2 2v1.3l4.3-2.7a.6.6 0 0 1 .9.5v7.8a.6.6 0 0 1-.9.5l-4.3-2.7V15a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z";
+const CAM_ICON = { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 24 24'><path fill='white' d='${CAM_PATH}'/></svg>`)}`, width: 64, height: 64, mask: true };
+/** View cone: a soft fan with its apex at the bottom centre and a faint rim, laid flat on the water in the direction the camera
+ *  looks. A mask (alpha only, tinted by the layer): a coloured icon's edges come out premultiplied, so its warm tint read as olive. */
+const CAM_CONE = { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'><defs><radialGradient id='g' cx='64' cy='128' r='124' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='#fff' stop-opacity='.55'/><stop offset='.45' stop-color='#fff' stop-opacity='.22'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></radialGradient></defs><path d='M64 128 L14 24 A118 118 0 0 1 114 24 Z' fill='url(#g)'/><path d='M14 24 A118 118 0 0 1 114 24' fill='none' stroke='#fff' stroke-opacity='.5'/></svg>")}`, width: 128, height: 128, anchorY: 128, mask: true };
+const CAM_CLUSTER_PX = 28;
+/** Snow mode: how far below its summit point a mountain's camera mark sits, clear of the snow chip on the point. */
+const MTN_MARK_DROP_PX = 16;
+/** phone-width screens: the mountain peek card sits at the foot of the screen instead of on the map */
+const NARROW_MQ = "(max-width: 700px)";
+const subscribeNarrow = (cb: () => void) => { const mq = window.matchMedia(NARROW_MQ); mq.addEventListener("change", cb); return () => mq.removeEventListener("change", cb); };
+/** Webcam markers for this zoom. Below zoom 9, beaches closer than CAM_CLUSTER_PX (in world pixels, so panning never
+ *  regroups them) share one marker, led by the open beach, else the one with the most cameras that play here. */
+function camMarks(groups: CamGroup[], zoom: number, openId: string | null): CamMark[] {
+  const world = 512 * 2 ** zoom;
+  const px = (g: CamGroup) => { const s = Math.sin((g.lat * Math.PI) / 180); return [((g.lon + 180) / 360) * world, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world]; };
+  const rank = (g: CamGroup) => (g.id === openId ? 2e3 : 0) + (groupPlays(g) ? 1e3 : 0) + g.cams.length;
+  const out: Array<CamMark & { at: number[] }> = [];
+  for (const g of [...groups].sort((a, b) => rank(b) - rank(a))) {
+    const at = px(g), near = zoom < 9 ? out.find((c) => Math.hypot(c.at[0] - at[0], c.at[1] - at[1]) < CAM_CLUSTER_PX) : undefined;
+    if (near) { near.groups.push(g); near.cams += g.cams.length; }
+    else out.push({ lon: g.lon, lat: g.lat, lead: g, groups: [g], cams: g.cams.length, at });
+  }
+  return out;
+}
+const camChip = (g: CamGroup, open: boolean) => `<button class="nesurf-spot-cam" data-cam="${esc(g.id)}" aria-pressed="${open}" aria-label="${esc(`Live webcams at ${g.title} (${g.cams.length})`)}"><svg width="13" height="13" viewBox="0 0 24 24"><path fill="currentColor" d="${CAM_PATH}"/></svg>${g.cams.length > 1 ? g.cams.length : ""}</button>`;
+const OCEAN_CLIP = { extensions: [maskExtension], maskByInstance: false };
+/** Model matrix that scales z only: lake labels carry the water surface height in metres and follow the relief lift. */
+const zScale = (s: number) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, s, 0, 0, 0, 0, 1]);
+const TERRAIN_CLIP = { extensions: [maskExtension], maskInverted: true, maskByInstance: false };
+// Mask outline detail per zoom (workers/build_mask_lods.py). deck re-renders a mask on every camera frame once it is larger
+// than twice the view, drawing all of its triangles; the full land + ocean outlines (576 k points) halved the tilted
+// view's frame rate while panning. The lighter copies stay under a pixel of error where they are used.
+const MASK_LODS = ["lo", "mid", "full"] as const;
+type MaskLod = (typeof MASK_LODS)[number];
+const maskLodFor = (zoom: number): MaskLod => (zoom < 9 ? "lo" : zoom < 11.5 ? "mid" : "full");
+/** The wanted detail if loaded, else the nearest loaded one (finer first). */
+function pickLod(set: Partial<Record<MaskLod, unknown>>, want: MaskLod): MaskLod | null {
+  const i = MASK_LODS.indexOf(want);
+  for (const k of [...MASK_LODS.slice(i), ...MASK_LODS.slice(0, i).reverse()]) if (set[k]) return k;
+  return null;
+}
+// Base map: background only. Everything visible is drawn by deck.gl on top (land, seabed, swell), which covers the whole
+// map extent; the former region vector tiles and the MapLibre hillshade were fully hidden underneath yet still downloaded
+// tiles and re-rendered the hillshade on every camera frame.
 const STYLE: StyleSpecification = {
   version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: {
-    region: { type: "vector", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
-    dem: { type: "raster-dem", tiles: [`${typeof window !== "undefined" ? window.location.origin : ""}/tiles/${REGION_ID}-dem/{z}/{x}/{y}.png`], tileSize: 256, encoding: "mapbox", minzoom: 8, maxzoom: 13, bounds: [B.west, B.south, B.east, B.north] },
-  },
-
+  sources: {},
   layers: [
     { id: "bg", type: "background", paint: { "background-color": "#142c3b" } },
-    // L0 — ocean floor: data-driven on the isobath polygon's min_depth
-    { id: "bathy", type: "fill", source: "region", "source-layer": "bathy", paint: {
-      "fill-color": ["interpolate", ["linear"], ["get", "min_depth"], 0, "#387477", 2, "#2E666F", 5, "#235665", 10, "#1A4659", 20, "#13384C", 40, "#102C40", 80, "#0D2234", 150, "#091725"],
-      "fill-opacity": 0, "fill-antialias": false } },
-    { id: "bathy-edge", type: "line", source: "region", "source-layer": "bathy", paint: { "line-color": "#00E5FF", "line-opacity": 0, "line-width": 0.6 } },
-    { id: "hillshade", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 0.20, "hillshade-shadow-color": "#03101d", "hillshade-highlight-color": "#bff4ff", "hillshade-accent-color": "#00E5FF", "hillshade-illumination-direction": 320 } },
     { id: "deck-anchor", type: "background", paint: { "background-opacity": 0 } },   // L1 + L2 (deck.gl) interleave before this
-    // Terrain land stays visible. Only the shared wind ribbon strokes the coast.
-    { id: "land-fill", type: "fill", source: "region", "source-layer": "land", paint: { "fill-color": LAND, "fill-opacity": 0, "fill-antialias": true } },
     { id: "deck-top", type: "background", paint: { "background-opacity": 0 } },      // L4 deck layers interleave before this
   ],
 };
 setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 
-const pin = (tier: Tier, state: string) => `<svg width="22" height="28" viewBox="0 0 22 28"><path d="M11 0 C5 0 0 4.8 0 10.8 C0 18.5 11 28 11 28 C11 28 22 18.5 22 10.8 C22 4.8 17 0 11 0 Z" fill="${TIER[tier]}" stroke="#0e2029" stroke-width="1.5"/><text x="11" y="14.5" text-anchor="middle" font-family="Barlow, sans-serif" font-size="8" font-weight="800" fill="#0e2029">${state}</text></svg>`;
+/** Video-camera glyph on a pin's badge (a beach with webcams). */
+const CAM_BADGE = `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1c1204" d="${CAM_PATH}"/></svg>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
-const FLOW_BBOX = { south: O.south - 0.15, north: O.north + 0.15, west: O.west - 0.15, east: O.east + 0.15 };   // physics runs a little past the tile bbox so comets never stop on a hard line
-const LOOP = { wind: 30, swell: 52 };   // points between particle heads on one streamline
-const TRAIL = { wind: 5, swell: 14 };   // wind waves: short fast dashes · groundswell: longer smooth trails
-const GS_STOPS: Array<[number, string]> = [[6, "#7FF6FF"], [9, "#00E5FF"], [12, "#2F8CFF"], [16, "#3B4CFF"]];   // groundswell trail colour by period: cyan (short) → blue (long)
-const groundswellColor = (tpS: number) => ramp(GS_STOPS, Math.max(6, Math.min(16, tpS)));
-interface Comet extends Streamline { shift: number; times: number[] }
-/**
- * Emit each streamline in LOOP-spaced copies: as currentTime wraps, copy j's head lands exactly where copy j+1's was → seamless
- * flow. `clock(lon, lat)` returns the time one path step takes there (1 in deep water); for swell it is c_deep / c(h), the
- * shoaling slow-down from the dispersion relation, so heads decelerate over the shallows.
- */
-function comets(lines: Streamline[], loop: number, trail: number, clock: (lon: number, lat: number) => number = () => 1): Comet[] {
-  const out: Comet[] = [];
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+/** Water lookup rasterised once from the ocean mask polygons (~150 m cells); outside the mask's extent reads as water. */
+function waterLookup(ocean: FeatureCollection): (lon: number, lat: number) => boolean {
+  const rings = ocean.features.flatMap((f) => f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : []);
+  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+  for (const poly of rings) for (const [x, y] of poly[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
+  const dx = 0.002, dy = 0.00135, nx = Math.ceil((e - w) / dx), ny = Math.ceil((n - s) / dy);
+  const ctx = nx > 0 && ny > 0 ? Object.assign(document.createElement("canvas"), { width: nx, height: ny }).getContext("2d", { willReadFrequently: true }) : null;
+  if (!ctx) return () => true;
+  ctx.fillStyle = "#fff";
+  for (const poly of rings) {
+    const p = new Path2D();
+    for (const ring of poly) ring.forEach(([x, y], i) => (i ? p.lineTo((x - w) / dx, (n - y) / dy) : p.moveTo((x - w) / dx, (n - y) / dy)));
+    ctx.fill(p, "evenodd");
+  }
+  const px = ctx.getImageData(0, 0, nx, ny).data;
+  return (lon, lat) => {
+    const i = Math.floor((lon - w) / dx), j = Math.floor((n - lat) / dy);
+    return i < 0 || j < 0 || i >= nx || j >= ny || px[(j * nx + i) * 4 + 3] > 127;
+  };
+}
+// Open-water test for a ribbon chunk: rays out to sea along its normal and 30° either side; at least two must stay on water
+// for the whole PROBE_KM. Marsh banks, river mouths closed by a straight mapped edge, sounds and harbours fail it.
+const PROBE_KM = [0.6, 1.2, 2, 3, 4, 5], PROBE_FAN = [-30, 0, 30];
+const facesOpenSea = (c: RibbonChunk, water: (lon: number, lat: number) => boolean) => {
+  const [lon, lat] = c.mid, kx = 111.32 * Math.cos((lat * Math.PI) / 180);
+  return PROBE_FAN.filter((d) => { const a = ((c.normal + d) * Math.PI) / 180; return PROBE_KM.every((km) => water(lon + (km * Math.sin(a)) / kx, lat + (km * Math.cos(a)) / 110.54)); }).length >= 2;
+};
+/** The wind ribbon as ~800 m chunks with one colour each (per-vertex colours on a 140k-vertex path rendered as two parallel
+ *  bands), kept only where the shore faces open sea (the ribbon is for beaches). */
+function chunkShore(paths: ShorePath[], ocean: FeatureCollection, every = 40, minExtentKm = 4): RibbonChunk[] {
+  const out: RibbonChunk[] = [], water = waterLookup(ocean);
+  for (const f of paths) {
+    const c = f.geometry.coordinates, n = f.properties.normals;
+    // islets and ledges only read as coloured blobs; the ribbon is for beaches. Judge by extent, not vertex count:
+    // a 1 km island ring has hundreds of vertices at OSM resolution.
+    let w = Infinity, e = -Infinity, so = Infinity, no = -Infinity; for (const [x, y] of c) { if (x < w) w = x; if (x > e) e = x; if (y < so) so = y; if (y > no) no = y; }
+    if (Math.hypot((e - w) * 111.32 * Math.cos(((so + no) / 2) * Math.PI / 180), (no - so) * 110.54) < minExtentKm) continue;
+    for (let s = 0; s < c.length - 1; s += every) {
+      const e = Math.min(c.length - 1, s + every), path = c.slice(s, e + 1);
+      let sx = 0, sy = 0; for (let i = s; i <= e; i++) { const a = ((n[i] ?? 0) * Math.PI) / 180; sx += Math.sin(a); sy += Math.cos(a); }
+      const chunk = { path, normal: (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360, mid: path[Math.floor(path.length / 2)] };
+      if (facesOpenSea(chunk, water)) out.push(chunk);
+    }
+  }
+  return out;
+}
+const STREAK_LOOP = 36, STREAK_TRAIL = 7;   // points between streak heads on one line · streak length in points
+type Comet<T extends { path: [number, number][]; phase: number }> = T & { shift: number; times: number[] };
+/** Emit each line in LOOP-spaced copies so streaks flow seamlessly as currentTime wraps (a copy's head lands where the next started). */
+function comets<T extends { path: [number, number][]; phase: number }>(lines: T[], loop: number, trail: number): Comet<T>[] {
+  const out: Comet<T>[] = [];
   for (const l of lines) {
-    const times: number[] = [0]; for (let i = 1; i < l.path.length; i++) times.push(times[i - 1] + clock(l.path[i][0], l.path[i][1]));
-    const total = times[times.length - 1], copies = Math.ceil((total + trail) / loop) + 1;
+    const times: number[] = l.path.map((_, i) => i), total = times[times.length - 1], copies = Math.ceil((total + trail) / loop) + 1;
     for (let j = 0; j < copies; j++) out.push({ ...l, times, shift: l.phase * loop - j * loop });
   }
   return out;
 }
-/** Snell-refract a deep-water swell field on the depth grid inside `maxDepth`: sin θ₂ = (c₂ / c₁) sin θ₁ about the up-slope normal. */
-function refractSwell(field: FlowField, g: DepthGrid, tpS: number, maxDepth = 45): FlowField {
-  const c1 = phaseSpeed(2000, tpS), dl = 400 / 110540;
-  return { at: (lat, lon) => {
-    const a = field.at(lat, lon); if (!a || !inGrid(g, lat, lon)) return a;
-    const h = depthAt(g, lat, lon); if (h <= 0 || h >= maxDepth) return a;
-    const kx = Math.cos((lat * Math.PI) / 180);
-    const gx = depthAt(g, lat, lon + dl / kx) - depthAt(g, lat, lon - dl / kx), gy = depthAt(g, lat + dl, lon) - depthAt(g, lat - dl, lon);
-    const gm = Math.hypot(gx, gy); if (gm < 0.5) return a;
-    const nx = -gx / gm, ny = -gy / gm;
-    const cos1 = a.u * nx + a.v * ny; if (cos1 <= 0) return a;
-    const sin1 = a.u * ny - a.v * nx;
-    const s2 = Math.max(-1, Math.min(1, (phaseSpeed(h, tpS) / c1) * sin1)), c2 = Math.sqrt(1 - s2 * s2);
-    return { u: nx * c2 + ny * s2, v: ny * c2 - nx * s2, speed: a.speed };
-  } };
-}
+/** Streak colour: the legend's Hs anchors (3 / 6 / 10 / 16 ft). */
+const streakColor = (hsM: number): [number, number, number] => { const ft = hsM * 3.28084; return ft < 3 ? [61, 205, 215] : ft < 6 ? [120, 232, 239] : ft < 10 ? [168, 237, 247] : [224, 250, 255]; };
+/** Metres per CSS pixel at this zoom and latitude (512 px tiles). */
+const metresPerPixel = (zoom: number, lat: number) => (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, zoom));
+/** Ping cycle for the buoy network: ring radius grows 6 → 30 px and fades out; each station is offset by a hash of its id so they do not blink in unison. */
+const PING_S = 2.4;
+const pingPhase = (id: string, t: number) => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return ((t / PING_S) + (h % 97) / 97) % 1; };
+const pingProps = (t: number) => ({
+  getRadius: (b: MapBuoy) => 6 + 24 * pingPhase(b.id, t),
+  getLineColor: (b: MapBuoy): Color => { const p = pingPhase(b.id, t); return [92, 255, 150, Math.round(220 * (1 - p) * (1 - p))]; },
+});
+/** Per-train tint by period class: wind sea white, mid-period cyan, long-period groundswell blue (mixed 40 % into the Hs colour). */
+const trainTint = (tp: number): [number, number, number, number] => tp < 7 ? [0.96, 0.98, 1.0, 0.4] : tp < 11 ? [0.2, 0.9, 1.0, 0.35] : [0.45, 0.6, 1.0, 0.45];
 
-export default function MarineMap({ forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview }: Props) {
-  const {chart,packets,error:wideError}=useSwellChart(forecastBase,forecastTime,forecastCycle);
+export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null }: Props) {
+  const { chart } = useSwellChart(forecastBase, forecastTime, forecastCycle);
+  const swan = useSwanPreview();
+  // Crest phase source: "local" = per-cell plane waves blended as phasors (raw NOAA dp/tp/hs, no refraction);
+  // "eikonal" (?phase=eikonal) = level sets of the backend travel-time field.
+  // Default: the single backend eikonal field with the coastal continuation — one clean crest system. Trains and the
+  // per-cell plane-wave mode stay reachable (?phase=trains, ?phase=local) but are not the default: they read as clutter.
+  const [phaseMode] = useState<"trains" | "local" | "eikonal">(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("phase") : null; return q === "trains" || q === "local" ? q : "eikonal"; });
+  const swanUse = useMemo(() => swanStatus(swan, chart?.reference ? null : forecastTime, forecastCycle), [swan, chart?.reference, forecastTime, forecastCycle]);
+  const depthData = useMemo(() => depth ? { lat0: depth.lat0, lon0: depth.lon0, res: depth.res, nlat: depth.nlat, nlon: depth.nlon, data: depth.data } : null, [depth]);
+  // Offshore source of truth: the backend metric eikonal (workers/nesurf/wide_wavefield.py) — plane waves injected from the
+  // deep-ocean boundary along NOAA's swell direction, so crests propagate from the open sea toward the coast and no level set
+  // can close on itself. The client worker now solves only the coastal nest (wantWide: false).
+  const { field: wideWavefield } = useWideWavefield(forecastBase, forecastTime);
+  // The backend travel time, decoded once per frame, is the coastal solver's boundary condition: the nest and the CRM
+  // refinement continue the same wavefronts the offshore texture draws, so the collar blend joins one field to itself.
+  const boundary = useMemo(() => { if (!wideWavefield) return null; const d = decodeTravelTime(wideWavefield.image, wideWavefield.tScale); return d ? { ...d, bounds: wideWavefield.bounds } : null; }, [wideWavefield]);
+  // Wave trains: every NOAA partition of the global frame, cropped to the offshore domain; the ETOPO geometry (depth + shoreline distance) decoded once
+  const ocean = useOceanFrame(phaseMode === "trains" ? forecastTime : null);   // root cache: the global frames are swapped in after each publish
+  const etopo = useMemo(() => { if (!wideWavefield?.geometry) return null; const g = decodeGeometry(wideWavefield.geometry); return g ? { ...g, bounds: wideWavefield.bounds } : null; }, [wideWavefield]);
+  const trainsInput = useMemo(() => (phaseMode === "trains" && ocean.frame && etopo ? { etopo, trains: cropOceanFrame(ocean.frame, etopo.bounds) } : null), [phaseMode, ocean.frame, etopo]);
+  const fieldInput = useMemo(() => ({
+    key: `${chart?.file ?? "-"}|${chart?.cycle ?? "-"}|${swanUse.usable && swan ? swan.validTime : "none"}|${depthData ? 1 : 0}|${wideWavefield?.step.file ?? "-"}|${phaseMode}|${trainsInput ? ocean.frame?.step.file : "-"}`,
+    wide: chart?.grid ?? null, child: swanUse.usable && swan ? swan.child : null, parent: swanUse.usable && swan ? swan.parent : null, depth: depthData, wantWide: false, boundary, wantLocal: phaseMode === "local", trains: trainsInput,
+  }), [chart?.file, chart?.cycle, chart?.grid, swan, swanUse.usable, depthData, boundary, wideWavefield?.step.file, phaseMode, trainsInput, ocean.frame?.step.file]);
+  const { field } = useSwellField(boundary && (phaseMode !== "trains" || trainsInput) ? fieldInput : { ...fieldInput, wide: null });
+  const coastal = field?.coastal ?? null;
+  // Direction streaks: NOAA's propagation direction per cell for the selected hour. Inside the ocean domain the regional
+  // 3-hourly WW3 field (`swell`, primary partition); outside it the global 0.25° chart (dominant component). Evenly spaced
+  // streamlines in two density tiers; the renderer thins by zoom. Motion shows direction only, not wave speed.
+  const flow = useMemo<FlowSampler | null>(() => {
+    const g = chart?.grid; if (!g) return null;
+    const wideAt = (lat: number, lon: number) => sampleGrid(g, lat, lon, 1);
+    const inDomain = (lat: number, lon: number) => Math.min(lon - O.west, O.east - lon, lat - O.south, O.north - lat);
+    const field: FlowSampler = { at(lat, lon) {
+      const d = inDomain(lat, lon), w = swell ? clamp01(d / 0.2) : 0;
+      const r = w > 0 ? swell!.at(lat, lon) : null, c = wideAt(lat, lon);
+      if (!r && !c) return null;
+      if (r && (!c || w >= 1)) return { u: r.u, v: r.v, hs: r.speed, tp: c?.tp ?? 9, res: 0.05 };
+      if (!r) return c;
+      const u = r.u * w + c!.u * (1 - w), v = r.v * w + c!.v * (1 - w), m = Math.hypot(u, v) || 1;
+      return { u: u / m, v: v / m, hs: r.speed * w + c!.hs * (1 - w), tp: c!.tp, res: 0.05 * w + 0.25 * (1 - w) };
+    } };
+    return field;
+  }, [chart?.grid, swell]);
+  // Overview look: "chart" (default) = Hs colour field + flowing swell trails refracted over the bathymetry, as on surf charts;
+  // "streaks" (?look=streaks) = the earlier direction streaks over the bathymetry.
+  const [look] = useState<"chart" | "streaks">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("look") === "streaks" ? "streaks" : "chart"));
+  const chartGrid = chart?.grid ?? null;
+  // Colour ramp for the swell chart: the top widget's colour option (page.tsx), so the widget and the map always match
+  const palette: PaletteId = paletteProp && paletteProp in PALETTES ? paletteProp : "forecast";   // chosen in the top widget, shared with it
+  // Land colours: ?land=<id> (URL only)
+  const [landId] = useState<LandPaletteId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("land") : null; return q && q in LAND_PALETTES ? (q as LandPaletteId) : "midnight"; });
+  const land = LAND_PALETTES[landId] as (typeof LAND_PALETTES)[LandPaletteId] & { dark?: boolean };
+  const stops = PALETTES[palette].stops;
+  // How the swell moves over the colour: ?anim=<id> (URL only)
+  // crest bands dropped after review (twinkling, zoom popping). "fronts" (swellStyles/fronts.ts) is the default: Reed picked it
+  // on 2026-09-30 from four new styles (comets, chevrons and needles were the others); the rest stay reachable with ?anim=
+  const ANIMS = { fronts: "Swell fronts", arrows: "Swell arrows", lines: "Flow lines", trails: "Slow trails" } as const;
+  type AnimId = keyof typeof ANIMS;
+  const [anim] = useState<AnimId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("anim") : null; return q && q in ANIMS ? (q as AnimId) : "fronts"; });
+  // Flow direction: NOAA's direction offshore, refracted over the bathymetry by averaged rays (see swellFlow.ts).
+  // Fine = the NH CRM 90 m grid; coarse = the backend ETOPO geometry over the New England window.
+  const fineRaster = useMemo<DepthRaster | null>(() => depth ? { x0: depth.lon0, y0: depth.lat0, res: depth.res, nx: depth.nlon, ny: depth.nlat, depth: Float32Array.from(depth.data, (v) => v / 10) } : null, [depth]);
+  const wideGeometry = wideWavefield?.geometry ?? null, wideBounds = wideWavefield?.bounds ?? null;
+  const coarseRaster = useMemo<DepthRaster | null>(() => {
+    if (!wideGeometry || !wideBounds) return null; const g = decodeGeometry(wideGeometry); if (!g) return null;
+    const [w, s, e] = wideBounds, res = (e - w) / g.nx, out = new Float32Array(g.nx * g.ny);
+    for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) out[j * g.nx + i] = g.sdf[(g.ny - 1 - j) * g.nx + i] < 0 ? 0 : g.depth[(g.ny - 1 - j) * g.nx + i];
+    return { x0: w + res / 2, y0: s + res / 2, res, nx: g.nx, ny: g.ny, depth: out };
+  }, [wideGeometry, wideBounds]);
+  // Drawn flow: the dominant train everywhere (regional WW3 partitions inside its grid, chart outside), refracted near shore in a worker
+  const swellFlow = useSwellFlow(look === "chart", waves, chartGrid, fineRaster, coarseRaster);
+  const flowAt = swellFlow?.at ?? null;
+  const heightField = useMemo(() => (look === "chart" && chartGrid ? heightImage(chartGrid, stops) : null), [look, chartGrid, stops]);
+  const peaks = useMemo<HsPeak[]>(() => (look === "chart" && chartGrid ? hsPeaks(chartGrid) : []), [look, chartGrid]);
+  const streaks = useMemo<SwellLine[]>(() => {
+    const g = chart?.grid; if (!g || !flow || look !== "streaks") return [];
+    const inDomain = (lat: number, lon: number) => Math.min(lon - O.west, O.east - lon, lat - O.south, O.north - lat);
+    const field = flow;
+    const PAD = 1.2;   // the dense tier extends this far beyond the domain, thinning with distance
+    const lines = tieredStreamlines(field, [
+      { bounds: gridBounds(g), spacingDeg: 0.42, separationDeg: 0.42, maxLenM: 260000, rank: [0, 0.5], tier: 0 },
+      { bounds: [O.west - PAD, O.south - PAD, O.east + PAD, O.north + PAD], spacingDeg: 0.09, separationDeg: 0.09, maxLenM: 60000, rank: [0.5, 1], tier: 1 },
+    ], 23);
+    // outside the domain keep a fraction of the dense lines that falls off with distance (stable per line, so the set does not flicker between frames)
+    return lines.filter((l, i) => {
+      if (l.tier !== 1) return true;
+      const m = l.path[Math.floor(l.path.length / 2)], d = -inDomain(m[1], m[0]);
+      if (d <= 0) return true;
+      const h = ((i * 2654435761) >>> 0) / 4294967296;
+      return h < Math.pow(1 - Math.min(1, d / PAD), 1.5);
+    });
+  }, [chart?.grid, flow, look]);
+  const streakComets = useMemo(() => comets(streaks, STREAK_LOOP, STREAK_TRAIL), [streaks]);
+  const incoming = useMemo<[number, number]>(() => { const a = ((wideWavefield?.step.dir_from_deg ?? 0) * Math.PI) / 180; return [-Math.sin(a), -Math.cos(a)]; }, [wideWavefield?.step.dir_from_deg]);
+  const [radarOn, setRadarOn] = useState(false);   // weather radar is opt-in
+  // Snow mode (F-C; docs/snow-design.md 5.1-5.5): opt-in, exclusive with radar; `?snow=1` opens it, `&m=<id>` flies to a mountain.
+  // The map owns the snow clock: it starts at the forecast time when that lies inside the run, else at the run's origin.
+  const [snowOn, setSnowOn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("snow") === "1");
+  // F7: snow has its own manifest under /cache/snow (never the wave run's folder that `forecastBase` names)
+  const [snowBase] = useState(() => snowSourceBase(typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null));
+  const [snowView, setSnowView] = useState<SnowView>(() => ({ ...DEFAULT_SNOW_VIEW }));
+  const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played clock, epoch ms; null = the run's starting clock
+  const [snowPlaying, setSnowPlaying] = useState(false);
+  const [mtnsOpen, setMtnsOpen] = useState(false);
+  const snowField = useSnowField(snowOn, snowBase, snowPick, { ...snowView, playing: snowPlaying });
+  const snowIndex = snowField.index, snowPoints = snowField.points;
+  // a new run (or the first): the clock starts over inside it
+  const [prevSnowIndex, setPrevSnowIndex] = useState<SnowIndex | null>(null);
+  if (snowIndex !== prevSnowIndex) { setPrevSnowIndex(snowIndex); if (snowIndex) setSnowPick(initialSnowTime(snowIndex, forecastTime)); }
+  const snowTime = snowPick ?? (snowIndex ? initialSnowTime(snowIndex, forecastTime) : null);
+  const snowAtEnd = !!snowIndex && snowTime !== null && snowTime >= snowRunRange(snowIndex)[1];
+  if (snowPlaying && snowAtEnd) setSnowPlaying(false);   // Play stops at the end of the run
+  useEffect(() => {   // Play: 12 forecast hours a second
+    if (!snowPlaying || !snowIndex || snowAtEnd) return;
+    const id = window.setInterval(() => setSnowPick((cur) => snowPlayNext(snowIndex, cur ?? initialSnowTime(snowIndex, null)) ?? cur), SNOW_PLAY_MS);
+    return () => window.clearInterval(id);
+  }, [snowPlaying, snowIndex, snowAtEnd]);
+  // the GPU side (snowGpu.ts) follows the frame; nothing stays resident once snow mode is off
+  useEffect(() => { setSnowFrame(snowOn ? snowField.frame : null); }, [snowOn, snowField.frame]);
+  useEffect(() => () => setSnowFrame(null), []);
+  // the mountain catalogue (chips, the list, fly-to), loaded the first time snow mode opens
+  const [mountains, setMountains] = useState<Mountain[] | null>(null);
+  // the mountain the peek card / panel shows (MountainPanel.tsx); the catalogue loads for it even outside snow mode
+  const [mtnSel, setMtnSel] = useState<{ id: string; stage: "peek" | "panel"; cam: string | null } | null>(null);
+  useEffect(() => {
+    if ((!snowOn && !mtnSel) || mountains) return;
+    let live = true;
+    loadMountains().then((ms) => { if (live) setMountains(ms); }).catch(() => { /* chips and the list stay empty; the paint still shows */ });
+    return () => { live = false; };
+  }, [snowOn, mtnSel, mountains]);
+  const chipChars = useMemo(() => (mountains ? snowChipCharacterSet(mountains) : ""), [mountains]);
+  const chipRef = useRef<SnowChip[]>([]);
+  // Swell, Snow, Radar and Depth are independent switches (Reed, 2026-10-13): any of them on or off together
+  const toggleSnow = () => { const next = !snowOn; setSnowOn(next); setMtnsOpen(false); if (next) setSnowPlaying(false); };
+  const toggleRadar = () => setRadarOn((v) => !v);
+  const [swellOn, setSwellOn] = useState(() => { try { return localStorage.getItem("ne-surf-swell") !== "off"; } catch { return true; } });
+  const toggleSwell = () => setSwellOn((v) => { try { localStorage.setItem("ne-surf-swell", v ? "off" : "on"); } catch { /* per-viewer convenience only */ } return !v; });
+  // Ocean depth (Reed, 2026-10-12): the bathymetry brought to the front — the CRM shaded relief at full strength, the swell colour
+  // thinned over it, isobaths and their depths from the region zoom down. Remembered per viewer.
+  const [bathy, setBathy] = useState(() => { try { return localStorage.getItem("ne-surf-bathy") === "on"; } catch { return false; } });
+  const toggleBathy = () => setBathy((v) => { try { localStorage.setItem("ne-surf-bathy", v ? "off" : "on"); } catch { /* per-viewer convenience only */ } return !v; });
+  // Beach and surf webcams (public/data/webcams.json): always shown, the viewer opens on a click
+  const cams = useWebcams();
+  const [camSel, setCamSel] = useState<{ g: string; c: string } | null>(null);
+  // one group per beach; a camera at a forecast spot rides on that spot's name chip instead of a second marker beside it
+  const spotKey = spots.map((s) => `${s.id}@${s.lat},${s.lon}`).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- regroup only when the spots move, not on every score update
+  const camGroups = useMemo(() => groupCams(cams, spots), [cams, spotKey]);
+  const freeCamGroups = useMemo(() => camGroups.filter((g) => !g.spotId), [camGroups]);
+  const spotCamGroups = useMemo(() => new Map(camGroups.filter((g) => g.spotId).map((g) => [g.spotId!, g])), [camGroups]);
+  // Mountain webcams (public/data/mountain-cams.json, lib/mountainCams.ts): one marker per mountain, every camera on it a tab in
+  // the same viewer; drawn in snow mode at every zoom and on the surf map from MOUNTAIN_CAM_ZOOM, once the hills are in view
+  const mountainCams = useMountainCams();
+  const mountainGroups = useMemo(() => groupMountainCams(mountainCams, mountains ?? []), [mountainCams, mountains]);
+  const allCamGroups = useMemo(() => [...camGroups, ...mountainGroups], [camGroups, mountainGroups]);
+  // The mountain panel (MountainPanel.tsx; mtnSel is declared with the catalogue above): a chip, a cam mark or a Mountains row
+  // opens the PEEK on the mountain's point; Open (or the list's camera mark) brings the full PANEL. The map never moves for either.
+  const mtnSnow = useMountainSnow(mtnSel?.id ?? null);
+  const mtnSelM = mtnSel && mountains ? mountains.find((x) => x.id === mtnSel.id) ?? null : null;
+  const mtnSelGroup = mtnSel ? mountainGroups.find((g) => g.id === `${MOUNTAIN_GROUP_PREFIX}${mtnSel.id}`) ?? null : null;
+  const mtnSelCam = mtnSelGroup ? mtnSelGroup.cams.find((c) => c.id === mtnSel?.cam) ?? mtnSelGroup.cams[0] : null;
+  const closeMtn = useCallback(() => setMtnSel(null), []);
+  const closeMtnRef = useRef(closeMtn);
+  useEffect(() => { closeMtnRef.current = closeMtn; }, [closeMtn]);
+  // the peek card's host: a MapLibre marker (mounted below) carries it above the mountain's point, so it follows the map
+  const [peekHost] = useState<HTMLDivElement | null>(() => {
+    if (typeof document === "undefined") return null;
+    const d = document.createElement("div"); d.style.zIndex = "9";
+    // the card sits inside the map's canvas container: its taps must not reach the map (which would close it or pan)
+    for (const t of ["click", "dblclick", "mousedown", "pointerdown", "touchstart", "wheel", "contextmenu"]) d.addEventListener(t, (e) => e.stopPropagation());
+    return d;
+  });
+  const selGroup = camSel ? allCamGroups.find((g) => g.id === camSel.g) ?? null : null;
+  const selCam = selGroup ? selGroup.cams.find((c) => c.id === camSel!.c) ?? selGroup.cams[0] : null;
+  const camId = selGroup?.id ?? null;
+  const closeCam = useCallback(() => setCamSel(null), []);
+  const pickCam = useCallback((g: CamGroup, c: Webcam) => setCamSel({ g: g.id, c: c.id }), []);
+  const [camTip, setCamTip] = useState<{ x: number; y: number; mark: CamMark } | null>(null);
+  const openGroupRef = useRef<(id: string) => void>(() => {});
+  useEffect(() => { openGroupRef.current = (id) => {
+    setCamTip(null); const g = allCamGroups.find((x) => x.id === id); if (!g) return;
+    const mid = isMountainGroup(g) ? mountainIdOf(g) : null;   // a mountain's cameras open its peek; pass cameras keep the viewer
+    if (mid) { setMtnSel((cur) => (cur?.id === mid && cur.stage === "peek" ? null : { id: mid, stage: "peek", cam: g.cams[0].id })); return; }
+    setCamSel((cur) => (cur?.g === id ? null : { g: id, c: g.cams[0].id }));
+  }; }, [allCamGroups]);
+  // ?m=<id>&cams=1 (the mountain page's camera mark): open that mountain's panel on its first camera once the cameras are in
+  // (decided once, in render, the first time the groups exist: the URL is read on the client only)
+  const [deepLinked, setDeepLinked] = useState(false);
+  if (!deepLinked && mountainGroups.length && typeof window !== "undefined") {
+    setDeepLinked(true);
+    const p = new URLSearchParams(window.location.search), id = p.get("m") ?? "";
+    const g = id && p.get("cams") === "1" ? mountainGroups.find((x) => x.id === `${MOUNTAIN_GROUP_PREFIX}${id}`) : null;
+    if (g) setMtnSel({ id, stage: "panel", cam: g.cams[0].id });
+  }
+  // the camera mark beside a break's name (top card, drawer) opens its webcams; the spot page links here with ?cams=1
+  useEffect(() => {
+    const on = (e: Event) => { const id = (e as CustomEvent<{ spotId: string }>).detail?.spotId; const g = id ? spotCamGroups.get(id) : null; if (g) openGroupRef.current(g.id); };
+    window.addEventListener("nesurf-open-cams", on);
+    return () => window.removeEventListener("nesurf-open-cams", on);
+  }, [spotCamGroups]);
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openCamsFor || openedFor.current === openCamsFor) return;
+    const g = spotCamGroups.get(openCamsFor); if (!g) return;
+    openedFor.current = openCamsFor; openGroupRef.current(g.id);
+  }, [openCamsFor, spotCamGroups]);
+  const storms = useStorms(radarOn);   // root cache, not the per-run directory: storms are an independent 2-minute product
+  // Radar overlay (option C): NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours
+  // (workers/nesurf/fetch_radar.py). Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
+  const radar = useRadar(radarOn);
+  const radarFresh = !!radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN;
+  const [radarPick, setRadarPick] = useState<number | null>(null);   // null = follow the newest frame
+  const [radarPlaying, setRadarPlaying] = useState(false);
+  const [radarImages, setRadarImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
+  const radarRequested = useRef(new Set<string>());
+  const radarLayerRef = useRef<{ image: HTMLImageElement; bounds: [number, number, number, number] } | null>(null);
+  const redrawRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!radar) return;
+    const keep = new Set(radar.frames.map((f) => f.url));
+    for (const url of radarRequested.current) if (!keep.has(url)) radarRequested.current.delete(url);
+    for (const f of radar.frames) {
+      if (radarRequested.current.has(f.url)) continue;
+      radarRequested.current.add(f.url);
+      const img = new Image(); img.decoding = "async";
+      // each arrival also drops frames that have aged out of the 2-hour window
+      img.onload = () => setRadarImages((prev) => new Map([...prev].filter(([u]) => radarRequested.current.has(u))).set(f.url, img));
+      img.src = f.url;
+    }
+  }, [radar]);
+  useEffect(() => {   // the loop: about 6 frames a second, then a pause on the newest frame before it starts again
+    if (!radarPlaying || !radar) return;
+    const n = radar.frames.length;
+    let hold = 0;
+    const id = window.setInterval(() => {
+      setRadarPick((cur) => {
+        const i = cur ?? n - 1;
+        if (i >= n - 1) { if (++hold < 8) return i; hold = 0; return 0; }
+        return i + 1;
+      });
+    }, 160);
+    return () => window.clearInterval(id);
+  }, [radarPlaying, radar]);
+  const radarShown = !!radar && radarFresh;
+  const radarIndex = radar ? Math.min(radarPick ?? radar.frames.length - 1, radar.frames.length - 1) : -1;
+  // the frame on screen: the picked one once it has loaded, else the nearest loaded one before it
+  const radarFrame = useMemo(() => {
+    if (!radar || !radarFresh) return null;
+    for (let i = radarIndex; i >= 0; i--) { const img = radarImages.get(radar.frames[i].url); if (img) return img; }
+    return null;
+  }, [radar, radarFresh, radarIndex, radarImages]);
+  useEffect(() => {
+    radarLayerRef.current = radarFrame && radar ? { image: radarFrame, bounds: radar.bounds } : null;
+    redrawRef.current();
+  }, [radarFrame, radar]);
+  const [tilted, setTilted] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
   const markers = useRef<Map<string, Marker>>(new Map());
+  /** clusters at the current camera: the lead pin's id → every break it stands for (layoutLabels) */
+  const clusters = useRef<Map<string, MapSpot[]>>(new Map());
+  /** the pins' hover reading (wind against the beach from the ribbon), set with the deck layers */
+  const spotHoverRef = useRef<((s: MapSpot, x: number, y: number) => void) | null>(null);
+  const fitCoastRef = useRef<((animate: boolean, onlyWhileCoast?: boolean) => void) | null>(null);
+  const coastFramedForSpots = useRef(false);
+  /** what the camera is framing: the region (offshore), the breaks' coast, or wherever the viewer or a pick has taken it */
+  const modeRef = useRef<"offshore" | "coast" | "custom">("offshore");
+  /** snow mode, read by the map's own handlers (zoom-out and resize never snap back to the overview there) */
+  const snowRef = useRef(false);
+  const hereMarker = useRef<Marker | null>(null);
   const [ready, setReady] = useState(false);
   const [view, setView] = useState("offshore");
   const overviewZoom = useRef(0);
   const fitRegionRef = useRef<(() => void) | null>(null);
+  // the last framing, repeated while the chrome settles from the same tap (below 744 px the hourly graph folds away as the
+  // forecast sheet opens, so the top widget shrinks after the fly has started); a drag or pinch cancels it
+  const reframe = useRef<{ run: () => void; until: number } | null>(null);
   const [animationPaused, setAnimationPaused] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(true);
-  useEffect(() => {
-    const narrow = window.matchMedia("(max-width: 600px)");
-    const adapt = () => setLegendOpen(!narrow.matches);
-    adapt(); narrow.addEventListener("change", adapt);
-    return () => narrow.removeEventListener("change", adapt);
-  }, []);
-  const swellLines = useRef<Streamline[]>([]);
-  const swellComets = useRef<Comet[]>([]);
-  const thin = useRef({ key: -1, swell: [] as Comet[] });
-  const tpRef = useRef(9);
-  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; offshoreBounds: [number, number, number, number]; beachViews: Record<string, [number, number, number, number]>; shorePaths: ShorePath[]; contours: DepthContour[]; regionalContours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
+  const [geometry, setGeometry] = useState<{ ocean: FeatureCollection; offshoreBounds: [number, number, number, number]; depthDisplay: [number, number, number, number] | null; regionalLabels: DepthContour[]; beachViews: Record<string, [number, number, number, number]>; shoreChunks: RibbonChunk[]; contours: DepthContour[]; regionalContours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
   useEffect(() => {
     let live = true;
     const read = async (file: string) => { const r = await fetch(`/data/${REGION_ID}/${file}?v=${O.version}`); if (!r.ok) throw Error(file); return r.json(); };
-    Promise.all([read("ocean-mask.geojson"), read("beach-views.json"), read("ribbon-paths.geojson"), read("depth-contours.geojson"), read("offshore-depth.json"), read("offshore-contours.geojson").catch(() => ({ features: [] }))]).then(([ocean, beachViews, paths, contours, offshore, regionalContours]) => {
-      if (live) setGeometry({ ocean, offshoreBounds: offshore.bounds, beachViews, shorePaths: paths.features, contours: contours.features, regionalContours: regionalContours.features,
+    Promise.all([read("ocean-mask.geojson"), read("beach-views.json"), read("ribbon-paths.geojson"), read("depth-contours.geojson"), read("offshore-depth.json"), read("offshore-contours.geojson").catch(() => ({ features: [] })), read("depth-display.json").catch(() => null)]).then(([ocean, beachViews, paths, contours, offshore, regionalContours, depthDisplay]) => {
+      if (live) setGeometry({ ocean, offshoreBounds: offshore.bounds, depthDisplay: depthDisplay?.bounds ?? null, regionalLabels: regionalContours.features.filter((f: DepthContour) => f.properties.label), beachViews, shoreChunks: chunkShore(paths.features, ocean), contours: contours.features, regionalContours: regionalContours.features,
         contourLabels: contours.features.filter((f: DepthContour) => f.properties.label) });
     }).catch(() => {});
     return () => { live = false; };
   }, []);
+  // Land polygons at three levels of detail (the full file is 7.8 MB), each fetched once and shared by the land mask and the
+  // land fill. Every ocean-only layer waits for a land mask, else the swell colour paints over the land for the first
+  // seconds while it loads. The ocean mask's full outline arrives with `geometry`; its lighter copies load here.
+  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
+  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
+  // The detailed land outlines (0.6 MB mid, 2.1 MB full) are fetched only once the view is close enough to need them
+  // (2026-10-12 critique: a 12 MB first load); the overview draws from the light outline. Each file is fetched once.
+  const [lodNeed, setLodNeed] = useState<MaskLod>("lo");
+  const lodFetched = useRef<Set<MaskLod>>(new Set());
+  useEffect(() => {
+    let live = true;
+    const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((g) => { if (live) put(g); }).catch(() => {});
+    // the first land outline to arrive also tells the relief loader which tiles are open sea (never fetched) and gives the
+    // swell its land shelter (shelter.ts: island shadows, sheltered harbours and bays)
+    lodFetched.current.add("lo");
+    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, lo: g })); });
+    get(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, lo: g })));
+    get(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, mid: g })));
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then(put).catch(() => {});
+    // the mid outline also gives the surf zone its coast (surfZone.ts); crests need it from zoom 9.5, so it comes in at 8
+    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); setLandLods((s) => ({ ...s, mid: g })); }); }
+    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); get("/data/terrain/coastal-land.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, full: g })); }); }
+  }, [lodNeed]);
+  // Lake names from the OpenStreetMap water tiles as the land tiles load them (StylizedTerrainLayer), kept for the session.
+  // Lakes and rivers themselves are painted by the land shader from the same tiles (exact shorelines, lifted in 3D).
+  const [lakeNames, setLakeNames] = useState<LakeLabel[]>([]);
+  useEffect(() => {
+    let t = 0;
+    const up = () => { clearTimeout(t); t = window.setTimeout(() => setLakeNames([...lakeLabels.values()]), 250); };
+    up(); const off = onLakeLabels(up);
+    return () => { off(); clearTimeout(t); };
+  }, []);
   const perfEl = useRef<HTMLOutputElement>(null);
+  const waterMatrix = useRef<{ z: number; m: Float32Array }>({ z: 0, m: zScale(0) });
   const raf = useRef(0);
   const animationTime = useRef(0);
-  const propsRef = useRef({ spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect });
-  useEffect(() => { propsRef.current = { spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect }; });
+  const particles = useRef(new FlowParticles());
+  useEffect(() => { if (process.env.NODE_ENV !== "production") (window as unknown as { __flow?: unknown }).__flow = { flowAt, flow, particles: particles.current, refractMs: swellFlow?.ms, style: styleCache.current }; }, [flowAt, flow, swellFlow?.ms]);
+  const lastFlowT = useRef(0);
+  // per-zoom-bucket geometry of the static styles (flow lines, arrows, crest seeds); rebuilt when the view or hour changes
+  // Style geometry, kept per zoom LEVEL over a padded box so zooming never re-seeds: arrows per integer level (nested
+  // lattice, next level fading in), flow lines per half level and only once the camera has settled.
+  const styleCache = useRef<{ at: unknown; anim: string; level: number; box: Box | null; seeds: ArrowSeed[]; arrows: ArrowPath[]; arrowZoom: number; lines: FlowLine[] | null; pulses: Pulse[]; pulseZoom: number }>(
+    { at: null, anim: "", level: NaN, box: null, seeds: [], arrows: [], arrowZoom: NaN, lines: null, pulses: [], pulseZoom: NaN });
+  const lastZoom = useRef(NaN), lastMoveAt = useRef(0);
+  const propsRef = useRef({ spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect, featuredId, freeCams: freeCamGroups, spotCams: spotCamGroups, camId, unit });
+  useEffect(() => { propsRef.current = { spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect, featuredId, freeCams: freeCamGroups, spotCams: spotCamGroups, camId, unit }; });
+
+  // Label placement, re-run on every camera move and whenever the chrome over the map changes. Every beach is always on the
+  // map (Reed, 2026-09-29): a pin is never dropped for a neighbour, only where a panel covers it; below zoom 9.75 pins shrink to
+  // rating-coloured dots. Names then take the room there is: the callout or the name, always to the right of the pin, else the
+  // pin alone (with an amber camera dot when the beach has webcams); zooming in makes room for more. The selected break, the
+  // forecast callouts and beaches with webcams claim room first. Webcam markers count as
+  // obstacles, so a name never lands on one. Tag widths come from text metrics (a hidden span cannot be measured).
+  const layoutLabels = useCallback(() => {
+    const m = map.current; if (!m) return;
+    const { spots: S, selectedId: sel, freeCams, spotCams, unit: u } = propsRef.current;
+    // who leads a cluster and gets name room first: the selected break, then the forecast callouts, then beaches with webcams, then by score
+    const rank = (x: MapSpot) => (x.id === sel ? 0 : x.callout ? 1 : spotCams.has(x.id) ? 2 : 3);
+    const order = [...S].sort((a, b) => rank(a) - rank(b) || b.score - a.score);
+    const box = m.getContainer(), W = box.clientWidth, H = box.clientHeight;
+    // the top widget: its glass pieces (and everything above them), else the whole band above --nesurf-top
+    const top = headerTop(), card = [...document.querySelectorAll(".nesurf-glass")].filter(onScreen).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < top);
+    const chrome: Rect[] = card.length ? card.map((r) => [r.left - 6, -1e5, r.right + 6, r.bottom + 6]) : [[-1e5, -1e5, 1e5, top + 6]];
+    for (const c of document.querySelectorAll(CHROME)) { const r = c.getBoundingClientRect(); if (r.width && r.height && onScreen(c)) chrome.push([r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]); }
+    const overlap = (r: Rect, k: Rect) => r[0] < k[2] && r[2] > k[0] && r[1] < k[3] && r[3] > k[1];
+    const kept: Rect[] = [...chrome];
+    const hits = (r: Rect) => kept.some((k) => overlap(r, k));
+    const fits = (r: Rect) => r[0] >= 4 && r[2] <= W - 8 && r[1] >= 0 && r[3] <= H - 4 && !hits(r);
+    // Every pin sits on its break's exact coordinates. Pins whose circles would overlap share one pin, led by the best-ranked
+    // of them (still on its own coordinates), that shows how many breaks it stands for in the best rating's colour; a tap on it
+    // zooms until they separate. Nothing is ever dropped for a neighbour; a pin hides only under a panel.
+    const pts = new Map(order.map((s) => [s.id, m.project([s.lon, s.lat])]));
+    const groups: Array<{ lead: MapSpot; members: MapSpot[]; pt: { x: number; y: number } }> = [];
+    for (const s of order) {
+      const el = markers.current.get(s.id)?.getElement(); if (!el) continue;
+      const pt = pts.get(s.id)!;
+      const g = groups.find((g) => Math.hypot(g.pt.x - pt.x, g.pt.y - pt.y) < CLUSTER_PX);
+      if (g) { g.members.push(s); el.style.display = "none"; continue; }
+      groups.push({ lead: s, members: [s], pt });
+    }
+    clusters.current = new Map(groups.filter((g) => g.members.length > 1).map((g) => [g.lead.id, g.members]));
+    const shown: typeof groups = [];
+    for (const g of groups) {
+      const el = markers.current.get(g.lead.id)!.getElement(), s = g.lead, n = g.members.length;
+      el.style.display = "";
+      const row = el.querySelector<HTMLElement>(".nesurf-spot-row"), btn = el.querySelector<HTMLElement>(".nesurf-spot-btn"), count = el.querySelector<HTMLElement>(".nesurf-spot-count"), name = el.querySelector<HTMLElement>(".nesurf-spot-label");
+      if (row && btn && count && name) {
+        if (n > 1) {
+          const best = g.members.reduce((a, b) => (b.score > a.score ? b : a));
+          row.dataset.cluster = String(n); row.style.setProperty("--tier", TIER[best.tier]); count.textContent = String(n);
+          row.toggleAttribute("data-anycam", g.members.some((x) => spotCams.has(x.id)));
+          name.textContent = `${n} breaks`;
+          btn.setAttribute("aria-label", `${n} breaks here, best ${best.name} ${faceLabel(best.face_ft, u)} ${TIER_WORD[best.tier]}, zoom in`);
+        } else {
+          delete row.dataset.cluster; row.style.setProperty("--tier", TIER[s.tier]); row.removeAttribute("data-anycam");
+          name.textContent = name.dataset.name ?? ""; btn.setAttribute("aria-label", btn.dataset.label ?? s.name);
+        }
+      }
+      const pt = g.pt, pinRect: Rect = [pt.x - 22, pt.y - 22, pt.x + 22, pt.y + 22];
+      const covered = chrome.some((k) => overlap(pinRect, k));   // under a panel: the glass hides it anyway
+      el.style.visibility = covered ? "hidden" : "";
+      if (!covered) { kept.push(pinRect); shown.push(g); }
+    }
+    for (const g of freeCams) { const p = m.project([g.lon, g.lat]); kept.push([p.x - 11, p.y - 11, p.x + 11, p.y + 11]); }
+    for (const g of shown) {
+      const el = markers.current.get(g.lead.id)!.getElement(), s = g.lead, pt = g.pt, cluster = g.members.length > 1;
+      const lab = el.querySelector<HTMLElement>(".nesurf-spot-label"), co = el.querySelector<HTMLElement>(".nesurf-spot-callout");
+      const cam = el.querySelector<HTMLElement>(".nesurf-spot-cam");
+      // widths from the tags' fonts (map.css): name 12 px bold caps, callout 11 px, camera chip 29 px plus its count
+      const text = cluster ? `${g.members.length} breaks` : s.name.split(" (")[0], short = text.toUpperCase(), count = cam?.textContent ?? "";
+      const chipW = cam && !cluster ? 29 + (count ? 3 + textWidth("700 11px Barlow, sans-serif", count) : 0) : 0;   // the camera chip rides on the name
+      const labW = 18 + textWidth("700 12px Barlow, sans-serif", short, .48) + chipW;
+      const coW = 26 + textWidth("700 11px Barlow, sans-serif", short, .22) + (co ? textWidth("500 11px Barlow, sans-serif", co.lastChild?.textContent ?? "") : 0) + chipW;
+      const side = (w: number, h: number): Rect => [pt.x + 27, pt.y - h / 2 - 1, pt.x + 27 + w, pt.y + h / 2 + 1];
+      // every name sits the same way: to the right of its pin (Reed, 2026-09-29); no room there, no name until the zoom makes room
+      const tries: Array<{ kind: "co" | "lab"; r: Rect }> = [
+        ...(co && !cluster ? [{ kind: "co" as const, r: side(coW, 26) }] : []),
+        { kind: "lab", r: side(labW, 22) },
+      ];
+      const pick = tries.find((t) => fits(t.r)) ?? null;
+      if (co) co.style.display = pick?.kind === "co" ? "" : "none";
+      if (lab) lab.style.display = pick?.kind === "lab" ? "" : "none";
+      if (cam) { cam.style.display = pick && !cluster ? "" : "none"; cam.style.height = pick?.kind === "co" ? "26px" : "22px"; }   // no room for the name: the pin's badge still says there is a camera
+      if (pick) kept.push(pick.r);
+      el.style.zIndex = s.id === sel ? "6" : pick ? "5" : "3";   // a bare pin never covers a named one
+    }
+  }, []);
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: FIT, pitch: 0, bearing: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: false, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT} · Depth NOAA ETOPO1 + CRM · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>` } });
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT_DEM} · Water: OpenFreeMap © OpenMapTiles, OpenStreetMap · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · ${TERRAIN_CREDIT} · Depth NOAA ETOPO1 + CRM · Snow: NOAA NBM, SNODAS, ECCC · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) · <a href="/about#sources">About &amp; all sources</a>` } });
+    // MapLibre opens the compact credits expanded, a full line across the bottom under the Panels pill: start them folded
+    // behind the (i) at every width (every source is also on /about#sources)
+    const credits = m.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    credits?.classList.remove("maplibregl-compact-show"); credits?.removeAttribute("open");
     // Set the minimum from the constrained fit, never from an arbitrary zoom.
     let framing = false;
+    const mode = modeRef;
     const fitRegion = () => {
       framing = true;
       m.setMinZoom(0);
       m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-      m.fitBounds(BOUNDS, { ...FIT, duration: 0 });
+      m.fitBounds(BOUNDS, { ...fitOpts(), duration: 0 });
       overviewZoom.current = m.getZoom();
       m.setMinZoom(overviewZoom.current);
-      setView("offshore");
+      mode.current = "offshore"; setView("offshore");
       framing = false;
     };
     fitRegionRef.current = fitRegion;
+    // the breaks' stretch of coast, clear of the top widget and the spot list (the coast is the hero; the swell field stays a step out)
+    const fitCoast = (animate: boolean, onlyWhileCoast = false) => {
+      if (onlyWhileCoast && mode.current !== "coast") return;   // the spots arrived, but the viewer has already moved the map
+      const cv = m.getCanvas();
+      if (cv.clientWidth < 240 || cv.clientHeight < 240) { mode.current = "coast"; setView("coast"); return; }   // a collapsed pane: fit once it has room (resized)
+      framing = true;
+      m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      m.fitBounds(coastBounds(propsRef.current.spots), { padding: { top: headerTop() + 28, bottom: 84, left: leftPanelEdge() + 24, right: 64 }, duration: animate && !reduced ? 600 : 0 });
+      mode.current = "coast"; setView("coast");
+      if (animate && !reduced) m.once("moveend", () => { framing = false; }); else framing = false;
+    };
+    fitCoastRef.current = fitCoast;
     fitRegion();
-    const resized = () => { if (m.getZoom() <= overviewZoom.current + .01) fitRegion(); };
+    fitCoast(false);
+    let lastTop = headerTop();
+    const resized = () => {
+      const top = headerTop(), prevTop = lastTop; lastTop = top;
+      layoutLabels();
+      if (snowRef.current) { /* the viewer is wherever they went */ }
+      else if (m.getZoom() <= overviewZoom.current + .01) fitRegion();
+      else if (mode.current === "coast") fitCoast(false);
+      else if (reframe.current && performance.now() < reframe.current.until) reframe.current.run();
+      else if (top > prevTop) {
+        // the top widget grew (the hourly graph unfolding): the selected beach, if it was in view, moves down with its edge
+        const { spots: S, selectedId: sel } = propsRef.current, s = sel ? S.find((x) => x.id === sel) : null; if (!s) return;
+        const p = m.project([s.lon, s.lat]), clear = top + 40;
+        if (p.y >= prevTop && p.y < clear && p.x > 0 && p.x < m.getContainer().clientWidth) m.panBy([0, p.y - clear], { duration: 0 });
+      }
+    };
     m.on("resize", resized);
+    window.addEventListener("nesurf-top", resized);   // the header grew or shrank (hourly graph shown/hidden)
     m.on("load", () => {
       // deck.gl 9.4's interleaved integration reads map.transform; MapLibre 6 no longer exposes it on Map
       const mm = m as unknown as { transform?: unknown; _camera?: { transform?: unknown }; painter?: { transform?: unknown } };
       if (mm.transform === undefined) Object.defineProperty(m, "transform", { get: () => mm._camera?.transform ?? mm.painter?.transform, configurable: true });
-      overlay.current = new MapboxOverlay({ interleaved: false, useDevicePixels: Math.min(window.devicePixelRatio || 1, 1.5), layers: [] }); m.addControl(overlay.current); setReady(true);
+      // The overlay canvas starts at the browser default 300×150 and is stretched to the map for its first frames (a blurry,
+      // oversized flash on load): keep it hidden until its drawing buffer matches its size, then fade it in.
+      // the overlay draws at the screen's own pixel density (a phone's 3×; it was capped at 1.5×, so phones got a half-sharp,
+      // upscaled map with the relief in visible blocks)
+      const dpr = overlayPixelRatio();
+      let shown = false;
+      const reveal = () => {
+        const c = overlay.current?.getCanvas(); if (shown || !c || !c.clientWidth) return;
+        if (c.width >= Math.floor(c.clientWidth * dpr) - 2 && c.height >= Math.floor(c.clientHeight * dpr) - 2) { shown = true; c.style.transition = "opacity 250ms ease-out"; c.style.opacity = "1"; }
+      };
+      overlay.current = new MapboxOverlay({ interleaved: false, useDevicePixels: dpr, layers: [], onAfterRender: reveal,
+        // the flat layers all lie at z = 0: stack them by draw order, not by depth. In the tilted view a shared plane z-fights
+        // (the swell arrows vanished) and camera-facing labels lost their lower half to the ground in front of them. The 3D
+        // layers (lifted land relief, storm columns) set their own depthCompare.
+        parameters: { depthCompare: "always" } }); m.addControl(overlay.current); setReady(true);
+      const oc = overlay.current.getCanvas();
+      if (oc) { oc.style.opacity = "0"; setTimeout(() => { if (!shown) { shown = true; oc.style.opacity = "1"; } }, 3000); }   // never leave the map hidden
       m.touchZoomRotate.disableRotation();
     });
-    m.on("click", () => propsRef.current.onSelect(null));
-    m.on("movestart", () => propsRef.current.onHover(null));
+    // a click on empty map clears the selected break; a click on a webcam marker only opens the webcam
+    m.on("click", (e) => {   // a tap on bare map clears the spot and closes the mountain card; taps on cam marks and snow chips are theirs
+      const hit = String(overlay.current?.pickObject({ x: e.point.x, y: e.point.y, radius: 4 })?.layer?.id ?? "");
+      if (hit.startsWith("cam") || hit.startsWith("snow-chip")) return;
+      propsRef.current.onSelect(null); closeMtnRef.current();
+    });
+    m.on("movestart", (e) => { propsRef.current.onHover(null); setCamTip(null); if (e.originalEvent) { reframe.current = null; if (!framing && mode.current !== "custom") { mode.current = "custom"; setView("custom"); } } });   // touch never sends the hover's leave
     m.on("zoomend", () => {
-      if (!framing && m.getZoom() <= overviewZoom.current + .01) fitRegion();
-      else if (!framing) setView("custom");
+      if (!framing && !snowRef.current && m.getZoom() <= overviewZoom.current + .01) fitRegion();
+      else if (!framing) { mode.current = "custom"; setView("custom"); }
+      // one notch ahead of maskLodFor, so the finer outline is in before the view needs it
+      const z = m.getZoom(); setLodNeed((cur) => (z >= 10.5 ? "full" : z >= 8 && cur === "lo" ? "mid" : cur));
     });
     map.current = m;
     if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap }).__map = m;
     const mk = markers.current;
-    return () => { cancelAnimationFrame(raf.current); mk.forEach((k) => k.remove()); mk.clear(); fitRegionRef.current = null; m.remove(); map.current = null; overlay.current = null; setReady(false); };
-  }, []);
+    return () => { cancelAnimationFrame(raf.current); mk.forEach((k) => k.remove()); mk.clear(); fitRegionRef.current = null; fitCoastRef.current = null; hereMarker.current?.remove(); hereMarker.current = null; window.removeEventListener("nesurf-top", resized); m.remove(); map.current = null; overlay.current = null; setReady(false); };
+  }, [layoutLabels]);
 
+  const framedKey = useRef<number | null>(null);
   useEffect(() => {
     if (!flyTo || !map.current || !ready || !geometry) return;
-    setView("beach");
+    // a new pick, or the drawer opening, frames the beach; closing the drawer leaves the map where the user has moved it
+    if (!drawerOpen && framedKey.current === flyTo.key) { reframe.current = null; return; }
+    framedKey.current = flyTo.key;
+    modeRef.current = "custom"; setView("beach");
     const spot = propsRef.current.spots.find((s) => s.lon === flyTo.lon && s.lat === flyTo.lat);
     const b = (spot && geometry.beachViews[spot.id]) || [flyTo.lon - .006, flyTo.lat - .004, flyTo.lon + .006, flyTo.lat + .004];
-    const wide = window.innerWidth >= 900, height = el.current?.clientHeight ?? window.innerHeight;
-    // MapLibre adds existing camera padding to fit padding; clear prior drawer
-    // offsets before framing a different area.
-    map.current.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    map.current.fitBounds([[b[0], b[1]], [b[2], b[3]]], {
-      maxZoom: 14.2, padding: { top: 140, bottom: !wide && drawerOpen ? Math.max(216, height * .64) : 216, left: 30, right: wide && drawerOpen ? 420 : 30 },
-      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 750,
-    });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = (duration: number) => {
+      const m = map.current; if (!m) return;
+      // from 744 px the forecast drawer is a side panel; below it a sheet over the lower 54 %, so the beach lands between the card and the sheet
+      const wide = window.innerWidth >= 744, height = el.current?.clientHeight ?? window.innerHeight, top = headerTop() + 33;
+      // MapLibre adds existing camera padding to fit padding; clear prior drawer
+      // offsets before framing a different area.
+      m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      m.fitBounds([[b[0], b[1]], [b[2], b[3]]], {
+        maxZoom: 14.2, padding: { top, bottom: !wide && drawerOpen ? Math.max(0, Math.min(Math.round(height * .56), height - top - 60)) : 216, left: 30, right: wide && drawerOpen ? 420 : 30 },
+        duration: reduced ? 0 : duration,
+      });
+    };
+    frame(750);
+    reframe.current = { run: () => frame(300), until: performance.now() + 1000 };
   }, [flyTo, ready, geometry, drawerOpen]);
 
-  const swellPeriod = wavefield?.step.tp_s ?? 9;
-  // L1 precompute per time step: swell streamlines and ray fields (crests)
+  // Snow mode on: the whole extent opens up (the maxBounds become the zoom-out floor); off: back to the surf overview
   useEffect(() => {
-    if (!depth) return;
-    const isOcean = (lat: number, lon: number) => (inGrid(depth, lat, lon) ? depthAt(depth, lat, lon) > 0 : !isLand(lat, lon));
-    const tp = swellPeriod; tpRef.current = tp;
-    swellLines.current = swell ? integrateStreamlines(refractSwell(swell, depth, tp), FLOW_BBOX, isOcean, { seedsAcross: 28, stepM: 220, maxSteps: 80, seed: 11 }) : [];
-    thin.current.key = -1;
-    const cDeep = phaseSpeed(2000, tp);
-    swellComets.current = comets(swellLines.current, LOOP.swell, TRAIL.swell, (lon, lat) => { if (!inGrid(depth, lat, lon)) return 1; const h = depthAt(depth, lat, lon); return h <= 0 ? 1 : Math.min(3, cDeep / phaseSpeed(h, tp)); });
-
-  }, [swell, depth, swellPeriod]);
-
-  // Label collision: the selected break first, then by score; a label (with its callout) is shown only when its screen
-  // rect does not overlap an already-placed one. Re-run on every camera move. Widths are estimated from the text
-  // (11 px Barlow uppercase ≈ 6.6 px/char) because hidden spans cannot be measured.
-  const layoutLabels = () => {
+    snowRef.current = snowOn;
+    const m = map.current; if (!m || !ready) return;
+    if (snowOn) m.setMinZoom(0);
+    else if (m.getZoom() < overviewZoom.current - .01) fitRegionRef.current?.();   // zoomed out past the surf product: back to its overview
+    else m.setMinZoom(overviewZoom.current);                                        // otherwise stay put, with the surf floor back
+  }, [snowOn, ready]);
+  const flyToMountain = useCallback((mt: Mountain) => {
     const m = map.current; if (!m) return;
-    const { spots: S, selectedId: sel } = propsRef.current;
-    const visibleSpots = S.filter(s => m.getZoom() >= 7.5 || s.id === (sel ?? "wells-me"));
-    for (const s of S) { const marker = markers.current.get(s.id); if (marker) marker.getElement().style.display = visibleSpots.includes(s) ? "" : "none"; }
-    const order = [...visibleSpots].sort((a, b) => (a.id === sel ? -1 : b.id === sel ? 1 : b.score - a.score));
-    const kept: Array<[number, number, number, number]> = [];
-    const hits = (r: [number, number, number, number]) => kept.some((k) => r[0] < k[2] && r[2] > k[0] && r[1] < k[3] && r[3] > k[1]);
-    const at = new Map(order.map((s) => [s.id, m.project([s.lon, s.lat])]));
-    for (const s of order) { const pt = at.get(s.id)!; kept.push([pt.x - 11, pt.y - 28, pt.x + 11, pt.y]); }   // pins always draw: labels must clear every pin
-    for (const s of order) {
-      const el = markers.current.get(s.id)?.getElement(); if (!el) continue;
-      const lab = el.querySelector<HTMLElement>("[data-label]"), co = el.querySelector<HTMLElement>("[data-callout]");
-      const pt = at.get(s.id)!, short = s.name.split(" (")[0];
-      const labRect: [number, number, number, number] = [pt.x + 15, pt.y - 25, pt.x + 27 + 6.6 * short.length, pt.y - 3];
-      const coRect: [number, number, number, number] = [pt.x + 15, pt.y - 26, pt.x + 35 + 5.6 * (short.length + 2 + (s.callout?.length ?? 0)), pt.y - 2];
-      const showCo = !!co && !hits(coRect), showLab = !showCo && !hits(labRect);   // the callout carries the name, so it replaces the label
-      if (co) co.style.display = showCo ? "" : "none";
-      if (lab) lab.style.display = showLab ? "" : "none";
-      if (showCo) kept.push(coRect); else if (showLab) kept.push(labRect);
-    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    modeRef.current = "custom"; setView("custom");
+    m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    m.fitBounds(mountainBounds(mt), { maxZoom: 11, padding: { top: headerTop() + 40, bottom: 130, left: 40, right: 40 }, duration: reduced ? 0 : 700 });
+  }, []);
+  // a chip tap: the mountain's peek card (a second tap on the same chip closes it)
+  const pickMountain = useCallback((mt: Mountain) => { setMtnSel((cur) => (cur?.id === mt.id && cur.stage === "peek" ? null : { id: mt.id, stage: "peek", cam: null })); }, []);
+  // the peek card rides a marker above the mountain's summit; a new mountain moves it, closing removes it. It flips below the
+  // point when it would run under the header (the header sits over the map and would take the taps), measured after paint.
+  // On a phone it is a card at the foot of the screen instead (a 400 px card centred on a point runs off a 390 px screen).
+  const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_MQ).matches, () => false);
+  const [peekFlip, setPeekFlip] = useState(false);
+  useEffect(() => {
+    const m = map.current; if (!m || !ready || !peekHost || narrow || mtnSel?.stage !== "peek" || !mtnSelM) return;
+    const at: [number, number] = [mtnSelM.summit[0], mtnSelM.summit[1]];
+    const k = new Marker({ element: peekHost, anchor: peekFlip ? "top" : "bottom", offset: [0, peekFlip ? 22 : -24] }).setLngLat(at).addTo(m);
+    const place = () => { const h = peekHost.firstElementChild?.getBoundingClientRect().height ?? 240; setPeekFlip(m.project(at).y - 24 - h < headerTop() + 8); };
+    const raf = requestAnimationFrame(place); m.on("moveend", place);
+    return () => { cancelAnimationFrame(raf); m.off("moveend", place); k.remove(); };
+  }, [ready, peekHost, narrow, mtnSel?.stage, mtnSelM, peekFlip]);
+  const flownTo = useRef(false);
+  useEffect(() => {   // ?snow=1&m=<id>: fly to the mountain once the catalogue is in
+    if (!snowOn || !mountains || !ready || flownTo.current) return;
+    const id = new URLSearchParams(window.location.search).get("m"), mt = id ? mountains.find((x) => x.id === id) : null; if (!mt) return;
+    flownTo.current = true; flyToMountain(mt);
+  }, [snowOn, mountains, ready, flyToMountain]);
+
+  // Diorama tilt: 3D view for the terrain relief and the extruded storm cells; the overview stays top-down by default
+  useEffect(() => {
+    const m = map.current; if (!m) return;
+    if (!tilted) { m.setMinZoom(0); m.easeTo({ pitch: 0, duration: 600 }); return; }
+    // At 55° the bottom edge of the view lies ~1.19× further from the centre than top-down (measured on phone, tablet and
+    // desktop). On a tall phone at the overview that runs past the data's south edge (35° N) and leaves an empty strip, so
+    // tilt with just enough zoom to keep the near edge on the map, and hold that as the floor while tilted.
+    const c = m.getCenter(), cv = m.getCanvas(), halfFlat = c.lat - m.unproject([cv.clientWidth / 2, cv.clientHeight]).lat;
+    const room = c.lat - 35.15, need = 1.19 * halfFlat;
+    // the zoom at which the near edge would just reach 35.15° N (below the current zoom when there is room to spare)
+    const floor = room > 0 ? m.getZoom() + Math.log2(need / room) : m.getZoom();
+    m.setMinZoom(Math.max(0, Math.min(floor, m.getMaxZoom())));
+    m.easeTo({ pitch: 55, zoom: Math.max(m.getZoom(), floor), duration: 600 });
+  }, [tilted]);
+
+  // a cluster pin: zoom until its breaks stand apart (the nearest pair in the data, Jenness and Rye Rocks, parts above zoom 12)
+  const zoomToBreaks = (members: MapSpot[]) => {
+    const m = map.current; if (!m) return;
+    let w = Infinity, e = -Infinity, so = Infinity, n = -Infinity;
+    for (const x of members) { w = Math.min(w, x.lon); e = Math.max(e, x.lon); so = Math.min(so, x.lat); n = Math.max(n, x.lat); }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    m.fitBounds([[w, so], [e, n]], { padding: { top: headerTop() + 70, bottom: 100, left: leftPanelEdge() + 70, right: 80 }, maxZoom: 14.2, duration: reduced ? 0 : 500 });
   };
   // L4 HTML pins + callouts
   useEffect(() => {
@@ -244,21 +890,64 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", fo
       seen.add(s.id);
       let k = markers.current.get(s.id);
       if (!k) {
-        const root = document.createElement("div"); root.style.cursor = "pointer"; root.tabIndex = 0; root.setAttribute("role", "button");
-        root.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); propsRef.current.onSelect(s.id); } });
-        root.addEventListener("click", (ev) => { ev.stopPropagation(); propsRef.current.onSelect(s.id); });
-        k = new Marker({ element: root, anchor: "bottom-left", offset: [-11, 0] }).setLngLat([s.lon, s.lat]).addTo(m); markers.current.set(s.id, k);   // pin tip on the point; label + callout grow to the right
+        // the pin (a 44 px circle on the break's exact coordinates), then the name tag (or the callout) with the camera chip joined to it
+        const root = document.createElement("div");
+        root.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const target = ev.target as Element, cam = target.closest<HTMLElement>("[data-cam]");
+          if (cam) { openGroupRef.current(cam.dataset.cam!); return; }
+          if (!target.closest("[data-spot]")) return;
+          const members = clusters.current.get(s.id);
+          if (members) zoomToBreaks(members); else propsRef.current.onSelect(s.id);
+        });
+        root.addEventListener("mouseenter", (ev) => {
+          if (clusters.current.has(s.id) || !(ev.target as Element).closest?.("[data-spot]")) return;
+          const r = map.current?.getContainer().getBoundingClientRect(); if (!r) return;
+          spotHoverRef.current?.(propsRef.current.spots.find((x) => x.id === s.id) ?? s, ev.clientX - r.left, ev.clientY - r.top);
+        }, true);
+        root.addEventListener("mouseleave", () => propsRef.current.onHover(null), true);
+        k = new Marker({ element: root, anchor: "center" }).setLngLat([s.lon, s.lat]).addTo(m); markers.current.set(s.id, k);   // the circle's centre on the point; tags grow to the right
       }
-      const sel = selectedId === s.id;
-      k.getElement().innerHTML = `<div style="display:flex;align-items:center;gap:4px">${pin(s.tier, s.state)}<span data-label style="padding:3px 6px;border-radius:4px;background:${sel ? "#4798b7" : "rgba(14,33,42,.78)"};font:700 11px 'Barlow',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:${sel ? "#0e2029" : "#fff"}">${esc(s.name.split(" (")[0])}</span>${s.callout ? `<span data-callout style="height:24px;padding:0 8px;border-radius:4px;background:#0e212a;box-shadow:0 3px 10px rgba(0,0,0,.4);display:flex;align-items:center;gap:4px;white-space:nowrap;font:500 10px 'Barlow',sans-serif;color:#fff"><b style="color:${TIER[s.tier]};letter-spacing:.02em">${esc(s.name.split(" (")[0].toUpperCase())}:</b>${esc(s.callout)}</span>` : ""}</div>`;
-      k.getElement().setAttribute("aria-label", `${s.name}, score ${s.score}, select forecast`);
-      k.getElement().style.zIndex = sel ? "5" : "4";
+      const sel = selectedId === s.id, g = spotCamGroups.get(s.id), name = esc(s.name.split(" (")[0]);
+      const label = `${s.name}, ${faceLabel(s.face_ft, unit)}, ${TIER_WORD[s.tier]}, score ${s.score}${g ? `, ${g.cams.length === 1 ? "1 webcam" : `${g.cams.length} webcams`}` : ""}, select forecast`;
+      // selected: the pin takes a white ring and its tag the pressed ice glass; the callout reads "NAME · 5 ft @ 9s (E) · ESE Wind"
+      k.getElement().innerHTML = `<div class="nesurf-spot-row"${g ? " data-cams" : ""}${sel ? " data-sel" : ""} style="--tier:${TIER[s.tier]}"><button class="nesurf-spot-btn" data-spot aria-pressed="${sel}" aria-label="${esc(label)}" data-label="${esc(label)}"><b class="nesurf-spot-num">${esc(heightNumber(s.face_ft, unit))}</b><b class="nesurf-spot-count"></b><i class="nesurf-pin-cam" aria-hidden="true">${CAM_BADGE}</i></button><span class="nesurf-spot-tags"><button class="nesurf-spot-name" data-spot tabindex="-1" aria-hidden="true"><span class="nesurf-spot-label" data-name="${name}">${name}</span>${s.callout ? `<span class="nesurf-spot-callout"><b>${name}</b>· ${esc(s.callout.replace(/\s*\|\s*/g, " · "))}</span>` : ""}</button>${g ? camChip(g, camId === g.id) : ""}</span></div>`;
     }
     for (const [id, k] of markers.current) if (!seen.has(id)) { k.remove(); markers.current.delete(id); }
+    // the first spots: frame their coast (the map opened on the region's whole coast before they arrived)
+    if (!coastFramedForSpots.current && spots.length) { coastFramedForSpots.current = true; fitCoastRef.current?.(false, true); }
     layoutLabels();
-  }, [spots, ready, selectedId]);
+  }, [spots, ready, selectedId, spotCamGroups, camId, featuredId, unit, layoutLabels]);
 
-  useEffect(() => { const m = map.current; if (!m || !ready) return; m.on("move", layoutLabels); return () => { m.off("move", layoutLabels); }; }, [ready]);
+  useEffect(() => {
+    const m = map.current; if (!m || !ready) return;
+    // chrome that slides (the forecast drawer, the rail stepping aside) settles without a camera move
+    const settled = (e: TransitionEvent) => { if ((e.target as Element).matches?.(".nesurf-drawer, .nesurf-rail")) layoutLabels(); };
+    m.on("move", layoutLabels); document.addEventListener("transitionend", settled);
+    return () => { m.off("move", layoutLabels); document.removeEventListener("transitionend", settled); };
+  }, [ready, layoutLabels]);
+  useEffect(() => { layoutLabels(); }, [drawerOpen, layoutLabels]);
+
+  // Opening a webcam brings its beach into the open part of the map, beside the viewer (a sheet on phones), unless it is already there
+  useEffect(() => {
+    const m = map.current, g = camId ? camGroups.find((x) => x.id === camId) : null; if (!m || !g) return;
+    const cv = m.getCanvas(), w = cv.clientWidth, h = cv.clientHeight, b = openBand(w, h), p = m.project([g.lon, g.lat]);
+    if (p.x > b.left + 40 && p.x < b.right - 40 && p.y > b.top + 40 && p.y < b.bottom - 40) return;
+    // the pin a little left of the middle: its name tag grows to the right
+    const { left = 0, right = 0, top = 0, bottom = 0 } = m.getPadding(), cx = (left + w - right) / 2, cy = (top + h - bottom) / 2;
+    const x = Math.max(b.left + 24, (b.left + b.right) / 2 - 70), y = (b.top + b.bottom) / 2 + 14;
+    m.easeTo({ center: [g.lon, g.lat], offset: [x - cx, y - cy], duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450 });
+  }, [camId, camGroups]);
+
+  // Near me: a blue dot on the viewer's position; a new fix eases the map to it (zoomed to the nearby breaks)
+  useEffect(() => {
+    const m = map.current; if (!m || !ready) return;
+    if (!here) { hereMarker.current?.remove(); hereMarker.current = null; return; }
+    if (!hereMarker.current) { const el = document.createElement("div"); el.className = "nesurf-here"; el.setAttribute("role", "img"); el.setAttribute("aria-label", "Your position"); hereMarker.current = new Marker({ element: el, anchor: "center" }).setLngLat([here.lon, here.lat]).addTo(m); el.style.zIndex = "7"; el.style.pointerEvents = "none"; }   // above the pins (small), never in the way of a tap
+    else hereMarker.current.setLngLat([here.lon, here.lat]);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    m.easeTo({ center: [here.lon, here.lat], zoom: Math.max(m.getZoom(), 9.6), padding: { top: 0, bottom: 0, left: 0, right: 0 }, offset: [leftPanelEdge() / 2, headerTop() / 2], duration: reduced ? 0 : 700 });
+  }, [here, ready]);
 
   // deck.gl frame loop: update animated layers at up to 30 fps (animation state lives here)
   useEffect(() => {
@@ -266,6 +955,13 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", fo
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let last = 0, paused = performance.now();
     let cachedLayers: Layer[] | null = null, cachedZoom = -1;
+    // a trial swell style (swellStyles/): its layers replace a marker in the stack every frame; its cache lives with the loop
+    const ext = anim in EXTRA_STYLES ? EXTRA_STYLES[anim as keyof typeof EXTRA_STYLES] : null;
+    const extCache: Record<string, unknown> = {};
+    const extMarker = new PathLayer({ id: "swell-x-marker", data: [] });
+    let extT = -1;
+    // webcam markers: touch gets a 44 px target and no hover card (a tap fires the hover and never its leave)
+    const coarse = window.matchMedia("(pointer: coarse)").matches, canHover = window.matchMedia("(hover: hover)").matches;
     const samples: number[] = [];
     const profiling = process.env.NODE_ENV !== "production" && new URLSearchParams(location.search).has("perf");
     const tick = () => {
@@ -277,84 +973,253 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", fo
       if (animate) animationTime.current += Math.min(0.1, Math.max(0, (now-paused)/1000));
       paused = now; last = animate ? now - ((now-last) % (1000/30)) : now;
       const ov = overlay.current; if (!ov) return;
-      const { ribbon: R, wind: Wf, spots: S, buoys: Bu, wavefield: WF, onHover: hov } = propsRef.current;
+      const { ribbon: R, wind: Wf, buoys: Bu, wavefield: WF, onHover: hov } = propsRef.current;
       const t = animationTime.current;
       const zoom = map.current?.getZoom() ?? 12;
-      const coastBlend = Math.max(0,Math.min(1,(zoom-7)/2));
-      const keep = Math.round(Math.min(1, Math.pow(3, zoom - 11.5)) * 40) / 40;   // density follows zoom
-      if (keep !== thin.current.key) thin.current = { key: keep, swell: swellComets.current.filter((c) => c.rank < keep) };
+      const coastBlend = clamp01((zoom-7)/2);
+      const crestBlend = clamp01((zoom - 8) / 1.5);                   // crests are the coastal picture: none at the overview, full from zoom 9.5
+      const mpp = metresPerPixel(zoom, map.current?.getCenter().lat ?? 43);
+      const streakRate = [40 * mpp / 9000, 40 * mpp / 2500];           // points per second so a streak crosses ~40 px/s at any zoom (tier 0 ≈ 9 km steps, tier 1 ≈ 2.5 km)
+      const keepRank = zoom < 7.5 ? 0.5 : 1;                           // tier 1 (regional) streaks appear once the domain fills the view
+      const lod = crestLod(zoom);
+      // the land lifts by reliefExaggeration(zoom) × live tilt (StylizedTerrainTile.draw); water follows the same factor
+      const waterZ = reliefExaggeration(zoom) * clamp01((map.current?.getPitch() ?? 0) / 55);
+      if (waterZ !== waterMatrix.current.z) waterMatrix.current = { z: waterZ, m: zScale(waterZ) };
+      const oceanSet: Partial<Record<MaskLod, FeatureCollection>> = geometry ? { ...oceanLods, full: geometry.ocean } : oceanLods;
+      const landLod = pickLod(landLods, maskLodFor(zoom)), oceanLod = pickLod(oceanSet, maskLodFor(zoom));
+      const landMaskId = `terrain-land-mask-${landLod ?? "none"}`, oceanMaskId = `ocean-mask-${oceanLod ?? "none"}`;
+      const terrainClip = { ...TERRAIN_CLIP, maskId: landMaskId }, oceanClip = { ...OCEAN_CLIP, maskId: oceanMaskId };
+      const ribbonBlend = clamp01((zoom - 9) / 1.5);
+      // Swell over the colour: one of three styles on the same refracted field (swellStyles.ts, swellFlow.ts)
+      let trails: FlowTrail[] = [];
+      let extLayers: Layer[] = [];
+      const sc = styleCache.current;
+      if (flowAt && map.current && swellOn) {
+        const b = map.current.getBounds(), cv = map.current.getCanvas(), view: Box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+        const zNow = zoom, mppAt = (lat: number) => metresPerPixel(zNow, lat);   // per-point latitude: equal screen size and speed across the view
+        const now = performance.now(); if (zoom !== lastZoom.current) { lastZoom.current = zoom; lastMoveAt.current = now; }
+        const settled = now - lastMoveAt.current > 250;
+        if (sc.at !== flowAt || sc.anim !== anim) Object.assign(sc, { at: flowAt, anim, level: NaN, box: null, seeds: [], arrows: [], arrowZoom: NaN, lines: null, pulses: [], pulseZoom: NaN });
+        if (ext) {
+          const dt = extT < 0 ? 0 : Math.min(0.1, Math.max(0, t - extT)); extT = t;
+          extLayers = ext.layers({ t, dt, zoom, view, width: cv.clientWidth, height: cv.clientHeight, mppAt, at: flowAt, color: (ft) => hsColor(ft, stops), ink: (ft) => arcColor(ft, stops),
+            clip: terrainClip, still: !animate }, extCache);
+        }
+        if (anim === "arrows") {
+          const L = Math.floor(zoom);
+          if (sc.level !== L || !sc.box || !boxInside(view, sc.box)) { sc.box = padBox(view); sc.level = L; sc.seeds = arrowSeeds(flowAt, L, sc.box); sc.arrowZoom = NaN; }
+          if (sc.arrowZoom !== zoom) { sc.arrows = arrowPaths(sc.seeds, zoom, mppAt); sc.arrowZoom = zoom; }
+        }
+        if (anim === "lines") {
+          const z0 = Math.floor(zoom * 2) / 2;
+          if (!sc.lines || (settled && (sc.level !== z0 || !sc.box || !boxInside(view, sc.box)))) { sc.box = padBox(view); sc.level = z0; sc.lines = flowLines(flowAt, z0, sc.box); sc.pulseZoom = NaN; }
+          if (!(Math.abs(sc.pulseZoom - zoom) < 0.03)) { sc.pulses = linePulses(sc.lines, mppAt((view[1] + view[3]) / 2)); sc.pulseZoom = zoom; }
+        }
+        if (anim === "trails") {
+          const dt = Math.min(0.1, Math.max(0, t - lastFlowT.current)); lastFlowT.current = t;
+          if (dt > 0) particles.current.step(t, dt, flowAt, view, mppAt, Math.round(Math.min(4200, Math.max(700, (cv.clientWidth * cv.clientHeight) / 240))));
+          trails = particles.current.trails(flowAt, 1, (ft) => arcColor(ft, stops));
+        }
+      }
+      const flowLayer = () => new TripsLayer<FlowTrail>({ id: "swell-flow", ...terrainClip, data: trails, getPath: (d) => d.path, getTimestamps: (d) => d.times, getColor: (d) => d.color, getWidth: (d) => d.width,
+        widthUnits: "pixels", capRounded: true, jointRounded: true, trailLength: particles.current.style.trailS, currentTime: t, fadeTrail: true, pickable: false });
+      const baseLinesLayer = () => new PathLayer<FlowLine>({ id: "swell-lines-base", ...terrainClip, data: sc.lines ?? [], getPath: (d) => d.path, getColor: (d) => [255, 255, 255, Math.round(60 * d.alpha)], getWidth: 1, widthUnits: "pixels", jointRounded: true, pickable: false });
+      const pulseLayer = () => new TripsLayer<Pulse>({ id: "swell-lines", ...terrainClip, data: sc.pulses, getPath: (d) => d.path, getTimestamps: (d) => d.times,
+        getColor: (d) => [255, 255, 255, Math.round(235 * d.alpha)], getWidth: (d) => 1.3 + 2.2 * clamp01(d.ft / 15), widthUnits: "pixels", capRounded: true, jointRounded: true, trailLength: LINE_PULSE_S, currentTime: t % LINE_GAP_S, fadeTrail: true, pickable: false });
+      const arrowHaloLayer = () => new PathLayer<ArrowPath>({ id: "swell-arrows-halo", ...terrainClip, data: sc.arrows, getPath: (d) => d.path, getColor: (d) => [15, 25, 35, Math.round(160 * d.alpha)], getWidth: (d) => d.width + 2.5, widthUnits: "pixels", capRounded: true, jointRounded: true, pickable: false });
+      const arrowLayer = () => new PathLayer<ArrowPath>({ id: "swell-arrows", ...terrainClip, data: sc.arrows, getPath: (d) => d.path, getColor: (d) => [255, 255, 255, Math.round(240 * d.alpha)], getWidth: (d) => d.width, widthUnits: "pixels", capRounded: true, jointRounded: true, pickable: false });
+      const radarLayer = () => { const r = radarLayerRef.current!; return new BitmapLayer({ id: "radar", image: r.image, bounds: r.bounds, opacity: 0.86, pickable: false,
+        textureParameters: { minFilter: "linear", magFilter: "linear" } }); };
       let out: Layer[];
       if (cachedLayers && cachedZoom === zoom) {
-        out = cachedLayers.map((layer) => layer.id === "wide-swell" ? (layer as PathLayer).clone({data:packetCrests(packets,t,WF?coastBlend:0,chart?.grid)}) : layer.id === "wavefronts" ? (layer as RollingWavefrontsLayer).clone({time:t})
-          : layer.id === "groundswell" ? (layer as TripsLayer).clone({currentTime:(t*4.5)%LOOP.swell})
+        out = cachedLayers.map((layer) => (layer.id === "wide-swell" || layer.id === "wide-swell-local" || layer.id === "wavefronts" || layer.id.startsWith("swell-train-")) ? (layer as RollingWavefrontsLayer).clone({time:t})
+          : layer.id === "swell-flow" ? flowLayer()
+          : layer.id === "swell-lines" ? pulseLayer()
+          : layer.id === "swell-lines-base" ? baseLinesLayer()
+          : layer.id === "swell-arrows-halo" ? arrowHaloLayer()
+          : layer.id === "swell-arrows" ? arrowLayer()
+          : layer.id === "snow-flakes" ? (layer as SnowFlakesLayer).clone({ time: t })
+          : layer.id === "radar" && radarLayerRef.current ? radarLayer()
+          : layer.id === "buoy-pings" ? (layer as ScatterplotLayer<MapBuoy>).clone({ ...pingProps(t), updateTriggers: { getRadius: t, getLineColor: t } })
+          : layer.id === "swell-streaks-0" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[0]) % STREAK_LOOP })
+          : layer.id === "swell-streaks-1" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[1]) % STREAK_LOOP })
+          : layer.id === "lake-names" && layer.props.modelMatrix !== waterMatrix.current.m ? layer.clone({ modelMatrix: waterMatrix.current.m })
           : layer);
       } else {
       out = [];
+      // every loaded detail level stays tessellated (hidden ones cost nothing to draw), so crossing a zoom threshold never stalls
+      for (const k of MASK_LODS) if (landLods[k]) out.push(new GeoJsonLayer({ id: `terrain-land-mask-${k}`, data: landLods[k], operation: "mask", visible: k === landLod, filled: true, stroked: false }));
+      for (const k of MASK_LODS) if (oceanSet[k]) out.push(new GeoJsonLayer({ id: `ocean-mask-${k}`, data: oceanSet[k], operation: "mask", visible: k === oceanLod, filled: true, stroked: false }));
       if (geometry) {
-        out.push(new GeoJsonLayer({ id: "ocean-mask", data: geometry.ocean, operation: "mask", filled: true, stroked: false }));
-        {
-          out.push(new GeoJsonLayer({id:"terrain-land-mask",data:"/data/terrain/coastal-land.geojson",operation:"mask",filled:true,stroked:false}));
-          out.push(new GeoJsonLayer({id:"terrain-land-base",data:"/data/terrain/coastal-land.geojson",filled:true,stroked:false,getFillColor:[230,235,225,255]}));
-          out.push(...terrainLayers("terrain-land-mask"));
-          out.push(new GeoJsonLayer({id:"terrain-borders", data:"/data/terrain/borders.geojson", filled:false, stroked:true,getLineColor:[103,120,114,150],getLineWidth:1,lineWidthUnits:"pixels"}));
-          out.push(new TextLayer<{name:string;position:[number,number];minZoom:number}>({id:"terrain-towns",data:"/data/terrain/towns.json",extensions:[contourCollision],getPosition:d=>d.position,getText:d=>zoom>=d.minZoom?d.name:"",updateTriggers:{getText:zoom},getSize:12,getColor:[53,76,74,255],background:true,getBackgroundColor:[238,242,232,210],backgroundPadding:[3,2],fontFamily:"Arial, sans-serif",pickable:false}));
-        }
-        const wideClip={extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false};
-        out.push(new BitmapLayer({id:"wide-seabed",...wideClip,image:"/data/wide-ocean/depth.png",bounds:[-78-1/120,35-1/120,-55+1/120,50+1/120],_imageCoordinateSystem:"lnglat",textureParameters:{minFilter:"linear",magFilter:"linear"}}));
-        out.push(new GeoJsonLayer({id:"wide-isobaths",...wideClip,data:"/data/wide-ocean/contours.geojson",filled:false,stroked:true,getLineColor:[115,179,190,90],getLineWidth:.8,lineWidthUnits:"pixels",pickable:false}));
-        // The detailed coastline defines water independently of the coarse depth grid.
-        // A faint water tint plus shore-faded depth shading preserves sand and rock imagery.
-        out.push(new GeoJsonLayer({ id: "ocean-tint", data: geometry.ocean, filled: true, stroked: false,
-          opacity:coastBlend,getFillColor: [12, 38, 49, 28] }));
-        out.push(new BitmapLayer({ id: "offshore-depth", ...oceanClip, opacity:coastBlend, image: `/data/${REGION_ID}/offshore-depth.png?v=${O.version}`,
+        if (!bathy) out.push(new BitmapLayer({id:"wide-seabed",...terrainClip,image:"/data/wide-ocean/depth.png",bounds:[-78-1/120,35-1/120,-55+1/120,50+1/120],_imageCoordinateSystem:"lnglat",textureParameters:{minFilter:"linear",magFilter:"linear"}}));
+        if (!bathy) out.push(new GeoJsonLayer({id:"wide-isobaths",...terrainClip,data:"/data/wide-ocean/contours.geojson",filled:false,stroked:true,getLineColor:bathy?[150,208,220,180]:[115,179,190,90],getLineWidth:bathy?1.1:.8,lineWidthUnits:"pixels",pickable:false,updateTriggers:{getLineColor:bathy,getLineWidth:bathy}}));
+        // The regional CRM depth shading fades out over its outer 12 % so it never ends on a rectangle against the ETOPO seabed.
+        // (The former box-shaped water tint over the ocean domain is gone for the same reason.)
+        if (!bathy) out.push(new FeatheredBitmapLayer({ id: "offshore-depth", ...oceanClip, opacity: coastBlend, feather: 0.12, image: `/data/${REGION_ID}/offshore-depth.png?v=${O.version}`,
           bounds: geometry.offshoreBounds, _imageCoordinateSystem: "lnglat", textureParameters: { minFilter: "linear", magFilter: "linear" } }));
-        out.push(new PathLayer<DepthContour>({ id: "regional-depth-contours", ...oceanClip, data: geometry.regionalContours,
+        // Depth on: ONE seafloor for the whole map (SeafloorLayer.ts: ETOPO 2022 + CRM tiles, log-depth tint, physical-slope
+        // hillshade, isobaths from the same data); the stitched rasters and the three contour sets above and below sit it out
+        if (bathy) out.push(seafloorLayer(terrainClip, zoom));
+        if (!bathy) out.push(new PathLayer<DepthContour>({ id: "regional-depth-contours", ...oceanClip, data: geometry.regionalContours,
           getPath: (f) => f.geometry.coordinates, getColor: [106,157,178,100], getWidth: 1,
           widthUnits: "pixels", capRounded: true, jointRounded: true, antialiasing: true,
           opacity: Math.min(.65, Math.max(0, (zoom-7)/2)) }));
         // Actual depth isolines, not polygon outlines: never double-stroke adjacent bands.
-        out.push(new PathLayer<DepthContour>({ id: "depth-contours", ...oceanClip, data: geometry.contours,
-          getPath: (f) => f.geometry.coordinates, getColor: (f) => f.properties.major ? [126, 179, 192, 205] : [93, 151, 173, 150],
-          getWidth: (f) => f.properties.major ? 1.6 : 1, widthUnits: "pixels", capRounded: true, jointRounded: true, antialiasing: true,
+        if (!bathy) out.push(new PathLayer<DepthContour>({ id: "depth-contours", ...oceanClip, data: geometry.contours,
+          getPath: (f) => f.geometry.coordinates, getColor: (f) => (f.properties.major ? [126, 179, 192, 205] : [93, 151, 173, 150]),
+          getWidth: (f) => (f.properties.major ? 1.6 : 1), widthUnits: "pixels", capRounded: true, jointRounded: true, antialiasing: true,
           opacity: Math.min(1, Math.max(0, (zoom-10)/2)) }));
       }
-      if(chart?.imageUrl) out.push(new BitmapLayer({id:"forecast-height",extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false,image:chart.imageUrl,bounds:[chart.grid.lon0-.125,chart.grid.lat0-.125,chart.grid.lon0+(chart.grid.shape[1]-.5)*.25,chart.grid.lat0+(chart.grid.shape[0]-.5)*.25],_imageCoordinateSystem:"lnglat",opacity:.10*(1-.8*coastBlend),textureParameters:{minFilter:"linear",magFilter:"linear"}}));
-      if(chart) out.push(new PathLayer({id:"wide-swell",extensions:[maskExtension],maskId:"terrain-land-mask",maskInverted:true,maskByInstance:false,data:packetCrests(packets,t,WF?coastBlend:0,chart?.grid),getPath:d=>d.path,getColor:d=>d.color,getWidth:d=>d.width,widthUnits:"pixels",jointRounded:true,capRounded:true,pickable:false,parameters:{depthCompare:"always"}}));
       const beforeId = "deck-anchor";
-      // L1 groundswell: the Rolling Wavefronts shader over the backend wave field; particle trails only while no field is loaded
-      if (geometry && WF) out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: DISPLAY_SPEED, tScale: WF.tScale, hMax: WF.hMax, crestEvery: 3*Math.max(1,2**(12.5-zoom)), crestWidth: 0.025, opacity: 0.94*coastBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
-      else if (!chart && geometry && thin.current.swell.length) out.push(new TripsLayer({ id: "groundswell", beforeId, ...oceanClip, data: thin.current.swell,
-        getPath: (d: Comet) => d.path, getTimestamps: (d: Comet) => d.times.map((t) => t + d.shift), getColor: () => { const c = groundswellColor(tpRef.current); return [c[0], c[1], c[2], 230]; }, updateTriggers: { getColor: tpRef.current },
-        widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, trailLength: TRAIL.swell, currentTime: (t * 4.5) % LOOP.swell, fadeTrail: true, opacity: 0.9 }));
-      if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels,
-        visible: zoom >= 12, extensions: [contourCollision],
-        getPosition: (f) => f.properties.label!, getText: (f) => `${f.properties.depth_m} m`,
-        getSize: 11, getColor: [174,209,219,240], fontFamily: "sans-serif", characterSet: "0123456789 m",
-        background: true, getBackgroundColor: [10,34,47,225], backgroundPadding: [4,2],
-        getTextAnchor: "middle", getAlignmentBaseline: "center" }));
-      if (geometry) out.push(new PathLayer<ShorePath>({ id: "ribbon", data: geometry.shorePaths, getPath: (f) => f.geometry.coordinates,
-        getColor: (f): Color[] => f.geometry.coordinates.map(([lon,lat], i): Color => {
-          const w = Wf?.at(lat,lon); if (!w) return [180,180,180,160];
-          const c = ribbonColor(Math.atan2(w.u,w.v)*180/Math.PI, w.speed*1.944, f.properties.normals[i]);
+      // Swell chart: Hs colour over the seabed (thinned near the coast so the CRM bathymetry reads), storm peak labels, flow trails
+      if (heightField) out.push(new BitmapLayer({ id: "swell-height", ...terrainClip, image: heightField.image, bounds: heightField.bounds, _imageCoordinateSystem: "lnglat",
+        opacity: 0.92 * (1 - 0.55 * clamp01((zoom - 8.5) / 2.5)) /* the 25 km colour cannot vary along a beach: let the seabed show near shore */, textureParameters: { minFilter: "linear", magFilter: "linear" } }));
+      // Depth + Swell together: the floor's shade and isobaths ride OVER the swell colour (the hillshade-overlay convention), so
+      // the forecast keeps its hue and the topography still reads; the floor's tint stays underneath for the water the chart lacks
+      if (bathy && swellOn && heightField) out.push(seafloorLayer(terrainClip, zoom, "relief"));
+      // vector contours at every ramp stop (majors every 5 ft); gone by beach zoom, where the 25 km field has nothing to say
+      if (heightField && zoom < 10) out.push(new PathLayer<Contour>({ id: "swell-contours", ...terrainClip, data: heightField.contours, getPath: (d) => d.path, opacity: 1 - clamp01((zoom - 8.5) / 1.5),
+        getColor: (d) => (d.major ? [25, 30, 38, 120] : [25, 30, 38, 70]), getWidth: (d) => (d.major ? 1.4 : 0.9), widthUnits: "pixels", jointRounded: true, capRounded: true, pickable: false }));
+      // Webcams away from the forecast spots (markers further down): the soft view cone over the surf each one films lies under
+      // the swell arrows and the land, so the arrows stay white and the fan starts at the waterline
+      // the beaches always; the mountains in snow mode (where the beaches sit out) and on the surf map once the hills are in view
+      const mountainShown = snowOn || zoom >= MOUNTAIN_CAM_ZOOM ? mountainGroups : [];
+      const shownCams = snowOn ? mountainShown : mountainShown.length ? [...freeCamGroups, ...mountainShown] : freeCamGroups;
+      if (zoom >= 9) out.push(new IconLayer<CamGroup>({ id: "cam-cones", data: shownCams.filter((g) => g.faces != null), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
+        getAngle: (g) => -(g.faces as number), getSize: 1300, sizeUnits: "meters", sizeMinPixels: 30, sizeMaxPixels: 130,
+        getColor: (g) => [255, 238, 196, g.id === camId ? 200 : 130], pickable: false, updateTriggers: { getColor: camId } }));
+      if (flowAt && anim === "trails") out.push(flowLayer());
+      if (flowAt && anim === "lines") out.push(baseLinesLayer(), pulseLayer());
+      if (flowAt && anim === "arrows") out.push(arrowHaloLayer(), arrowLayer());
+      if (ext) out.push(extMarker);
+      // Land after the flat ocean layers: lifted in the 3D view it is depth-tested, so hills hide the water behind them.
+      if (landLod) {
+        for (const k of MASK_LODS) if (landLods[k]) out.push(new GeoJsonLayer({id:`terrain-land-base-${k}`,data:landLods[k],visible:k===landLod,filled:true,stroked:false,getFillColor:[...hexRgb(land.bands[3]),255] /* placeholder under tiles still loading: the 80-150 m band, New England's typical ground, so arriving tiles blend in instead of filling dark holes */,updateTriggers:{getFillColor:landId}}));
+        // stylized land: stepped elevation tint, cel-shaded relief and antialiased contours (StylizedTerrainLayer.ts)
+        out.push(stylizedTerrain(landMaskId, zoom, land, snowOn));
+        // state lines lie at sea level; over the lifted relief they would float off the hills, so they sit out the 3D view
+        // a dark casing under a bright line, so the border reads over every relief tone and band edge; a touch wider as you zoom in
+        if (!tilted) {
+          const bw = 1.6 + 0.8 * clamp01((zoom - 6) / 4);
+          const border = (id: string, color: [number, number, number, number], w: number) => new GeoJsonLayer({ id, data: "/data/terrain/borders.geojson", extensions: [maskExtension], maskId: landMaskId, maskByInstance: false /* land only: the NH–ME line otherwise runs out to sea from Plaice Cove */,
+            filled: false, stroked: true, getLineColor: color, getLineWidth: w, lineWidthUnits: "pixels", lineJointRounded: true, lineCapRounded: true, updateTriggers: { getLineColor: landId, getLineWidth: w } });
+          out.push(border("terrain-borders-casing", land.dark ? [6, 14, 18, 150] : [255, 255, 255, 170], bw + 2.4), border("terrain-borders", land.dark ? [232, 240, 236, 225] : [70, 82, 78, 220], bw));
+        }
+      }
+      // the radar over land and sea, under every name and marker (a flat image: in the 3D view the storm columns carry the height)
+      if (radarLayerRef.current) out.push(radarLayer());
+      // town names on top of everything on the water side: dark ink with a white halo, like a printed map
+      if (geometry) out.push(new TextLayer<{name:string;position:[number,number];minZoom:number}>({ id: "terrain-towns", data: "/data/terrain/towns.json", extensions: [contourCollision],
+        getPosition: (d) => d.position, getText: (d) => (zoom >= d.minZoom ? d.name : ""), getSize: 12.5,
+        getColor: land.dark ? [236, 242, 240, 255] : [38, 52, 50, 255], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 600, characterSet: TOWN_CHARS,
+        fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 }, outlineWidth: 3.2, outlineColor: land.dark ? [18, 26, 30, 235] : [250, 251, 246, 235],
+        updateTriggers: { getText: zoom, getColor: landId }, pickable: false }));
+      // lake names (OpenStreetMap): water-blue ink, a lake from the zoom its name first appears in the tiles, sharing the
+      // towns' collision pass; placed on the water surface so they sit on the lifted relief in 3D
+      if (landLod && lakeNames.length) out.push(new TextLayer<LakeLabel>({ id: "lake-names", data: lakeNames.filter((l) => zoom >= l.z - 1), extensions: [contourCollision],
+        getPosition: (l) => [l.lon, l.lat, l.elev + 3], getText: (l) => l.name, getSize: 12,
+        getColor: [...hexRgb(land.waterText), 255], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 600, characterSet: TOWN_CHARS,
+        fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 }, outlineWidth: 3, outlineColor: land.dark ? [10, 30, 40, 230] : [240, 248, 250, 230],
+        modelMatrix: waterMatrix.current.m, updateTriggers: { getColor: landId }, pickable: false }));
+      // Snow mode: the inch chips on the summits (snowChips.ts) and, tilted, the falling flakes (SnowFlakesLayer.ts)
+      if (snowOn && mountains && snowPoints && snowTime !== null) {
+        const chips = stableSnowChips(chipRef.current, buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show }));
+        chipRef.current = chips;
+        if (chips.length) out.push(snowChipLayer({ chips, characterSet: chipChars, dark: !!land.dark, modelMatrix: waterMatrix.current.m, onPick: pickMountain }));
+      }
+      if (snowFlakesVisible({ snowOn, tilted, reducedMotion: reduced.matches })) out.push(new SnowFlakesLayer({ id: "snow-flakes", time: t }));
+      if (peaks.length && zoom < 9) out.push(new TextLayer<HsPeak>({ id: "swell-peaks", data: peaks, getPosition: (d) => d.position, getText: (d) => `${Math.round(d.ft)} ft`,
+        getSize: 13, getColor: [255, 255, 255, 250], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 700, characterSet: "0123456789 ft",
+        background: true, getBackgroundColor: [8, 22, 34, 200], backgroundPadding: [5, 2], getTextAnchor: "middle", getAlignmentBaseline: "center", pickable: false }));
+      // The wave system, trains mode: one refracted crest layer per NOAA partition, each with its own celerity and tint
+      if (phaseMode === "trains" && field?.trains) for (const tr of field.trains) out.push(new RollingWavefrontsLayer({ id: `swell-train-${tr.name}`, ...terrainClip,
+        image: tr.image, geometry: wideWavefield?.geometry ?? null, periodImage: field.dominance ?? null, bounds: tr.bounds, _imageCoordinateSystem: "lnglat", tScale: tr.tScale, hMax: tr.hMax, omega: tr.omega, time: t, speed: DISPLAY_SPEED,
+        coastalImage: tr.coastal?.image ?? null, coastalGeometry: tr.coastal?.geometry ?? null, coastalBounds: tr.coastal?.bounds ?? [0,0,0,0], coastalScale: tr.coastal?.tScale ?? 1, coastalHeight: tr.coastal?.hMax ?? 10, coastalOffset: tr.coastal?.offset ?? 0,
+        hideBounds: [0,0,0,0], hideStrength: 1 - clamp01((zoom - 7) / 3), tint: trainTint(tr.tp), ...lod, coastalDepth16: true, crestWidth: .018, opacity: .85*crestBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      // The wave system, local mode: per-cell plane waves from the raw NOAA field, phasor-blended; the SWAN nest (when exact) the same way
+      if (phaseMode === "local" && field?.local) out.push(new RollingWavefrontsLayer({ id: "wide-swell-local", ...terrainClip, mode: "local",
+        image: field.local.image, periodImage: field.local.period, bounds: field.local.bounds, geometry: wideWavefield?.geometry ?? null, _imageCoordinateSystem: "lnglat",
+        coastalImage: field.coastalLocal?.image ?? null, coastalPeriodImage: field.coastalLocal?.period ?? null, coastalGeometry: field.coastalLocal && coastal ? coastal.geometry : null, coastalBounds: field.coastalLocal?.bounds ?? [0,0,0,0], coastalScale: 1, coastalHeight: field.coastalLocal?.hMax ?? 20, coastalOffset: 0,
+        hideBounds: [0,0,0,0], hideStrength: 0, time: t, omega: 1, speed: DISPLAY_SPEED, tScale: 1, hMax: field.local.hMax,
+        ...lod, coastalDepth16: true, crestWidth: .018, opacity: .85*crestBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      // Direction streaks (NOAA per-cell direction for this hour): two density tiers, thinned by zoom
+      // Direction streaks belong to the overview: by beach zoom the crests carry direction and a 63 km tier-0 trail would
+      // cross the whole view as one straight line, so both tiers fade out between zoom 8.5 and 10.
+      const streakFade = 1 - clamp01((zoom - 8.5) / 1.5);
+      for (const tier of [0, 1] as const) if (streakFade > 0 && streakComets.length && (tier === 0 || keepRank > 0.5)) out.push(new TripsLayer<Comet<SwellLine>>({ id: `swell-streaks-${tier}`, ...terrainClip,
+        data: streakComets.filter((d) => d.tier === tier), getPath: (d) => d.path, getTimestamps: (d) => d.times.map((tt) => tt + d.shift),
+        getColor: (d) => { const c = streakColor(d.hs); return [c[0], c[1], c[2], Math.round(150 + 80 * clamp01(d.hs / 3))]; },
+        getWidth: (d) => Math.min(2.2, 1.1 + 0.35 * Math.sqrt(Math.max(0, d.hs))), widthUnits: "pixels", capRounded: true, jointRounded: true,
+        trailLength: STREAK_TRAIL, currentTime: (t * streakRate[tier]) % STREAK_LOOP, fadeTrail: true, opacity: 0.85 * streakFade * (tier === 1 ? clamp01((zoom - 7) / 1.5) : 1) }));
+      // Eikonal mode: one crest function over the backend travel-time texture with the coastal continuation blended in before evaluation
+      if (phaseMode === "eikonal" && look !== "chart" && wideWavefield && crestBlend > 0) out.push(new RollingWavefrontsLayer({ id: "wide-swell", ...terrainClip,
+        coastalImage: coastal?.image ?? null, coastalGeometry: coastal?.geometry ?? null, coastalBounds: coastal?.bounds ?? [0,0,0,0], coastalScale: coastal?.tScale ?? 1, coastalHeight: coastal?.hMax ?? 10, coastalOffset: coastal?.offset ?? 0,
+        hideBounds: [incoming[0], incoming[1], 0, 0], hideStrength: 1, image: wideWavefield.image, geometry: wideWavefield.geometry, bounds: wideWavefield.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: wideWavefield.omega, speed: DISPLAY_SPEED, tScale: wideWavefield.tScale, hMax: wideWavefield.hMax,
+        ...lod, coastalDepth16: true, crestWidth: 0.018 + 0.04 * clamp01((zoom - 10) / 3) /* bolder crests at beach zoom so the surf zone reads */, opacity: 0.8 * crestBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      // The regional field is an explicit coverage fallback, never replaced by particles.
+      if (geometry && WF && !wideWavefield && phaseMode === "eikonal") out.push(new RollingWavefrontsLayer({ id: "wavefronts", beforeId, ...oceanClip, image: WF.image, geometry: WF.geometry, bounds: WF.bounds, _imageCoordinateSystem: "lnglat", time: t, omega: WF.omega, speed: DISPLAY_SPEED, tScale: WF.tScale, hMax: WF.hMax, ...lod, crestWidth: 0.018, opacity: 0.85*crestBlend, textureParameters: { minFilter: "nearest", magFilter: "nearest" } }));
+      const depthLabel = { extensions: [contourCollision], getText: (f: DepthContour) => `${f.properties.depth_m} m`, getPosition: (f: DepthContour) => f.properties.label!,
+        getSize: bathy ? 12 : 11, getColor: (bathy ? [196, 230, 240, 250] : [174, 209, 219, 240]) as Color, fontFamily: "Barlow, system-ui, sans-serif", fontWeight: 600, characterSet: "0123456789 m",
+        background: true, getBackgroundColor: [10, 34, 47, 225] as Color, backgroundPadding: [4, 2] as [number, number], getTextAnchor: "middle" as const, getAlignmentBaseline: "center" as const, updateTriggers: { getSize: bathy, getColor: bathy } };
+      if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels, visible: zoom >= (bathy ? 9.5 : 12), ...depthLabel }));
+      // Wind ribbon: one continuous stroke along the shoreline, one wind-alignment colour per ~800 m chunk, fades in from zoom 9
+      if (geometry && ribbonBlend > 0) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", data: geometry.shoreChunks, getPath: (f) => f.path,
+        getColor: (f): Color => {
+          const w = Wf?.at(f.mid[1], f.mid[0]); if (!w) return [180,180,180,160];
+          const c = ribbonColor(Math.atan2(w.u,w.v)*180/Math.PI, w.speed*1.944, f.normal);
           return [c[0],c[1],c[2],245];
-        }),
-        updateTriggers: { getColor: [Wf] }, widthUnits: "pixels", getWidth: 2, capRounded: true, jointRounded: true, antialiasing: true }));
-      // A stable selection ring avoids suggesting a physical wave or radar pulse.
-      out.push(new ScatterplotLayer({ id: "selection", data: S.filter((s) => s.id === selectedId),
-        getPosition: (s: MapSpot) => [s.lon,s.lat], radiusUnits: "pixels", getRadius: 20,
-        stroked: true, filled: false, getLineColor: [202,240,255,180], lineWidthUnits: "pixels", getLineWidth: 1.5 }));
-      out.push(new ScatterplotLayer({ id: "buoys", beforeId: "deck-top", data: Bu, getPosition: (b: MapBuoy) => [b.lon, b.lat], radiusUnits: "pixels", getRadius: 5, stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: 1.5,
-        getFillColor: (b: MapBuoy) => (b.ok ? [65, 199, 118, 230] : [156, 158, 161, 200]), getLineColor: [14, 32, 41, 255], pickable: true, updateTriggers: { getFillColor: [Bu] },
+        },
+        updateTriggers: { getColor: [Wf] }, widthUnits: "pixels", getWidth: 2.4, capRounded: true, jointRounded: true, antialiasing: true, opacity: ribbonBlend }));
+      // Volumetric storm radar: MRMS cells extruded to their 18 dBZ echo-top height (hex prisms, toon colours by reflectivity)
+      if (radarOn && tilted && storms?.cells.length) out.push(new ColumnLayer<StormCell>({ id: "storm-columns", data: storms.cells, getPosition: (d) => d.position, radius: 2300, diskResolution: 6,
+        extruded: true, getElevation: (d) => d.topM, elevationScale: 1, getFillColor: (d) => stormColor(d.dbz), getLineColor: [20, 30, 40, 120], stroked: false,
+        material: { ambient: 0.5, diffuse: 0.6, shininess: 20, specularColor: [80, 80, 80] }, opacity: 0.9, pickable: false, parameters: { depthCompare: "less-equal" } }));
+      // Buoy network: active NOAA stations emit stylized green pings (an expanding, fading ring every PING_S seconds, staggered per station)
+      out.push(new ScatterplotLayer<MapBuoy>({ id: "buoy-pings", data: Bu.filter((b) => b.ok), billboard: true, getPosition: (b) => [b.lon, b.lat], radiusUnits: "pixels", stroked: true, filled: false, lineWidthUnits: "pixels", getLineWidth: 2,
+        ...pingProps(t), updateTriggers: { getRadius: t, getLineColor: t }, parameters: { depthCompare: "always" } }));
+      out.push(new ScatterplotLayer({ id: "buoys", beforeId: "deck-top", data: Bu, billboard: true /* round, not squashed, in 3D */, getPosition: (b: MapBuoy) => [b.lon, b.lat], radiusUnits: "pixels", getRadius: (b: MapBuoy) => (b.ok ? 5.5 : 4.5), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: 1.5,
+        getFillColor: (b: MapBuoy) => (b.ok ? [92, 255, 150, 255] : [156, 158, 161, 200]), getLineColor: (b: MapBuoy) => (b.ok ? [10, 60, 34, 255] : [14, 32, 41, 255]), pickable: true, updateTriggers: { getFillColor: [Bu], getLineColor: [Bu], getRadius: [Bu] },
         onHover: (info) => { if (!info.object) { hov(null); return; } hov({ kind: "buoy", buoy: info.object as MapBuoy, x: info.x, y: info.y }); } }));
-      out.push(new ScatterplotLayer({ id: "spot-hit", beforeId: "deck-top", data: S, getPosition: (s: MapSpot) => [s.lon, s.lat], radiusUnits: "pixels", getRadius: 18, getFillColor: [0, 0, 0, 0], pickable: true,
-        onHover: (info) => { if (!info.object) { hov(null); return; } const s = info.object as MapSpot; let best: RibbonFeature | null = null, bd = Infinity;
+      // the HTML pins own their hover (mouseenter); this reads the wind against the beach from the ribbon for the tooltip
+      spotHoverRef.current = (s: MapSpot, x: number, y: number) => { let best: RibbonFeature | null = null, bd = Infinity;
           for (const f of R) { const dx = (f.properties.m[0] - s.lon) * Math.cos((s.lat * Math.PI) / 180), dy = f.properties.m[1] - s.lat; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = f; } }
           const w = best ? Wf?.at(best.properties.m[1], best.properties.m[0]) : null; const toward = w ? (Math.atan2(w.u, w.v) * 180) / Math.PI : null;
           const ang = best && toward !== null ? Math.abs((((toward - best.properties.n) + 540) % 360) - 180) : null;
           const rt = best && toward !== null ? windTier(windAlignment(toward, best.properties.n), (w?.speed ?? 0) * 1.944) : null;
-          hov({ kind: "spot", spot: s, x: info.x, y: info.y, ribbonAngle: ang, ribbonTier: rt }); } }));
+          hov({ kind: "spot", spot: s, x, y, ribbonAngle: ang, ribbonTier: rt }); };
+      // Webcam markers: one per beach on the waterline, merged with their neighbours below zoom 9 (camMarks) so the cameras never
+      // outshout the surf spots. Amber disc = plays here (the owner's stream, player or still); amber ring = opens on the owner's
+      // site; the count is the cameras under the marker. No other text on the map.
+      const marks = camMarks(shownCams, zoom, camId);
+      // snow mode: the mountain's chip sits on its summit point, so the camera mark steps 16 px south of it (world-anchored,
+      // so it stays put while panning; a pixel offset on the chip layer itself stops it drawing, snowChips.ts)
+      if (snowOn) for (const m of marks) if (isMountainGroup(m.lead)) m.lat -= (MTN_MARK_DROP_PX * 40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom) / 111320;
+      if (marks.length) {
+        const camR = zoom < 8 ? 4 : zoom < 10 ? 6.5 : 8.5, open = (c: CamMark) => c.lead.id === camId;
+        const setCursor = (on: boolean) => { const c = map.current?.getCanvasContainer(); if (c) c.style.cursor = on ? "pointer" : ""; };
+        out.push(new ScatterplotLayer<CamMark>({ id: "cams", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], radiusUnits: "pixels",
+          getRadius: (c) => (open(c) ? camR + 2 : camR), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: (c) => (open(c) ? 2.2 : 1.5),
+          getFillColor: (c) => (groupPlays(c.lead) ? [255, 196, 64, 255] : [18, 26, 30, 240]), getLineColor: (c) => (open(c) ? [255, 255, 255, 255] : groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]),
+          pickable: false, updateTriggers: { getRadius: [camId, camR], getLineWidth: camId, getLineColor: camId } }));
+        if (zoom >= 8) out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], getIcon: () => CAM_ICON,
+          getSize: (c) => (open(c) ? camR + 2 : camR) * 1.5, sizeUnits: "pixels", getColor: (c) => (groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]), pickable: false,
+          updateTriggers: { getSize: [camId, camR] } }));
+        out.push(new TextLayer<CamMark>({ id: "cam-counts", data: marks.filter((c) => c.cams > 1), billboard: true, getPosition: (c) => [c.lon, c.lat],
+          getText: (c) => String(c.cams), getSize: 9, getPixelOffset: [camR + 2, -(camR + 1)], getColor: [28, 18, 4, 255], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 800,
+          characterSet: "0123456789", background: true, getBackgroundColor: [255, 255, 255, 245], backgroundPadding: [3, 1], getBorderColor: [36, 22, 2, 255], getBorderWidth: 1,
+          pickable: false, updateTriggers: { getPixelOffset: camR } }));
+        // the target: the whole 44 px circle on touch, the disc and a few pixels round it for a mouse
+        out.push(new ScatterplotLayer<CamMark>({ id: "cam-hit", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], radiusUnits: "pixels", getRadius: coarse ? 22 : camR + 5,
+          getFillColor: [0, 0, 0, 0], pickable: true, updateTriggers: { getRadius: camR },
+          onClick: (info) => { if (info.object) openGroupRef.current((info.object as CamMark).lead.id); return !!info.object; },
+          onHover: (info) => { if (!canHover) return; setCursor(!!info.object); setCamTip(info.object ? { x: info.x, y: info.y - (camR + 2), mark: info.object as CamMark } : null); } }));
+      }
+      if (!landLod || !oceanLod) out = out.filter((l) => !String((l.props as { maskId?: string }).maskId ?? "").endsWith("-none"));
+      if (!swellOn) out = out.filter((l) => !swellLayer(l.id));   // the Swell switch (snowMode.ts): snow hides nothing
       cachedLayers = out; cachedZoom = zoom;
       }
+      if (ext) { const k = out.indexOf(extMarker), ok = landLod && oceanLod ? extLayers : [];
+        if (k >= 0) out = [...out.slice(0, k), ...ok, ...out.slice(k + 1)]; }
       ov.setProps({ layers: out });
       if (profiling) {
         samples.push(performance.now() - now);
@@ -368,34 +1233,75 @@ export default function MarineMap({ forecastTime=null, forecastBase="/cache", fo
     };
     const resume = () => { cancelAnimationFrame(raf.current); paused = performance.now(); last = 0; if (!document.hidden) tick(); };
     const cameraChanged = () => { if (reduced.matches || animationPaused) tick(); };
+    redrawRef.current = cameraChanged;   // a new radar frame redraws even while the swell animation is paused
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-  }, [ready, geometry, wavefield, wind, spots, selectedId, buoys, animationPaused, chart, packets]);
+    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, snowTime, snowPoints, mountains, snowView.show, chipChars, pickMountain]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
-  return <div className="nesurf-map absolute inset-0" style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
-<div className="nesurf-map-tools">
-      <div role="group" aria-label="Map view" className="nesurf-map-buttons">
-        <button aria-pressed={view === "offshore"} onClick={frame}>New England</button>
-        <button aria-label="Zoom in on New England" onClick={() => map.current?.zoomIn({duration: 250})}>+</button>
-        <button aria-label="Zoom out to region" disabled={view === "offshore"} onClick={() => map.current?.zoomOut({duration: 250})}>−</button>
-        <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} onClick={() => setAnimationPaused((p)=>!p)}>{animationPaused ? "▶" : "Ⅱ"}</button>
+  const coast = () => fitCoastRef.current?.(true);
+  // the zoom buttons zoom about the middle of the open map, not the middle of the screen under the top widget
+  const zoomBy = (d: 1 | -1) => {
+    const m = map.current; if (!m) return;
+    const cv = m.getCanvas(), b = openBand(cv.clientWidth, cv.clientHeight);
+    m.easeTo({ zoom: m.getZoom() + d, around: m.unproject([(b.left + b.right) / 2, (b.top + b.bottom) / 2]), duration: 250 });
+  };
+  return <div className="nesurf-map absolute inset-0" data-drawer={drawerOpen ? "" : undefined} data-snow={snowOn ? "" : undefined} data-radar={radarOn ? "" : undefined} data-swell={swellOn ? undefined : "off"} data-mtn={mtnSel?.stage} style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
+<div className="nesurf-rail nesurf-glass" role="toolbar" aria-orientation="vertical" aria-label="Map controls" data-shift={drawerOpen ? "" : undefined} data-cam={camId ? "" : undefined}>
+        <button disabled={view === "offshore"} aria-label="Show all of New England" data-tip="New England" onClick={frame}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" /><circle cx="12" cy="12" r="2.5" /></svg>
+        </button>
+        <button disabled={view === "coast"} aria-label="Frame the coast" data-tip="The coast" onClick={coast}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21.5s-6.5-5.6-6.5-10.8a6.5 6.5 0 0 1 13 0c0 5.2-6.5 10.8-6.5 10.8z" /><circle cx="12" cy="10.7" r="2.3" /></svg>
+        </button>
+        {onNearMe && <button aria-label="Near me" data-tip="Near me" onClick={onNearMe}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><line x1="12" y1="2.5" x2="12" y2="5.5" /><line x1="12" y1="18.5" x2="12" y2="21.5" /><line x1="2.5" y1="12" x2="5.5" y2="12" /><line x1="18.5" y1="12" x2="21.5" y2="12" /></svg>
+        </button>}
+        <button aria-label="Zoom in" data-tip="Zoom in" onClick={() => zoomBy(1)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+        <button aria-label="Zoom out" data-tip="Zoom out" disabled={view === "offshore"} onClick={() => zoomBy(-1)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+        <span className="nesurf-rail-sep" aria-hidden="true" />
+        <button aria-pressed={tilted} aria-label={tilted ? "Return to top-down view" : "Tilt to 3D view"} data-tip={tilted ? "Top-down" : "3D view"} onClick={() => setTilted((v) => !v)}>
+          <span className="nesurf-rail-text">3D</span>
+        </button>
+        <button aria-pressed={swellOn} aria-label={swellOn ? "Hide the swell" : "Show the swell (GFS-Wave chart, crests, buoys, wind ribbon)"} data-tip="Swell" onClick={toggleSwell}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 9.5c2.4-3 4.8-3 7.2 0s4.8 3 7.2 0 3.3-2.6 4.6-2.6" /><path d="M2.5 15.5c2.4-3 4.8-3 7.2 0s4.8 3 7.2 0 3.3-2.6 4.6-2.6" /></svg>
+        </button>
+        <button aria-pressed={radarOn} aria-label={radarOn ? "Hide weather radar" : "Show weather radar (NOAA MRMS, every 2 minutes)"} data-tip="Radar" onClick={toggleRadar}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a6 6 0 1 1 10 0" /><path d="M4.5 20.5a10 10 0 1 1 15 0" /><circle cx="12" cy="13" r="1.6" fill="currentColor" /></svg>
+        </button>
+        <button aria-pressed={snowOn} aria-label={snowOn ? "Hide the snow forecast" : "Show snow forecast (NOAA NBM on the mountains)"} data-tip="Snow" onClick={toggleSnow}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="21" /><line x1="4.2" y1="7.5" x2="19.8" y2="16.5" /><line x1="4.2" y1="16.5" x2="19.8" y2="7.5" /><path d="M12 3l-2 2.2M12 3l2 2.2M12 21l-2-2.2M12 21l2-2.2M4.2 7.5l2.9.6M4.2 7.5l.6-2.9M19.8 16.5l-2.9-.6M19.8 16.5l-.6 2.9M4.2 16.5l2.9-.6M4.2 16.5l.6 2.9M19.8 7.5l-2.9.6M19.8 7.5l-.6-2.9" /></svg>
+        </button>
+        <button aria-pressed={bathy} aria-label={bathy ? "Hide ocean depth" : "Show ocean depth (NOAA bathymetry, contours in metres)"} data-tip="Depth" onClick={toggleBathy}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3.5c5.2 0 8.5 3.6 8.5 8.5s-3.3 8.5-8.5 8.5S3.5 16.9 3.5 12 6.8 3.5 12 3.5z" /><path d="M12 7.5c3 0 4.8 2 4.8 4.5s-1.8 4.5-4.8 4.5-4.8-2-4.8-4.5 1.8-4.5 4.8-4.5z" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /></svg>
+        </button>
+        <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} data-tip={animationPaused ? "Play" : "Pause"} onClick={() => setAnimationPaused((p) => !p)}>
+          {animationPaused
+            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
+            : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>}
+        </button>
       </div>
-      <details className="nesurf-swell-key" open={legendOpen} onToggle={(e) => setLegendOpen(e.currentTarget.open)}>
-        <summary>Wave height · ft <span>Hs</span></summary>
-        <div className="nesurf-swell-note">New England · scroll or pinch to zoom</div>
-        <svg viewBox="0 0 220 28" role="img" aria-label="Crest width and color show significant component wave height: 3, 6, 10 and 16 feet">
-          {[{ft:3,c:"#3dcdd7"},{ft:6,c:"#78e8ef"},{ft:10,c:"#a8ccff"},{ft:16,c:"#d3aeff"}].map(({ft,c},i) => <g key={ft} transform={`translate(${i*55},0)`}><line x1="3" x2="42" y1="6" y2="6" stroke={c} strokeWidth={1.1+1.04*Math.sqrt(ft)} strokeLinecap="round"/><text x="22" y="26" textAnchor="middle" fill="#d9e9f3" fontSize="11">{ft}{ft===16?"+":""}</text></g>)}
-        </svg>
-        <div className="nesurf-swell-note">Tint: total Hs · crests: dominant component</div>
-        <div className="nesurf-swell-note">{wavefield ? `Boundary ~${(wavefield.step.hs0_m*3.28084).toFixed(1)} ft · ${wavefield.step.tp_s.toFixed(0)} s` : "Coastal refraction field loading"}</div>
-        <div className="nesurf-swell-note">{wavefield ? "Coastal primary swell · not surf face height" : "Crests: dominant component · tint: total wave height"}</div>
-        <div className="nesurf-swell-note">Motion {DISPLAY_SPEED}× · zoom in to see movement</div>
-        <div className="nesurf-swell-note">{wideError??(chart?`Offshore NOAA 0.25° · ${new Date(chart.validTime).toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric",hour:"numeric",hour12:false})} UTC`:"Loading offshore swell…")}</div>
-        <div className="nesurf-swell-note">Offshore crests follow local dominant-wave direction and dispersion speed. Crest length and spacing are illustrative, not resolved waves.</div>
-        {chart&&<div className="nesurf-swell-note">{chart.stale?"STALE RUN · ":"Run · "}{new Date(chart.cycle).toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric",hour:"numeric",hour12:false})} UTC</div>}
-        <div className="nesurf-swell-note">NOAA ETOPO1 offshore · detailed CRM near shore</div>
-      </details>
-    </div><output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;
+    {radarOn && radar && radar.frames.length > 0 && (radarFresh
+      ? <RadarBar radar={radar} index={radarIndex} playing={radarPlaying} onPlay={() => setRadarPlaying((p) => !p)} onScrub={(i) => { setRadarPlaying(false); setRadarPick(i === radar.frames.length - 1 ? null : i); }} />
+      : <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>Radar paused</b><span>newest scan is {Math.round(radar.ageMin)} min old</span></div></div>)}
+    {snowOn && <SnowBar index={snowIndex} t={snowTime ?? 0} playing={snowPlaying} view={snowView} error={snowField.error} dark={!!land.dark}
+      onScrub={(t) => { setSnowPlaying(false); setSnowPick(t); }} onPlay={() => setSnowPlaying((p) => !p)} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
+    {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
+    {peekHost && mtnSel?.stage === "peek" && mtnSelM && createPortal(<MountainPeek key={mtnSelM.id} mountain={mtnSelM} group={mtnSelGroup} snow={mtnSnow} flip={!narrow && peekFlip} sheet={narrow} lift={snowOn}
+      onOpen={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c?.id ?? null })} onClose={closeMtn} />, narrow ? document.body : peekHost)}
+    {mtnSel?.stage === "panel" && mtnSelM && createPortal(<MountainPanel mountain={mtnSelM} group={mtnSelGroup} groups={mountainGroups} cam={mtnSelCam} snow={mtnSnow}
+      onPickCam={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c.id })} onNearby={(g) => { const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); }}
+      onFly={() => flyToMountain(mtnSelM)} onClose={closeMtn} />, document.body)}
+    {camTip && <div className="nesurf-cam-tip" style={{ left: camTip.x, top: camTip.y }}>{camTip.mark.lead.title}<span>
+      {camTip.mark.groups.length > 1 && `and ${camTip.mark.groups.length - 1} more ${isMountainGroup(camTip.mark.lead) ? (camTip.mark.groups.length > 2 ? "mountains" : "mountain") : camTip.mark.groups.length > 2 ? "beaches" : "beach"} · `}
+      {camTip.mark.cams > 1 ? `${camTip.mark.cams} cameras` : camTip.mark.lead.cams[0].provider} · {groupPlays(camTip.mark.lead) ? "plays here" : "opens the owner's site"}</span></div>}
+    {/* the viewer sits above every panel (the map is its own stacking context, below the header and the forecast dock) */}
+    {selGroup && selCam && createPortal(<CamViewer key={selCam.id} group={selGroup} cam={selCam} groups={isMountainGroup(selGroup) ? mountainGroups : camGroups}
+      nearTitle={isMountainGroup(selGroup) ? "Nearby mountains" : "Nearby beaches"} onPick={pickCam} onClose={closeCam} />, document.body)}
+    <output ref={perfEl} hidden style={{position:"absolute",top:374,left:12,zIndex:6,background:"#071a27",color:"#fff",fontSize:11,padding:8,maxWidth:300}} /></div>;
 }

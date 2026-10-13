@@ -9,6 +9,12 @@ it("rejects corrupt height metadata and packed travel-time overflow", () => {
   expect(validWavefieldIndex({...index,bounds:[-69,42,-71,44]})).toBe(false);
   expect(validWavefieldIndex({})).toBe(false);
 });
+it("reads a slow step at its own coarser scale", () => {
+  const slow={...index.steps[0],t_max_s:63660,t_scale_s:.972};
+  expect(validWavefieldIndex({...index,steps:[slow]})).toBe(true);
+  expect(validWavefieldIndex({...index,steps:[{...slow,t_scale_s:undefined}]})).toBe(false);
+  expect(validWavefieldIndex({...index,steps:[{...slow,t_scale_s:0}]})).toBe(false);
+});
 it("reuses compressed bytes, but gives callers independent bitmap ownership", async () => {
   const fetcher=vi.fn(async () => ({ok:true,blob:async()=>new Blob(["png"])}));
   vi.stubGlobal("fetch",fetcher);

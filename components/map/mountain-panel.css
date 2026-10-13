@@ -1,0 +1,115 @@
+/* The mountain panel and its peek card (MountainPanel.tsx): the design canvas "Mountain cams and snow" (2026-10-13).
+   Black glass, Barlow, 12 px floor, 44 px targets; cyan for actions, amber for cameras, the chip ramp for snow numbers. */
+
+/* ---- the peek card: lives in a MapLibre marker above the mountain's point ---- */
+.nesurf-mpeek{width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:16px;background:rgba(9,16,22,.92);border:1px solid rgba(145,237,255,.16);
+  box-shadow:0 18px 44px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;position:relative;cursor:auto}
+.nesurf-mpeek::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:16px;transform:translateX(-50%) rotate(45deg);background:rgba(9,16,22,.92);
+  border-right:1px solid rgba(145,237,255,.16);border-bottom:1px solid rgba(145,237,255,.16)}
+.nesurf-mpeek[data-flip]::after{bottom:auto;top:-9px;transform:translateX(-50%) rotate(225deg)}
+/* phones: a card at the foot of the screen, above the Breaks/Charts row, or above the snow bar when it is out */
+.nesurf-mpeek[data-sheet]{position:fixed;left:12px;right:12px;bottom:calc(66px + env(safe-area-inset-bottom));width:auto;z-index:30}
+.nesurf-mpeek[data-sheet][data-lift]{bottom:calc(222px + env(safe-area-inset-bottom))}
+.nesurf-mpeek[data-sheet]::after{display:none}
+.nesurf-mpeek-head{display:flex;align-items:flex-start;gap:12px}
+.nesurf-mpeek-head>div:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nesurf-mkick{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#9fb3bf}
+.nesurf-mpeek-name{font-size:22px;line-height:1.1;font-weight:800;color:#fff}
+.nesurf-mbig{display:flex;align-items:baseline;gap:3px}
+.nesurf-mbig b{font-size:30px;line-height:1;font-weight:800;color:#fff}
+.nesurf-mbig span{font-size:12px;font-weight:700;color:#b9cad4}
+.nesurf-mpeek-head>div:last-child{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end}
+.nesurf-mpeek-cams{display:flex;gap:8px;align-items:stretch}
+.nesurf-mthumb{position:relative;flex:1 1 0;min-width:0;height:84px;padding:0;border:0;border-radius:10px;background:#15232c;overflow:hidden;cursor:pointer;text-align:left;color:#fff;font:700 12px 'Barlow',system-ui,sans-serif}
+.nesurf-mthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.nesurf-mthumb svg.nesurf-mridge{position:absolute;inset:0;width:100%;height:100%}
+.nesurf-mthumb>span{position:absolute;left:8px;bottom:7px;right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+.nesurf-mlive{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:999px;background:rgba(9,16,22,.85);color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.08em}
+.nesurf-mlive i{width:6px;height:6px;border-radius:50%;background:#ffc440}
+.nesurf-mlive[data-kind=still] i,.nesurf-mlive[data-kind=offline] i{background:#9fb3bf}
+.nesurf-mmore{flex:0 0 64px;height:84px;border:1px dashed rgba(255,255,255,.22);border-radius:10px;background:none;color:#ffc440;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:800 12px 'Barlow',system-ui,sans-serif}
+.nesurf-mpeek-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nesurf-mpeek-foot>span{min-width:0;color:#b9cad4}
+.nesurf-mbtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:none;color:#dbe7ee;font:700 13px 'Barlow',system-ui,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.nesurf-mbtn[data-primary]{background:rgba(145,237,255,.14);border-color:rgba(145,237,255,.4);color:#91edff}
+.nesurf-mbtn:hover{background:rgba(255,255,255,.08)}.nesurf-mbtn[data-primary]:hover{background:rgba(145,237,255,.22)}
+.nesurf-mpeek .nesurf-mbtn{height:36px;padding:0 12px;font-size:12.5px}
+.nesurf-mx{flex:0 0 auto;width:44px;height:44px;margin:-6px -8px 0 0;border:0;border-radius:12px;background:rgba(255,255,255,.06);color:#dbe7ee;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.nesurf-mx:hover{background:rgba(255,255,255,.12)}
+.nesurf-mpeek .nesurf-mx{width:36px;height:36px;margin:-4px -6px 0 0;border-radius:10px}
+.nesurf-mpeek button:focus-visible,.nesurf-mpanel button:focus-visible,.nesurf-mpanel a:focus-visible,.nesurf-mpeek a:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+
+/* ---- the full panel: a right panel on wide screens, a bottom sheet on phones ---- */
+.nesurf-mpanel{position:fixed;top:14px;right:76px;bottom:14px;z-index:30;width:min(520px,calc(100vw - 100px));box-sizing:border-box;padding:18px 22px 16px;border-radius:18px;
+  background:rgba(9,16,22,.9);border:1px solid rgba(145,237,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;
+  display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;outline:none}
+.nesurf-mpanel>*{flex-shrink:0}   /* the panel scrolls; nothing (the hero's aspect box above all) squashes to fit */
+.nesurf-mpanel::-webkit-scrollbar{display:none}
+.nesurf-mpanel-head{display:flex;align-items:flex-start;gap:12px}
+.nesurf-mpanel-head>div:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.nesurf-mpanel-name{margin:0;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.01em;color:#fff}
+.nesurf-mfacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;font-weight:600;color:#b9cad4}
+.nesurf-mfacts i{color:#4b5c66;font-style:normal}
+.nesurf-mpill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:rgba(255,196,64,.14);color:#ffc440;font-size:12px;font-weight:700}
+.nesurf-mpill i{width:7px;height:7px;border-radius:50%;background:#ffc440;color:inherit}
+.nesurf-mhero{position:relative;margin:0;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#0e171f;border:1px solid rgba(255,255,255,.06)}
+.nesurf-mhero iframe,.nesurf-mhero>img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.nesurf-mhero svg.nesurf-mridge{position:absolute;inset:0;width:100%;height:100%}
+.nesurf-mhero .nesurf-mlive{left:12px;top:12px;padding:4px 10px;font-size:11.5px}
+.nesurf-mhero .nesurf-mlive i{width:7px;height:7px}
+.nesurf-mhero figcaption{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 12px;background:linear-gradient(to top,rgba(9,16,22,.86),rgba(9,16,22,0));display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
+.nesurf-mhero figcaption>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.nesurf-mhero figcaption b{font-size:15px;font-weight:700;color:#fff}
+.nesurf-mhero figcaption small{font-size:12px;font-weight:600;color:#b9cad4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nesurf-mhero figcaption a{pointer-events:auto;color:#dbe7ee}
+.nesurf-mout{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;color:#b9cad4}
+.nesurf-mout p{margin:0;max-width:320px}
+.nesurf-mout a{padding:9px 14px;border-radius:9px;background:#255c73;color:#fff;font-weight:700;text-decoration:none}
+.nesurf-mstrip{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.nesurf-mstrip::-webkit-scrollbar{display:none}
+.nesurf-mstrip button{flex:0 0 92px;min-width:0;padding:0;border:0;background:none;cursor:pointer;display:flex;flex-direction:column;gap:5px;align-items:stretch;color:#b9cad4;font:600 11.5px 'Barlow',system-ui,sans-serif;text-align:left}
+.nesurf-mstrip button[aria-selected=true]{color:#fff;font-weight:700}
+.nesurf-mstrip button>span:first-child{position:relative;height:56px;border-radius:8px;background:#15232c;overflow:hidden;display:block}
+.nesurf-mstrip button[aria-selected=true]>span:first-child{box-shadow:0 0 0 2px #ffc440}
+.nesurf-mstrip button img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.nesurf-mstrip button>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nesurf-mstrip .nesurf-mlive{left:6px;top:6px;padding:1px 6px;font-size:9.5px}
+.nesurf-mstrip button[data-off]>span:first-child{background:#10181e;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;letter-spacing:.06em;color:#9fb3bf}
+.nesurf-msec{display:flex;flex-direction:column;gap:8px}
+.nesurf-msec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.nesurf-msec-head small{font-size:11.5px;font-weight:600;color:#7f93a0;text-align:right}
+.nesurf-mtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nesurf-mtile{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:4px;min-width:0}
+.nesurf-mtile>span:first-child{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9fb3bf}
+.nesurf-mtile .nesurf-mbig b{font-size:34px}
+.nesurf-mtile>span:last-child{font-size:12px;font-weight:600;color:#b9cad4}
+.nesurf-mweek{position:relative;display:grid;gap:6px;align-items:end;height:56px}
+.nesurf-mweek>div{border-radius:3px;min-height:3px}
+.nesurf-mweek>div[data-past]{background:repeating-linear-gradient(135deg,#7f93a0 0 3px,transparent 3px 6px)}
+.nesurf-mweek>div[data-past][data-snow]{background:repeating-linear-gradient(135deg,#b1d6e3 0 3px,rgba(177,214,227,.35) 3px 6px)}
+.nesurf-mweek>div[data-today]{background:#4b5c66}
+.nesurf-mweek>i{position:absolute;top:-4px;bottom:-22px;width:1px;background:#91edff}
+.nesurf-mweek-days,.nesurf-mweek-vals{display:grid;gap:6px;text-align:center}
+.nesurf-mweek-days{font-size:11px;font-weight:700;color:#9fb3bf}.nesurf-mweek-days span[data-today]{color:#91edff}
+.nesurf-mweek-vals{font-size:11.5px;font-weight:700;color:#dbe7ee}
+.nesurf-mnear{display:flex;flex-wrap:wrap;gap:6px}
+.nesurf-mnear button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:rgba(255,255,255,.04);color:#dbe7ee;font:600 12.5px 'Barlow',system-ui,sans-serif;cursor:pointer}
+.nesurf-mnear button:hover{background:rgba(255,255,255,.09)}
+.nesurf-mnear i{width:7px;height:7px;border-radius:50%;background:#ffc440}
+.nesurf-mnear b{color:#ffc440}.nesurf-mnear span{color:#7f93a0}
+.nesurf-mpanel-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:4px}
+.nesurf-mpanel-foot>small{font-size:11.5px;font-weight:600;color:#7f93a0}
+.nesurf-mpanel-foot>span{display:flex;gap:8px}
+.nesurf-mnote{font-size:12px;color:#9fb3bf}
+@media(max-width:700px){
+  .nesurf-mpanel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:calc(100dvh - 80px);border-radius:22px 22px 0 0;padding:8px 16px calc(16px + env(safe-area-inset-bottom));border-left:0;border-right:0;border-bottom:0;background:rgba(9,16,22,.96)}
+  .nesurf-mpanel::before{content:"";align-self:center;width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.28);flex:0 0 auto}
+  .nesurf-mpanel-name{font-size:24px}
+  .nesurf-mtile .nesurf-mbig b{font-size:26px}
+  .nesurf-mpanel-foot{flex-direction:column;align-items:stretch}
+  .nesurf-mpanel-foot>span{display:grid;grid-template-columns:1fr 1fr}
+  .nesurf-mpanel-foot .nesurf-mbtn{height:44px}
+}
+
+/* the hero's LIVE pill sits in the caption, not over the player (YouTube's own title bar lives top-left while paused) */
+.nesurf-mhero figcaption .nesurf-mlive{position:static;display:inline-flex;margin-left:8px;vertical-align:middle}

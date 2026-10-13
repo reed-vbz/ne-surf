@@ -41,3 +41,10 @@ export function tideDay(station: TideStation | null, dayKey: string) {
   const inDay = (iso: string) => { const t = Date.parse(iso); return t >= a - 1.8e6 && t <= b + 1.8e6; };
   return { series: station.series.filter((s) => inDay(s.t)).map((s) => ({ t: Date.parse(s.t), v: s.v })), hilo: station.hilo.filter((s) => inDay(s.t)).map((s) => ({ t: Date.parse(s.t), v: s.v, type: s.type })) };
 }
+
+/** The hour the Forecast tool reads out: the picked hour, else the map's hour, else midday-ish. Shared so the top widget and the
+ *  forecast drawer can never show different numbers for the same break. */
+export function pickHour(hours: HourPoint[], activeTime: number | null, defaultTime: number | null): HourPoint | null {
+  const shown = activeTime ?? defaultTime;
+  return shown !== null ? hours.find((p) => p.t === shown) ?? null : hours[Math.min(hours.length - 1, 12)] ?? null;
+}

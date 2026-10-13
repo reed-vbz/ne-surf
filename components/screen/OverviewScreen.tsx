@@ -1,85 +1,131 @@
 "use client";
-/** Regional chrome follows ui-reference.html; the optional forecast dock leaves
- * the full coast visible on entry. Reference fixture mode keeps the legacy dock. */
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { WIND_ALIGN } from "@/lib/colors";
+/** Regional chrome follows ui-reference.html. One surface at a time (2026-10-12 critique): the top card, then either the
+ * forecast drawer (24-Hour · 7-Day · Charts) or, on phones, the week sheet; the old row of bottom panels survives only for
+ * the reference fixture page. */
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import TopWidget from "./chrome/VariantD";
+import WeekSheet from "./WeekSheet";
+import FirstRun, { dismissFirstRun } from "./FirstRun";
+import { usePhone } from "@/lib/useMedia";
+import { TIER, TIER_WORD, WIND_ALIGN, type Tier } from "@/lib/colors";
 
 export interface ScreenModel {
   dateLabel: string;
-  days: Array<{ name: string; filled: boolean; active: boolean; range: string; meta: string; tierColor: string }>;
+  /** one per day, for the SAME break as the Forecast tool (the selected break, else the day's best): range = that break's best
+   *  face height of the day exactly as the Forecast tool's 7-day list prints it; ft = the same number (null when unknown) */
+  /** per day at the focused break: best face height (range/ft), its dominant swell (period tp s, direction dp ° it comes from), rating */
+  days: Array<{ name: string; filled: boolean; active: boolean; range: string; ft?: number | null; tp?: number | null; dp?: number | null; rating?: string; meta: string; tierColor: string }>;
+  /** the Forecast tool's current readout for that break at the chosen hour (its "Estimated face height"); `now` = the lines the
+   *  widget shows beside the day cards in place of the week strip (water, wind, tide) */
+  spot?: { name: string; size: string; faceFt: number | null; meta: string; tierColor: string; rating: string; time: string; starred?: boolean; cams?: number; now?: Array<{ k: string; v: string; c?: string }> };
   selectedIndex: number;
   callouts: Array<{ id: string; name: string; body: string; left: number; top: number; color?: string }>;
   hotspot: { rating: string; ratingColor: string; line1: string; line2: string; pinColor: string };
-  /** position of the timeline knob inside the active day (0–1); undefined = centred, as in ui-reference.html */
-  knobFraction?: number;
 }
 
 export interface ScreenHandlers {
   onPrev: () => void; onNext: () => void; onPickDay: (i: number) => void;
-  onForecast: () => void; onMenu: () => void; onHotspot: () => void;
+  onForecast: () => void; onHotspot: () => void;
+  /** opens the drawer on its Charts tab */
+  onCharts?: () => void;
+  /** the week sheet opened on a phone: the page closes the drawer */
+  onWeek?: () => void;
+  onStar?: () => void;
+  /** opens the break's live webcams (the map's viewer) */
+  onCams?: () => void;
 }
 
-export const dockCard: CSSProperties = { flex: "none", width: "clamp(216px, 66vw, 256px)", height: 192, borderRadius: 12, background: "rgba(10,24,34,0.90)", backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0px 8px 24px rgba(0,0,0,0.35)", boxSizing: "border-box", padding: "10px 10px 8px 10px", display: "flex", flexDirection: "column", gap: 6, scrollSnapAlign: "start" };
+/** Dock card box; pair it with className "nesurf-glass" for the shared black glass. Its width comes from the dock (see the <style> below). */
+export const dockCard: CSSProperties = { height: 192, borderRadius: 16, boxSizing: "border-box", padding: "10px 10px 8px 10px", display: "flex", flexDirection: "column", gap: 6, scrollSnapAlign: "start" };
 export const panelTitle9: CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#e8eef2" };
 const legendRow: CSSProperties = { display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 500, color: "#ffffff" };
 const calloutStyle = (left: number, top: number): CSSProperties => ({
   position: "absolute", left, top, height: 24, padding: "0px 8px", borderRadius: 4, background: "#0e212a", boxShadow: "0px 3px 10px rgba(0,0,0,0.4)",
   display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap", fontSize: 12, fontWeight: 500, color: "#ffffff", zIndex: 3,
 });
-const pill = (hex: string) => (
+const pill = (tier: Tier) => (
   <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "center" }}>
-    <div style={{ width: "100%", height: 8, borderRadius: 4, background: hex }} />
-    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: hex }}>{hex === "#41c776" ? "Green" : hex === "#f3c79e" ? "Moderate" : "Poor"}</div>
+    <div style={{ width: "100%", height: 8, borderRadius: 4, background: TIER[tier] }} />
+    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: TIER[tier] }}>{TIER_WORD[tier]}</div>
   </div>
 );
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false }: { m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean }) {
-  const [dockOpen, setDockOpen] = useState(false);
-  const dockVisible = !collapsibleDock || dockOpen;
-  const pct = ((m.selectedIndex + (m.knobFraction ?? 0.5)) / Math.max(1, m.days.length)) * 100;
+/** The map legend (ocean depth, wind on the beach), a card of the drawer's Charts tab and of the reference dock. */
+export function Legend({ title = true }: { title?: boolean }) {
+  return (
+    <>
+      {title && <div style={panelTitle9}>Legend</div>}
+      <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#b8c7d1" }}>Ocean depth · m</div>
+      <div style={{ height: 8, borderRadius: 4, background: "linear-gradient(90deg, #387477 0%, #2E666F 25%, #235665 50%, #13384C 75%, #091725 100%)" }}></div>
+      <div style={legendRow}><span>0</span><span>2</span><span>5</span><span>20</span><span>150+</span></div>
+      <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#b8c7d1", marginTop: 4 }}>Wind on the beach</div>
+      <div style={{ height: 8, borderRadius: 4, background: `linear-gradient(90deg, ${WIND_ALIGN.offshore}, ${WIND_ALIGN.cross}, ${WIND_ALIGN.onshore})` }}></div>
+      <div style={legendRow}><span>Off</span><span>Cross</span><span>On</span></div>
+      <div style={{ fontSize: 12, color: "#b9d3df" }}>Pale: light wind · Gray: unavailable</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, marginTop: 4 }}>{pill("green")}{pill("moderate")}{pill("poor")}</div>
+    </>
+  );
+}
+
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, toast = null, hints = false }: {
+  m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
+  /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
+  /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
+  /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
+  /** a short confirmation ("Link copied"), announced politely */ toast?: { id: number; text: string } | null;
+  /** show the first-run hint (never on the reference page) */ hints?: boolean;
+}) {
+  const phone = usePhone();
+  // the day cards can fold back to the compact card; remembered per viewer. Phones and short windows start folded (the cards
+  // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card.
+  const [graphOpen, setGraphOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-graph"); return v ? v !== "closed" : window.innerWidth >= 900 && window.innerHeight >= 600; } catch { return true; } });
+  const [weekOpen, setWeekOpen] = useState(false);
+  // the spot list: open by default on a wide, tall screen (the coast is the hero); remembered per viewer on wide screens, a sheet on phones
+  const [spotsOpen, setSpotsOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-spots"); if (v) return v === "open"; } catch { /* per-viewer convenience only */ } return typeof window !== "undefined" && window.innerWidth >= 1100 && window.innerHeight >= 640; });
+  const toggleGraph = () => setGraphOpen((v) => { try { localStorage.setItem("ne-surf-graph", v ? "closed" : "open"); } catch { /* per-viewer convenience only */ } return !v; });
+  const toggleWeek = () => { if (!weekOpen) { h.onWeek?.(); if (phone) setSpotsOpen(false); } setWeekOpen(!weekOpen); };   // the page's drawer closes first; never from inside an updater
+  const toggleSpots = () => {
+    const next = !spotsOpen;
+    if (next && phone) { h.onWeek?.(); setWeekOpen(false); }
+    if (!phone) { try { localStorage.setItem("ne-surf-spots", next ? "open" : "closed"); } catch { /* per-viewer convenience only */ } }
+    setSpotsOpen(next);
+  };
+  // one surface at a time on a phone: the drawer, the week sheet and the spot sheet share the bottom of the screen
+  const drawerUp = phone && (forecastOpen || chartsOpen);
+  const [prevDrawerUp, setPrevDrawerUp] = useState(drawerUp);
+  if (drawerUp !== prevDrawerUp) { setPrevDrawerUp(drawerUp); if (drawerUp) { setWeekOpen(false); setSpotsOpen(false); } }
+  // the first-run hint has done its job once the viewer opens any surface
+  useEffect(() => { if (weekOpen || forecastOpen || chartsOpen || (phone && spotsOpen)) dismissFirstRun(); }, [weekOpen, forecastOpen, chartsOpen, phone, spotsOpen]);
+  // Everything under the top chrome (map rail, webcam viewer, drawer, map fit padding) is placed from --nesurf-top = the bottom edge
+  // of the element the layout hands to topRef, so it follows the graph opening, closing and wrapping.
+  const observer = useRef<ResizeObserver | null>(null);
+  const topRef = useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect(); observer.current = null;
+    if (!el) return;
+    const set = () => { document.documentElement.style.setProperty("--nesurf-top", `${Math.round(el.getBoundingClientRect().bottom)}px`); window.dispatchEvent(new Event("nesurf-top")); };
+    observer.current = new ResizeObserver(set); observer.current.observe(el); set();
+  }, []);
+  const dockVisible = !collapsibleDock;
+  // --nesurf-dock-h = what the bottom of the screen holds (the reference dock: 192 px cards + 8 px padding, then a 16 px gap)
+  useEffect(() => {
+    document.documentElement.style.setProperty("--nesurf-dock-h", `calc(${dockVisible ? 216 : 16}px + env(safe-area-inset-bottom))`);
+  }, [dockVisible]);
   return (
     <div style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
       {/* MAP LAYER */}
       {map}
 
-      {/* COMPACT HEADER (v6 2026-09-22): one glass bar — slim title row + the 7-day forecast timeline (each day carries its own forecast) */}
-      <div style={{ position: "absolute", left: 0, top: 0, width: "100%", background: "rgba(14,32,41,0.72)", backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)", borderBottom: "1px solid rgba(255,255,255,0.10)", boxSizing: "border-box", padding: "calc(8px + env(safe-area-inset-top)) 12px 8px 12px", zIndex: 5 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, height: 28 }}>
-          <div style={{ width: 24, height: 24, borderRadius: 6, background: "#4798b7", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0e2029" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 17 9 11 13 15 21 7"></polyline><polyline points="15 7 21 7 21 13"></polyline></svg>
-          </div>
-          <div style={{ flexGrow: 1, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#e8eef2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>NE Surf Overview</div>
-          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#cfe0ea", whiteSpace: "nowrap" }}>{m.dateLabel}</div>
-          <button aria-label="Open menu" onClick={h.onMenu} style={{ width: 44, height: 44, marginRight: -12, background: "transparent", border: 0, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e8eef2" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
-          </button>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 6 }}>
-          <button aria-label="Previous day" onClick={h.onPrev} className="hit44" style={{ width: 24, height: 24, marginLeft: -6, background: "transparent", border: 0, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e8eef2" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 5 8 12 15 19"></polyline></svg>
-          </button>
-          <div style={{ flexGrow: 1, position: "relative", display: "grid", gridTemplateColumns: `repeat(${Math.max(1, m.days.length)}, minmax(0, 1fr))`, gap: 2 }}>
-            {m.days.map((d, i) => (
-              <button key={d.name + i} aria-label={`${d.name} best window ${d.range}`} onClick={() => h.onPickDay(i)} style={{ height: 56, padding: 0, background: "transparent", border: 0, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", gap: 2, minWidth: 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: d.active ? "#ffffff" : "#9fb1bc" }}>{d.name}</div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "#ffffff", whiteSpace: "nowrap" }}>{d.range}</div>
-                <div style={{ fontSize: 11, fontWeight: 500, color: "#b8c7d1", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{d.meta}</div>
-                <div style={{ width: "100%", height: 6, borderRadius: 3, marginTop: "auto", background: d.tierColor, opacity: d.filled ? 1 : 0.4 }}></div>
-              </button>
-            ))}
-            <div style={{ position: "absolute", top: 42, left: `calc(${pct.toFixed(3)}% - 7px)`, width: 14, height: 14, borderRadius: 7, background: "#f0f5f1", boxShadow: "0px 1px 4px rgba(0,0,0,0.5)", pointerEvents: "none", transition: "left 200ms ease" }}></div>
-          </div>
-          <button aria-label="Next day" onClick={h.onNext} className="hit44" style={{ width: 24, height: 24, marginRight: -6, background: "transparent", border: 0, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e8eef2" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 5 16 12 9 19"></polyline></svg>
-          </button>
-        </div>
-      </div>
+      {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
+      <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
+        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} />
 
-      {/* MAP CONTROL: FORECAST DRAWER */}
-      <button aria-label="Surf forecast" onClick={h.onForecast} className="hit44" style={{ position: "absolute", right: 8, top: 118, width: 40, height: 40, borderRadius: 8, background: "rgba(14,33,42,0.7)", backdropFilter: "blur(18px)", WebkitBackdropFilter: "blur(18px)", border: "1px solid rgba(255,255,255,0.14)", boxShadow: "0px 4px 14px rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 4 }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e8eef2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 16 8 10 12 14 16 7 21 11"></polyline><line x1="3" y1="20" x2="21" y2="20"></line></svg>
-      </button>
+      {/* THE WEEK ON A PHONE: a bottom sheet under the compact card */}
+      {phone && timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>}
+
+      {/* THE BREAKS: a panel at the left of the map (wide screens), a bottom sheet on phones */}
+      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Breaks" aria-hidden={!spotsOpen} hidden={!spotsOpen}>{spotList}</aside>}
+      {phone && spotList && <WeekSheet open={spotsOpen} title="Breaks" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
 
       {/* BREAK CALLOUTS */}
       {m.callouts.map((c) => (
@@ -89,10 +135,21 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
         </div>
       ))}
 
-      {/* WIDGET DOCK (v5 2026-09-22: OS-style row of uniform glass cards; scroll-snaps on phones, one row on desktop) */}
-      {collapsibleDock && <button className="nesurf-dock-toggle" aria-expanded={dockOpen} aria-controls="forecast-panels" onClick={() => setDockOpen(v => !v)} style={{ bottom: dockOpen ? "calc(208px + env(safe-area-inset-bottom))" : "calc(16px + env(safe-area-inset-bottom))" }}>{dockOpen ? "Hide forecast panels ⌄" : "Forecast panels ⌃"}</button>}
-      <div id="forecast-panels" className="nesurf-dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 8px calc(8px + env(safe-area-inset-bottom))", display: dockVisible ? "flex" : "none", gap: 8, alignItems: "stretch", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", zIndex: 4 }}>
-        <div role="button" tabIndex={0} onClick={h.onHotspot} onKeyDown={(e) => e.key === "Enter" && h.onHotspot()} style={{ ...dockCard, cursor: "pointer" }}>
+      {/* BOTTOM-LEFT PILLS: Breaks (the spot list) and Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) */}
+      {collapsibleDock && (spotList || h.onCharts) && <div className="nesurf-pills" style={{ position: "absolute", left: 12, bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
+        {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={spotsOpen} aria-expanded={spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="14" y2="18" /></svg>
+          Breaks
+        </button>}
+        {h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 17 8 11 12 14 17 7 21 10" /><line x1="3" y1="21" x2="21" y2="21" /></svg>
+          Charts
+        </button>}
+      </div>}
+
+      {/* REFERENCE DOCK (pixel-diff fixture only): the legacy row of panels */}
+      {dockVisible && <div id="forecast-panels" className="nesurf-dock" style={{ position: "absolute", left: 0, right: 0, bottom: 0, display: "flex", gap: 8, alignItems: "stretch", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", zIndex: 4 }}>
+        <div role="button" tabIndex={0} className="nesurf-glass" onClick={h.onHotspot} onKeyDown={(e) => e.key === "Enter" && h.onHotspot()} style={{ ...dockCard, justifyContent: "space-between", cursor: "pointer" }}>
           <div style={panelTitle9}>Surf Quality Hotspot</div>
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
             <svg width="16" height="20" viewBox="0 0 16 20" fill={m.hotspot.pinColor} style={{ flexShrink: 0, marginTop: 1 }}><path d="M8 0 C3.6 0 0 3.5 0 7.8 C0 13.4 8 20 8 20 C8 20 16 13.4 16 7.8 C16 3.5 12.4 0 8 0 Z"></path><circle cx="8" cy="7.8" r="3" fill="#0e2029"></circle></svg>
@@ -102,23 +159,27 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
               <div style={{ fontSize: 12, fontWeight: 500, color: "#ffffff", lineHeight: 1.3 }}>{m.hotspot.line2}</div>
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6, marginTop: "auto" }}>
-            {pill("#41c776")}{pill("#f3c79e")}{pill("#9c9ea1")}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+            {pill("green")}{pill("moderate")}{pill("poor")}
           </div>
         </div>
         {dockExtras}
-        <div style={dockCard}>
-          <div style={panelTitle9}>Legend</div>
-          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#b8c7d1" }}>Ocean depth · m</div>
-          <div style={{ height: 8, borderRadius: 4, background: "linear-gradient(90deg, #387477 0%, #2E666F 25%, #235665 50%, #13384C 75%, #091725 100%)" }}></div>
-          <div style={legendRow}><span>0</span><span>2</span><span>5</span><span>20</span><span>150+</span></div>
-          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "#b8c7d1", marginTop: 4 }}>Wind on the beach</div>
-          <div style={{ height: 8, borderRadius: 4, background: `linear-gradient(90deg, ${WIND_ALIGN.offshore}, ${WIND_ALIGN.cross}, ${WIND_ALIGN.onshore})` }}></div>
-          <div style={legendRow}><span>Off</span><span>Cross</span><span>On</span></div>
-          <div style={{ fontSize: 11, color: "#b9d3df" }}>Pale: light wind · Gray: unavailable</div>
-        </div>
-      </div>
-      <style>{`.nesurf-dock::-webkit-scrollbar{display:none}.nesurf-dock-toggle{position:absolute;left:12px;z-index:6;padding:10px 14px;min-height:44px;background:#0b2634f5;color:#e8eef2;border:1px solid #577380;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}.nesurf-dock-toggle:hover{background:#224858}.nesurf-dock-toggle:focus-visible{outline:2px solid #91edff;outline-offset:2px}`}</style>
+        <div className="nesurf-glass" style={dockCard}><Legend /></div>
+      </div>}
+      {/* the cards (not the chart panels' expand dialogs) scroll-snap on phones; from 760 px the row fits and they share it equally,
+          so none is cut at the edge, between the same 12 px edges as the top widget (whose open width stops at 1480 px) */}
+      <style>{`.nesurf-dock{padding:0 8px calc(8px + env(safe-area-inset-bottom))}.nesurf-dock::-webkit-scrollbar{display:none}.nesurf-dock>:not(dialog){flex:none;width:clamp(216px,66vw,256px)}
+@media(min-width:760px){.nesurf-dock{padding-inline:12px;max-width:1504px}.nesurf-dock>:not(dialog){flex:1 1 0;min-width:0;width:auto}}
+.nesurf-dock-toggle{position:absolute;left:12px;z-index:6;display:flex;align-items:center;gap:7px;padding:0 16px;min-height:40px;color:#e8eef2;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.03em;cursor:pointer}.nesurf-dock-toggle:hover{filter:brightness(1.25)}.nesurf-dock-toggle:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-dock-toggle[aria-pressed=true]{background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);color:#06202b;border-color:transparent}
+.nesurf-spots{position:absolute;left:12px;top:calc(var(--nesurf-top,107px) + 12px);bottom:calc(68px + env(safe-area-inset-bottom));width:304px;z-index:5;border-radius:18px;padding:12px 10px 10px 12px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+.nesurf-spots[hidden]{display:none}
+.nesurf-toast{position:absolute;left:50%;bottom:calc(68px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:9px 16px;border-radius:999px;font:600 12.5px 'Barlow',system-ui,sans-serif;color:#eef5f9;white-space:nowrap;animation:nesurf-toast 2.6s ease both;pointer-events:none}
+@keyframes nesurf-toast{0%{opacity:0;transform:translate(-50%,6px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}`}</style>
+
+      {/* a short confirmation, read out politely */}
+      <div aria-live="polite" aria-atomic="true">{toast && <div key={toast.id} className="nesurf-toast nesurf-glass">{toast.text}</div>}</div>
+      {hints && <FirstRun phone={phone} />}
 
       {children}
     </div>

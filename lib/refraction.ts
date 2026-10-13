@@ -15,13 +15,25 @@ export interface Refraction extends RayField { crests: Crest[] }
 
 const G = 9.81;
 
-/** Phase speed for period T at depth h (Newton on the dispersion relation, 6 iterations is plenty). */
+/** Finite-depth dispersion. A shallow/deep initial guess avoids the slow deep-water start at the beach. */
 export function phaseSpeed(h: number, T: number): number {
   if (h <= 0.05) h = 0.05;
   const w = (2 * Math.PI) / T;
-  let k = (w * w) / G;                                 // deep-water start
-  for (let i = 0; i < 6; i++) { const th = Math.tanh(k * h); const f = G * k * th - w * w; const df = G * th + G * k * h * (1 - th * th); k -= f / df; }
+  let k = Math.max((w * w) / G, w / Math.sqrt(G * h));
+  for (let i = 0; i < 16; i++) { const th = Math.tanh(k * h); const f = G * k * th - w * w; const df = G * th + G * k * h * (1 - th * th); k -= f / df; }
   return w / k;
+}
+
+/** Energy/group speed; crest phase speed is deliberately kept separate. Matches workers/nesurf/wavefield.py. */
+export function groupSpeed(h: number, T: number): number {
+  const c = phaseSpeed(h, T), kh = Math.min(50, (2 * Math.PI / T / c) * Math.max(.05, h));
+  return .5 * c * (1 + 2 * kh / Math.sinh(2 * kh));
+}
+
+/** Linear shoaling for a depth refinement only. This does not model ray focusing or dissipation. */
+export function shoalHeight(hs: number, period: number, sourceDepth: number, depth: number): number {
+  if (depth <= 0 || sourceDepth <= 0 || period <= 0 || hs <= 0) return 0;
+  return Math.min(.78 * depth, hs * Math.sqrt(groupSpeed(sourceDepth, period) / groupSpeed(depth, period)));
 }
 
 function sampler(tile: DepthTile) {

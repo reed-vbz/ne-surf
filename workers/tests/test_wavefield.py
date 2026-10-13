@@ -44,6 +44,13 @@ class WavefieldTest(unittest.TestCase):
         t=np.array([[np.nan,0,65536*T_SCALE,50.]])
         encoded=encode(t,np.ones_like(t),np.array([[1,-1,1,1.]]))
         self.assertTrue((encoded[0,:3,:3]==0).all());self.assertGreater(encoded[0,3,1],0)
+    def test_slow_step_is_packed_coarser_not_clipped(self):
+        # 3 s wind sea crosses the domain in ~17.7 h, twice what T_SCALE holds: the step gets its own scale, every cell kept
+        from nesurf.wavefield import time_scale
+        self.assertEqual(time_scale(65535*T_SCALE),T_SCALE);self.assertEqual(time_scale(float('nan')),T_SCALE)
+        t=np.array([[10.,30000.,63660.]]);s=time_scale(t.max());self.assertGreater(s,T_SCALE)
+        encoded=encode(t,np.ones_like(t),np.ones_like(t),s);q=(encoded[...,0].astype(int)<<8)|encoded[...,1]
+        self.assertTrue((q>0).all());np.testing.assert_allclose(q*s,t,atol=s/2)
 
     def test_attenuation_is_linear_below_the_breaking_cap(self):
         d=np.full((15,30),40.);wet=d>0;t=travel_time(d,wet,10,90,(100,73));sources=inflow_mask(wet,90)

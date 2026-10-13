@@ -10,6 +10,7 @@ __pycache__/
 *.pyc
 # worker scratch + the JSON cache: the cache is published to the `data` branch by CI, never to main
 workers/.scratch/
+workers/.verification/
 public/cache/
 .DS_Store
 /node_modules

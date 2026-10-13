@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev-with-forecast.mjs",
-    "build": "next build",
+    "build": "npm run shaders:build && next build",
+    "shaders:build": "node scripts/build-wave-shaders.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
@@ -13,6 +14,8 @@
     "postinstall": "mkdir -p public/vendor/maplibre && cp node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs node_modules/maplibre-gl/dist/maplibre-gl-shared.mjs public/vendor/maplibre/",
     "ingest": "npm run forecast:refresh",
     "bathy": "cd workers && .venv/bin/python -m nesurf.bathy",
+    "surfzone": "cd workers && .venv/bin/python -m nesurf.fetch_surfzone",
+    "calibrate:faces": "tsx scripts/calibrate-faces.ts",
     "verify:spots": "cd workers && .venv/bin/python -m nesurf.verify_spots",
     "diff": "node scripts/pixel-diff.mjs",
     "forecast:watch": "cd workers && .venv/bin/python -m nesurf.refresh_forecast --watch",
@@ -27,10 +30,12 @@
     "@deck.gl/geo-layers": "^9.4.0",
     "@deck.gl/layers": "^9.4.0",
     "@deck.gl/mapbox": "^9.4.0",
+    "@mapbox/vector-tile": "3.0.0",
     "@types/d3-shape": "^3.2.0",
     "d3-shape": "^3.2.0",
     "maplibre-gl": "^6.10.0",
     "next": "16.3.5",
+    "pbf": "5.1.2",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "^4.6.5"
@@ -47,6 +52,7 @@
     "playwright-core": "^1.63.0",
     "pngjs": "^7.0.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^4.1.11"
   }

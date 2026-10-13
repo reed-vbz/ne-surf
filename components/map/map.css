@@ -1,27 +1,183 @@
 /* Map-layer styling only (build-spec §05 layer 0). Chrome lives in components/screen/OverviewScreen.tsx. */
-.nesurf-map .maplibregl-ctrl-attrib { font-size: 9px; line-height: 12px; background: rgba(14,32,41,.72) !important; color: #9fb1bc; border-radius: 4px 0 0 0; padding: 1px 4px; }
-.nesurf-map .maplibregl-ctrl-attrib a { color: #b8c7d1; text-decoration: none; }
-.nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact { min-height: 0; }
-.nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: rgba(14,32,41,.72) !important; }
-.nesurf-map .maplibregl-ctrl-attrib-button { filter: invert(1) opacity(.7); }
-.nesurf-map .maplibregl-ctrl-bottom-right { bottom: 0; right: 0; }
+/* Map credits: folded behind a small black-glass (i) at every width (MarineMap folds them on load; every source is also on /about#sources) */
+.nesurf-map .maplibregl-ctrl-bottom-right { right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); transition: right 260ms cubic-bezier(.2,.8,.2,1); }
+@media (min-width: 744px) { .nesurf-map[data-drawer] .maplibregl-ctrl-bottom-right { right: 404px; } }   /* beside the side drawer, which reaches the bottom */
+.nesurf-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0; }
+.nesurf-map .maplibregl-ctrl-attrib { box-sizing: border-box; min-height: 28px; padding: 0 28px 0 0; border-radius: 14px; background: transparent; color: #9fb1bc; font: 500 10px/14px 'Barlow', system-ui, sans-serif; }
+.nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact { background: transparent; }
+.nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: min(560px, calc(100vw - 16px)); padding: 7px 36px 7px 12px; background: #030406f2;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.10), 0 6px 18px rgba(0,0,0,.45); }
+.nesurf-map .maplibregl-ctrl-attrib a { color: #cfe0ea; text-decoration: none; }
+.nesurf-map .maplibregl-ctrl-attrib-button { width: 28px; height: 28px; border-radius: 50%; filter: none;
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23e8eef2' d='M9 7a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0'/%3E%3C/svg%3E") center / 22px no-repeat, linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,0) 60%), #07090c;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.10), 0 4px 12px rgba(0,0,0,.45); }
+.nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button { background-color: transparent; box-shadow: none; }
+@media (max-width: 600px) { .nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 124px); } }   /* clear of the Panels pill */
+.nesurf-map .maplibregl-ctrl-attrib-button:focus-visible { outline: 2px solid #91edff; outline-offset: 2px; }
 
-.nesurf-map-tools{position:absolute;left:10px;top:184px;z-index:6;font:12px 'Barlow',system-ui,sans-serif;color:#e8f3fa;max-width:255px}
-.nesurf-map-buttons{display:flex;gap:2px;width:max-content;padding:3px;border-radius:10px;background:rgba(7,24,36,.94);border:1px solid #577380;box-shadow:0 3px 12px #0004}
-.nesurf-map-buttons button{min-height:38px;padding:0 13px;border-radius:7px;cursor:pointer;color:#c7dce7;font-weight:600}
-.nesurf-map-buttons button:last-child{min-width:40px}
-.nesurf-map-buttons button[aria-pressed=true]{background:#255c73;color:#fff}
-.nesurf-map-buttons button:hover{background:#224858}
-.nesurf-map-buttons button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-swell-key{margin-top:8px;padding:9px 11px;border-radius:10px;background:rgba(7,24,36,.92);border:1px solid #86acbd40;box-shadow:0 3px 12px #0003}
-.nesurf-swell-key summary{cursor:pointer;font-weight:600;list-style:none;min-height:23px}
-.nesurf-swell-key summary::before{content:'▾';margin-right:6px;color:#86b3c7}
-.nesurf-swell-key:not([open]) summary::before{content:'▸'}
-.nesurf-swell-key summary span{float:right;font-size:10px;color:#aec8d7}
-.nesurf-swell-key svg{width:100%;height:28px;margin:3px 0 4px}
-.nesurf-swell-note{font-size:10px;line-height:1.5;color:#bdd2df}
-@media(max-width:600px){.nesurf-map-tools{top:184px;max-width:222px}.nesurf-map-buttons button{min-height:38px;padding:0 11px}.nesurf-swell-note{font-size:9px}}
+/* Map controls: a slim vertical glass rail on the right, under the top widget; it steps left of the forecast drawer where that is
+   a side panel, and fades out under the phone sheets (the forecast, and the webcam viewer below 601 px) */
+.nesurf-rail{position:absolute;right:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:6;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px;border-radius:16px;
+  transition:right 260ms cubic-bezier(.2,.8,.2,1),opacity 200ms ease,visibility 200ms}
+@media(min-width:744px){.nesurf-rail[data-shift]{right:404px}}
+@media(max-width:743px){.nesurf-rail[data-shift]{opacity:0;visibility:hidden}}
+@media(max-width:600px){.nesurf-rail[data-cam]{opacity:0;visibility:hidden}}
+.nesurf-rail button{position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:transparent;color:#cfe0ea;cursor:pointer;
+  transition:background 150ms ease,color 150ms ease}
+.nesurf-rail button:hover{background:rgba(255,255,255,.08);color:#fff}
+.nesurf-rail button[aria-pressed=true]{background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);color:#06202b;box-shadow:inset 0 1px 0 #fff}
+.nesurf-rail button:disabled{opacity:.3;cursor:default;background:transparent}
+.nesurf-rail button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-rail-text{font:800 12px 'Barlow',system-ui,sans-serif;letter-spacing:.04em}
+.nesurf-rail-sep{width:20px;height:1px;margin:3px 0;background:rgba(255,255,255,.12)}
+/* hover labels to the left of the rail (mouse only) */
+@media(hover:hover){.nesurf-rail button[data-tip]:hover::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;
+  white-space:nowrap;pointer-events:none;font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf2;border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 16px rgba(0,0,0,.45)}}
+@media(max-width:700px){.nesurf-map[data-mtn] .nesurf-rail{opacity:0;pointer-events:none}}   /* the mountain card / sheet covers it on a phone */
+@media(max-width:600px){.nesurf-rail{right:8px;top:calc(var(--nesurf-top, 107px) + 8px);padding:4px;border-radius:14px}.nesurf-rail button{width:34px;height:34px}}
+/* touch: 44 px targets; the tiles keep their look and spread apart, each target reaching halfway into the gaps */
+@media(pointer:coarse){.nesurf-rail{gap:8px}.nesurf-rail button{width:36px;height:36px}.nesurf-rail button::before{content:'';position:absolute;inset:-4px}}
 
-.nesurf-map-buttons button:disabled{opacity:.35;cursor:default}.nesurf-map .maplibregl-canvas-container{cursor:default}
+.nesurf-map .maplibregl-canvas-container{cursor:default}
 
 .nesurf-basemap-picker{position:absolute;right:10px;top:166px;z-index:6;font:12px Barlow,system-ui,sans-serif}
+
+/* Webcam viewer: the same black glass as the top widget (class nesurf-glass), under it on the left */
+.nesurf-cam{position:fixed;left:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(420px,calc(100vw - 20px));max-height:calc(100dvh - var(--nesurf-top, 107px) - 24px);overflow-y:auto;scrollbar-width:none;
+  padding:12px;border-radius:20px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif}
+.nesurf-cam::-webkit-scrollbar{display:none}
+.nesurf-cam-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 2px 8px}
+.nesurf-cam-name{font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nesurf-cam-sub{color:#8fa3ae;margin-top:1px}
+.nesurf-cam-close{flex-shrink:0;width:32px;height:32px;margin:-4px -4px 0 0;display:flex;align-items:center;justify-content:center;border-radius:8px;color:#cfe0ea;cursor:pointer}
+.nesurf-cam-close:hover{background:rgba(255,255,255,.08)}
+.nesurf-cam-close:focus-visible,.nesurf-cam a:focus-visible,.nesurf-cam-near button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-cam-frame{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.08)}
+.nesurf-cam-frame iframe,.nesurf-cam-frame img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.nesurf-cam-out{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;color:#b8c7d1;
+  background:radial-gradient(120% 90% at 50% 0%,rgba(71,152,183,.22),transparent 70%)}
+.nesurf-cam-out p{margin:0;max-width:300px}
+.nesurf-cam-out a{padding:9px 14px;border-radius:9px;background:#255c73;color:#fff;font-weight:700;text-decoration:none}
+.nesurf-cam-out a:hover{background:#2c6d87}
+.nesurf-cam-credit{margin:7px 2px 0;color:#9fb1bc;font-size:11px}
+.nesurf-cam-credit a{color:#cfe0ea}
+/* camera tabs scroll sideways; the last 28 px fade so a cut-off tab reads as "more this way" */
+.nesurf-cam-tabs{display:flex;gap:4px;margin:0 0 8px;padding-right:28px;overflow-x:auto;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.nesurf-cam-tabs::-webkit-scrollbar{display:none}
+.nesurf-cam-tabs button{flex-shrink:0;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);color:#cfe0ea;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+.nesurf-cam-tabs button[aria-selected=true]{background:#ffc440;border-color:#ffc440;color:#1c1204}
+.nesurf-cam-tabs button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-cam i{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:#ffc440;box-shadow:0 0 0 2px rgba(255,196,64,.18)}
+.nesurf-cam i[data-kind=link]{background:transparent;box-shadow:inset 0 0 0 1.5px #ffc440}
+.nesurf-cam i[data-kind=offline]{background:#6b7780;box-shadow:none}
+.nesurf-cam-tabs button[aria-selected=true] i{background:#1c1204;box-shadow:none}
+.nesurf-cam-near-title{margin:10px 2px 5px;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8fa3ae}
+.nesurf-cam-near{display:flex;flex-wrap:wrap;gap:4px}
+.nesurf-cam-near button{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.14);color:#dbe8ef;font-size:11px;cursor:pointer;background:rgba(255,255,255,.03)}
+.nesurf-cam-near button:hover{background:rgba(255,255,255,.09)}
+.nesurf-cam-near button span{color:#8fa3ae;margin-left:3px}
+/* phones: a bottom sheet with a grabber */
+@media(max-width:600px){.nesurf-cam{left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:72%}
+  .nesurf-cam::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.28);margin:-4px auto 10px}}
+/* touch: 44 px close, 40 px camera tabs and nearby beaches */
+@media(pointer:coarse){.nesurf-cam-close{width:44px;height:44px;margin:-10px -10px -10px 0}
+  .nesurf-cam-tabs button{min-height:40px;padding:0 14px}.nesurf-cam-near button{min-height:40px;padding:0 12px}}
+
+/* Forecast spot markers (2026-10-12 "coast hero"): a 44 px circle on the break's exact coordinates, filled in the rating colour
+   with the size inside, an amber camera badge when the beach has webcams; then the name tag (or, for the top breaks and the
+   selected one, the forecast callout) to the right, in the black glass of the widgets; the selected break takes a white ring and
+   the pressed ice tag. Pins that would overlap share one pin that counts them (MarineMap layoutLabels, data-cluster). */
+.nesurf-spot-row{position:absolute;left:0;top:0;width:0;height:0;--tier:#7C8A94}
+.nesurf-spot-btn{position:absolute;left:-22px;top:-22px;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  background:var(--tier);color:#0b1217;box-shadow:0 0 0 2.5px #05080b,0 5px 14px rgba(0,0,0,.5);transition:transform 120ms ease-out}
+.nesurf-spot-btn:hover{transform:scale(1.06)}
+.nesurf-spot-btn:focus-visible,.nesurf-spot-name:focus-visible,.nesurf-spot-cam:focus-visible{outline:2px solid #91edff;outline-offset:3px}
+.nesurf-spot-num,.nesurf-spot-count{font:800 17px/1 'Barlow',sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.nesurf-spot-count{display:none}
+.nesurf-pin-cam{position:absolute;right:-6px;bottom:-5px;width:20px;height:20px;border-radius:50%;background:#ffc440;border:2px solid #07090c;box-sizing:border-box;display:none;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+.nesurf-spot-row[data-cams] .nesurf-pin-cam,.nesurf-spot-row[data-anycam] .nesurf-pin-cam{display:flex}
+.nesurf-spot-row[data-sel] .nesurf-spot-btn{box-shadow:0 0 0 3px #fff,0 0 0 5px rgba(5,8,11,.6),0 7px 18px rgba(0,0,0,.55)}
+/* a cluster: slightly larger, a halo in the best rating's colour, the count inside */
+.nesurf-spot-row[data-cluster] .nesurf-spot-btn{left:-24px;top:-24px;width:48px;height:48px;box-shadow:0 0 0 2.5px #05080b,0 0 0 6px color-mix(in srgb,var(--tier) 45%,transparent),0 5px 14px rgba(0,0,0,.5)}
+.nesurf-spot-row[data-cluster] .nesurf-spot-num{display:none}
+.nesurf-spot-row[data-cluster] .nesurf-spot-count{display:block}
+.nesurf-spot-row[data-cluster][data-sel] .nesurf-spot-btn{box-shadow:0 0 0 3px #fff,0 0 0 7px color-mix(in srgb,var(--tier) 55%,transparent),0 7px 18px rgba(0,0,0,.55)}
+/* the tags: to the right of the pin, centred on it */
+.nesurf-spot-tags{position:absolute;left:27px;top:0;transform:translateY(-50%);display:flex;align-items:stretch;white-space:nowrap}
+.nesurf-spot-name{display:flex;align-items:center;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.nesurf-spot-label,.nesurf-spot-callout{display:flex;align-items:center;border-radius:5px;white-space:nowrap;color:#fff;background:#07090cf2;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 10px rgba(0,0,0,.45)}
+.nesurf-spot-label{height:22px;padding:0 7px;font:700 12px 'Barlow',sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.nesurf-spot-callout{gap:4px;height:26px;padding:0 9px;font:500 11px 'Barlow',sans-serif}
+.nesurf-spot-callout b{color:var(--tier);letter-spacing:.02em;text-transform:uppercase}
+.nesurf-spot-row[data-sel] .nesurf-spot-label,.nesurf-spot-row[data-sel] .nesurf-spot-callout{background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);color:#06202b;
+  box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(0,0,0,.45)}
+.nesurf-spot-row[data-sel] .nesurf-spot-callout b{color:#06202b}
+/* Webcam chip on a forecast spot's name: same chip, split by a hairline, amber camera + count */
+.nesurf-spot-cam{display:flex;align-items:center;gap:3px;height:22px;margin-left:0;padding:0 8px 0 7px;border:0;border-left:1px solid rgba(255,255,255,.16);border-radius:0 5px 5px 0;
+  background:#07090cf2;box-shadow:inset 0 1px 0 rgba(255,255,255,.12);color:#ffc440;font:700 11px 'Barlow',sans-serif;cursor:pointer}
+.nesurf-spot-cam:hover{background:#15191e}
+.nesurf-spot-cam[aria-pressed=true]{background:#ffc440;color:#1c1204}
+.nesurf-spot-row[data-cams] .nesurf-spot-label,.nesurf-spot-row[data-cams] .nesurf-spot-callout{border-top-right-radius:0;border-bottom-right-radius:0}
+/* touch: the name tags and camera chips reach 44 px tall (the look stays) */
+@media(pointer:coarse){.nesurf-spot-label,.nesurf-spot-callout,.nesurf-spot-cam{position:relative}
+  .nesurf-spot-label::after,.nesurf-spot-callout::after,.nesurf-spot-cam::after{content:'';position:absolute;inset:-11px 0}
+  .nesurf-spot-cam::after{right:-6px}}
+/* Near me: the viewer's position */
+.nesurf-here{width:16px;height:16px;border-radius:50%;background:#3aa0ff;border:2.5px solid #fff;box-sizing:border-box;box-shadow:0 0 0 2px rgba(5,8,11,.5),0 0 0 10px rgba(58,160,255,.22);animation:nesurf-here 2.4s ease-out infinite}
+@keyframes nesurf-here{0%{box-shadow:0 0 0 2px rgba(5,8,11,.5),0 0 0 4px rgba(58,160,255,.35)}100%{box-shadow:0 0 0 2px rgba(5,8,11,.5),0 0 0 18px rgba(58,160,255,0)}}
+@media(prefers-reduced-motion:reduce){.nesurf-here{animation:none}.nesurf-spot-btn{transition:none}}
+/* hover card for the beach markers */
+.nesurf-cam-tip{position:absolute;z-index:7;pointer-events:none;transform:translate(-50%,calc(-100% - 14px));padding:6px 9px;border-radius:9px;white-space:nowrap;
+  font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf0;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.nesurf-cam-tip span{display:block;font-weight:500;font-size:10px;color:#8fa3ae}
+
+/* Radar bar (RadarBar.tsx): bottom centre while the radar is on; play the last 2 hours, scrub, and the colour key */
+.nesurf-radar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;
+  width:min(560px,calc(100% - 260px));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box}
+.nesurf-radar-play{flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:12px;cursor:pointer;color:#06202b;
+  background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);box-shadow:inset 0 1px 0 #fff}
+.nesurf-radar-play:focus-visible,.nesurf-radar-scrub:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-radar-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.nesurf-radar-time{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.nesurf-radar-time b{font-size:13px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.nesurf-radar-time span{font-size:11px;color:#8ea2ad}
+.nesurf-radar-live{color:#5ef0a4!important;font-weight:700}
+.nesurf-radar-scrub{width:100%;height:18px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+.nesurf-radar-scrub::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(127,211,239,.55))}
+.nesurf-radar-scrub::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(127,211,239,.55))}
+.nesurf-radar-scrub::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#f4f8fa;box-shadow:0 1px 5px rgba(0,0,0,.6),0 0 0 2px #030406}
+.nesurf-radar-scrub::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#f4f8fa;box-shadow:0 1px 5px rgba(0,0,0,.6),0 0 0 2px #030406}
+.nesurf-radar-key{flex-shrink:0;display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:600;color:#b8c7d1}
+.nesurf-radar-key span{display:flex;align-items:center;gap:6px}
+.nesurf-radar-key i{display:block;width:34px;height:6px;border-radius:3px}
+.nesurf-radar-key span:last-child i{width:10px;height:10px;border-radius:50%}
+@media(max-width:600px){.nesurf-radar{left:8px;right:8px;width:auto;transform:none;bottom:calc(66px + env(safe-area-inset-bottom));padding:6px 10px 6px 6px;gap:10px}
+  .nesurf-radar-key i{width:22px}}
+@media(pointer:coarse){.nesurf-radar-play{width:44px;height:44px}.nesurf-radar-scrub{height:28px}}/* Snow mode (SnowBar.tsx, MountainsSheet.tsx): the beach pins sit out snow mode; the bar is the radar bar's glass with a second row */
+.nesurf-map[data-swell="off"] .nesurf-spot-row{display:none}
+/* Snow and Radar both on: the radar bar sits above the snow bar */
+.nesurf-map[data-snow][data-radar] .nesurf-radar:not(.nesurf-snow){bottom:calc(122px + env(safe-area-inset-bottom))}
+@media(max-width:600px){.nesurf-map[data-snow][data-radar] .nesurf-radar:not(.nesurf-snow){bottom:calc(150px + env(safe-area-inset-bottom))}}
+.nesurf-snow{flex-direction:column;align-items:stretch;gap:8px;width:min(640px,calc(100% - 260px))}
+.nesurf-snow-top{display:flex;align-items:center;gap:12px}
+.nesurf-snow-empty{font-size:12px;color:#ffd166;font-weight:700;padding:3px 0}
+.nesurf-snow-key{flex-shrink:0;display:flex;align-items:center;gap:0;font-size:9.5px;font-weight:800;color:#dbe7ee}
+.nesurf-snow-key span{display:flex;align-items:center;justify-content:center;width:22px;height:14px;color:#0b1a22}
+.nesurf-snow-key span:first-child{border-radius:3px 0 0 3px}.nesurf-snow-key span:nth-last-child(2){border-radius:0 3px 3px 0}
+.nesurf-snow-key small{margin-left:6px;font-size:10.5px;color:#8ea2ad;font-weight:700}
+.nesurf-snow-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:0 0 0 2px}
+.nesurf-snow-row i{width:1px;height:16px;margin:0 3px;background:rgba(255,255,255,.14)}
+.nesurf-snow-chip{height:26px;padding:0 9px;border-radius:999px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:#d6e8f1;font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}
+.nesurf-snow-chip:hover{background:rgba(255,255,255,.1)}
+.nesurf-snow-chip[aria-pressed=true]{background:rgba(145,237,255,.14);border-color:rgba(145,237,255,.5);color:#91edff}
+.nesurf-snow-chip:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-mtns{position:fixed;left:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(380px,calc(100vw - 20px));height:calc(100dvh - var(--nesurf-top, 107px) - 24px);padding:12px;box-sizing:border-box;display:flex;flex-direction:column}
+.nesurf-mtns .sl{flex:1;min-height:0}
+@media(max-width:600px){.nesurf-snow{width:auto}.nesurf-snow-key{display:none}.nesurf-mtns{left:8px;right:8px;width:auto;height:min(60dvh,calc(100dvh - var(--nesurf-top, 107px) - 90px))}}
+@media(pointer:coarse){.nesurf-snow-chip{height:36px}}
+/* the Mountains list's camera mark (CamMark on a row): amber like the beach cameras, in the row's 32/44 px slot */
+.nesurf-mtns .sl-cam{color:#ffc440;gap:2px;font:800 10px 'Barlow',system-ui,sans-serif}
+.nesurf-mtns .sl-cam:hover{color:#ffd880}
+.nesurf-mtns .sl-cam b{font-size:10px}

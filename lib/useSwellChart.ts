@@ -1,9 +1,11 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {matchingSwellStep,buildPackets,type SwellChart,type SwellPacket,type SwellGrid} from './swellChart';
-export function useSwellChart(base:string,time:string|null,expectedCycle:string|null) {
+import {useEffect,useRef,useState} from 'react';
+import {nearestSwellStep,type SwellChart,type SwellGrid} from './swellChart';
+/** The NOAA GFS-Wave 0.25° chart for the active time. Re-checks the index every minute but only replaces the grid when the frame file changes. */
+export function useSwellChart(base:string,time:string|null,expectedCycle:string|null):{chart:SwellChart|null;error:string|null;loading:boolean}{
   const [refresh,setRefresh]=useState(0);
-  const [result,setResult]=useState<{key:string;chart:SwellChart|null;packets:SwellPacket[];error:string|null}|null>(null);
+  const [result,setResult]=useState<{key:string;chart:SwellChart|null;error:string|null}|null>(null);
+  const last=useRef<SwellChart|null>(null);
   const key=`${base}|${time}|${expectedCycle}`;
   useEffect(()=>{
     const update=()=>{if(!document.hidden)setRefresh(v=>v+1);};
@@ -17,13 +19,19 @@ export function useSwellChart(base:string,time:string|null,expectedCycle:string|
       const read=async(path:string)=>{const r=await fetch(`${root}/${path}`,{cache:'no-cache',signal:AbortSignal.any([ac.signal,AbortSignal.timeout(20000)])});if(!r.ok)throw Error('Offshore NOAA forecast unavailable');return r.json();};
       const index=await read('index.json');
       if(!Number.isFinite(Date.parse(index.cycle))||!Array.isArray(index.steps)||!index.steps.length)throw Error('Invalid NOAA metadata');
-      const step=matchingSwellStep(index,expectedCycle,time);
+      const {step,reference}=nearestSwellStep(index,expectedCycle,time);
       if(!/^\d{10}\/f\d{3}-[a-f0-9]{12}\.json$/.test(step.file))throw Error('Invalid NOAA frame path');
-      const grid:SwellGrid=await read(step.file);
+      const prev=last.current;
+      const grid:SwellGrid=prev&&prev.file===step.file&&prev.cycle===index.cycle?prev.grid:await read(step.file);
       if(grid.resolution!==.25||grid.cells.length!==grid.shape[0]*grid.shape[1]||!grid.cells.every(c=>c===null||(c.length===4&&c.every(Number.isFinite)&&c[0]>=0&&c[1]>0&&c[2]>=0&&c[2]<=360&&c[3]>0)))throw Error('Invalid NOAA grid');
-      if(live)setResult({key,chart:{cycle:index.cycle,stale:Date.now()-Date.parse(index.cycle)>18*3600000,validTime:step.valid_time,grid,imageUrl:`${root}/${step.file.replace('.json','.png')}`},packets:buildPackets(grid),error:null});
-    }catch(e){if(live)setResult({key,chart:null,packets:[],error:e instanceof Error?e.message:'Offshore forecast unavailable'});}})();
+      if(!live)return;
+      const stale=Date.now()-Date.parse(index.cycle)>18*3600000;
+      // the minute re-check usually finds the same frame: keep the same object so nothing downstream re-renders
+      const chart:SwellChart=prev&&grid===prev.grid&&prev.requestedTime===time&&prev.validTime===step.valid_time&&prev.reference===reference&&prev.stale===stale?prev:{cycle:index.cycle,stale,validTime:step.valid_time,requestedTime:time,reference,file:step.file,grid,imageUrl:`${root}/${step.file.replace('.json','.png')}`};
+      last.current=chart;setResult(r=>r&&r.key===key&&r.chart===chart&&!r.error?r:{key,chart,error:null});
+    }catch(e){if(live)setResult({key,chart:null,error:e instanceof Error?e.message:'Offshore forecast unavailable'});}})();
     return()=>{live=false;ac.abort();};
   },[base,time,key,refresh,expectedCycle]);
-  return result?.key===key?result:{chart:null,packets:[],error:null};
+  if(!result)return {chart:null,error:null,loading:!!time&&!!expectedCycle};
+  return {chart:result.key===key?result.chart:null,error:result.key===key?result.error:null,loading:!!time&&!!expectedCycle&&result.key!==key};
 }

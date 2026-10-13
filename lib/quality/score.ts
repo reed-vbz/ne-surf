@@ -47,7 +47,7 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
   if (c.wave_status === "missing") { score = 0; reasons.push("Wave data unavailable"); }
   if (!c.wind) reasons.push("Wind unavailable; quality uncertain");
   if (!c.tide) reasons.push("Tide unavailable; quality uncertain");
-  if (ns.breaker === "spilling" && ns.xi !== null && ns.xi < 0.2) reasons.push("Gentle bottom slope: soft, spilling waves");
+  if (ns.breaker === "spilling" && ns.xi !== null && ns.xi < 0.12) reasons.push("Gentle bottom slope: soft, spilling waves");
   if (ns.breaker === "surging") reasons.push("Steep bottom: surging, no wall");
   if (swell.usable_hs_m < spot.swell.min_height_m) reasons.push("Too small for this spot");
   if (swell.dominant?.shadowed_by) reasons.push(`Swell partly blocked by ${swell.dominant.shadowed_by}`);

@@ -4,7 +4,7 @@ import math
 from datetime import datetime
 from pathlib import Path
 from PIL import Image
-from .common import CACHE_DIR
+from .common import CACHE_DIR, three_hourly
 from .wavefield import SOLVER_VERSION
 from .offshore import DOMAIN, source_fingerprint
 
@@ -27,7 +27,9 @@ def validate(root: Path = CACHE_DIR):
     wi=read('ww3/index.json');wf=read('wavefield/index.json')
     assert wf['cycle']==wi['cycle'] and wf['solver_version']==SOLVER_VERSION
     assert wf.get('domain_version')==DOMAIN['version'] and wf.get('source_hash')==source_fingerprint(), 'stale wavefield geometry'
-    assert {x['valid_time'] for x in wf['steps']} == {x['valid_time'] for x in wi['steps']}, 'incomplete wavefield hours'
+    # WW3 may be hourly to +120 h; the coastal field is built on its 3-hourly ladder (same rule as refresh_forecast.validate_models)
+    ladder={x['valid_time'] for x in three_hourly(wi['steps'],wi['cycle'])}
+    assert ladder <= {x['valid_time'] for x in wf['steps']} <= {x['valid_time'] for x in wi['steps']}, 'incomplete wavefield hours'
     w,s,e,n=wf['bounds'];r=wf['res_deg']
     assert abs(w-DOMAIN['west']) <= r and abs(e-DOMAIN['east']) <= r
     assert abs(s-DOMAIN['south']) <= r and abs(n-DOMAIN['north']) <= r

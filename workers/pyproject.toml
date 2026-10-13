@@ -17,6 +17,7 @@ dependencies = [
     "mapbox-vector-tile>=2.0",
     "shapely>=2.0",
     "contourpy>=1.3",
+    "rasterio>=1.4",      # snow engine: NBM COG windowed reads (1.5 already in the venv)
 ]
 
 [project.optional-dependencies]
@@ -24,7 +25,7 @@ shoreline = ["osmium>=4.3"]
 pinn = ["torch>=2.3", "fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27"]
 
 [tool.setuptools]
-packages = ["nesurf", "pinn"]
+packages = ["nesurf", "nesurf.snow", "pinn"]
 
 [tool.uv]
 package = false

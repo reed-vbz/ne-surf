@@ -24,6 +24,13 @@ export interface Ww3Spots {
   cycle: string; spots: Array<{ id: string; name: string; series: Ww3SpotRecord[] }>;
   buoys?: Array<{ id: string; position: { lat: number; lon: number }; series: Ww3SpotRecord[] }>;
 }
+/** ECMWF WAM 9 km (Open-Meteo, CC BY 4.0) sampled at the same offshore points, written into the run's ecmwf/ folder. Optional. */
+export type EcmwfSpotRecord = Pick<Ww3SpotRecord, "hour" | "valid_time" | "cell" | "hs" | "tp" | "dp"> & { tm?: number | null };
+export interface EcmwfSpots {
+  model: string; provider?: string; attribution?: string; cycle: string; generated_at: string;
+  spots: Array<{ id: string; name?: string; series: EcmwfSpotRecord[] }>;
+  buoys?: Array<{ id: string; position: { lat: number; lon: number }; series: EcmwfSpotRecord[] }>;
+}
 
 export interface HrrrIndex extends GridIndex { model: string; paint_mask?: number[] }
 export interface HrrrStep { hour: number; valid_time: string; fields: { u10: Flat; v10: Flat; gust: Flat } }
@@ -47,9 +54,14 @@ export interface NdbcBuoy {
 }
 export interface NdbcLatest { generated_at: string; buoys: Record<string, NdbcBuoy> }
 
+/** Per-buoy fading correction: multiplies the served spot Hs by factor ** w(lead); only `enabled` when a held-out test improved. */
+export interface CalibrationTaper {
+  factor: number; factor_raw?: number; n_train: number; basis?: "blend" | "gfs" | "mixed"; enabled: boolean; full_h?: number; zero_h?: number;
+  holdout?: { days: number; n: number; raw_mae_m: number; corrected_mae_m: number } | null;
+}
 export interface Calibration {
-  generated_at: string; cycle: string;
-  buoys: Record<string, { n_pairs: number; independent_days?: number; first?: string; last?: string; validated?: boolean; low_confidence: boolean; ratio_hs: number; obs_hs_mean: number; model_hs_mean: number; mae_hs: number; period_bias_s: number | null; dir_bias_deg: number | null }>;
+  generated_at: string; cycle: string; method?: string; taper_method?: string;
+  buoys: Record<string, { n_pairs: number; independent_days?: number; first?: string; last?: string; validated?: boolean; low_confidence: boolean; ratio_hs: number; obs_hs_mean: number; model_hs_mean: number; mae_hs: number; period_bias_s: number | null; dir_bias_deg: number | null; taper?: CalibrationTaper }>;
 }
 export interface BathySpot {
   slope_tan: number | null; slope_r2?: number | null; quality: string; has_bar?: boolean; shore_offset_m?: number; marker_note?: string;
@@ -100,6 +112,12 @@ export async function resolveDataSource(): Promise<{ base: string; revision: str
 export const loadWw3Index = (base = CACHE_BASE) => loadJson<Ww3Index>(`${base}/ww3/index.json`);
 export const loadWw3Step = (file: string, base = CACHE_BASE) => loadJson<Ww3Step>(`${base}/ww3/${file}`);
 export const loadWw3Spots = (base = CACHE_BASE) => loadJson<Ww3Spots>(`${base}/ww3/spots.json`);
+export const loadEcmwfSpots = (base = CACHE_BASE) => loadJson<EcmwfSpots>(`${base}/ecmwf/spots.json`);
+/** The ECMWF companion is used only when well formed and from a run within 12 h of the GFS cycle it is blended with; else null (GFS-Wave only). */
+export function acceptEcmwf(es: EcmwfSpots | null | undefined, gfsCycle: string): EcmwfSpots | null {
+  const dt = Date.parse(es?.cycle ?? "") - Date.parse(gfsCycle);
+  return es && Array.isArray(es.spots) && Number.isFinite(dt) && Math.abs(dt) <= 12 * 3_600_000 ? es : null;
+}
 export const loadHrrrIndex = (base = CACHE_BASE) => loadJson<HrrrIndex>(`${base}/hrrr/index.json`);
 export const loadHrrrStep = (file: string, base = CACHE_BASE) => loadJson<HrrrStep>(`${base}/hrrr/${file}`);
 export const loadHrrrSpots = (base = CACHE_BASE) => loadJson<HrrrSpots>(`${base}/hrrr/spots.json`);

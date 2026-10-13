@@ -1,6 +1,6 @@
 {
   "towns": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson",
-  "borders": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_1_states_provinces_lines.geojson",
+  "borders": "OpenStreetMap boundary ways of every admin_level 4 relation in the region (incl. the US-Canada line), via Overpass; built by workers/nesurf/build_borders.py. \u00a9 OpenStreetMap contributors, ODbL 1.0. Replaced Natural Earth ne_10m_admin_1_states_provinces_lines (up to ~1 km off at zoom 10) on 2026-09-29.",
   "license": "Natural Earth public domain",
   "elevation": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer",
   "contours": "USGS Preset 10ft Contour Interval; zoom 13+",

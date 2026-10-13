@@ -1,24 +1,35 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
+import { PALETTES } from "@/components/map/swellChartLook";
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import OverviewScreen, { type ScreenModel } from "@/components/screen/OverviewScreen";
+import OverviewScreen, { Legend, type ScreenModel } from "@/components/screen/OverviewScreen";
 import ChartPanel from "@/components/screen/ChartPanel";
-import ForecastDrawer, { type DayRow } from "@/components/screen/ForecastDrawer";
+import ForecastDrawer, { type DayRow, type DrawerTab } from "@/components/screen/ForecastDrawer";
+import DayCards, { type TideEvent, type WaterTemp } from "@/components/screen/DayCards";
+import SpotList, { type SpotRow } from "@/components/screen/SpotList";
+import { useWebcams } from "@/lib/useWebcams";
+import { groupCams } from "@/lib/webcams";
+import type { BuoyTrace } from "@/components/screen/SwellTimeline";
 import SpectraGraph from "@/components/screen/SpectraGraph";
 import PolarRadar from "@/components/screen/PolarRadar";
 import type { WindLabel } from "@/components/screen/WaveAvatar";
 import type { MapBuoy, MapHover, MapSpot } from "@/components/map/MarineMap";
 import { atTime, buoyFresh, validStep, loadHrrrStep, loadWw3Step, type GridIndex, type HrrrStep, type Ww3Step } from "@/lib/cache";
-import { byDay, dayKeyOf, forecastFor, representativePoint, type ForecastPoint } from "@/lib/forecast";
-import { hourlySeries, tideDay, type HourPoint } from "@/lib/hourly";
-import { loadWavefieldImage, loadWavefieldIndex, type Wavefield, type WavefieldIndex } from "@/lib/wavefield";
-import { TIER, tierFor, WIND_ALIGN } from "@/lib/colors";
+import { EcmwfCredit } from "@/components/spots/SpotPanel";
+import { taperKey } from "@/lib/conditions";
+import { byDay, correctionBuoys, dayKeyOf, forecastFor, isDaylight, representativePoint, usesEcmwf, type ForecastPoint } from "@/lib/forecast";
+import { hourlySeries, pickHour, localHourUtc, tideDay, type HourPoint } from "@/lib/hourly";
+import { M_TO_FT, timelineDays, timelineHours } from "@/lib/timeline";
+import { kmBetween, useLiveBuoys } from "@/lib/useLiveBuoys";
+import { loadWavefieldImage, loadWavefieldIndex, stepTimeScale, type Wavefield, type WavefieldIndex } from "@/lib/wavefield";
+import { TIER, TIER_WORD, tierFor, WIND_ALIGN } from "@/lib/colors";
 import { bilinearField, windVectorField } from "@/lib/overlays";
-import { faceLabel, forecastTime } from "@/lib/display";
-import { BAND_LABEL } from "@/lib/quality/score";
+import { faceLabel, forecastTime, heightLabel, tempLabel } from "@/lib/display";
+import { setUnit, useUnit } from "@/lib/units";
+import { toggleStar, useStars } from "@/lib/stars";
 import { assessWind } from "@/lib/quality";
-import { OCEAN_BBOX, REGION_BBOX, inRegion, loadDepth, loadRibbon, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import { OCEAN_BBOX, inRegion, loadDepth, loadRibbon, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import { SPOTS } from "@/lib/spots";
 import type { FlowField } from "@/lib/streamlines";
 import { useForecastData } from "@/lib/useForecastData";
@@ -29,7 +40,8 @@ const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE"
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"]; // "Tue, Sept 22" as in ui-reference
 const NY = "America/New_York";
 const parts = (iso: string) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "short", month: "numeric", day: "numeric" }).formatToParts(new Date(iso)); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return { wd: g("weekday"), mo: Number(g("month")), day: Number(g("day")) }; };
-const shortName = (n: string) => n.split(" (")[0].replace(/ Beach$/i, "").toUpperCase();
+const spotTitle = (n: string) => n.split(" (")[0].replace(/ Beach$/i, "");   // "Plaice Cove (NH)" -> "Plaice Cove"
+const shortName = (n: string) => spotTitle(n).toUpperCase();
 /** Layer 4 spot set: Reed's consolidated regional dataset (2026-09-22), by id in data/spots.json */
 const REGION_SPOT_IDS = ["salisbury-ma", "seabrook-nh", "hampton-beach-nh", "the-wall-nh", "plaice-cove-nh", "jenness-nh", "rye-rocks-nh", "wallis-sands-nh", "long-sands-me", "ogunquit-me", "wells-me", "goochs-me", "fortunes-rocks-me", "higgins-me"];
 const REGION_SPOTS = SPOTS.filter((s) => REGION_SPOT_IDS.includes(s.id) && inRegion(s.location.lat, s.location.lon));
@@ -52,44 +64,93 @@ function partitionFlow(ww3: { index: GridIndex; step: Ww3Step }, dirKeys: string
 }
 
 const readTheme = () => { try { return localStorage.getItem("ne-surf-theme") === "contrast" ? "contrast" : "standard"; } catch { return "standard"; } };
+/** Swell chart colours: ?palette= wins, else the viewer's last pick, else the default ramp. */
+// "classic" is no longer offered: anyone who had it picked gets its replacement
+const readPalette = () => { try { const q = new URLSearchParams(window.location.search).get("palette") ?? localStorage.getItem("ne-surf-palette"); return q === "classic" ? "bands" : q && q in PALETTES ? q : "forecast"; } catch { return "forecast"; } };
+const subscribePalette = (fn: () => void) => { window.addEventListener("ne-surf-palette", fn); return () => window.removeEventListener("ne-surf-palette", fn); };
 const subscribeTheme = (cb: () => void) => { window.addEventListener("storage", cb); window.addEventListener("ne-surf-theme", cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener("ne-surf-theme", cb); }; };
 function PageInner() {
   const data = useForecastData();
   const router = useRouter();
-  const refMode = useSearchParams().get("ref") === "1";   // pixel-diff hook: reference chrome content over the live map
+  const params = useSearchParams();
+  const refMode = params.get("ref") === "1";   // pixel-diff hook: reference chrome content over the live map
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "standard");
-  const [dayIdx, setDayIdx] = useState(0);
+  const unit = useUnit();
+  const stars = useStars();
+  // a shared link: ?spot= (a mapped break), ?day= (YYYY-MM-DD) and ?t= (an hour, ISO) seed the view
+  const urlSpot = useMemo(() => { const s = refMode ? null : params.get("spot"); return s && REGION_SPOTS.some((x) => x.id === s) ? s : null; }, [params, refMode]);
+  const urlCams = useMemo(() => (!refMode && params.get("cams") === "1" ? urlSpot : null), [params, refMode, urlSpot]);   // the spot page's camera mark: open the break's webcams
+  const urlT = useMemo(() => { const t = refMode ? null : params.get("t"); const ms = t ? Date.parse(t) : NaN; return Number.isFinite(ms) ? ms : null; }, [params, refMode]);
+  const urlDay = useMemo(() => (refMode ? null : params.get("day")) ?? (urlT != null ? dayKeyOf(urlT) : null), [params, refMode, urlT]);
+  const [dayPick, setDayPick] = useState<number | null>(null);
+  // the drawer: one surface, three tabs (24-Hour, 7-Day, Charts). "Spot forecast" opens the last forecast tab, "Charts" the charts.
   const [drawerPref, setDrawerPref] = useState<boolean | null>(null);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("hourly");
+  const lastForecastTab = useRef<DrawerTab>("hourly");
   const drawerOpen = !refMode && (drawerPref ?? false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const chartsOpen = drawerOpen && drawerTab === "charts", forecastOpen = drawerOpen && drawerTab !== "charts";
+  const onTab = (t: DrawerTab) => { setDrawerTab(t); if (t !== "charts") lastForecastTab.current = t; setDrawerPref(true); };
+  const onForecast = () => { if (forecastOpen) setDrawerPref(false); else { setDrawerTab(lastForecastTab.current); setDrawerPref(true); } };
+  const onCharts = () => { if (chartsOpen) setDrawerPref(false); else { setDrawerTab("charts"); setDrawerPref(true); } };
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const say = (text: string) => setToast({ id: Date.now(), text });
+  // Near me: the browser's position, for the blue dot, the map's framing and the list's distances
+  const [here, setHere] = useState<{ lat: number; lon: number; key: number } | null>(null);
+  const hereKey = useRef(0);
+  const locate = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) { say("This browser cannot share your location"); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => setHere({ lat: p.coords.latitude, lon: p.coords.longitude, key: ++hereKey.current }),
+      () => say("Location unavailable. Allow it in the browser to sort by distance."),
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+  };
+  const [selected, setSelected] = useState<string | null>(urlSpot);
   const [hover, setHover] = useState<MapHover | null>(null);
-  const [activeTime, setActiveTime] = useState<number | null>(null);
-  const [flyTo, setFlyTo] = useState<{ lon: number; lat: number; key: number } | null>(null);
+  const palette = useSyncExternalStore(subscribePalette, readPalette, () => "forecast");   // the server renders the default; the pick applies after hydration
+  const [activeTime, setActiveTime] = useState<number | null>(urlT);
+  const flyKey = useRef(urlSpot ? 1 : 0);   // key 1 is the shared link's first framing
+  const [flyTo, setFlyTo] = useState<{ lon: number; lat: number; key: number } | null>(() => { const s = urlSpot ? REGION_SPOTS.find((x) => x.id === urlSpot) : null; return s ? { lon: s.location.lon, lat: s.location.lat, key: 1 } : null; });
   const [ww3StepData, setWw3Step] = useState<Ww3Step | null>(null);
   const [hrrrStepData, setHrrrStep] = useState<HrrrStep | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [depth, setDepth] = useState<DepthGrid | null>(null);
   const [wfIndex, setWfIndex] = useState<WavefieldIndex | null>(null);
+  const [wfAbsent, setWfAbsent] = useState(false);   // this run was published without the coastal field (its solver failed)
   const [wavefieldData, setWavefield] = useState<Wavefield | null>(null);
   const [wavefieldFor, setWavefieldFor] = useState<string | null>(null);
   const [ribbon, setRibbon] = useState<RibbonFeature[]>([]);
   const [openedAt] = useState(() => Date.now());
   const todayKey = dayKeyOf(data.checkedAt || openedAt);
-  const flyKey = useRef(0);
 
   useEffect(() => { loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, []);
 
   useEffect(() => {
     let live = true;
-    loadWavefieldIndex(data.base).then((index) => { if (live) setWfIndex(index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 && index.domain_version === OCEAN_BBOX.version ? index : null); });
+    loadWavefieldIndex(data.base).then((index) => {
+      if (!live) return;
+      const next = index && index.cycle === data.ww3?.index.cycle && index.solver_version === 3 && index.domain_version === OCEAN_BBOX.version ? index : null;
+      setWfAbsent(!next);
+      // re-checked every minute: an unchanged index keeps its object, else the field images reload and re-upload each time
+      setWfIndex((prev) => (next && prev && prev.cycle === next.cycle && prev.source_hash === next.source_hash ? prev : next));
+    });
     return () => { live = false; };
   }, [data.base, data.ww3?.index.cycle, data.checkedAt]);
 
+  // calKey: which buoys' corrections are live at this poll (taperKey at checkedAt). A kept calibration object does not change when a
+  // buoy goes quiet, so without it the memoised heights would keep that buoy's correction while the disclosure had dropped it.
+  const calKey = taperKey(data.cal, data.checkedAt);
   const forecasts = useMemo(() => REGION_SPOTS.map((spot) => {
     const points = forecastFor(spot, data);
-    return { spot, points, grouped: byDay(points) };
-  }), [data.ww3, data.hrrr, data.tides, data.cal, data.bathy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const days = useMemo(() => (forecasts[0]?.grouped ?? []).filter((d) => d.day >= todayKey).slice(0, 8).map((d) => { const x = parts(d.best.valid_time); return { key: d.day, name: x.wd, label: `${x.wd}, ${MONTHS[x.mo - 1]} ${x.day}` }; }), [forecasts, todayKey]);
+    return { spot, points, grouped: byDay(points, spot.location) };
+  }), [data.ww3, data.hrrr, data.ecmwf, data.tides, data.cal, data.bathy, calKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the disclosure is read off these heights, so it can never disagree with them (basis, first-listed buoy, liveness, cycle)
+  const blended = useMemo(() => forecasts.some((f) => usesEcmwf(f.points)), [forecasts]);
+  const liveTaper = useMemo(() => correctionBuoys(forecasts.flatMap((f) => f.points)), [forecasts]);
+  const days = useMemo(() => (forecasts[0]?.grouped ?? []).filter((d) => d.day >= todayKey && d.points.some((p) => isDaylight(Date.parse(p.valid_time), forecasts[0].spot.location))).slice(0, 7).map((d) => { const x = parts(d.best.valid_time); return { key: d.day, name: x.wd, label: `${x.wd}, ${MONTHS[x.mo - 1]} ${x.day}` }; }), [forecasts, todayKey]);
+  // the chosen day: the viewer's pick, else the shared link's day once the days exist, else today
+  const urlDayIdx = useMemo(() => (urlDay ? days.findIndex((d) => d.key === urlDay) : -1), [days, urlDay]);
+  const dayIdx = dayPick ?? (urlDayIdx >= 0 ? urlDayIdx : 0);
+  const setDayIdx = (i: number) => setDayPick(i);
   const day = days[dayIdx]?.key;
 
   const daily = useMemo(() => forecasts.map(({ spot, points, grouped }) => ({ spot, points, grouped, best: grouped.find((x) => x.day === day)?.best ?? null, rep: day ? representativePoint(points, day, todayKey) : null })).filter((x) => x.best), [forecasts, day, todayKey]);
@@ -104,9 +165,12 @@ function PageInner() {
   const mapTime = hoverIso ?? daily[0]?.rep?.valid_time ?? null;
   const gridKey = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|${mapTime}`;
   const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|${mapTime}`;
-  const ww3Step = loadedFor === gridKey ? ww3StepData : null;
-  const hrrrStep = loadedFor === gridKey ? hrrrStepData : null;
-  const wavefield = wavefieldFor === fieldKey ? wavefieldData : null;
+  // While the next hour loads, keep drawing the last loaded one from the SAME run (its own valid time labels it), so
+  // scrubbing the hourly graph never blanks the map; a different run or grid shows nothing until its step arrives.
+  const runPrefix = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|`, fieldPrefix = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|`;
+  const ww3Step = loadedFor?.startsWith(runPrefix) ? ww3StepData : null;
+  const hrrrStep = loadedFor?.startsWith(runPrefix) ? hrrrStepData : null;
+  const wavefield = wavefieldFor?.startsWith(fieldPrefix) ? wavefieldData : null;
   useEffect(() => {
     if (!data.ww3 || !mapTime) return;
     let live = true;
@@ -126,7 +190,7 @@ function PageInner() {
       const valid = image && image.height === wfIndex.shape[0] && image.width === wfIndex.shape[1]
         && (!wfIndex.encoding.geometry || (geometry && geometry.width === image.width && geometry.height === image.height));
       if (!valid) { image?.close(); geometry?.close(); setWavefield(null); }
-      else setWavefield({ image, geometry, bounds: wfIndex.bounds, omega: st.omega, tScale: wfIndex.encoding.t_scale_s, hMax: wfIndex.encoding.h_max_m, step: st });
+      else setWavefield({ image, geometry, bounds: wfIndex.bounds, omega: st.omega, tScale: stepTimeScale(wfIndex, st), hMax: wfIndex.encoding.h_max_m, step: st });
       setWavefieldFor(fieldKey);
     });
     return () => { live = false; };
@@ -137,14 +201,30 @@ function PageInner() {
   const wind = useMemo<FlowField | null>(() => data.hrrr && hrrrStep ? windVectorField({ index: data.hrrr.index, step: hrrrStep }) : data.ww3 && ww3Step ? windVectorField({ index: data.ww3.index, step: ww3Step }) : null, [data.hrrr, data.ww3, hrrrStep, ww3Step]);
   // L1: groundswell = the primary WW3 swell partition (whole-spectrum peak where no partition), wind waves = the WW3 wind-sea partition (HRRR wind where absent)
   const swell = useMemo<FlowField | null>(() => (data.ww3 && ww3Step ? partitionFlow({ index: data.ww3.index, step: ww3Step }, ["swell1_dp", "dp"], ["swell1_hs", "hs"]) : null), [data.ww3, ww3Step]);
+  // every WW3 partition of the active step, for the map's dominant-train swell flow
+  const regionalWaves = useMemo(() => (data.ww3 && ww3Step ? { lat: data.ww3.index.lat, lon: data.ww3.index.lon, fields: ww3Step.fields } : null), [data.ww3, ww3Step]);
   const windWaves = useMemo<FlowField | null>(() => (data.ww3 && ww3Step && ww3Step.fields.wind_dp ? partitionFlow({ index: data.ww3.index, step: ww3Step }, ["wind_dp"], ["wind_hs"]) : null), [data.ww3, ww3Step]);
 
   const spots: MapSpot[] = useMemo(() => daily.flatMap(({ spot, points }) => { const b = mapTime ? atTime(points, mapTime, 1) : null; if (!b) return []; const d = b.result.dominant; const body = calloutFor(b);
     return { id: spot.id, name: spot.name, state: spot.state, lat: spot.location.lat, lon: spot.location.lon, tier: tierFor(b.result.score), score: b.result.score, face_ft: b.result.face_ft,
       tp: d?.tp ?? null, dp: d?.dp ?? null, hs_m: b.result.usable_hs_m, windKts: b.cond.wind?.speed_kts ?? null, windFrom: b.cond.wind?.dir_from_deg ?? null,
       callout: body && (top2.has(spot.id) || selected === spot.id) ? body : undefined }; }), [daily, selected, mapTime]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const buoys: MapBuoy[] = useMemo(() => (data.ww3?.spots.buoys ?? []).filter((b) => inRegion(b.position.lat, b.position.lon) || (b.position.lat > REGION_BBOX.south - 0.3 && b.position.lat < REGION_BBOX.north + 0.3 && b.position.lon > REGION_BBOX.west - 0.3 && b.position.lon < REGION_BBOX.east + 0.3)).map((b) => { const o = data.ndbc?.buoys[b.id]; const ok = buoyFresh(o);
-    return { id: b.id, lat: b.position.lat, lon: b.position.lon, ok, label: ok ? `Buoy ${b.id} · ${(o!.wvht_m! * 3.28).toFixed(1)} ft @ ${o!.dpd_s ?? "–"} s${o!.wspd_ms != null ? ` · wind ${Math.round(o!.wspd_ms * 1.944)} kt` : ""}` : `Buoy ${b.id} · stale or unavailable` }; }), [data.ww3, data.ndbc]);
+  // Live ocean buoys (NDBC + CDIP + NERACOOS via /api/buoys) across the whole map; the hourly cached NDBC snapshot of the
+  // six calibration buoys is the fallback when the live route is unreachable.
+  const liveBuoys = useLiveBuoys();
+  const buoys: MapBuoy[] = useMemo(() => {
+    // age from the observation's own time against the page clock (the route's age_min is frozen when the CDN cached it)
+    const clock = data.checkedAt || openedAt;
+    const ago = (iso: string | undefined) => { if (!iso) return ""; const min = Math.max(0, Math.round((clock - Date.parse(iso)) / 60_000)); return min < 60 ? ` · ${min} min ago` : ` · ${Math.floor(min / 60)} h ${min % 60} min ago`; };
+    if (liveBuoys?.stations.length) return liveBuoys.stations.filter((st) => st.latest?.hs_m != null || st.status !== "offline").map((st) => {
+      const o = st.latest, ok = st.status === "ok" && o?.hs_m != null;
+      const waves = o?.hs_m != null ? `${(o.hs_m * M_TO_FT).toFixed(1)} ft${o.tp_s != null ? ` @ ${o.tp_s.toFixed(o.tp_whole ? 0 : 1)} s` : ""}${o.dir_deg != null ? ` from ${compass(o.dir_deg)}` : ""}` : "no wave data";
+      const wind = o?.wspd_ms != null ? ` · wind ${Math.round(o.wspd_ms * 1.943844)} kt${o.wdir_deg != null ? ` ${compass(o.wdir_deg)}` : ""}` : "";
+      return { id: st.id, lat: st.lat, lon: st.lon, ok, label: `${st.name} (${st.id}, ${st.source.toUpperCase()}) · ${waves}${wind}${ago(o?.t)}${st.status === "stale" ? " · STALE" : ""}` };
+    });
+    return (data.ww3?.spots.buoys ?? []).map((b) => { const o = data.ndbc?.buoys[b.id]; const ok = !!o && buoyFresh(o, data.checkedAt) && o.wvht_m != null;
+      return { id: b.id, lat: b.position.lat, lon: b.position.lon, ok, label: ok ? `Buoy ${b.id} · ${(o!.wvht_m! * M_TO_FT).toFixed(1)} ft @ ${o!.dpd_s ?? "–"} s${o!.wspd_ms != null ? ` · wind ${Math.round(o!.wspd_ms * 1.943844)} kt` : ""}` : `Buoy ${b.id} · stale or unavailable` }; });
+  }, [liveBuoys, data.ww3, data.ndbc, data.checkedAt, openedAt]);
 
   const hotTier = hot ? tierFor(hot.best!.result.score) : "poor";
 
@@ -158,64 +238,181 @@ function PageInner() {
     const b = (cands.length ? cands : data.ww3.spots.buoys ?? []).map((b) => ({ b, d: Math.hypot(b.position.lat - focus.spot.location.lat, (b.position.lon - focus.spot.location.lon) * 0.73) })).sort((a, c) => a.d - c.d)[0]?.b;
     return b ? { id: b.id, obs: data.ndbc?.buoys[b.id] ?? null } : null; }, [focus, data.ww3, data.ndbc]);
   const windAt = (h: HourPoint): WindLabel => (focus && h.windKts != null && h.windFrom != null ? assessWind(focus.spot, { speed_kts: h.windKts, dir_from_deg: h.windFrom }).label : "unknown");
+  const curHour = pickHour(hours, activeTime, mapTime ? Date.parse(mapTime) : null);
 
   const dayRows: DayRow[] = focus ? focus.grouped.filter((d) => d.day >= todayKey).slice(0, 7).map((d, i) => { const x = parts(d.best.valid_time); const b = d.best; const w = b.cond.wind ? assessWind(focus.spot, b.cond.wind) : null;
-    return { key: d.day, label: `${x.wd} ${x.day}`, tier: tierFor(b.result.score), range: faceLabel(b.result.face_ft), period: b.result.dominant ? `@ ${b.result.dominant.tp.toFixed(0)} s ${compass(b.result.dominant.dp)}` : "",
+    return { key: d.day, label: `${x.wd} ${x.day}`, tier: tierFor(b.result.score), range: faceLabel(b.result.face_ft, unit), period: b.result.dominant ? `@ ${b.result.dominant.tp.toFixed(0)} s ${compass(b.result.dominant.dp)}` : "",
       wind: b.cond.wind ? `${compass(b.cond.wind.dir_from_deg)} ${Math.round(b.cond.wind.speed_kts)} kt${w ? ` · ${w.label}` : ""}` : "wind n/a", active: i === dayIdx }; }) : [];
   const tide = useMemo(() => tideDay(focus ? data.tides[focus.spot.tide.station_id] ?? null : null, day ?? ""), [focus, data.tides, day]);
 
-  // the header's 7-day row: the region's best break per day
-  const dayBest = useMemo(() => days.map((d) => forecasts.map(({ grouped }) => grouped.find((x) => x.day === d.key)?.best ?? null).reduce<ForecastPoint | null>((b, p) => (p && (!b || p.result.score > b.result.score) ? p : b), null)), [days, forecasts]);
+  // Hourly graph (header): the focus break's whole forecast, hour by hour, with its buoy's live observations
+  const nativeTimes = useMemo(() => new Set((data.ww3?.index.steps ?? []).map((s) => Date.parse(s.valid_time))), [data.ww3]);
+  const tlFrom = days[0] ? localHourUtc(days[0].key, 0) : -Infinity;
+  const tlHours = useMemo(() => (focus ? timelineHours(focus.spot, focus.points, nativeTimes, tlFrom) : []), [focus, nativeTimes, tlFrom]);
+  const tlDays = useMemo(() => timelineDays(tlHours, days.map((d) => d.key), focus?.spot.location), [tlHours, days, focus]);
+  const buoyTrace = useMemo<BuoyTrace | null>(() => {
+    if (!focus || !liveBuoys) return null;
+    const live = liveBuoys.stations.filter((st) => st.history.some((o) => o.hs_m != null));
+    // the break's curated buoys first (data/spots.json, in order), else the nearest live one within 60 km
+    const st = focus.spot.buoys.map((id) => live.find((x) => x.id === id)).find(Boolean)
+      ?? live.map((x) => ({ x, d: kmBetween(focus.spot.location, x) })).sort((a, b) => a.d - b.d).find((c) => c.d < 60)?.x;
+    if (!st) return null;
+    return { id: st.id, name: st.name, km: kmBetween(focus.spot.location, st),
+      obs: st.history.filter((o) => o.hs_m != null).map((o) => ({ t: Date.parse(o.t), hsFt: o.hs_m! * M_TO_FT, tp: o.tp_s, dir: o.dir_deg })) };
+  }, [focus, liveBuoys]);
+  const pickTime = (t: number) => { const i = days.findIndex((d) => d.key === dayKeyOf(t)); if (i >= 0 && i !== dayIdx) setDayIdx(i); setActiveTime(t); };
+  // the address carries the break, the day and the hour, so any view can be shared or bookmarked
+  const focusId = focus?.spot.id ?? null;
+  useEffect(() => {
+    if (refMode || !days.length) return;
+    const id = window.setTimeout(() => {
+      try {
+        const u = new URL(window.location.href);
+        if (focusId && selected) u.searchParams.set("spot", focusId); else u.searchParams.delete("spot");
+        if (day) u.searchParams.set("day", day); else u.searchParams.delete("day");
+        if (activeTime != null) u.searchParams.set("t", new Date(activeTime).toISOString().replace(".000", "")); else u.searchParams.delete("t");
+        window.history.replaceState(null, "", u);
+      } catch { /* convenience only */ }
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [focusId, selected, day, activeTime, refMode, days.length]);
+  const share = async () => {
+    const url = window.location.href, title = focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "NE Surf";
+    try {
+      if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
+    } catch (e) { if ((e as Error)?.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(url); say("Link copied"); } catch { say("Could not copy the link"); }
+  };
+  const starred = !!focus && stars.includes(focus.spot.id);
+  const onStar = () => { if (!focus) return; toggleStar(focus.spot.id); say(starred ? `Unstarred ${spotTitle(focus.spot.name)}` : `Starred ${spotTitle(focus.spot.name)}`); };
+  // webcams per break (the map's own attach rule: a camera within 1.2 km), for the camera mark beside every break name
+  const cams = useWebcams();
+  const camCount = useMemo(() => { const n = new Map<string, number>(); for (const g of groupCams(cams, spots)) if (g.spotId) n.set(g.spotId, g.cams.length); return n; }, [cams, spots]);
+  const focusCams = focus ? camCount.get(focus.spot.id) ?? 0 : 0;
+  const openCams = () => { if (focus) window.dispatchEvent(new CustomEvent("nesurf-open-cams", { detail: { spotId: focus.spot.id } })); };
+  const starredSpots = useMemo(() => stars.map((id) => SPOTS.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s).map((s) => ({ id: s.id, name: s.name, cams: camCount.get(s.id) ?? 0 })), [stars, camCount]);
+  const starSpot = (id: string) => { const s = SPOTS.find((x) => x.id === id); toggleStar(id); if (s) say(stars.includes(id) ? `Unstarred ${spotTitle(s.name)}` : `Starred ${spotTitle(s.name)}`); };
+  const spotRows: SpotRow[] = useMemo(() => spots.map((s) => ({ id: s.id, name: s.name, state: s.state, tier: s.tier, score: s.score, faceFt: s.face_ft, cams: camCount.get(s.id) ?? 0, starred: stars.includes(s.id), km: here ? kmBetween(here, s) : null })), [spots, camCount, stars, here]);
+  const spotList = !refMode && spots.length ? <SpotList rows={spotRows} unit={unit} selectedId={selected} located={!!here} onPick={go} onStar={starSpot} onNearMe={locate} /> : null;
+  // the break's tide station's highs and lows across the forecast, and the water temperature its buoy last reported
+  const tideEvents = useMemo<TideEvent[]>(() => { const st = focus ? data.tides[focus.spot.tide.station_id] ?? null : null;
+    return (st?.hilo ?? []).map((e) => ({ t: Date.parse(e.t), ft: e.v * M_TO_FT, type: e.type })).filter((e) => Number.isFinite(e.t) && e.t >= tlFrom); }, [focus, data.tides, tlFrom]);
+  const water = useMemo<WaterTemp | null>(() => {
+    const st = buoyTrace ? liveBuoys?.stations.find((s) => s.id === buoyTrace.id) : null;
+    const fromLive = st?.latest?.wtmp_c != null ? { c: st.latest.wtmp_c, id: st.id, at: st.latest.t ? Date.parse(st.latest.t) : null } : null;
+    const fromNdbc = nearestBuoy?.obs?.wtmp_c != null ? { c: nearestBuoy.obs.wtmp_c, id: nearestBuoy.id, at: nearestBuoy.obs.obs_time ? Date.parse(nearestBuoy.obs.obs_time) : null } : null;
+    const w = fromLive ?? fromNdbc; return w ? { tempF: w.c * 9 / 5 + 32, buoyId: w.id, at: w.at } : null; }, [buoyTrace, liveBuoys, nearestBuoy]);
+  const timeline = !refMode && focus ? <DayCards spotId={focus.spot.id} spotName={spotTitle(focus.spot.name)}
+    hours={tlHours} days={tlDays} selectedDay={tlDays.findIndex((d) => d.key === day)} activeTime={activeTime ?? (mapTime ? Date.parse(mapTime) : null)}
+    now={data.checkedAt || openedAt} buoy={buoyTrace} tides={tideEvents} water={water} unit={unit} starred={starred} onStar={onStar} onShare={share}
+    stars={starredSpots} onPickSpot={go} onPickTime={pickTime}
+    onPickDay={(i) => { const k = days.findIndex((d) => d.key === tlDays[i]?.key); if (k >= 0) { setDayIdx(k); setActiveTime(null); } }} /> : undefined;
+  // "right now" beside the day cards (in place of the week strip): water, wind and tide at the map's hour
+  const nowLines = useMemo(() => {
+    if (!focus) return [];
+    const out: Array<{ k: string; v: string; c?: string }> = [];
+    if (water) out.push({ k: "Water", v: `${tempLabel(water.tempF, unit)} · buoy ${water.buoyId}`, c: "#7fd3ef" });
+    if (curHour?.windKts != null && curHour.windFrom != null) { const w = windAt(curHour); out.push({ k: "Wind", v: `${Math.round(curHour.windKts)} kt ${compass(curHour.windFrom)}${w === "unknown" ? "" : ` ${w}`}`, c: WIND_ALIGN[w === "offshore" || w === "cross-off" || w === "glassy" ? "offshore" : w === "cross" ? "cross" : w === "cross-on" || w === "onshore" ? "onshore" : "light"] }); }
+    const tAt = activeTime ?? (mapTime ? Date.parse(mapTime) : null);
+    if (tAt != null && tide.series.length) {
+      const near = tide.series.reduce((b, s) => (Math.abs(s.t - tAt) < Math.abs(b.t - tAt) ? s : b));
+      const next = tide.hilo.find((x) => x.t > tAt);
+      out.push({ k: "Tide", v: `${heightLabel(near.v * M_TO_FT, unit)}${next ? ` · ${next.type === "H" ? "high" : "low"} at ${new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" }).format(new Date(next.t))}` : ""}`, c: "#9fcbe0" });
+    }
+    return out;
+  }, [focus, water, curHour, activeTime, mapTime, tide, unit]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the header's days and readout follow the SAME break as the Forecast tool (the selected break, else the day's best), with the
+  // tool's own numbers, so the widget and the drawer always agree
+  const focusDays = useMemo(() => days.map((d) => focus?.grouped.find((x) => x.day === d.key)?.best ?? null), [days, focus]);
   const model: ScreenModel = {
     dateLabel: days[dayIdx]?.label ?? "",
-    days: (days.length ? days : Array.from({ length: 7 }, (_, i) => ({ key: String(i), name: "", label: "" }))).map((d, i) => { const b = dayBest[i];
-      return { name: d.name, filled: i <= dayIdx, active: i === dayIdx, range: b ? faceLabel(b.result.face_ft) : "—",
-        meta: b ? `${b.result.dominant ? `${b.result.dominant.tp.toFixed(0)} s` : ""}${b.cond.wind ? ` · ${compass(b.cond.wind.dir_from_deg)}` : ""}` : "", tierColor: b ? TIER[tierFor(b.result.score)] : "#2c3f49" }; }),
+    days: (days.length ? days : Array.from({ length: 7 }, (_, i) => ({ key: String(i), name: "", label: "" }))).map((d, i) => { const b = focusDays[i];
+      return { name: d.name, filled: i <= dayIdx, active: i === dayIdx, range: b ? faceLabel(b.result.face_ft, unit) : "—", ft: b ? b.result.face_ft : null,
+        tp: b?.result.dominant?.tp ?? null, dp: b?.result.dominant?.dp ?? null, rating: b ? TIER_WORD[tierFor(b.result.score)] : "",
+        meta: b?.result.dominant ? `${b.result.dominant.tp.toFixed(0)} s ${compass(b.result.dominant.dp)} swell` : "" /* swell period + direction (was: the wind's direction) */, tierColor: b ? TIER[tierFor(b.result.score)] : "#2c3f49" }; }),
+    spot: focus ? { name: focus.spot.name.split(" (")[0], size: curHour ? faceLabel(curHour.faceFt, unit) : "—", faceFt: curHour?.faceFt ?? null,
+      meta: curHour?.tp != null && curHour.dp != null ? `${curHour.tp.toFixed(0)} s ${compass(curHour.dp)} swell` : "", tierColor: curHour ? TIER[curHour.tier] : "#2c3f49",
+      rating: curHour ? TIER_WORD[curHour.tier] : "", time: curHour ? hourWord(curHour.t) : "", starred, cams: focusCams, now: nowLines } : undefined,
     selectedIndex: dayIdx,
-    knobFraction: activeTime !== null ? (hours.findIndex((h) => h.t === activeTime) / Math.max(1, hours.length - 1)) : undefined,
     callouts: [],   // callouts are anchored to pins by the map layer
     hotspot: hot && hot.best
-      ? { rating: BAND_LABEL[hot.best.result.band], ratingColor: TIER[hotTier], pinColor: TIER[hotTier],
-          line1: `${shortName(hot.spot.name).charAt(0) + shortName(hot.spot.name).slice(1).toLowerCase()}: ${faceLabel(hot.best.result.face_ft)}${hot.best.result.dominant ? ` @ ${hot.best.result.dominant.tp.toFixed(0)}s` : ""}`,
+      ? { rating: TIER_WORD[hotTier], ratingColor: TIER[hotTier], pinColor: TIER[hotTier],
+          line1: `${spotTitle(hot.spot.name)}: ${faceLabel(hot.best.result.face_ft, unit)}${hot.best.result.dominant ? ` @ ${hot.best.result.dominant.tp.toFixed(0)}s` : ""}`,
           line2: `Best window · ${forecastTime(hot.best.valid_time)} · ` + (hot.best.cond.wind ? `${compass(hot.best.cond.wind.dir_from_deg)} wind · ${windWord}` : "wind unavailable") }
       : { rating: "—", ratingColor: "#9c9ea1", pinColor: "#9c9ea1", line1: data.error ?? (data.loading ? "Loading forecast" : "No forecast available"), line2: "" },
   };
 
 
+  // swell chart colours: one choice recolours the map's swell chart and the top widget together (?palette=, else the last pick)
+  const pickPalette = (id: string) => { try { localStorage.setItem("ne-surf-palette", id); const u = new URL(window.location.href); u.searchParams.set("palette", id); window.history.replaceState(null, "", u); } catch { /* convenience only */ } window.dispatchEvent(new Event("ne-surf-palette")); };
+  // the selected time, in the top widget; it opens the forecast data details (labelled rows, the model notes folded away)
+  // and the high-contrast switch. The pill only turns amber when the forecast cannot be read; the run's age lives in the
+  // details (Model run, Updated), never as a warning on the map
+  const refresh = data.refreshStatus;
+  // what the spot numbers are made of: GFS-Wave alone or blended 50/50 with ECMWF (at the shown hour, credited whenever any height
+  // is blended), and which buoys' fading correction these heights carry
+  const ecmwfRun = data.ecmwf ? forecastTime(data.ecmwf.cycle) : null;
+  const status = refMode ? undefined : <details className="nesurf-status" data-alert={data.error ? true : undefined}>
+    <summary><span>{data.error ?? (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</span></summary>
+    <div className="nesurf-status-pop nesurf-glass">
+      <div className="nesurf-status-title">Forecast data</div>
+      <dl className="nesurf-status-grid">
+        <dt>Model run</dt><dd>{data.ww3 ? forecastTime(data.ww3.index.cycle) : "Unavailable"}</dd>
+        <dt>Spot heights</dt><dd>{blended ? <>{radarPoint && !radarPoint.cond.blend ? "GFS-Wave only this hour" : "GFS-Wave + ECMWF"} (ECMWF run {ecmwfRun})
+          <EcmwfCredit style={{ display: "block", fontSize: 11, fontWeight: 500 }} linkStyle={{ color: "#9fd3e6" }} /></> : "GFS-Wave only"}</dd>
+        <dt>Buoy correction</dt><dd>{liveTaper.length ? `On at ${liveTaper.length} buoy${liveTaper.length === 1 ? "" : "s"} · fades out by 48 h` : "Off"}</dd>
+        <dt>Wind</dt><dd>{hrrrStep ? "HRRR" : ww3Step ? "GFS" : "Unavailable"}{(hrrrStep ?? ww3Step) ? ` · ${forecastTime((hrrrStep ?? ww3Step)!.valid_time)}` : ""}</dd>
+        <dt>Swell field</dt><dd>{wavefield ? forecastTime(wavefield.step.valid_time) : wfAbsent ? "Offshore field only" : "Waiting for matching model data"}</dd>
+        {refresh && <><dt>Updated</dt><dd>{new Date(refresh.checked_at).toLocaleTimeString("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit", timeZoneName: "short" })} · {refresh.state === "error" ? "retrying, previous run kept" : data.checkedAt - Date.parse(refresh.checked_at) > 45 * 60000 ? "update check overdue" : refresh.state === "checking" ? "building the next run" : "checks every 10 min"}</dd></>}
+      </dl>
+      <details className="nesurf-status-about">
+        <summary>About this model</summary>
+        <p>Every rating and height is an estimate from the models, not checked against the beach by a forecaster. A regional nearshore approximation driven by one uniform offshore swell, not a full spectral coastal model. Offshore depths come from the coarser regional Coastal Relief Model. Crest width and colour show the modelled swell height, not surf face height.</p>
+        <p>The day bars and the hotspot card show each day&apos;s best window; the pins, radar and forecast drawer follow the selected hour.</p>
+        <p>Spot wave heights average NOAA GFS-Wave and ECMWF WAM 9 km (Open-Meteo, CC BY 4.0; modified: blended 50/50) wherever ECMWF has a value; periods, directions and the map stay GFS-Wave. Where a spot&apos;s first-listed buoy passed a held-out test on the same kind of heights (blended, or GFS-Wave alone), that buoy&apos;s recent error corrects the spot&apos;s heights of that kind at full strength to 12 h, fading to none by 48 h.</p>
+        <p>Publication {data.revision.slice(0, 12)}</p>
+      </details>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+        <span role="group" aria-label="Height unit" style={{ display: "inline-flex", gap: 4 }}>
+          {(["ft", "m"] as const).map((u) => <button key={u} type="button" className="nesurf-glass-btn" aria-pressed={unit === u} onClick={() => setUnit(u)} style={{ padding: "0 12px", height: 30 }}>{u === "ft" ? "Feet" : "Metres"}</button>)}
+        </span>
+        <button type="button" className="nesurf-glass-btn" aria-pressed={theme === "contrast"} onClick={() => { try { localStorage.setItem("ne-surf-theme", theme === "contrast" ? "standard" : "contrast"); window.dispatchEvent(new Event("ne-surf-theme")); } catch { /* convenience only */ } }} style={{ height: 30 }}>High contrast</button>
+      </div>
+    </div>
+  </details>;
+  // the data details close on a click anywhere else (one popover at a time)
+  useEffect(() => {
+    const off = (e: PointerEvent) => { document.querySelectorAll<HTMLDetailsElement>("details.nesurf-status[open]").forEach((d) => { if (!d.contains(e.target as Node)) d.open = false; }); };
+    document.addEventListener("pointerdown", off);
+    return () => document.removeEventListener("pointerdown", off);
+  }, []);
+
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
-      <OverviewScreen collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model}
-        h={{ onPrev: () => { setDayIdx((i) => Math.max(0, i - 1)); setActiveTime(null); }, onNext: () => { setDayIdx((i) => Math.min(days.length - 1, i + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
-             onForecast: () => setDrawerPref(!drawerOpen), onMenu: () => router.push("/about"), onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} />}
-        dockExtras={!refMode && focus ? <>
-          <ChartPanel title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
-          <ChartPanel title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
-        </> : null}>
-        {!refMode && <details className="nesurf-data-status" style={{ position: "absolute", top: 146, left: 10, zIndex: 7, maxWidth: "min(360px, calc(100vw - 20px))", padding: "6px 10px", borderRadius: 8, background: "rgba(9,23,35,.94)", color: data.stale ? "#f3c79e" : "#cfe0ea", fontSize: 12 }}>
-          <summary>{data.error ?? (data.stale ? "Stale forecast · " : "") + (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</summary>
-          <button onClick={() => { const next = theme === "contrast" ? "standard" : "contrast"; try { localStorage.setItem("ne-surf-theme", next); window.dispatchEvent(new Event("ne-surf-theme")); } catch {} }} style={{ padding: "8px", border: "1px solid #6b9db5", borderRadius: 6, margin: "8px 0" }}>Display: {theme}</button>
-          <div>Run: {data.ww3 ? forecastTime(data.ww3.index.cycle) : "unavailable"}</div>
-          <div>Wind: {hrrrStep ? "HRRR" : ww3Step ? "GFS" : "unavailable"}{(hrrrStep ?? ww3Step) ? ` · ${forecastTime((hrrrStep ?? ww3Step)!.valid_time)}` : ""}</div>
-          <div>Primary swell field: {wavefield ? forecastTime(wavefield.step.valid_time) : "unavailable; waiting for matching model data"}</div>
-          <div>Regional nearshore approximation with uniform offshore forcing; not a full spectral coastal model. Offshore depths use coarser regional CRM. Crest width/color show modeled swell Hs, not surf face height.</div>
-          <div>Daily row and hotspot show best windows. Pins, radar and drawer follow selected time.</div>
-          {data.refreshStatus&&<div>Source updates: {data.refreshStatus.state==="error"?"retrying; previous run retained":data.checkedAt-Date.parse(data.refreshStatus.checked_at)>45*60000?"updater check overdue":data.refreshStatus.state==="checking"?"checking / building next complete run":"checking every 10 minutes"}. Last check: {new Date(data.refreshStatus.checked_at).toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit",timeZoneName:"short"})}</div>}
-          <div>Publication: {data.revision.slice(0, 12)}</div>
-        </details>}
-        {/* progress line under the search bar while data or an hour's grids load */}
-        {(data.loading || stepLoading) && <div style={{ position: "absolute", left: 0, top: 128, height: 2, width: "100%", background: "#4798b7", zIndex: 7, transformOrigin: "left", animation: "nesurf-progress 1.2s ease-in-out infinite" }} />}
+      <OverviewScreen palette={palette} onPalette={pickPalette} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
+        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode}
+        h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
+             onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
+        map={<MarineMap palette={palette} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
+        dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (
           <div style={{ position: "absolute", left: Math.min(hover.x + 14, (typeof window !== "undefined" ? window.innerWidth : 390) - 236), top: Math.min(hover.y + 14, (typeof window !== "undefined" ? window.innerHeight : 844) - 140), zIndex: 9, width: 220, borderRadius: 8, background: "rgba(14,32,41,.95)", boxShadow: "0 4px 14px rgba(0,0,0,.4)", padding: "8px 10px", pointerEvents: "none", fontFamily: "'Barlow', system-ui, sans-serif" }}>
             {hover.kind === "buoy" ? <div style={{ fontSize: 12, color: "#e8eef2" }}><b style={{ color: hover.buoy.ok ? "#41c776" : "#9c9ea1" }}>{hover.buoy.ok ? "RECENT" : "UNAVAILABLE"}</b> · {hover.buoy.label}</div> : <>
               <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: TIER[hover.spot.tier] }}>{hover.spot.name}</div>
-              <div style={{ fontSize: 12, marginTop: 2, color: "#e8eef2" }}>Waves <b>{faceLabel(hover.spot.face_ft)}</b>{hover.spot.tp !== null ? <> @ <b>{hover.spot.tp.toFixed(0)} s</b> from {compass(hover.spot.dp!)}</> : null}</div>
+              <div style={{ fontSize: 12, marginTop: 2, color: "#e8eef2" }}>Waves <b>{faceLabel(hover.spot.face_ft, unit)}</b>{hover.spot.tp !== null ? <> @ <b>{hover.spot.tp.toFixed(0)} s</b> from {compass(hover.spot.dp!)}</> : null}</div>
               <div style={{ fontSize: 12, color: "#e8eef2" }}>Wind {hover.spot.windKts !== null ? <><b>{Math.round(hover.spot.windKts)} kt</b> from {compass(hover.spot.windFrom!)}</> : "n/a"}{hover.ribbonAngle !== null ? <> · {Math.round(hover.ribbonAngle)}° off the beach · <span style={{ color: WIND_ALIGN[hover.ribbonTier as keyof typeof WIND_ALIGN] }}>{hover.ribbonTier}</span></> : null}</div>
-              <div style={{ fontSize: 12, color: "#b8c7d1" }}>Score {hover.spot.score} · {hover.spot.tier === "green" ? "Green" : hover.spot.tier === "moderate" ? "Moderate" : "Poor"}</div></>}
+              <div style={{ fontSize: 12, color: "#b8c7d1" }}>Score {hover.spot.score} · {TIER_WORD[hover.spot.tier]}</div></>}
           </div>)}
-        {!refMode && <ForecastDrawer open={drawerOpen} onClose={() => setDrawerPref(false)} spotName={focus?.spot.name ?? "—"} tier={radarPoint ? tierFor(radarPoint.result.score) : "poor"} dayLabel={days[dayIdx]?.label ?? ""}
-          hours={hours} tide={tide} activeTime={activeTime} onPickTime={setActiveTime} days={dayRows} onPickDay={(i) => { setDayIdx(i); setActiveTime(null); }} windAt={windAt} defaultTime={mapTime ? Date.parse(mapTime) : null} />}
+        {!refMode && <ForecastDrawer open={drawerOpen} onClose={() => setDrawerPref(false)} spotName={focus ? spotTitle(focus.spot.name) : "—"} tier={radarPoint ? tierFor(radarPoint.result.score) : "poor"} score={radarPoint ? Math.round(radarPoint.result.score) : null} dayLabel={days[dayIdx]?.label ?? ""}
+          hours={hours} tide={tide} activeTime={activeTime} onPickTime={setActiveTime} days={dayRows} onPickDay={(i) => { setDayIdx(i); setActiveTime(null); }} windAt={windAt} defaultTime={mapTime ? Date.parse(mapTime) : null}
+          tab={drawerTab} onTab={onTab} unit={unit} starred={starred} onStar={onStar} onShare={share} cams={focusCams} onCams={openCams}
+          charts={focus ? <>
+            <ChartPanel variant="drawer" title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
+            <ChartPanel variant="drawer" title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
+            <div style={{ borderRadius: 14, padding: "10px 10px 8px", display: "flex", flexDirection: "column", gap: 6, background: "linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.015) 100%)", border: "1px solid rgba(255,255,255,.09)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" }}><Legend /></div>
+          </> : null} />}
       </OverviewScreen>
     </main>
   );

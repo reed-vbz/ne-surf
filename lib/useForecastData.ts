@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import bathyJson from "@/data/bathymetry.json";
 import {
-  CACHE_BASE, resolveDataSource, validGrid, fresh, loadJson,
-  loadCalibration, loadHrrrIndex, loadHrrrSpots, loadNdbc, loadTideStation, loadTidesIndex, loadWw3Index, loadWw3Spots,
-  type Bathymetry, type HrrrIndex, type HrrrSpots, type NdbcLatest, type TideStation, type Ww3Index, type Ww3Spots,
+  CACHE_BASE, resolveDataSource, validGrid, fresh, loadJson, acceptEcmwf,
+  loadCalibration, loadEcmwfSpots, loadHrrrIndex, loadHrrrSpots, loadNdbc, loadTideStation, loadTidesIndex, loadWw3Index, loadWw3Spots,
+  type Bathymetry, type EcmwfSpots, type HrrrIndex, type HrrrSpots, type NdbcLatest, type TideStation, type Ww3Index, type Ww3Spots,
 } from "./cache";
+import { taperKey } from "./conditions";
 import type { ForecastData } from "./forecast";
 export const BATHY = bathyJson as unknown as Bathymetry;
 export interface RefreshStatus {state:string;checked_at:string;last_success:string|null;error?:string}
@@ -13,11 +14,13 @@ export interface LoadedData extends ForecastData {
   refreshStatus:RefreshStatus|null;
   ww3: { index: Ww3Index; spots: Ww3Spots } | null;
   hrrr: { index: HrrrIndex; spots: HrrrSpots } | null;
+  ecmwf: EcmwfSpots | null;
   ndbc: NdbcLatest | null; error: string | null; loading: boolean;
   base: string; revision: string; stale: boolean; checkedAt: number;
 }
 export function useForecastData(): LoadedData {
-  const [state, setState] = useState<LoadedData>({ refreshStatus:null, ww3: null, hrrr: null, tides: {}, cal: null, bathy: BATHY, ndbc: null, error: null, loading: true, base: CACHE_BASE, revision: "unversioned", stale: true, checkedAt: 0 });
+  const [state, setState] = useState<LoadedData>({ refreshStatus:null, ww3: null, hrrr: null, ecmwf: null, tides: {}, cal: null, bathy: BATHY, ndbc: null, error: null, loading: true, base: CACHE_BASE, revision: "unversioned", stale: true, checkedAt: 0 });
+  const tidesSig = useRef("");
   useEffect(() => {
     let live = true, busy = false;
     const refresh = async () => {
@@ -25,8 +28,9 @@ export function useForecastData(): LoadedData {
       try {
         const source = await resolveDataSource();
         const auxiliaryBase=source.base.startsWith(`${CACHE_BASE}/runs/`)?CACHE_BASE:source.base;
-        const [wi, ws, hi, hs, cal, ndbc, ti, refreshStatus] = await Promise.all([
-          loadWw3Index(source.base), loadWw3Spots(source.base), loadHrrrIndex(source.base), loadHrrrSpots(source.base),
+        // ECMWF is optional and read from the SAME immutable run folder as ww3 (a missing file = GFS-Wave only)
+        const [wi, ws, hi, hs, es, cal, ndbc, ti, refreshStatus] = await Promise.all([
+          loadWw3Index(source.base), loadWw3Spots(source.base), loadHrrrIndex(source.base), loadHrrrSpots(source.base), loadEcmwfSpots(source.base),
           loadCalibration(auxiliaryBase), loadNdbc(auxiliaryBase), loadTidesIndex(auxiliaryBase),
           CACHE_BASE.startsWith("/")?loadJson<RefreshStatus>(`${CACHE_BASE}/refresh-status.json`):Promise.resolve(null),
         ]);
@@ -34,12 +38,37 @@ export function useForecastData(): LoadedData {
         if (!validGrid(wi) || !ws || ws.cycle !== wi.cycle || !Array.isArray(ws.spots)) {
           setState((s) => ({ ...s, loading: false, stale: true, checkedAt: Date.now(), error: "Forecast unavailable. Retrying shortly." })); return;
         }
-        const entries = await Promise.all((ti?.stations ?? []).map(async (st) => [st.id, await loadTideStation(st.id, auxiliaryBase)] as const));
+        // tide tables change a few times a day: reload the stations only when their index does
+        const sig = `${ti?.generated_at ?? ""}|${(ti?.stations ?? []).map((st) => st.id).join(",")}`;
+        const sameTides = sig === tidesSig.current;
+        const entries = sameTides ? [] : await Promise.all((ti?.stations ?? []).map(async (st) => [st.id, await loadTideStation(st.id, auxiliaryBase)] as const));
         const tides = Object.fromEntries(entries.filter(([, v]) => v && Array.isArray(v.hilo) && Array.isArray(v.series))) as Record<string, TideStation>;
         if (!live) return;
-        setState({ refreshStatus, ww3: { index: wi, spots: ws }, hrrr: validGrid(hi) && fresh(hi.cycle, 8) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null,
-          tides, cal: cal?.cycle === wi.cycle ? cal : null, ndbc, bathy: BATHY, error: null, loading: false,
-          ...source, stale: !fresh(wi.cycle, 18) || !fresh(wi.generated_at, 12), checkedAt: Date.now() });
+        tidesSig.current = sig;
+        const hrrr = validGrid(hi) && fresh(hi.cycle, 8) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null;
+        // a stale file is dropped here (not only inside calibrationFor) so the forecasts recompute without it; a buoy going quiet
+        // inside a kept file changes taperKey(cal, checkedAt), which memoised forecasts must list in their deps (app/page.tsx)
+        const calNow = cal?.cycle === wi.cycle && fresh(cal.generated_at, 12) ? cal : null;
+        const ecmwf = acceptEcmwf(es, wi.cycle);
+        // The minute check re-reads the same files as new objects. Keep the previous ones when nothing changed (a published
+        // run is immutable per revision), so every spot forecast is not recomputed and the map does not rebuild its swell
+        // flow once a minute (a 150-260 ms hitch in the animation).
+        setState((prev) => {
+          const sameRun = !!prev.ww3 && prev.revision === source.revision && prev.base === source.base && prev.ww3.index.cycle === wi.cycle;
+          return { refreshStatus, ww3: sameRun ? prev.ww3 : { index: wi, spots: ws },
+            // wind can be republished inside a run (newer HRRR cycle, or a corrected rebuild): compare generated_at too
+            hrrr: sameRun && prev.hrrr && hrrr && prev.hrrr.index.cycle === hrrr.index.cycle && prev.hrrr.index.generated_at === hrrr.index.generated_at ? prev.hrrr : hrrr,
+            // ECMWF is swapped in place inside a run (newer settled run): compare cycle and generated_at; a failed read of a file
+            // this run already served keeps it, so spot heights do not flip to GFS-only and back for one minute
+            ecmwf: sameRun && prev.ecmwf && (es === null || (ecmwf && prev.ecmwf.cycle === ecmwf.cycle && prev.ecmwf.generated_at === ecmwf.generated_at)) ? prev.ecmwf : ecmwf,
+            tides: sameTides ? prev.tides : tides,
+            // calibrate rewrites the file every 10 min, mostly with the same factors: keep the previous object while it is younger
+            // than 11 h and nothing the forecast uses changed (taperKey, judged now), so the spot forecasts are not all recomputed each time
+            cal: calNow && prev.cal && prev.cal.cycle === calNow.cycle && (prev.cal.generated_at === calNow.generated_at || (fresh(prev.cal.generated_at, 11) && taperKey(prev.cal) === taperKey(calNow))) ? prev.cal : calNow,
+            ndbc: ndbc && prev.ndbc && prev.ndbc.generated_at === ndbc.generated_at ? prev.ndbc : ndbc,
+            bathy: BATHY, error: null, loading: false,
+            ...source, stale: !fresh(wi.cycle, 18) || !fresh(wi.generated_at, 12), checkedAt: Date.now() };
+        });
       } catch { if (live) setState((s) => ({ ...s, error: "Forecast refresh failed. Retrying shortly.", loading: false, stale: true })); } finally { busy = false; }
     };
     void refresh();

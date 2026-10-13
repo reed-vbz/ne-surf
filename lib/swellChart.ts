@@ -1,7 +1,7 @@
 import {phaseSpeed} from './refraction';
 export type SwellCell=[number,number,number,number]; // Hs m, Tp s, FROM degrees, depth m
 export interface SwellGrid {shape:[number,number];lon0:number;lat0:number;resolution:number;cells:(SwellCell|null)[]}
-export interface SwellChart {cycle:string;validTime:string;grid:SwellGrid;stale:boolean;imageUrl?:string}
+export interface SwellChart {cycle:string;validTime:string;requestedTime:string;reference:boolean;file:string;grid:SwellGrid;stale:boolean;imageUrl?:string}
 export interface SwellChartIndex {cycle:string;steps:{valid_time:string;file:string}[]}
 /** A map step must have the same run and native valid time as the regional forecast. */
 export function matchingSwellStep(index:SwellChartIndex,cycle:string,time:string) {
@@ -11,6 +11,16 @@ export function matchingSwellStep(index:SwellChartIndex,cycle:string,time:string
   const step=index.steps.find(s=>Date.parse(s.valid_time)===target);
   if(!step)throw Error('Offshore forecast is awaiting the selected regional forecast hour');
   return step;
+}
+/** The offshore chart is six-hourly; a regional three-hour step without an exact frame borrows the nearest one inside `maxHours` and is flagged `reference`. */
+export function nearestSwellStep(index:SwellChartIndex,cycle:string,time:string,maxHours=3){
+  if(index.cycle!==cycle)throw Error('Offshore forecast is awaiting the matching model run');
+  const target=Date.parse(time);
+  if(!Number.isFinite(target))throw Error('Invalid selected forecast time');
+  let best:SwellChartIndex['steps'][number]|null=null,bestDt=Infinity;
+  for(const s of index.steps){const dt=Math.abs(Date.parse(s.valid_time)-target);if(dt<bestDt||(dt===bestDt&&best&&Date.parse(s.valid_time)>Date.parse(best.valid_time))){best=s;bestDt=dt;}}
+  if(!best||bestDt>maxHours*3600000)throw Error('Offshore forecast is awaiting the selected regional forecast hour');
+  return {step:best,reference:bestDt>0};
 }
 export interface SwellPacket {samples:{lon:number;lat:number;cell:SwellCell}[];offset:number}
 export const PACKET_SECONDS=7200, SAMPLE_SECONDS=120, DISPLAY_SPEED=20;

@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { groupMountainCams, isMountainGroup, mountainIdOf, type MountainCam } from "@/lib/mountainCams";
+
+const cam = (o: Partial<MountainCam> & { id: string }): MountainCam => ({
+  name: `${o.id} — Cam`, town: "", state: "NH", lat: 44.27, lon: -71.3, provider: "Owner", page: "https://example.test/", kind: "youtube", embed: "x", free: true, views: "", surf: false,
+  mountainId: null, ...o,
+});
+const mountains = [{ id: "mount-washington-nh", name: "Mount Washington", lat: 44.2705, lon: -71.3033 }, { id: "wildcat-mountain-nh", name: "Wildcat Mountain", lat: 44.26, lon: -71.2 }];
+
+describe("mountain cameras", () => {
+  it("gathers a mountain's cameras under its name, playable and summit first", () => {
+    const g = groupMountainCams([
+      cam({ id: "a", name: "Mount Washington — Base", mountainId: "mount-washington-nh", where: "base" }),
+      cam({ id: "b", name: "Mount Washington — Summit", mountainId: "mount-washington-nh", where: "summit", lat: 44.2705, lon: -71.3033 }),
+      cam({ id: "c", name: "Mount Washington — Auto Road", mountainId: "mount-washington-nh", kind: "link", embed: null, where: "summit" }),
+    ], mountains);
+    expect(g).toHaveLength(1);
+    expect(g[0].id).toBe("mtn:mount-washington-nh"); expect(g[0].title).toBe("Mount Washington"); expect(g[0].spotId).toBeNull();
+    expect(g[0].cams.map((c) => c.id)).toEqual(["b", "a", "c"]);   // summit before base, the link last
+    expect(isMountainGroup(g[0])).toBe(true); expect(mountainIdOf(g[0])).toBe("mount-washington-nh");
+  });
+  it("keeps the mountain's group id and takes the title from the camera until the catalogue is in", () => {
+    const cams = [cam({ id: "a", name: "Mount Washington — Base", mountainId: "mount-washington-nh" })];
+    const without = groupMountainCams(cams, []), withCat = groupMountainCams(cams, mountains);
+    expect(without[0].id).toBe("mtn:mount-washington-nh"); expect(without[0].title).toBe("Mount Washington");
+    expect(withCat[0].id).toBe(without[0].id);
+  });
+  it("clusters cameras without a catalogue mountain by distance, named by the first part of their name", () => {
+    const g = groupMountainCams([
+      cam({ id: "p", name: "Pinkham Notch — NHDOT", lat: 44.257, lon: -71.253 }),
+      cam({ id: "q", name: "Pinkham Notch — AMC", lat: 44.258, lon: -71.254 }),
+      cam({ id: "r", name: "Crawford Notch — NHDOT", lat: 44.19, lon: -71.4 }),
+    ], mountains);
+    expect(g.map((x) => [x.id, x.title, x.cams.length])).toEqual([["mtn:p", "Pinkham Notch", 2], ["mtn:r", "Crawford Notch", 1]]);
+    expect(mountainIdOf(g[0])).toBeNull();
+  });
+  it("averages the view bearing of the cameras that have one", () => {
+    const g = groupMountainCams([cam({ id: "a", mountainId: "wildcat-mountain-nh", faces: 350 }), cam({ id: "b", mountainId: "wildcat-mountain-nh", faces: 10 }), cam({ id: "c", mountainId: "wildcat-mountain-nh" })], mountains);
+    expect(g[0].faces).toBeCloseTo(0, 6); expect(g[0].cams).toHaveLength(3);
+  });
+});

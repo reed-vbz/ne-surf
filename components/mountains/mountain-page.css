@@ -1,0 +1,114 @@
+/* Mountain page (components/mountains/MountainView.tsx): the spot page's black glass carried to a mountain. Reuses .sp,
+   .sp-card, .sp-top, .sp-actions, .sp-icon, .sp-back, .sp-dim, .sp-alert, .sp-scroll, .sp-skel, .sp-toast and .sp-title from
+   components/spots/spot-page.css; this file adds the heights, the Estimated block, the day chart (HTML columns + one SVG
+   overlay, so text never scales), the windows and the credits. Barlow; Barlow Condensed 700 for the figures. 12 px floor
+   everywhere (.sp-label and .sp-chip are 11 px, so the page has its own .mp-label / .mp-badge). 44 px hit targets. */
+.mp { --summit: #eaf6ff; --mid: #7fd3ef; --base: #3f8fc4; --past: #9fb1bc }
+.mp-head { display: flex; flex-direction: column; gap: 16px }
+.mp-block { display: flex; flex-direction: column; gap: 8px }
+.mp-block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: 22px }
+.mp-block-head .sp-dim { font-size: 12px }
+.mp-label { font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8ea2ad }
+.mp-src { margin: 0; font-size: 12px; font-weight: 500; color: #8ea2ad; line-height: 1.45 }
+.mp-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; flex-shrink: 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent) }
+
+/* summit / mid / base heights */
+.mp-heights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.mp-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.09);
+  background: linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.015) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 3px 0 0 color-mix(in srgb, var(--c) 70%, transparent) }
+.mp-tile b { font-family: 'Barlow Condensed', 'Barlow', sans-serif; font-size: 28px; font-weight: 700; line-height: 1; letter-spacing: -.01em; color: #f2f7fa; white-space: nowrap }
+.mp-tile > span:last-child { font-size: 12px; font-weight: 600; color: #9fb1bc }
+
+/* the three figures of a block (snow on the ground, new snow in the forecast) */
+.mp-vals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.mp-val { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.mp-val b { font-family: 'Barlow Condensed', 'Barlow', sans-serif; font-size: 32px; font-weight: 700; line-height: 1; letter-spacing: -.01em; color: var(--c); white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(0,0,0,.45), 0 0 18px color-mix(in srgb, var(--c) 30%, transparent) }
+.mp-val b small { font-size: 14px; font-weight: 700; color: #9fb1bc; margin-left: 4px; letter-spacing: .02em; text-shadow: none }
+.mp-val > span { font-size: 12px; font-weight: 600; color: #9fb1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+/* lower-confidence banner (source flag 255) */
+.mp-alert { display: flex; flex-direction: column; gap: 4px; border-color: rgba(243,199,158,.35) }
+.mp-alert .sp-alert { font-size: 13px }
+
+/* the day chart */
+.mp-chart-card { display: flex; flex-direction: column; gap: 10px }
+.mp-chart-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
+.mp-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 12px; font-weight: 600; color: #dbe7ee }
+.mp-legend > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap }
+.mp-legend i { display: inline-block; width: 9px; height: 11px; border-radius: 2px; background: var(--c) }
+.mp-legend i[data-past] { background: repeating-linear-gradient(135deg, var(--past) 0 2px, transparent 2px 4px) }
+.mp-chart { --col: 44px; position: relative; display: flex; flex-direction: column; min-width: 100%; width: calc(var(--n) * var(--col)); padding-top: 2px }
+.mp-row { display: grid; grid-template-columns: repeat(var(--n), minmax(var(--col), 1fr)); gap: 0 }
+.mp-heads { position: relative; height: 18px }
+.mp-heads > span { font-size: 12px; font-weight: 700; color: #9fb1bc; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 18px }
+.mp-heads > span[data-kind=past] { color: #7f919b }
+.mp-now { position: absolute; top: 0; transform: translateX(-50%); padding: 0 4px; border-radius: 4px; background: #0b1217; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fff; line-height: 18px }
+.mp-bars-wrap { position: relative; height: 128px; margin-top: 4px; border-radius: 8px; overflow: hidden; background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05) }
+.mp-bars { position: absolute; inset: 0 }
+.mp-col { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; padding: 14px 5px 0; min-width: 0 }
+.mp-col[data-kind=past] { background: rgba(255,255,255,.025) }
+.mp-bar { flex: 1 1 0; max-width: 10px; min-height: 0; border-radius: 3px 3px 1px 1px; background: var(--c); box-shadow: inset 0 1px 0 rgba(255,255,255,.25) }
+.mp-bar[data-zero] { min-height: 2px; opacity: .3 }
+.mp-col[data-kind=past] .mp-bar { background: repeating-linear-gradient(135deg, var(--c) 0 2px, color-mix(in srgb, var(--c) 30%, transparent) 2px 4px) }
+.mp-na { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 12px; font-weight: 600; color: #6f8089 }
+.mp-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.mp-ymax { position: absolute; left: 6px; top: 3px; font-size: 12px; font-weight: 600; color: #6f8089; line-height: 1 }
+.mp-cum-end { position: absolute; transform: translate(-100%, -100%); padding: 0 4px 2px; font-size: 12px; font-weight: 800; color: var(--summit); text-shadow: 0 0 4px #000, 0 0 4px #000; white-space: nowrap; line-height: 1 }
+.mp-nums { margin-top: 4px }
+.mp-nums > span { font-family: 'Barlow Condensed', 'Barlow', sans-serif; font-size: 14px; font-weight: 700; color: #eef5f9; text-align: center; line-height: 1 }
+.mp-nums > span[data-kind=past] { color: #aab6be }
+.mp-nums > span[data-na] { color: #6f8089; font-weight: 600 }
+
+/* day by day, folded */
+.mp-days { margin-top: 2px }
+.mp-days > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #9fb1bc }
+.mp-days > summary::-webkit-details-marker { display: none }
+.mp-days > summary::before { content: ""; width: 7px; height: 7px; flex-shrink: 0; border-right: 2px solid #8ea2ad; border-bottom: 2px solid #8ea2ad; transform: rotate(-45deg); transition: transform 150ms ease }
+.mp-days[open] > summary::before { transform: rotate(45deg) }
+.mp-days > summary:hover { color: #ffffff }
+.mp-days > summary:focus-visible { outline: 2px solid #91edff; outline-offset: 2px; border-radius: 6px }
+.mp-table { width: 100%; border-collapse: collapse; font-size: 12px; font-weight: 500; color: #c7d6de; white-space: nowrap }
+.mp-table th { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #8ea2ad; padding: 4px 8px; text-align: right }
+.mp-table thead th:first-child, .mp-table tbody th { text-align: left; padding-left: 0; text-transform: none; letter-spacing: 0; color: #eef5f9; font-weight: 700 }
+.mp-table tbody th .sp-dim { font-weight: 500; margin-left: 4px }
+.mp-table td { padding: 4px 8px; border-top: 1px solid rgba(255,255,255,.06); text-align: right; font-variant-numeric: tabular-nums }
+.mp-table tbody th { border-top: 1px solid rgba(255,255,255,.06) }
+.mp-table tr[data-kind=past] td, .mp-table tr[data-kind=past] th { color: #9fb1bc }
+.mp-table .mp-td-na { text-align: center; color: #6f8089 }
+.mp-table .mp-td-src { color: #8ea2ad; text-align: left }
+.mp-days .mp-src { margin-top: 8px }
+
+/* the two windows */
+.mp-windows { display: flex; flex-direction: column; gap: 10px }
+.mp-wins { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px }
+@media (min-width: 743px) { .mp-wins { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px } }
+.mp-win { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+.mp-win-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; font-weight: 700; color: #eef5f9; white-space: nowrap }
+.mp-win-head b { overflow: hidden; text-overflow: ellipsis }
+.mp-win-head span { font-size: 12px; font-weight: 600; color: #8ea2ad; flex-shrink: 0 }
+.mp-range-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) minmax(104px, auto); align-items: center; gap: 8px }
+.mp-range-row > span:first-child { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #8ea2ad }
+.mp-track { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(0,0,0,.35) }
+.mp-track i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 4px; background: color-mix(in srgb, var(--c) 50%, transparent) }
+.mp-track b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--c); box-shadow: 0 0 6px color-mix(in srgb, var(--c) 70%, transparent) }
+.mp-range-row > span:last-child { text-align: right; font-size: 12px; font-weight: 700; color: #eef5f9; white-space: nowrap }
+.mp-range-row > span:last-child small { font-size: 12px; font-weight: 500; color: #9fb1bc }
+
+/* credits */
+.mp-credits { display: flex; flex-direction: column; gap: 8px; font-size: 12px; font-weight: 500; color: #9fb1bc; line-height: 1.5 }
+.mp-credits p, .mp-credits ul { margin: 0 }
+.mp-credits strong { color: #dbe7ee; font-weight: 700 }
+.mp-credits ul { padding-left: 1.1rem }
+.mp-credits li { margin: 2px 0 }
+
+@media (max-width: 743px) {
+  .mp-head { gap: 14px }
+  .mp-heights, .mp-vals { gap: 6px }
+  .mp-tile { padding: 9px 10px }
+  .mp-tile b { font-size: 24px }
+  .mp-val b { font-size: 28px }
+  .mp-range-row { grid-template-columns: 48px minmax(0, 1fr) minmax(96px, auto) }
+}
+@media (prefers-reduced-motion: reduce) { .mp-days > summary::before { transition: none } }

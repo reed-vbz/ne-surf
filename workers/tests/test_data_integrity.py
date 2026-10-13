@@ -33,6 +33,26 @@ class DataTest(unittest.TestCase):
         self.assertFalse(heldout_skill(pairs)['bulk_skill_improved'])
         pairs=[{'t':f'2026-09-{d:02}T00:00:00Z','obs_hs':1.2,'model_hs':1} for d in range(1,10)]
         r=heldout_skill(pairs);self.assertTrue(r['bulk_skill_improved']);self.assertEqual(r['holdout_days'],2)
+    def test_calibrate_reads_served_run_or_flat_cache_and_writes_taper(self):
+        from unittest.mock import patch
+        from nesurf import calibrate
+        from nesurf.buoys import BUOY_POSITIONS
+        now=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0);cyc=(now-timedelta(hours=3)).strftime('%Y-%m-%dT%H:00:00Z')
+        spots={'cycle':cyc,'buoys':[{'id':'44013','series':[{'valid_time':(now-timedelta(hours=3-h)).strftime('%Y-%m-%dT%H:00:00Z'),'hs':1.0,'tp':8,'dp':90} for h in range(4)]}]}
+        with tempfile.TemporaryDirectory() as d:
+            cache=Path(d)/'cache';write_json(cache/'ww3/spots.json',spots)   # CI: flat cache, manifest names a git commit
+            write_json(cache/'manifest.json',{'revision':'0123456789abcdef0123456789abcdef01234567'})
+            write_json(cache/'ndbc/latest.json',{'buoys':{'44013':{'status':'ok','wave_time':(now-timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ'),'wvht_m':1.2}}})
+            self.assertEqual(calibrate.served_root(cache),cache)
+            with patch.object(calibrate,'CACHE_DIR',cache):calibrate.main(['--out',str(cache/'calibration'),'--archive',str(Path(d)/'none')])
+            out=json.loads((cache/'calibration/latest.json').read_text())
+            self.assertEqual(out['cycle'],cyc);self.assertIn('taper_method',out);self.assertEqual(set(out['buoys']),set(BUOY_POSITIONS))
+            self.assertEqual(out['buoys']['44013']['n_pairs'],1);self.assertFalse(out['buoys']['44013']['validated'])
+            for b in out['buoys'].values():
+                self.assertEqual(b['taper'],{'factor':1.0,'factor_raw':1.0,'n_train':0,'basis':'gfs','enabled':False,'full_h':12,'zero_h':48,'holdout':None})
+            run=cache/'runs/2026093012-c58d18aa';write_json(run/'ww3/spots.json',spots)
+            write_json(cache/'manifest.json',{'revision':run.name});self.assertEqual(calibrate.served_root(cache),run)
+            write_json(cache/'manifest.json',{'revision':'2026093018-00000000'});self.assertEqual(calibrate.served_root(cache),cache)   # unpublished run
     def test_ribbon_is_on_authoritative_coast_and_not_domain_edge(self):
         root=REPO_ROOT/'public/data/nh'
         ocean=unary_union([shape(f['geometry']) for f in json.loads((root/'ocean.geojson').read_text())['features']])

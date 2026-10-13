@@ -18,23 +18,30 @@ export function terrainLayers(maskId: string, inverted = false) {
     refinementStrategy: "no-overlap",
     getTileData: async ({ bbox, signal }) => {
       if (!("west" in bbox)) throw new Error("Terrain requires geographic tile bounds");
-      const params = new URLSearchParams({
-        bbox: [bbox.west,bbox.south,bbox.east,bbox.north].join(","),
-        bboxSR: "4326", imageSR: "3857", size: "512,512", format: "png32", f: "image",
-        renderingRule: JSON.stringify({ rasterFunction: contours ? "Preset 10ft Contour Interval" : "Hillshade Multidirectional" }),
-      });
-      const response = await fetch(`${SERVICE}?${params}`, { signal });
-      if (!response.ok) throw new Error(`USGS terrain unavailable (${response.status})`);
-      const bitmap = await createImageBitmap(await response.blob());
-      const canvas = document.createElement("canvas"); canvas.width=512; canvas.height=512;
-      const ctx = canvas.getContext("2d")!; ctx.drawImage(bitmap,0,0); bitmap.close();
-      const pixels = ctx.getImageData(0,0,512,512);
-      for(let i=0;i<pixels.data.length;i+=4) {
-        const value=pixels.data[i], alpha=pixels.data[i+3];
-        pixels.data[i]=67; pixels.data[i+1]=91; pixels.data[i+2]=83;
-        pixels.data[i+3]=contours ? (alpha ? (value>=2?125:65) : 0) : Math.min(145,(255-value)*2)*alpha/255;
+      const blankTile = () => { const canvas = document.createElement("canvas"); canvas.width = 512; canvas.height = 512; return canvas; };
+      try {
+        const params = new URLSearchParams({
+          bbox: [bbox.west,bbox.south,bbox.east,bbox.north].join(","),
+          bboxSR: "4326", imageSR: "3857", size: "512,512", format: "png32", f: "image",
+          renderingRule: JSON.stringify({ rasterFunction: contours ? "Preset 10ft Contour Interval" : "Hillshade Multidirectional" }),
+        });
+        const response = await fetch(`${SERVICE}?${params}`, { signal });
+        // USGS is an enhancement to the local terrain/bathymetry layers. A
+        // service outage should leave the map usable without a red tile error.
+        if (!response.ok) return blankTile();
+        const bitmap = await createImageBitmap(await response.blob());
+        const canvas = document.createElement("canvas"); canvas.width=512; canvas.height=512;
+        const ctx = canvas.getContext("2d")!; ctx.drawImage(bitmap,0,0); bitmap.close();
+        const pixels = ctx.getImageData(0,0,512,512);
+        for(let i=0;i<pixels.data.length;i+=4) {
+          const value=pixels.data[i], alpha=pixels.data[i+3];
+          pixels.data[i]=67; pixels.data[i+1]=91; pixels.data[i+2]=83;
+          pixels.data[i+3]=contours ? (alpha ? (value>=2?125:65) : 0) : Math.min(145,(255-value)*2)*alpha/255;
+        }
+        ctx.putImageData(pixels,0,0); return canvas;
+      } catch {
+        return blankTile();
       }
-      ctx.putImageData(pixels,0,0); return canvas;
     },
     renderSubLayers: props => {
       const b=props.tile.bbox;

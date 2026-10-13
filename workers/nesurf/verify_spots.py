@@ -151,7 +151,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     doc = json.loads((DATA_DIR / "spots.json").read_text())
-    session = requests.Session(); session.headers["User-Agent"] = USER_AGENT + " (contact: reed@vibezsunglasses.com)"
+    session = requests.Session(); session.headers["User-Agent"] = USER_AGENT
     report = []
     print(f"{'spot':<28} {'geocode':>8} {'face hand':>9} {'face calc':>9} {'diff':>5} {'land1k':>6}  {'sample':>7}  shadows (hand -> computed)")
     for s in doc["spots"]:

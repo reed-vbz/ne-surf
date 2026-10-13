@@ -1,8 +1,27 @@
-/** An estimate rounded to half a foot; do not invent set-height or confidence intervals. */
-export function faceLabel(feet: number | null | undefined): string {
+import type { Unit } from "./units";
+
+const FT_PER_M = 3.28084;
+/** Half a foot, or a tenth of a metre: the rounding every surf height on the site prints at. */
+export function roundHeight(feet: number, unit: Unit = "ft"): number {
+  return unit === "m" ? Math.round((feet / FT_PER_M) * 10) / 10 : Math.round(feet * 2) / 2;
+}
+/** An estimate rounded to half a foot (a tenth of a metre); do not invent set-height or confidence intervals. */
+export function faceLabel(feet: number | null | undefined, unit: Unit = "ft"): string {
   if (feet == null || !Number.isFinite(feet) || feet < 0) return "Unavailable";
   if (feet < 0.5) return "Flat";
-  return `~${(Math.round(feet * 2) / 2).toLocaleString("en-US")} ft`;
+  return `~${roundHeight(feet, unit).toLocaleString("en-US")} ${unit}`;
+}
+/** A height with one decimal in the viewer's unit, no tilde: swell heights, tide heights ("4.8 ft", "1.5 m"). */
+export function heightLabel(feet: number | null | undefined, unit: Unit = "ft", digits = 1): string {
+  if (feet == null || !Number.isFinite(feet)) return "–";
+  const v = unit === "m" ? feet / FT_PER_M : feet;
+  return `${v.toFixed(digits)} ${unit}`;
+}
+/** Just the number, for a big figure: 2.5 (ft) or 0.8 (m). */
+export const heightNumber = (feet: number, unit: Unit = "ft") => String(roundHeight(feet, unit));
+/** Water temperature from °F in the unit that goes with the height unit (feet → °F, metres → °C). */
+export function tempLabel(f: number, unit: Unit = "ft"): string {
+  return unit === "m" ? `${Math.round(((f - 32) * 5) / 9)}°C` : `${Math.round(f)}°F`;
 }
 export function forecastTime(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" }).format(new Date(iso));

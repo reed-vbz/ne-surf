@@ -31,9 +31,9 @@ class OceanCoverageTest(unittest.TestCase):
         self.assertTrue(np.all(np.diff(out[50,50:81])>=0))
 
     def test_same_forecast_cycle_cannot_reuse_old_domain_or_missing_hours(self):
-        index={'cycle':'2026-09-21T18:00:00Z','generated_at':'same','steps':[{'valid_time':'one'},{'valid_time':'two'}]}
+        index={'cycle':'2026-09-21T18:00:00Z','generated_at':'same','steps':[{'valid_time':'2026-09-21T18:00:00Z'},{'valid_time':'2026-09-21T21:00:00Z'}]}
         old={**index,'solver_version':SOLVER_VERSION,'domain_version':DOMAIN['version'],'source_hash':'new',
-             'steps':[{'valid_time':'one','file':'f000.png'},{'valid_time':'two','file':'f003.png'}]}
+             'steps':[{'valid_time':'2026-09-21T18:00:00Z','file':'f000.png'},{'valid_time':'2026-09-21T21:00:00Z','file':'f003.png'}]}
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             for f in ['geometry.png','f000.png','f003.png']:(root/f).touch()

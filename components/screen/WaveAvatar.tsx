@@ -9,11 +9,13 @@ export default function WaveAvatar(props: WaveProfileInput) {
   const id = useId();
   const v = waveProfile(props), { width, height, troughY, gaugeX, humanX } = PROFILE;
   const estimate = faceLabel(v.available ? props.faceFt : null);
+  // Without a beach slope the shape is the model's generic profile; say so plainly rather than as an error.
+  const heading = v.available && !v.flat && v.breaker === "unknown" ? "Model shape" : v.label;
   const foamWidth = Math.min(v.waveHeight * .16, 4 + v.roughness * 4);
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={{ display: "block" }} role="img"
       aria-labelledby={`${id}-title ${id}-description`}>
-      <title id={`${id}-title`}>{`${estimate} estimated face height · ${v.label.toLowerCase()} · ${v.surface.toLowerCase()}`}</title>
+      <title id={`${id}-title`}>{`${estimate} estimated face height · ${heading.toLowerCase()} · ${v.surface.toLowerCase()}`}</title>
       <desc id={`${id}-description`}>Wave height and the 1.75 meter person share a vertical scale. The horizontal distance is compressed. Shape is an illustrative model estimate, not an observation or a simulation of an individual wave.</desc>
       <defs>
         <linearGradient id={`${id}-water`} gradientUnits="userSpaceOnUse" x1="0" y1={v.crestY} x2="0" y2="153">
@@ -26,7 +28,7 @@ export default function WaveAvatar(props: WaveProfileInput) {
         <clipPath id={`${id}-clip`}><path d={v.waterPath} /></clipPath>
       </defs>
       <style>{`.nesurf-wave-foam{animation:nesurf-foam-flow linear infinite}@keyframes nesurf-foam-flow{to{stroke-dashoffset:-32}}@media(prefers-reduced-motion:reduce){.nesurf-wave-foam{animation:none}}`}</style>
-      <text x="14" y="19" fill="#deeff0" fontSize="11" fontWeight="700" letterSpacing=".06em">{v.label.toUpperCase()}</text>
+      <text x="14" y="19" fill="#deeff0" fontSize="11" fontWeight="700" letterSpacing=".06em">{heading.toUpperCase()}</text>
       <text x="346" y="19" textAnchor="end" fill="#96b6c2" fontSize="9">{v.windKnown ? `${props.wind.replaceAll("-", " ")} · ${Math.round(props.windKts!)} kt` : "Wind unavailable"}</text>
       <text x="14" y="32" fill="#8faebb" fontSize="9">{v.period !== null ? `${Math.round(v.period)} s · ` : ""}Model estimate</text>
       {/* Quiet scale guides stay fixed; the forecast height never pulses with animation. */}

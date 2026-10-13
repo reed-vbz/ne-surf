@@ -30,3 +30,31 @@ class OceanEncodingTests(unittest.TestCase):
         self.assertEqual(pack_fields(self.fields,(2,2),self.cycle,self.cycle,0),pack_fields(self.fields,(2,2),self.cycle,self.cycle,0))
 
 if __name__=='__main__':unittest.main()
+
+class OceanFrameCacheTests(unittest.TestCase):
+    """A retry reuses a cached frame only if it is whole, unchanged and packed the way the current code packs."""
+    def setUp(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from nesurf import fetch_ocean as F
+        self.F=F; self.dir=tempfile.TemporaryDirectory(); self.folder=Path(self.dir.name)
+        self.cycle=datetime(2026,9,22,12,tzinfo=timezone.utc); valid=self.cycle+timedelta(hours=3)
+        fields={name:np.ones((2,3)) for name in FIELDS}
+        self.packed=pack_fields(fields,(2,3),self.cycle,valid,3); digest=hashlib.sha256(self.packed).hexdigest()
+        self.meta={"format":F.FORMAT,"cycle":"2026-09-22T12:00:00Z","hour":3,"valid_time":"2026-09-22T15:00:00Z","name":f"f003-{digest[:12]}.bin.gz",
+                   "sha256":digest,"bytes":len(self.packed),"shape":[2,3],"lat0":-90.0,"lon0":-180.0}
+    def tearDown(self): self.dir.cleanup()
+    def cached(self,meta=None,blob=None):
+        m=dict(self.meta,**(meta or {})); self.F.store_frame(self.folder,self.packed,m)
+        if blob is not None:(self.folder/m["name"]).write_bytes(blob)
+        return self.F.cached_frame(self.folder,self.cycle,3)
+    def test_whole_frame_is_reused(self):
+        self.assertEqual(self.cached()["sha256"],self.meta["sha256"])
+        self.assertEqual([p.name for p in self.folder.iterdir() if p.name.endswith(".part")],[])
+    def test_other_packing_or_damage_is_redownloaded(self):
+        self.assertIsNone(self.cached({"format":"older"}))
+        self.assertIsNone(self.cached(blob=self.packed[:-9]))                     # truncated
+        self.assertIsNone(self.cached({"shape":[3,2]}))                           # sidecar disagrees with the frame's header
+        m=dict(self.meta); del m["lat0"]; self.F.store_frame(self.folder,self.packed,m)
+        self.assertIsNone(self.F.cached_frame(self.folder,self.cycle,3))          # sidecar missing a key the index needs
+        self.assertIsNone(self.F.cached_frame(self.folder,self.cycle+timedelta(hours=6),3))

@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NE Surf Overview — Free Map",
-  description: "Free, open-source surf forecast for Rhode Island, Massachusetts, New Hampshire and Maine built on NOAA data.",
+  title: { default: "NE Surf · New England surf forecast", template: "%s · NE Surf" },
+  description: "Free, open-source surf forecast for Rhode Island, Massachusetts, New Hampshire and Maine: swell, wind, tide and live buoys for every break, built on NOAA data.",
+  applicationName: "NE Surf",
+  appleWebApp: { capable: true, title: "NE Surf", statusBarStyle: "black-translucent" },
+  openGraph: { title: "NE Surf", description: "Free New England surf forecast: swell, wind, tide and live buoys for every break from Rhode Island to Maine.", type: "website", siteName: "NE Surf" },
 };
 export const viewport: Viewport = { themeColor: "#0e2029", viewportFit: "cover", width: "device-width", initialScale: 1 };
 

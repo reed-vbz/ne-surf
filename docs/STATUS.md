@@ -1,0 +1,782 @@
+# ne-surf — working status (2026-10-12, afternoon)
+
+One page for everything in flight on this app: what exists, what was changed in the last two days, what is verified,
+what is still broken, and what we keep trying to fix. Local only. Nothing here has been pushed, deployed or published.
+
+## Where things live
+
+| Thing | Location |
+|---|---|
+| This working tree (Claude) | `~/Claude/ne-surf-claude`, dev server port 3002 (moved 2026-09-27 out of the iCloud-synced Documents folder, where macOS had put it under "Documents - Reed’s MacBook Pro - 1/Codex/…") |
+| Codex agent's tree | `~/Documents/Documents - Reed’s MacBook Pro - 1/Codex/2026-09-21/act-as-a-panel-of-world/work/ne-surf`, port 3001 — a concurrent agent edits it; none of the fixes below are in it |
+| Original project | `~/Claude/ne-surf`, live at https://ne-surf.vercel.app (untouched by this work) |
+| Rendering notes | `docs/swell-rendering.md` (one section per pass, newest first) |
+| Forecast cache | `public/cache/runs/<run>/…` (`wide-wavefield`, `swell-chart`, `wavefield`, `ww3`, `hrrr`), storms at `public/cache/storms/latest.json` |
+| Screenshots from verification | scratchpad `shots/` (final-*, surface-*, fix-*, fix2-*) |
+
+## What the map is supposed to show (the agreed picture)
+
+- Fixed New England overview, zoom only, no panning. Real coastline, bathymetry visible under the swell.
+- **Direction streaks**: NOAA propagation direction per grid cell for the selected hour (regional 3-hourly field inside
+  the ocean domain, global 0.25° chart outside). They change with the forecast hour. Motion shows direction, not speed.
+- **Crests** from zoom 8 near the coast only: one refracted travel-time system (backend eikonal on ETOPO1 + client CRM
+  refinement at 185 m), width by Hs, faded in island lees and beyond ~30 km from shore. No white fill, no foam.
+- **3D** button: tilts the map and lifts the land relief. The 3D swell surface (striped wave mesh at zoom ≥ 10) was
+  REMOVED 2026-09-28 at Reed's request ("does not work properly"); the tilted view shows the same wave-height colour and
+  swell arrows as the flat map. Layer archived at workers/.scratch/SwellSurfaceLayer.ts.bak (never tracked in git).
+- **Radar** button (opt-in): NOAA MRMS radar image every 2 minutes with a 2-hour loop (see the 2026-09-29 evening section);
+  in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
+- Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
+
+## Mountain weather + the panel's loose ends (2026-10-13, afternoon) — current
+
+Reed: "fix all of those" (the open list under the mountain panel). Done, verified headless (desktop) and in the pane, zero console errors on fresh loads:
+
+- **Weather, live, in the panel and on the mountain page.** `lib/mountainWeather.ts` reads the official point forecast when a panel or page asks (no worker: 1,295 points would be fetched for nothing; 20-min memory cache per mountain, HTTP cache behind it). US: NWS API (`points/{lat},{lon}` → the grid cell's 12-hour `forecast` + `forecast/hourly`; CORS `*`; the response names the cell's elevation and the block says "forecast for its 2.5 km grid cell at 5,650 ft, not the summit"). Canada (catalogue region, else id suffix qc/nb/nl/ns/pe/on after a trailing digit): Environment Canada's city page nearest the mountain from the MSC GeoMet OGC API `collections/citypageweather-realtime/items?bbox=` (every leaf is `{en, fr}`; `forecastGroup.forecasts[]`, `hourlyForecastGroup.hourlyForecasts[]`, `url.en` = the weather.gc.ca page; the block says "the nearest city page, in the valley"). `components/mountains/WeatherBlock.tsx` (+ `weather-block.css`) = current hour (temp, condition, wind, precip %), the next 6 (panel) / 12 (page) periods, source + issue time + "Full forecast ↗". Hook `useMountainWeather.ts` holds no AbortController: the request is shared through the module cache and React's dev double-mount aborted the promise the second mount already held ("signal is aborted without reason") — a stale result is ignored instead.
+- **Snow level in feet** everywhere (`snowLevelWord` → "9,974–11,877 ft"); the hero's LIVE pill moved into the caption (YouTube's title bar owns the top-left while paused).
+- **Snow launchd agent installed**: `~/Library/LaunchAgents/com.nesurf.claude.snow.plist` bootstrapped beside forecast + radar (`launchctl list | grep nesurf` → three jobs); its first watch pass built from NBM 06Z within a minute (log `workers/.scratch/snow-watch.log`). Remove: `launchctl bootout gui/$(id -u)/com.nesurf.claude.snow`.
+- **Early-seafloor leftovers**: nothing listened on 3005 and the scratch copy was already gone; the dead `ne-surf-early` entry was removed from `~/Claude/.claude/launch.json`.
+- **Resort snow reports**: three agents ran a read-only census of machine-readable snow-report feeds for the 61 ski areas that are curated or have cameras (results in `scratchpad/reports/census-*.json`); see the memory file / the end of this section for what came of it.
+
+Verification: `scratchpad/wx/probe.mjs` (the module in node against both APIs: Mount Washington via NWS GYX, Killington via BTV, Mont-Tremblant via ECCC qc-167) and `scratchpad/wx/verify.mjs` (panel deep link → weather section; `/mountains/mount-washington-nh` and `/mountains/mont-tremblant-resort-station-mont-tremblant-qc` weather cards through the browser). Trap in the verify script: pressing Escape after a `?m=&cams=1` load closes the deep-linked panel.
+
+## Mountain panel: cams + snow report in one place (2026-10-13, late night) — current
+
+Reed (after the snow + cams build): "find me a better way that allows for the webcams and the mountains' snow reports to show … visually stunning and modern … open up, make it easy to see." Design canvas https://claude.ai/artifact/7K4z7SMAcQfSrn8fon52hG (4 artboards: Main, Peek, Phone, Parts); then "build it". BUILT, verified headless on desktop (1280×800) and phone (390×844), zero console errors. Not pushed, not deployed.
+
+**Two steps.** A tap on a snow chip, a mountain camera mark (surf map ≥ z8.5 or snow mode) or a Mountains-list row opens the **peek** on the mountain's point: eyebrow (kind · region · summit ft), name, the headline new-snow number in its chip-ramp colour ("2.9 in · new by Fri 8 PM"), the two best cameras as thumbnails with LIVE/STILL pills, an "N cams" tile, one context line (on-the-ground depth · the best day), Open. Open, a thumbnail, the cams tile, or the list's camera mark brings the **panel**: hero camera (the owner's player, as in CamViewer), the other cameras as a strip of tabs, the snow report as three tiles (new through the run summit/mid/base · on the ground with its NOHRSC date · snow level), past 7 days + week ahead bars (hatched = analysis, NOW rule, ramp-coloured forecast), nearby mountains with cameras (swap in place), Fly here, Forecast page. Esc, × or a bare-map tap closes; **the map never moves** for either (only a list row flies first, as before). `?m=<id>&cams=1` (the mountain page's camera mark) opens the panel directly.
+
+**Files.** `components/map/MountainPanel.tsx` (`MountainPeek`, `MountainPanel`), `components/map/mountain-panel.css`, `components/mountains/useMountainSnow.ts` (run + past loader hook), `components/mountains/mountainLoad.ts` (loaders factored out of MountainView so the page and the panel read the same files), MarineMap wiring (`mtnSel {id, stage: peek|panel, cam}`, `pickMountain` → peek, `openGroupRef` routes mountain groups to the peek, MountainsSheet onPick → fly + peek / onCam → panel, root `data-mtn`).
+
+**How the peek is placed.** Desktop: a MapLibre `Marker` (anchor bottom, offset −24) carries a portal host div above the summit, so it follows the map; it flips below the point (`data-flip`, caret on top) when the card would run under the header (the header sits over the map at z-index 7 and would take the taps; measured after paint, re-measured on moveend). The host div stops click/dblclick/mousedown/pointerdown/touchstart/wheel/contextmenu from reaching the map: MapLibre fires map `click` for taps on markers, and that handler closes the card (Open was being swallowed). Phone (≤ 700 px, `useSyncExternalStore` on matchMedia): the peek is a fixed card at the foot of the screen (`data-sheet`; `data-lift` raises it above the snow bar) and the panel is a bottom sheet; the rail hides under either (`.nesurf-map[data-mtn]`). A 400 px card centred on a point runs off a 390 px screen.
+
+**Traps.** (1) The panel is a flex column that scrolls: `.nesurf-mpanel>*{flex-shrink:0}` or the hero's aspect box squashes to zero in the phone sheet (it did). (2) The map `click` handler now skips hits on layers `cam*` and `snow-chip*`; otherwise the chip's own onClick and the map close race. (3) The React Compiler lint refuses `useState` state declared after an effect that reads it (TS2448 + "memoization could not be preserved" cascade): declare `mtnSel` beside the catalogue state. (4) setState in an effect is a lint error: the deep link is decided in render with a `deepLinked` flag. (5) `joinDays` yields a past row AND a forecast row for today; the panel drops the past one when it is empty (it only printed a dash) and keys bars by kind+date.
+
+**Verification.** `scratchpad/mpanel/verify.mjs [phone]`: chip → peek (text, cams, context) → Open → panel (head, hero, 7 tabs, 3 tiles, 13–14 bars, 6 nearby) with the camera unchanged; tab 2 swaps the hero; nearby swaps the mountain in place; Esc; list row → fly + peek; list camera mark → panel; map tap / × closes; snow OFF: camera mark on the surf map → peek → thumbnail → panel. Screenshots in `scratchpad/mpanel/`.
+
+**Open.** The LIVE pill sits over YouTube's own title bar while the embed is paused (clears once it plays); snow level reads in metres like the mountain page (switch both if Reed wants feet); the panel overlaps the header's day strip on desktop (by design, the header is a layer under); weather (NWS/ECCC) and resort snow reports are still not built; whether the peek step should be skipped for mountains with no cameras.
+
+## Depth v2: one seafloor for the whole map + independent switches (2026-10-13, night) — current
+Reed, on the early seafloor at zoom 7 (screenshot): "looks very bad … find a solution that looks good that a professional would
+use to view the depth and topography of the ocean floor, one that works at all zooms and consistently looks the same", and
+"the swell and the snow should be able to run together or one on one off, not a button that is one or the other." Both built,
+verified headless (scratchpad/depth2/*.jpg), not pushed, not deployed. The /code-review findings (15) are in the session.
+
+**Switches.** Swell (NEW rail button, wave icon, on by default, localStorage `ne-surf-swell`), Snow, Radar and Depth are four
+independent switches. `snowMode.ts` `swellLayer(id)` names the swell picture (swell-*, wide-swell, wavefronts, buoys, buoy-pings,
+ribbon); Swell off filters those and hides the break pins (`.nesurf-map[data-swell="off"]`); snow hides nothing; the flow block
+follows `swellOn`; Radar and Snow bars stack when both are on (`[data-snow][data-radar]`). Snow off keeps the camera where it is
+and only restores the surf zoom floor (re-fits only if zoomed out past it).
+
+**Depth.** `workers/nesurf/seafloor_tiles.py` → `public/tiles/seafloor/{z}/{x}/{y}.png` (1,372 tiles, 512 px, **110 MB**):
+zooms 4-8 from NOAA ETOPO 2022 15" (six 15° files named by their NW corner, N45/N60 × W090/W075/W060, lat axis DESCENDING in
+the files), zoom 9 from NOAA CRM vol. 1 3" where it covers (x -80..-64, y 40..48; 990 per-tile OPeNDAP pulls, ~15 min total),
+ETOPO elsewhere; deck overzooms 9. Encoding = depth only, two bytes: depth m = (R·256 + G) · B/100, B = 25 (0.25 m, shelf tiles)
+or 100 (1 m, tiles whose water is all deeper than 500 m, smoothed one cell); land 0. The three-byte 0.1 m Terrain-RGB form was
+289 MB (land relief and slope canyons are entropy); `--reencode` converts in place.
+`components/map/SeafloorLayer.ts` = ONE renderer for every zoom and place: log-depth tint (0 / 5 / 20 / 60 / 200 / 1,000 /
+5,000 m stops in the cyan family), hillshade from the PHYSICAL slope (m/m from the tile's metres per texel, relief ×28, light
+320°/45°; eases to ×0.55 past zoom 10 where CRM's 90 m texture would magnify into blobs), isobaths from the same data (chart
+levels 2/5/10/15/20/30/40/50/75/100/150/200/500/1,000 close in = the CRM label levels; 50/100/…/4,000 far out; cross-faded
+8.5-9.5), clamped edge taps (no reflected-tap seams), no feather. Clipped by the whole-extent land mask inverted (`terrainClip`),
+NOT the regional ocean mask (that clipped it to a rectangle at zoom 6). Two modes: `base` under everything; `relief` = shade +
+isobaths only, drawn OVER the swell colour when Swell and Depth are both on (the GIS hillshade-overlay convention: the forecast
+keeps its hue, the floor its topography). Depth on hides wide-seabed, offshore-depth, wide-isobaths, both CRM contour PathLayers
+and the regional/wide label layers (one label per contour loop was the "100 m" spam); the coastal CRM labels (≥ 9.5, now Barlow)
+stay and sit on levels the shader draws.
+Known data artefact: TIN facets in the ETOPO/CRM source off SW Nova Scotia (large straight-edged triangles at zoom 7-8) — the
+data, not the renderer.
+Open: 110 MB of tiles in `public/` is too heavy for the repo/Vercel as-is (ship via the `data` branch like `public/cache`, or
+drop zoom 9 to the shelf only); the drawer Legend still shows the old depth ramp; no depth key for wide zooms (Reed to say
+whether he wants numbers or a key); zoom-6 contour density to be judged in the pane.
+Traps: any `getPixelOffset` on the snow-chip TextLayer stops it drawing (deck 9.4); `next dev <dir>` keeps the launcher's cwd;
+ETOPO 2022 15" is 15° tiles, not one file; deck's TileLayer draws nothing for a missing tile (write every tile in the extent).
+
+## Depth setting = the early "3D floor" seafloor (2026-10-12, night) — superseded by Depth v2 above
+Reed: "we had one in the earliest versions of this app that I liked a lot" → found as `~/Claude/ne-surf` commit 0bb2597
+(2026-09-21 "3D floor"), run from a scratch worktree on port 3005 and captured; Reed picked it ("Early seafloor only":
+the swell drawing stays as it is). Built as `components/map/SeafloorLayer.ts`: one deck TileLayer over the Terrain-RGB
+tiles that commit baked (`public/tiles/nh-dem`, z8-13, NH box only), each tile a BitmapLayer with a fragment shader that
+decodes the DEM per texel (Catmull-Rom in metres) and reproduces the early MapLibre style: the isobath fill as stepped
+cyan bands at 0/2/5/10/20/40/80/150 m (#00E5FF … #0B192C, .85 over the dark sea), the .10 band-edge line, and MapLibre's
+own hillshade formula (shadow #03101d, highlight #bff4ff, accent #00E5FF, light 320°, exaggeration .55) with a ×3 slope
+multiplier (`RELIEF`, `?relief=` to try others): 3 matched the early close-up, 6 turned the CRM noise into wrinkles.
+Feathered over the outer 0.035° of the box into the regional CRM shading. Depth on now draws it in place of the coastal
+`depth-display.png` relief; the coastal contour lines are quieter over it (labels unchanged); Depth off is untouched.
+Verified headless (Depth on, zoom 8.6 / 9.9 / 11.3, Depth off): 63 DEM tiles, no shader or console errors, tsc + eslint
+clean. Not reproduced: the ×6 seabed lift of the original (deck's flat ocean layers would hide a seabed below z = 0) and
+its satellite land. Open: the swell-height colour (0.3 in Depth mode) tints the cyan floor green/yellow on bigger days;
+the depth labels are dense at zoom 10; coverage is the NH box only (ME/MA/RI would need the same tiles baked).
+Scratch: worktree `<scratchpad>/ne-surf-early` (git worktree of ~/Claude/ne-surf, detached 0bb2597) and the
+"ne-surf-early" entry in `~/Claude/.claude/launch.json` are still there; remove both when Reed is done with port 3005.
+Trap: Turbopack refuses a `node_modules` symlink pointing outside the project ("Symlink [project]/node_modules is
+invalid"); `rsync -a --link-dest` hardlink copies work. The pane launcher reads the workspace-level launch.json.
+
+## Coast hero + accuracy pass (2026-10-12, evening) — current
+
+Reed: "integrate 2 and the coast hero preview … easy to zoom in and out … clear which has cams … locations 100 percent accurate and on the exact spot". Built, verified headless (desktop 1440×900, phone 390×844) + tsc/eslint/vitest 232/`next build` green. NOT deployed, no git.
+
+- **Pins** (`components/map/MarineMap.tsx` markers + `layoutLabels`, `map.css`): a 44 px circle on the break's EXACT coordinates (MapLibre marker anchor "center"), rating colour fill, the size inside (`heightNumber`, follows the ft|m unit), amber camera badge when the beach has webcams, name tag (or callout) to the right with the camera chip; selected = white ring + ice tag. Dark digits on every fill (dark on Poor grey is 5.3:1, white would be 3.6:1; the critique's "white digits on Poor" was wrong).
+- **Clusters**: pins whose circles would overlap (< 48 px) share one pin led by the best-ranked member, still on ITS coordinates, showing the count in the best member's rating colour with a halo; label "N breaks"; tap = `zoomToBreaks` (fitBounds, maxZoom 14.2; Jenness/Rye Rocks 0.69 km part above zoom ~12). Greedy by lead: visible circles are always ≥ 48 px apart. Nothing is dropped; a pin hides only under chrome.
+- **Camera**: `dragPan: true` (it was false — the map could not be dragged). Initial framing = the region's breaks' coast (`coastBounds(spots)`, re-fit once when the spots arrive if the viewer has not moved); rail = New England · **Frame the coast** · **Near me** · + · − · 3D · radar · pause. `modeRef` offshore|coast|custom: a pick sets custom (else the card's resize snapped the map back to the coast — fixed). Near me: page `locate()` (geolocation, toast on failure) → `here` → blue dot (z 7, no pointer events) + easeTo zoom ≥ 9.6.
+- **Spot list** (`components/screen/SpotList.tsx` + `spot-list.css`): search, chips Near me / Starred / Best now / With cams, grouped ME→NH→MA→RI by score, rows = dot · name · cam tag · size · rating-or-miles · star. A position arriving switches to Near me (sorted by miles). Desktop: `.nesurf-spots` aside at the left under the card (open by default ≥ 1100×640, remembered in `ne-surf-spots`); phones: a WeekSheet titled "Breaks", exclusive with the week sheet and the drawer. Bottom-left pills: **Breaks** · Charts. Cams per spot = `groupCams` (the map's 1.2 km rule) in page.tsx.
+- **Accuracy pass** (subagent): dev-only `/verify-spots` (404 in production) — Esri World Imagery at zoom 16, OSM overlay toggle, draggable 44 px pin + 1 m / 10 m arrow nudges, cams within 2 km, Confirm writes `data/spots.json` BYTE-PRESERVING (`app/api/verify-spots/spliceSpot.ts` splices only location/confidence/verification; the file has `124.0`-style numbers that JSON.stringify would mangle). Finding: the dev server was started from `~/Claude`, so `process.cwd()` is the parent — `projectRoot.ts` walks up from `import.meta.url`.
+- **Satellite review (contact sheets, all 29)**: every spot is still `approximate`. Clearly INLAND: Misquamicut (~250 m), Ruggles (~300 m, it is a reef off the Cliff Walk), Horseneck (~150 m in the dunes), Old Orchard (downtown, ~200 m), Narragansett Town Beach (parking lot, ~60 m). OFFSHORE > 100 m: Nobadeer, Second Beach, Salisbury (~150 m). The active 14 (Salisbury→Higgins) are otherwise on the sand/waterline. Gooch's Beach: the spot is on the beach but its cam "Seaside Inn" is recorded 1.7 km away (outside the 1.2 km attach rule) → fix the CAM coordinate. Cams at Narragansett and Nauset sit on the spot's own coordinates (copied). Reed does the drag/confirm; nothing was moved.
+- **Data fixes applied (Reed: "make all the fixes", 2026-10-12 evening)**: 8 pins moved in `data/spots.json` onto the waterline from Esri imagery (byte-preserving edit; `confidence` stays `approximate`, `verification.location` says "moved N m … peak not confirmed on site"): Misquamicut 1,921 m (now by the Atlantic Ave cams, which attach), Ruggles 1,230 m (rocks at the end of Ruggles Ave), Horseneck 1,137 m (bathhouse waterline), Old Orchard 490 m (just north of the pier), Second Beach 167 m, Salisbury 106 m, Narragansett 75 m, Nobadeer 67 m. The Gooch's "Seaside Inn" cam lat/lon moved from Mother's Beach (−70.502) to the inn on Beach Ave (43.3482, −70.478) in BOTH `data/webcams.json` and `public/data/webcams.json` (its `lookAt`/`shore` were already right, so attachment never depended on it; the critique's "cam 1.7 km away, not attached" was wrong — `groupCams` attaches by `shore`). `public/_previews/` deleted (copies in the session scratchpad).
+- **Camera mark everywhere a break is named (Reed, 2026-10-12 late)**: `components/screen/CamMark.tsx` + `cam-mark.css` = amber chip (glyph + count). Top card beside the star (VariantD, `m.spot.cams`, `h.onCams`), drawer header (`cams`/`onCams` props), starred chips in the day cards (`stars[].cams`), spot list (its own `.sl-cam`), spot page top row (TopBar `cams`, a link to `/?spot=<id>&cams=1`). Opening: the card/drawer marks dispatch `nesurf-open-cams` {spotId} → MarineMap opens that spot's cam group in the viewer; `?cams=1` → `openCamsFor` prop opens it once the cams are known. Map pin badge grew to 20 px with an 11 px glyph. Cams per break come from `groupCams` (page.tsx `camCount`, SpotView for its one spot).
+- Dev server note: the launcher-started server (`.claude/launch.json` "ne-surf-claude", node next dev --port 3002 --hostname 127.0.0.1) is the only listener on 3002 as of the late session; the earlier hand-started one (from ~/Claude, cwd = parent) had already exited.
+- **Ocean depth setting (Reed, 2026-10-12 late)**: rail toggle "Depth" (after Radar; `bathy` state, remembered in `ne-surf-bathy`). On: the regional CRM shading at full opacity + the coastal `depth-display.png` shaded relief (bounds from `depth-display.json`, now read with the geometry), the swell colour bitmap at 0.36 instead of 0.92, isobaths brighter/wider (wide ETOPO, regional, coastal), and depth labels from the region zoom down: coastal from z 9.5 (was 12), regional CRM labels z 7–12.5, ETOPO labels below z 9 (`/data/wide-ocean/contours.geojson` fetched on first use). Legend (Charts tab) already carries the depth ramp. Also: `fitCoast` skips a canvas under 240 px (the collapsed pane logged "cannot fit").
+- **Seafloor look ballot (Reed: "a few options… very detailed seafloor and topography", 2026-10-12 late)**: artifact XaRTyBBmDvCMTtQKVCoJNX = five looks rendered from `public/data/nh/depth.json` (CRM 3") by the scratchpad `depth-options/render.py` (numpy/scipy/PIL in workers/.venv): A Chart (stepped bands), B Relief (multidirectional hillshade ×12), C Topo (1/2/5 m contours + index lines), D Structure (slope-lit), E 3D concept (perspective mock). Two windows: Hampton–Rye coast and Jenness/Rye Rocks close-up. NOT picked yet; the Depth setting still shows the existing relief raster. Honest ceiling: 93×68 m cells; finer needs NOAA CUDEM 1/9" (unverified coverage, a data job).
+- Traps: headless SwiftShader fires rAF ~2×/s, so animated camera moves take > 1.5 s (the Coast button looked dead; it is not); the Browser pane collapsed mid-session (map height 0, screenshots a thumbnail) — verify headless. `getByRole("button", { name: "Breaks" })` also matches "N breaks here" pins: use `exact: true`.
+
+## Finished-product pass (2026-10-12, afternoon) — current
+
+Reed ran a design critique (desktop + phone) and said "fix all of those besides 2; show me a preview of what 2 would look
+like". 2 = make the coast the hero (default framing on RI–ME, 44 px pins with size + rating, spot list / search / near me,
+quieter offshore field): NOT built, previewed only (see below). Everything else from the critique is built, local only
+(`tsc` / `eslint` (1 pre-existing font warning) / 232 vitest / `next build` green; headless Chrome checks at 1440×900 and
+390×844 with zero page or console errors).
+
+What changed
+- **One design system.** `lib/colors.ts` TIER tokens are now the day cards' palette (Good `#3FE08A`, Fair `#FFC247`, Poor
+  `#7C8A94`): pins, chips, bars, drawer, cards and the spot page all agree. One rating vocabulary (Good / Fair / Poor + the
+  score, `TIER_WORD`); the seven bands (`BAND_LABEL`) no longer print anywhere a viewer sees. One size vocabulary
+  (`faceLabel` points, no "1–2 ft" ranges). Heights in the viewer's unit: `lib/units.ts` (`useUnit` / `setUnit`, ft | m,
+  localStorage + event) and `lib/display.ts` (`faceLabel(ft, unit)`, `heightLabel`, `heightNumber`, `tempLabel`).
+- **Spot page re-cut in glass** (a subagent, components/spots/SpotView.tsx, SpotPanel.tsx, new TopBar.tsx + spot-page.css;
+  ForecastChart.tsx deleted): top bar (← Map to `/?spot=<id>`, logo, star, share, ft | m), header card with a VISIBLE title
+  and a big now-readout, the week as day cards, the open day hour by hour, "Why this score" column. The amber developer note
+  ("Edit data/spots.json") is gone. About page: a ~150-word human intro, the documentation in `<details>` folds, licences and
+  credits kept in a closed fold, three-word scale sentence.
+- **One surface at a time.** `ForecastDrawer` has three tabs: 24-Hour · 7-Day · Charts (swell radar, buoy spectra, legend,
+  moved from the bottom dock; `ChartPanel variant="drawer"`). The bottom dock and its duplicate "Surf quality hotspot" card
+  exist only for the reference-fixture page (`?ref=1`). "Panels" → a "Charts" button that opens the drawer on that tab
+  (`onCharts`, `chartsOpen`). The data-details popover closes on a click outside. The drawer's rating line is a chip + score
+  (the "estimated, not locally validated" caveat moved into About this model).
+- **Top card.** With the day cards open the widget's seven-day strip folds away and "now" lines take its place (water temp,
+  wind with its alignment colour, tide height + next high/low: `ScreenModel.spot.now`); the strip (compact mode) prints each
+  day's rating word in its colour instead of "▸ 8s"; a star next to the break's name. Phones (<744 px): the card is header +
+  hero only and the week lives in a bottom sheet (`components/screen/WeekSheet.tsx`, peek / full snap, swipe, grows to full
+  when a day opens via the `nesurf-day-detail` window event); the chart-icon button toggles it; the sheet and the drawer never
+  show together (`usePhone` in `lib/useMedia.ts`). DayCards: starred-breaks quick-switch chips, Share, the open day's hour
+  strip centres the map's hour (or now), the selected card scrolls into view, 12 px type floor (hour labels, meta, key).
+- **App shell.** Linkable state: `/?spot=<id>&day=YYYY-MM-DD&t=<iso>` seeds the view (lazy state from `useSearchParams`) and
+  follows it (`history.replaceState`, 150 ms debounce). Share: `navigator.share`, else clipboard + a "Link copied" toast
+  (`OverviewScreen` `toast`, aria-live). Favourites: `lib/stars.ts` (`useStars` / `toggleStar`, localStorage), star in the
+  widget, the cards' strip, the drawer and the spot page. Units switch in the data-details popover (Feet | Metres) and the spot
+  page's top bar. `app/manifest.ts` (standalone, icons 192 / 512 / maskable in public/icons, rendered from app/icon.svg),
+  layout metadata (title template, appleWebApp, openGraph). First-run hint (`components/screen/FirstRun.tsx`, three steps,
+  dismissed for good by "Got it", Escape, or opening any surface).
+- **Payload.** MarineMap fetches the mid (0.6 MB) land outline from zoom 8 and the full one (2.1 MB) from zoom 10.5, each
+  once (`lodNeed`, set on zoomend); the overview draws from the light outline. The pane's first load fell from about 12 MB to
+  about 6 MB uncompressed; the drawer's charts render only when their tab is open.
+
+Preview of 2 (then built, see the coast-hero section above): artifact A4EDrTYxRUj3SMoo6mfC3a; the mock files left the project (scratchpad previews-backup).
+
+Traps met: `react-hooks/set-state-in-effect` and `react-hooks/refs` reject setState in an effect body and `++ref.current`
+in a `useState` initialiser (use render-time "previous value" adjustments, `useSyncExternalStore` stores, lazy state from
+the URL); Playwright's `networkidle` never arrives on the map page (tiles, polls) — wait for `load` plus a settle; Next's dev
+overlay `<nextjs-portal>` can sit over the bottom-left button in headless dev runs (click with `force`).
+
+## Top card: day cards (2026-10-12, morning)
+
+Reed picked variant C, "Day cards", of the four chart cuts (canvas artifact `4r5DQMWtWCWin5fC26oXBg`; the local preview
+page `public/_previews/chart-variants.html` was deleted from the project on 2026-10-12 evening; a copy sits in the session scratchpad) and asked for
+it in the app "with a matching glass style look, very modern", each day opening on a click "so that you can see the full
+day hourly swell forecast", with "time of the tides and water temp as well".
+
+Built, local only: `components/screen/DayCards.tsx` + `day-cards.css` replace `SwellTimeline` in the top card's
+`timeline` slot (`app/page.tsx`; `SwellTimeline.tsx` stays, the `BuoyTrace` type still comes from it).
+- One glass card per forecast day (gradient + hairline + inset light, **no backdrop-filter** over the map): day and date,
+  rating chip, the best hour's size in Barlow Condensed ("2.5 ft at 4pm"), a sparkline with the night shaded, buoy
+  observations as yellow dots, a now line; then the best hour's swell (ft @ s, compass, travel arrow), wind (kt, compass,
+  alignment word, dot coloured off/cross/on) and the day's tide highs and lows timed, two per row.
+- Click a card: picks that day on the map (`onPickDay`) and opens the day under the row (`grid-template-rows` 0fr→1fr):
+  header (date, best hour + size + rating, sunrise and sunset, water temp, every tide with height and time), then one
+  button per hour (hour, face bar coloured by rating with the number on top, swell ft, period + arrow, wind kt + arrow
+  coloured by alignment, tide ft), the tide curve with each high/low dotted and timed, buoy observed dots, night hours
+  dimmed, the map's hour outlined. Click an hour → `onPickTime` moves the map. A second click on the open card folds it.
+  Phone: the card row and the hour strip scroll sideways; no page overflow at 375 px.
+- Data: `timelineDays(hours, dayKeys, loc?)` now carries `sun` (via `sunTimes`) and `bestT`, and picks the best hour with
+  the widget's held-score rule (each hour's score held down to its consecutive neighbours', as `windowScores` in
+  `lib/forecast.ts`), so the day chip, its bar and the card print the same number (Tue at Wallis Sands read 2.5 on the
+  chip and 3 on the card before; test added in `lib/__tests__/timeline.test.ts`). `app/page.tsx` builds `tideEvents`
+  from the spot's tide station `hilo` (× M_TO_FT, from the timeline start) and `water` from the live-buoy station's latest
+  `wtmp_c`, falling back to the NDBC nearest buoy's `wtmp_c`, shown in °F with the buoy id.
+- Verified in the pane at its own width, at 1480×860 and at 375×812: cards for Wallis Sands and Salisbury Beach, clicking
+  TUE picked Tuesday and opened it, clicking 3 PM moved the map (status "Oct 12, 3 PM EDT"), water 56 °F from buoy 44098,
+  tide times match the station's highs and lows. `tsc` / `eslint` / 232 vitest / `next build` green.
+- **Rating palette** (Reed, after seeing it: "a better colour palette to easily see when swells are good or bad, it
+  needs to be simple, and also aesthetically pleasing"): three colours, local to the cards (`RATING` in DayCards.tsx:
+  Good `#3FE08A`, Fair `#FFC247`, Poor `#7C8A94`; brighter than the map's TIER tokens, which are unchanged). A card
+  wears its rating lightly: a 15→6→2 % wash over the glass, a lit top edge, the border at 36 %, the big size number
+  in the colour with a faint glow, a tinted outlined chip, and the sparkline filled with a top-down gradient of the
+  colour (SVG `<defs>` once per palette entry). Poor cards stay dark glass and step back (number at 55 % white, grey
+  chip). A Good / Fair / Poor dot legend sits in the strip; the hourly bars use the same three colours. The first cut
+  (30 % wash, solid chips) read brown and heavy, so it was lightened. No real Good day existed at Wallis Sands this
+  week; the green card was checked by setting a card's tier in the DOM for one screenshot.
+- Known, pre-existing: today's timeline starts at the current hour, while the widget's chip considers the whole day, so
+  today's card can name a different best hour than the chip when the best hour has already passed.
+
+## Forecast accuracy: match the other swell forecasts (2026-10-11, night)
+
+Reed: compare our NH forecast with the other forecasters, fix the differences, then "fix all of it" for every coast we
+forecast, and "it needs to use the same forecasts that other swell forecasts use, it needs to be pretty similar". The
+scale we match is **Surfline's daily surf height**. Compared Sun Oct 11 ~9:45 PM EDT (our run 18Z): Surfline LOTUS
+(The Wall, then Good Harbor, Second Beach, Nauset, Misquamicut), Surf-forecast.com, NOAA coastal waters ANZ154, the NWS
+surf-zone forecasts (Gray ME `SRFGYX`: NH + ME zones; Boston/Norton `SRFBOX`: MA + RI zones), NDBC 44098. Deep-water
+partitions matched LOTUS almost exactly (0.8 ft @ 8 s ESE 122° vs 0.7 ft @ 8 s ESE 111°), tides matched to the minute;
+every difference was downstream of the model.
+
+| The Wall, faces ft | Sun | Mon | Tue | Wed | Thu | Fri |
+|---|---|---|---|---|---|---|
+| ours BEFORE | 1.5–2 | ~4 Poor | **~6 "best of week"** | ~5 | ~2 | ~5 |
+| Surfline | 0–1 | 0–1 | 3–4 | 2–3 | 0–1 | 1–2 |
+| NWS Gray surf zone | – | 2 | 3 | 4 | 2 | 2 |
+| ours AFTER | ~1 | ~3 Fair (5 PM, glassy, SE 9 s) | ~3 Poor to Fair | ~2.5 | ~1 | ~2.5 |
+
+Coast-wide after the pass (daytime-max face vs Surfline's number for the same day): Second Beach 5.6 vs 4–5 Mon, 2.7 vs
+2–3+ Wed; Nauset 4.7 vs 3–4 Mon, 3.8 vs 2–3+ Tue; Misquamicut 5.2 vs 3–4 Mon, 1.5 vs 1–2 Wed; Good Harbor 2.9 vs 2–3 Tue,
+1.8 vs 1–2 Wed. Within about a foot everywhere, a touch high on the biggest day. Full table: `npm run calibrate:faces`.
+
+What changed (all local, `tsc` / `eslint` / 232 vitest / `next build` / 403 worker unittest green):
+1. **Face calibration** (`lib/quality/breaking.ts` `faceCalibration`, `data/face-calibration.json`): Komar-Gaughan Hb is the
+   largest breaker; the surf height everyone quotes is lower, much lower for wind sea. Seed k = clamp(0.2 + 0.05·Tp, 0.4,
+   0.8): 0.45 at 5 s, 0.55 at 7 s, 0.65 at 9 s, 0.8 from 12 s. Applies to every spot. Scores use usable Hs, not the face, so
+   this changed every "~N ft" and nothing else.
+2. **Bottom slope from the surf zone** (`workers/nesurf/bathy.py`): fitted over 0.5–4 m (widening to 6/8 m when the profile
+   crosses it in under four 50 m samples; `band_m` records it), was 1–8 m, which at The Wall reached 1 km out onto the flat
+   shelf and read 1:156 (shape 0.5 = every hour halved). Now 1:83. `data/bathymetry.json` regenerated for all 29 spots; the
+   8 without a transect (Seabrook, Hampton, Plaice Cove, Rye Rocks, Wallis Sands, Ogunquit, Wells, Fortunes Rocks) have
+   one. Spilling floor in `shapeFactor` 0.5 → 0.7 (the 90 m CRM cannot see the inner bar), ramp to 1 by ξ0 0.3.
+3. **Size vs cleanliness**: the six NH beach breaks' ideal usable Hs 1.5 → 1.0 m, max 3 → 2.5 m (`data/spots.json`).
+   Monday's glassy SE 9 s went Poor 17 → Fair 48 at The Wall. MA/RI/ME beaches keep 1.5/3: the outer Cape and the RI south
+   shore hold 5–8 ft surf as a normal day (NWS Barnstable "4 to 8 feet" Monday), so the NH values would be wrong there.
+   `bestWindow` judges an hour by the worst of itself and its neighbours (`windowScores`): a one-hour lull between two
+   onshore blows is not a session.
+4. **Swell trains are fans, not beams** (`lib/quality/swellMatch.ts` `assessTrain`): five rays across ±1σ of the directional
+   spread (30° at 6 s → 12° at 14 s, the map's `shelter.ts` curve); a ray inside the window is admitted, one up to 25°
+   outside bends in with cosine falloff, and each ray takes its own shadow. Found on the south coast: Narragansett Town
+   Beach read 0 ft on the biggest day of the week because the 171° swell sat 1° outside its 90–170 hand window (now ~5 ft,
+   Surfline's nearby "2–3 ft+"), and Misquamicut read 0.7 ft on Wednesday because Montauk Point (183° from the spot) took
+   95 % of a 7 s train whose fan is 55° wide (now 1.5 ft, Surfline 1–2). "Partly blocked by X" is said only when X takes
+   an eighth or more of the admitted energy. The scoreSpot "ideal" test fixture moved from 175° to 160° because a 175° fan
+   at Matunuck genuinely brushes Block Island (180–192).
+5. **Spot page opens on the hour nearest now** (`SpotView.tsx`; was the run's first hour). A reader's pick survives the
+   minute re-poll. **Wind source named**: rows and the panel say GFS when the HRRR's 48 h are over.
+
+**The method from here (the "best way", built tonight):** a daily reference, archived, paired, fitted.
+- `workers/nesurf/fetch_surfzone.py` fetches both NWS surf-zone products every refresh, parses zones / periods / "Surf
+  Height" lines (coast splits like Barnstable "East Coast", extended-day inline form, holiday period names) into
+  `public/cache/reference/surfzone.json`, and appends each new issue to `workers/.verification/surfzone/<office>-YYYY-MM.jsonl`.
+  Tests: `workers/tests/test_surfzone.py` on the two saved products. Every spot carries `nws_surf_zone` (`data/spots.json`,
+  schema + zod updated).
+- `scripts/calibrate-faces.ts` (tsx; `npm run calibrate:faces`) computes our daytime-max face per spot per day from the served
+  run, pairs it with the reference for that spot's zone and day, appends to `workers/.verification/faces/pairs.jsonl`
+  (unique on spot+day+issue), writes `public/cache/reference/face-fit.json` (diagnostics + today's table), and refits the
+  period bins of `data/face-calibration.json`. A bin replaces the seed only with ≥ 10 zone-day samples over ≥ 7 issue days,
+  leads 0–2 days, reference ≥ 2 ft, one sample per zone-day when the reference is the NWS (the seven NH spots share one
+  number). Runs from `refresh_forecast.best_effort()` → `update_reference()` (fetch, then `pair_faces()`), best effort like
+  the other steps.
+- **The reference is Surfline's scale, the collectible proxy is the NWS.** Cross-checked tonight: NWS Boston/Norton quotes
+  ~2–3× Surfline on the same day (Second Beach Mon 7–9 vs 4–5, Good Harbor Tue 5–7 vs 2–3; median ratio 3.0 over 20
+  pairs), Gray ~1.6× with a "2 ft" floor on flat days. `office_scale` {gyx 0.8, box 0.5} in `data/face-calibration.json`
+  converts; `face-fit.json` reports the measured ratio per office from pairs that carry both, the evidence to refine it.
+  Surfline has no API and is not scraped: `workers/.verification/faces/surfline.jsonl` holds hand-noted daily heights
+  (36 tonight, 5 spots × 7–8 days); a note wins over the NWS for its spot-day. Add more whenever you look at Surfline.
+- Day one of pairs (145, one issue day): the direct Surfline pairs put k at 0.4–0.58 for 6–10 s with no clear period slope;
+  the seed keeps its slope because no long-period swell has been seen yet (Komar-Gaughan says 12 s+ transfers higher). Not
+  re-tuned on one day; the bins take over when the evidence is there.
+
+Also: `workers/.venv` was a dead symlink into the deleted Codex tree; it now points at `~/Claude/ne-surf/workers/.venv`
+(the launchd python; `pytest` added there, though the suite runs with `unittest discover`). The python.org interpreter's
+`urllib` has no CA bundle (NOAA TLS fails); fetchers use `common.make_session()` (certifi). `tsx` added as a devDependency.
+The face column prints one number when the spread rounds the same.
+
+Open: Friday's S wind sea still a touch high; the calibration is one week of one coast plus one night of cross-checks;
+Surfnerd (403) and Swellinfo (bot wall) unreadable; Windy/Windguru not checked; the GLOBE ray-cast shadows are coarse
+(2° rays, 1 km mask) and a 95 % sector for a point like Montauk is only right across the fan.
+
+## Snow mode + mountain webcams (2026-10-13, night) — current
+Reed: "all New England, any web cams on the mountains; one location can open two cam options; as clean as the ocean ones; and
+finish the snow mode." Both built in the Claude tree, verified headless (scratchpad/snow/*.jpg), not pushed, not deployed.
+
+**Snow mode** (docs/snow-design.md §5, docs/snow-contracts.md): rail button after Radar (six-armed flake; Swell, Snow, Radar and Depth are INDEPENDENT switches since 2026-10-13, see the Depth v2 section),
+`?snow=1`, `&m=<id>` flies to a mountain, `&cams=1` opens its webcams. `components/map/snowMode.ts` (run range, clock, Play 12 h/s,
+`swellLayer`: the set the rail's Swell switch hides — swell field, crests, buoys, ribbon; snow hides nothing), `SnowBar.tsx` (play/scrub, 8-swatch key,
+New snow | On the ground, Inches | White, Snow level, Lift when shipped, Mountains, About), `MountainsSheet.tsx` (1,295 entries by
+region, new-snow chip, camera mark, page link), chips (`snowChips.ts`: curated headline mountains at every zoom, the rest from their
+`minZoom` AND only while they read ≥ 0.1 in — a dry range no longer wears a wall of "0 in"; the chip sits on the summit point and
+the mountain's camera mark steps 16 px south of it in snow mode, because ANY `getPixelOffset` on the chip TextLayer stops it drawing
+(deck 9.4 + CollisionFilterExtension + modelMatrix, verified)), flakes in 3D, paint from `snowGpu`. Fix that made it load: the snow client reads
+`/cache/snow` itself (`snowSourceBase(params)`), never the wave run's folder that `forecastBase` names (that was the "404").
+Snow build: `cd workers && ~/Claude/ne-surf/workers/.venv/bin/python -u -m nesurf.snow.run` (~4 min, nbm_raw, publishes atomically);
+`workers/com.nesurf.claude.snow.plist` (`--watch`) is written, NOT installed (Reed's go; install line in its comment).
+Mountain pages `/mountains/<id>` (316 static, `app/mountains/[id]`, `components/mountains/*`): heights, estimated ground (SNODAS),
+run totals, 7-day past + forecast chart, 24/72 h windows, C14 credits, camera mark → the map. Data paths resolve from the page file,
+not `process.cwd()` (`next dev <dir>` keeps the launcher's cwd = the workspace folder; the page 500'd until then).
+
+**Mountain webcams**: census by four agents (NH, VT, ME, MA/CT/RI) from the owners' own pages, every player URL curl-checked →
+`data/mountain-cams.json` (172 cameras: 98 verified / 64 likely / 10 unsure; 128 mountains checked with no camera; 13 blocked
+sites listed inside) → `node scripts/check-webcams.mjs --mountains` → `public/data/mountain-cams.json` (155 published: 57 iframe,
+39 stills, 59 YouTube live + 8 YouTube channels not live now; `link` and `unsure` stay out). `lib/mountainCams.ts`: one `CamGroup`
+per mountain (`mtn:<mountainId>`, stable whether or not the catalogue is loaded; the cameras are the viewer's tabs, summit → mid →
+base → pass → view, playable first), clusters within 1.5 km for pass cameras. MarineMap: same marks, viewer, tip and census as the
+beach cameras — drawn in snow mode at every zoom (beach cameras sit out there) and on the surf map from zoom 8.5 (`MOUNTAIN_CAM_ZOOM`);
+CamViewer "Nearby mountains"; Mountains list rows carry the camera mark; mountain page header counts them (build-time read).
+Census facts worth keeping: NHDOT has no notch cameras (nh511 is gone; newengland511 lists 26 NH cams, all southern highways);
+Mass511 returns zero cameras on Route 2 / Greylock / Wachusett; CT DEEP haze cams are dead; Vail (Stowe, Mount Snow, Okemo,
+Wildcat, Attitash, Sunapee, Crotched) + Stratton + Pats Peak block curl (read in the pane, player URLs then curl-verified; a
+re-checker needs a headless browser for those pages); Saddleback/Sunday River Skiesta/Jay Peak are script players (`link`);
+most lift/lodge cameras carry the catalogue coordinate, not the camera's (said in each `evidence`).
+Open: nothing in the app yet shows per-mountain WEATHER (NWS api.weather.gov / ECCC) or resort snow reports — the research plan
+is in chat only; decide after Reed looks at the cams. The surf hero card stays on screen in snow mode (design says nothing;
+Reed to say). Chip density at z10+ when it snows is the collision filter's (see the 3D capture) — Reed to judge.
+Merge recipe: scratchpad/merge/merge_cams.py (where-heuristic, duplicate-player drop) over scratchpad/cams/cams-*.json.
+
+## Snow forecast research (2026-10-01) — superseded by the build above
+## Fold the top card + swell-direction style trial (2026-09-29, night) — current
+
+- **Fold the top card** (VariantD.tsx): tap the card anywhere that is not a control, or swipe it up, to fold it to its header
+  row; tap or swipe down to open. A grab handle on the bottom edge (a real button, keyboard-accessible) shows it. Swipes are
+  pointer events on `.d-main` (touch-action none there); a swipe that starts on a day never also selects it (the click is
+  swallowed); a mouse drag never counts as a tap. Hourly on a folded card opens it with the graph. Remembered per viewer
+  (localStorage `ne-surf-top`, in-memory fallback). Phone 198 → 58 px, desktop 245 → 68 px. Verified headless (touch via CDP).
+- **Swell fronts is the map's swell-direction style** (Reed picked B, 2026-09-30; default `anim`, the old arrows / lines /
+  trails still reachable with `?anim=`). `components/map/swellStyles/fronts.ts` on the plug-in interface (`types.ts`,
+  registry `index.ts`; MarineMap swaps a "swell-x-marker" for the style's layers every frame). Groups of bowed crests
+  across the travel direction roll forward on the arrows' nested lattice: spacing/speed ~ period (shorter in shallow
+  water), crest length ~ height, quiet where trains cross (seed alpha, now the same as the arrows). Three IconLayers fed
+  binary attributes (fresh subarray views each frame): deck cost 0.85-1.5 ms/frame vs arrows 0.4-0.9 (was 1.4-2.3).
+  Verified headless: phone, desktop, paused, 3D tilt (crests lie flat), zoom 7.0/7.45/7.9 stable, no console errors.
+  Known, accepted: a little busy at whole zoom levels; pause/play makes packets jump once to their rest pose.
+  The unpicked trial styles (comets, chevrons, needles) are kept in workers/.scratch/swellStyle-*.ts.not-picked.
+- **Land shelters the swell** (Reed: "make the swell interacting with the islands and land as real as possible"):
+  `components/map/shelter.ts` rasterises the drawn coastline once (~0.5 km, NJ to Nova Scotia; one fill per polygon) and,
+  per swell packet, casts 13 rays up-swell across the directional spread (1σ 30° at 6 s → 12° at 14 s+), up to 100 km.
+  k = spread-weighted share of rays reaching open water (energy; crest height ~ √k), direction = mean of the open rays
+  (crests wrap round island ends into the shadow). fronts.ts: packets calm below k 0.06, fade in to k 0.5, rebuild when
+  the raster arrives (`shelterVersion`). Visible: Cape Cod Bay calm under an E swell, Nantucket's lee thins, harbours,
+  Long Island Sound behind the forks, Casco Bay islands. No reflection; refraction stays with the flow field. Zoom/pan
+  sweeps: 0 frames > 50 ms. Only the fronts style uses it (arrows/lines/trails unchanged). The terrain tile-skip raster
+  (StylizedTerrainLayer setLandCoverage) now also fills one polygon at a time.
+- **Surf zone** (`components/map/surfZone.ts`, drawn with the fronts): the land outline (mid LOD, `setSurfCoast`) cut
+  into ~600 m stretches with the sea on the right; per stretch a breaking height from the swell 0.6/1.2/2.5 km offshore ×
+  √shelter × how squarely it meets the shore; three lines roll in across a 16-44 px surf zone (swell line → breaking →
+  whitewater), a pale wash band and a foam line that flares as each wave lands; timing follows the swell's travel (headlands
+  first, peeling along oblique beaches). Fades in from zoom 8.8. PathLayer + PathStyleExtension offset (sea side = +);
+  per-frame accessors with updateTriggers, 15 % view margin. Fronts packets can shrink to 0.5 near shore.
+  Cost at z9-12: deck 1.6-2.4 ms/frame (fronts alone ~0.9), 0 frames > 50 ms in zoom/pan sweeps.
+- **Coastline smoothed** (`workers/smooth_coastal_land.py`): the CRM-traced coast (vertices on the 1/2400° lattice) was a
+  90 m staircase at beach zoom; runs of stair vertices get a [1,2,1]/4 kernel twice, vertices shared between land pieces
+  are pinned (seams stay closed), OSM coast untouched; 182 outlines; LODs rebuilt (lo 1.72 → 1.30 MB). Originals in
+  workers/.scratch/coastal-land*.pre-smooth.geojson.
+- **Updaters are login jobs now** (Reed's go, 2026-09-30): `~/Library/LaunchAgents/com.nesurf.claude.{forecast,radar}.plist`
+  run `refresh_forecast --watch` and `fetch_radar --watch` from this tree (KeepAlive, restart throttle 60 s, logs appended to
+  workers/.scratch/{forecast,radar}-watch.log). fetch_radar now takes a per-pass flock (radar-refresh.lock) like the forecast
+  worker, so a second copy (dev launcher) skips instead of racing. Restart with `launchctl kickstart -k gui/$(id -u)/com.nesurf.claude.<kind>`.
+  (Before this, ad-hoc watchers died with each Claude session restart: twice on 2026-09-30, ~4 h stale.)
+
+## Top bar into the toolbar — tried and REVERTED (2026-09-29, night)
+
+- Tried: the header row (logo, data status, colours, Hourly, Forecast) portalled onto the map rail and the card flush
+  against the top, in four layouts (rail stack / corner rail / logo stays / slim strip), then "slim strip with logo".
+  Reed: "go back to how we had it before the changes. I like that the best." Restored the pre-rail files exactly
+  (workers/.scratch/*.before-rail); the tried versions are kept as workers/.scratch/*.strip-rejected (incl. railSlot.ts).
+  Do not redo without asking. Current = header row in the card + swell line (phone card 198 px, desktop 249 px).
+
+## Neon bands colours + phone week options (2026-09-29, late) — current
+
+- **Neon bands** (`PALETTES.bands`, swellChartLook.ts) replaces Classic in the widget's colour list: one FLAT colour per foot
+  to 10 ft (then 10-12/12-15/15-20/20-25/25+), neighbours alternating dark/bright, every neighbour pair ΔE 30-108. Built
+  with `bands()` (each edge listed twice, 0.001 ft apart); heightImage dedupes the contour levels. A stored or linked
+  `palette=classic` now opens Neon bands (app/page.tsx readPalette). Classic stays defined: it is the helpers' default ramp.
+- **Week = swell line on every screen** (Reed picked D, then "for desktop as well"): an SVG Catmull-Rom curve through each
+  day's best face height, scaled to the week's own range (a foot under its smallest day), stroked and fade-filled with the
+  palette's colour for each height; the day's size on its point, swell arrow (travel direction) + period under its name.
+  Points sit 9 % inside the chart (LINE_INSET ↔ the CSS dot `bottom`), so curve and dots agree at any chart height. The
+  bars, the per-day size row, the hour knob and `knobFraction` are gone; the trial layouts A-C and `?week=` removed.
+  Phone card is now ~198 px tall (was 123); a picked beach still lands between the card and the sheet (checked: Jenness).
+  Days carry tp/dp/rating (ScreenModel.days).
+- Terrain: finer tiles now from 1.5× (the pane's 2× phone view was still soft); open-sea tiles at zoom ≤ 11 are never
+  fetched (`setLandCoverage`, a 2048-px land raster from the first land outline); tile workers 2 → up to 4.
+  Laptop 2× overview: 126 tiles / 90 fetched, ~9.5 s to full relief, ~34 fps panning (was 35 tiles, ~3-7 s, ~53 fps).
+
+## Full detail on every screen + clearer borders (2026-09-29, late) — current
+
+- **Why the phone overview looked low-detail:** the deck overlay was capped at 1.5× device pixels (a 3× phone got a
+  half-sharp image scaled up 2×), and the relief slope came from screen-space dFdx/dFdy, which the GPU shares across each
+  2×2 pixel block: the hills drew as small squares. Fixes:
+  - overlay at the screen's own density, up to 3× (`overlayPixelRatio()` in StylizedTerrainLayer.ts, used by MarineMap);
+  - slope from the Catmull-Rom elevation surface itself (`terrainHeightGrad`, same 16 texel fetches), blended back to the
+    screen-space slope where a pixel spans ≥ 2 texels (far off in the tilted view) so it does not shimmer;
+  - elevation tiles one zoom finer on screens denser than 2× (`zoomOffset`; lake-label zooms corrected by the offset);
+  - contour/isobath widths × `pxScale` (= density / 1.5) so lines keep their on-screen width; the 0 m contour is gone
+    (it retraced the shore in specks).
+- Measured headless on this Mac while panning: zoom 8 and 11 stay 60 fps at 3×; the full overview drops 56 → 44 fps
+  (phone) and 51 → 43 (desktop 2×). The swell animation runs at 30 fps, so it is unaffected. Real phones not measured.
+- **Borders:** now OpenStreetMap (every admin-4 way in the region incl. the US–Canada line; `workers/nesurf/build_borders.py`,
+  Overpass response cached in workers/.scratch/osm-borders.json, 22 k points, 463 kB). Natural Earth's 1:10M lines were up
+  to ~1 km off at zoom 10 (NH–VT crossed the Connecticut River valley); old file kept at workers/.scratch/borders.geojson.natural-earth.
+  Drawn as a bright 1.6–2.4 px line over a dark casing (light palettes: dark line, white casing); still hidden in 3D.
+- Privacy: `verify_spots.py` sent Reed's email in its Nominatim User-Agent (the earlier leak); removed here. **The live
+  tree `~/Claude/ne-surf` (public GitHub repo) still has that line** — needs Reed's go to change.
+- Backups: workers/.scratch/{MarineMap.tsx,StylizedTerrainLayer.ts}.before-detail, verify_spots.py.before-ua.
+
+## UI rebuild, webcams, logo, radar (2026-09-29, evening) — current
+
+Nothing committed, pushed or deployed. Backups of every replaced file are in `workers/.scratch/` (`*.before-*`).
+
+- **Top widget = layout D "Widget card"** (`components/screen/chrome/VariantD.tsx`, `variant-d.css`): black glossy glass
+  (`.nesurf-glass` in globals.css: opaque layers + solid base, never backdrop-filter). Reed picked D out of four;
+  A/B/C are parked in `workers/.scratch/layout-options/`. Readout = the Forecast tool's own numbers for the same break
+  (`lib/hourly.ts pickHour`, shared with ForecastDrawer), week bars = that break's best face height per day, bar colour
+  = the swell-chart ramp (`hsCss`). Colour options (swatch in the widget): Forecast / Classic / Bioluminescent / Sunset
+  storm (`SWELL_THEMES`), one choice recolours map + widget (page.tsx store, `?palette=` or localStorage).
+  Phones get a compact ~118 px card. `--nesurf-top` = the card's bottom edge.
+- Removed at Reed's request: the wave-height legend panel, the ☰ menu (About is linked from the credits and has an
+  "All sources" section listing all 28 lake surveys), the layout switcher, the Cams toggle (cams always on).
+- **Map controls**: vertical glass icon rail on the right (`.nesurf-rail`), steps left of the desktop drawer.
+- **Beach labels** (MarineMap `layoutLabels`): every beach always shows (dot below z 9.75, pin above); names always to
+  the RIGHT of the pin, only where they fit (zooming in makes room); beaches with webcams claim room first. A stacked
+  column-with-leaders version was tried and rejected by Reed ("too big that far out"): `workers/.scratch/*columns-rejected`.
+- **Webcams**: census + two-agent frame verification (`data/webcams.json` source, 48 verified beach-with-waves cams, no
+  Surfline). `scripts/check-webcams.mjs` re-checks live status, follows restarted YouTube streams, drops players that
+  refuse framing, and PUBLISHES ONLY cams that play in the app (39 today) to `public/data/webcams.json`.
+  `workers/nesurf/webcam_shore.py` snaps each cam onto the drawn open-ocean waterline (`data/webcam-shore.json`).
+  Cams at a forecast spot ride on its name tag (camera chip); others are one waterline marker with a view cone.
+  Owner-terms notes to review before deploying: Boston and Maine Live descriptions ("use by permission only"), GOMV
+  asks embeds to link gomarthasvineyard.com (done via the cam's page link).
+- **Logo**: "Ridge Crest" shield, black and white (`components/brand/LogoMark.tsx`, `app/icon.svg`, `app/favicon.ico`,
+  `app/apple-icon.png`, `public/brand/`). Old favicon in `workers/.scratch/old-icons/`.
+- **Radar option C** (Reed's pick from `scratchpad/radar-weather/board/radar-options.png`): `workers/nesurf/fetch_radar.py`
+  renders NOAA MRMS MergedReflectivityQCComposite + PrecipFlag (NOAA code table verified) every 2 min into
+  `public/cache/radar/` (60 frames = 2 h, 2400×2370 Mercator-row PNGs, ~5.5 MB), NE Surf colours, rain / snow / hail.
+  Map: flat BitmapLayer under the names + `RadarBar` (play the 2 h loop, scrub, live age, key); storm columns now show
+  only in 3D. Runs with `--watch` (started by `npm run dev` via scripts/dev-with-forecast.mjs). PRODUCTION GAP: the live
+  site's GitHub Actions cron cannot run every 2 min; decide the radar pipeline before deploying.
+- Weather-source research (models, obs, satellite) is still running; its report goes to `scratchpad/radar-weather/options.md`.
+
+## Live data, hourly graph, live buoys, lakes (2026-09-29) — in progress
+- Data was 2 days stale: workers/.venv is a dangling symlink (the Codex tree moved into iCloud "Documents - Reed's MacBook
+  Pro - 1"), and the :3002 launch config runs `next dev` directly, bypassing scripts/dev-with-forecast.mjs. Refresh with
+  the ~/Claude/ne-surf venv FROM THIS TREE'S workers dir (from anywhere else it loads the live project's code):
+  `cd ~/Claude/ne-surf-claude/workers && ~/Claude/ne-surf/workers/.venv/bin/python -u -m nesurf.refresh_forecast [--watch]`.
+  Reed chose: updater runs alongside the app (--watch), not a launchd job.
+- Reed chose true hourly NOAA swell: GFS-Wave atlocn is hourly to f120 then 3-hourly (137 steps); other products stay
+  3-hourly (validation = subset). Run 2026092906-4bd656d0 is the first hourly run.
+- Hourly graph (components/screen/SwellTimeline.tsx, lib/timeline.ts, lib/sun.ts): replaces the 7-day row (folds back
+  to it via "Hide graph", remembered per viewer). Focus break = selected pin, else the day's best. Bars = est. face
+  (rating colour), cyan = model swell Hs √Σhs² at the spot's WW3 cell, yellow = the break's curated buoy observed live
+  (data/spots.json buoys order), swell period/direction row, wind row coloured by how it hits the beach, tide band,
+  night from real sunrise/sunset (NOAA equations, ±2 min vs sunrise-sunset.org). Click/drag/arrow keys set the map
+  hour; the map keeps the last loaded step of the same run while the next loads (no blanking). Header height is
+  measured into --nesurf-top; every overlay offset and the map fit derive from it.
+- Correctness fixes found on the way: the day row showed WIND direction next to swell period ("8 s · NNE") → now swell
+  period + direction; best windows were mostly at night (ties → earliest hour) → daylight only, ties to bigger surf;
+  a 3-hour night stub day at the end of the run is dropped; each hour's wind now carries its source (HRRR/GFS).
+- Live buoys: /api/buoys (app/api/buoys/route.ts, lib/liveBuoys/*) merges NDBC realtime2 (server side: no CORS), CDIP
+  THREDDS and NERACOOS ERDDAP for ~36 curated ocean buoys (lakes/bays and dead stations excluded), 5 min CDN cache; the
+  map shows every one (was 2 of 6), the cached NDBC snapshot is the fallback.
+- HRRR WIND WAS ~17° OFF (pre-existing, found by review 2026-09-29): fetch_hrrr published HRRR's grid-relative u/v as
+  if earth-relative (uvRelativeToGrid=1, Lambert LoV 262.5, Latin 38.5). Fixed here: rotate with A = sin(38.5°)·(lon −
+  LoV); index.json carries "wind_components": "earth-relative" and validate_hrrr requires it. After the fix HRRR−GFS
+  median +0.4° (n=787), vs NDBC +2.0° (n=18). THE LIVE SITE (~/Claude/ne-surf, GitHub Actions) STILL HAS THE BUG —
+  port workers/nesurf/fetch_hrrr.py when merging.
+- Updater: refresh_forecast --watch runs alongside the app (started 2026-09-29 15:00Z, log workers/.scratch/forecast-
+  watch.log); HRRR refreshes independently of wave cycles and still updates when a wave build fails; runs pruned to 3.
+- Buoy route review: NDBC-owned hull times now from the .spec record (were ~10 min late), NERACOOS from actual_time
+  (were ~20 min late), ambiguous decimal periods kept whole, MWD -99 = missing. Map labels age from each reading's time.
+- Lakes/rivers (exact): OpenStreetMap water from OpenFreeMap vector tiles (OpenMapTiles schema; no key, CORS *, credit
+  "OpenFreeMap © OpenMapTiles, OpenStreetMap" added). components/map/terrainTile.worker.ts fetches each land tile's
+  Terrarium PNG AND the matching OSM tile (z6-14; z<6 composed from z6 children because OMT z0-5 is Natural Earth; z15
+  magnifies z14), rasterises water (lake/river/pond polygons, no sea/pools/intermittent; river/canal centre lines as a
+  thin symbol, never a guessed width) into a 512² R8 mask; the land shader paints water where the mask is set, so the
+  shoreline is pixel-exact and lifts with the relief in 3D. Research: OSM tile vs raw OSM 0.1-0.3 m at z14; Winnipesaukee
+  OSM ≈ NHD within ~0.6 m; the old Natural Earth outlines were 260-370 m off and missed 21 km of Champlain (removed).
+  Lake names come from the tiles' water_name (class lake), first-seen zoom as min zoom. Known gap: around Quebec City the
+  map's SEA outline is still Natural Earth and covers the St. Lawrence coarsely.
+- Lake depth (Reed: all measured sources): the shader shades surveyed water with the ocean's CRM ramp (offshore.py stops
+  0/2/5/10/20/40/80/150 m), bed relief and isobaths at the ocean's levels (fade in zoom 10-12); unsurveyed water stays the
+  flat surface colour ("depth not surveyed"), never estimated. Data: public/data/lake-depth/{z}/{x}/{y}.png (z6-12,
+  dm = R*256+G, B = source, A = measured) + index.json with per-source method/year/datum/credit — built by
+  workers/nesurf/lake_depth/ (NCEI Ontario grid, CHS NONNA, Seneca multibeam, Champlain chart soundings, Quabbin
+  pre-flood contours, NHDES Winnipesaukee/Squam contours, Maine IF&W map-traced points; contour/point sources quantised
+  to their native interval so they read as stepped bands).
+  Built 2026-09-29: 28 lakes, 951 tiles (9.3 MB). z10-12 coverage = nearest 1/1200° survey cell measured (never filled
+  from a neighbour); value bilinear between that survey's measured cells, stepped surveys returned to the nearest band
+  floor (removes 3-px staircases: the grid is ~65-90 m, z12 px ~28 m); z6-9 lower median of the footprint. Independent
+  self-check: 25.4 M pixels within 0.05 m (the 0.1 m encoding). Reviews fixed: Sebago read in the wrong unit (ft/3.3),
+  flat-triangle artefact on Winnipesaukee/Squam (one band too deep), Quabbin likewise. The worker tags stepped pixels
+  (A = 100 + band ft) and keeps z>12 tiles unmagnified (uv transform) so the shader smooths on the survey's own texels.
+  LICENCE QUESTIONS BEFORE PUBLISHING (Reed): Seneca (NYSDEC) states no licence; NHDES says "distribution is discouraged";
+  CHS NONNA clause 2 forbids passing CHS copyright to third parties and clause 7 requires its notice "in a prominent
+  location"; Lake Champlain (VCGI) has a disclaimer only; Maine IF&W/DEP LakeDpth no licence text found. Credits are
+  shown in the map legend ("Lake depth sources") and attribution line.
+
+## Rendering + smoothness pass (2026-09-28) — current
+Measured in the app's Chromium pane (120 Hz display; frame time p50 / p95 / max). Before → after:
+- 3D pan at zoom 10: 16.6 / 25 / 42 ms (60 fps) → 8.4-9.4 / 17 / 26 ms (~110-120 fps). Idle 8.3 ms flat and 3D.
+  Fly-in, tilt, un-tilt, flat pan: p50 8.3 ms; zoom in/out while tilted p95 25 ms; no frame over 50 ms anywhere.
+- Causes found and fixed:
+  1. Backdrop blur over the always-animating map (header 24 px, forecast button, drawer, dock cards) was re-rendered by
+     the compositor every frame: alone it held the tilted view at 60 fps. Now solid (header 0.9 alpha, was 0.72 + blur).
+  2. deck re-renders a mask every camera frame once it is larger than twice the view, drawing every triangle: the full
+     land (311 k pts) + ocean (265 k pts) outlines. `workers/build_mask_lods.py` writes `-lo` (zoom < 9) and `-mid`
+     (zoom < 11.5) copies, simplified under a pixel there; all three stay tessellated and the active one is visible.
+     Re-run the script after rebuilding coastal-land.geojson or the region ocean mask.
+  3. Terrain tiles re-sent ~20 uniforms each per draw (~80 tiles when tilted): now only when their key changes.
+  4. deck built a 9-level mip chain for every elevation tile texture: tiles now make a single-level texture.
+  5. Hidden MapLibre layers (region vector tiles, DEM hillshade, three zero-opacity fills) downloaded tiles and re-drew
+     the hillshade every frame under deck's opaque layers: style is now background only.
+  6. The minute data check re-created every forecast object: all spots recomputed and the swell flow rebuilt, a
+     150-260 ms hitch each minute. `useForecastData`, `useSwellChart` and the wavefield index keep unchanged objects.
+- Rendering fixes: swell colour covered the land for the first ~2 s (ocean layers drew before the land mask existed:
+  they now wait for it; "Could not find a mask layer" gone); town labels used characterSet "auto" (0-px atlas before
+  the data loaded: "texSubImage2D: no canvas" gone); terrain tiles load from both S3 addresses of the bucket
+  (12 in flight, was 6); the deck canvas was stretched from its 300×150 default for its first ~0.4 s (a blurry,
+  oversized flash): it now stays hidden until its buffer matches its size, then fades in (3 s fallback); tiles still
+  loading show the palette's 80-150 m band instead of the darkest (sea-level) band, so they blend in; the crest layer
+  bound a local-mode-only texture in eikonal mode (luma "Binding coastalPeriodTexture not set").
+- Phone 3D: at 55° the near edge sits ~1.19× further from the centre than top-down; a tall phone at the overview showed
+  an empty strip past the data's south edge (35° N). Tilting now zooms just enough to keep the near edge ≥ 35.15° N and
+  holds that zoom as the floor while tilted (desktop and tablet unchanged).
+- Coverage sweep (headless, 30 states: zoom 6-14 flat, 7-12 tilted, radar, day switch, legend, 3 motion styles,
+  7 swell + 8 land palettes, phone flat/tilted): every expected layer present and loaded, no failed requests, no
+  console errors or warnings. Radar verified with the local storm snapshot re-stamped fresh (7,390 columns flat and
+  tilted); the committed snapshot and forecast in this working tree are ~2 days old, so the app shows "Stale forecast"
+  and hides radar here. Headless Chrome stalls rAF during camera moves: measure smoothness in the app pane, not headless.
+- Zoom stand-in artifacts (Reed's screenshots 2026-09-28: zebra stripes, checkerboards, blocks while zooming in 3D): a
+  coarser parent tile magnified while the sharp ones load. Cause: the GPU's bilinear filter blends Terrarium's packed
+  R/G/B bytes at low precision before decoding (1-2 m noise), which shading and 10-20 m contours amplify. Fix: elevation
+  textures are NEAREST and the shaders decode each texel exactly and interpolate in metres with Catmull-Rom (16
+  texelFetch, taps past the tile edge point-reflected so seams keep their slope) in both the fragment colour and the
+  3D vertex lift. Held-back-tile test: stand-ins are now clean and smooth; native-scale look unchanged (mean diff
+  2.8/255). Also faster: 3D pan and zoom p95 8.4-8.8 ms (was 17-25). TileLayer `debounceTime: 120` so a zoom gesture
+  only requests the level it rests on. Loading itself is bandwidth-bound (~130 KB per tile, ~2 MB/s from S3 here;
+  60-70 tiles per tilted view).
+- Test-script trap: `page.evaluate(() => map.jumpTo(...))` returns the Map; Playwright serializes it and crashes
+  (">0x1fffffe8 characters") once the map state is large. Wrap the call in braces.
+
+## Stylized land (2026-09-27, late night) — current
+Reed: town names cut off at the ocean; wants topographic lines with shading, "high-def but slightly cartoonish".
+- `components/map/StylizedTerrainLayer.ts`: deck TileLayer over AWS Terrain Tiles (Terrarium PNG, z ≤ 15, CORS *),
+  rendered by a BitmapLayer subclass whose fragment shader decodes elevation and draws, per pixel: 10 stepped pastel
+  elevation bands (0/15/40/80/150/300/500/800/1200/1500 m, antialiased edges), cel-shaded NW relief (3 tones + 35 %
+  smooth, cool shadows, exaggeration 4.5× overview → 2.5× beach), and antialiased contours (200/100/50/20/10 m by zoom,
+  index every 5th, faded where they crowd). Screen-space derivatives keep tiles seamless. Land mask clips it.
+  Replaces the USGS 3DEP hillshade/contour tiles (TerrainLayers.ts now unused). Trap: luma.gl parses uniform blocks
+  line by line — one field per line or "Expected 4 fields, found 1".
+- Town names moved above the ocean colour; dark ink + white SDF halo (no box); characterSet auto.
+- Land palettes (`LAND_PALETTES`, `?land=`, legend chips): sage, sage vivid, sage bold, stone, mono (slate ink), riso, terracotta,
+  toon, midnight (default since 2026-09-28; dark mode; labels swap to light ink + dark halo). Bands/ink/shadow tint/highlight are shader uniforms
+  (one vec4 per line). Midnight (Reed's pick 2026-09-28) uses wide teal→moss→bronze band steps, an additive moonlit highlight, deep blue shadow tint and mint contours, because multiplied shading barely shows on dark bands.
+- Verified: flow lines 0 knots, 60 fps Mon/Sat, 18–39k pulse vertices (was 115–277k); field: Sat pills ESE within
+  2–14°, Nantucket 0 % null (was 26 %), loud >90° seams 8–12 of ~9 000 pairs; arrows keep positions within a level.
+- Note: iCloud's first Desktop & Documents sync (cloudd/fileproviderd ~100 % CPU each) stalled 3 parallel headless
+  verifier agents for hours; run browser checks sequentially while it lasts.
+
+## Swell styles v4 (2026-09-27, night) — current
+A 5-agent style review (4 artifact hunters + judge) ranked arrows > lines > trails > crests and found the worst errors in
+the SHARED field: Saturday drew a 3–5 s wind chop instead of the 8–11 s ESE groundswell (hs² vote incl. wind sea), the
+collar averaged unrelated trains, a 25×30 km no-flow hole on Nantucket Shoals (crossing rays treated as sheltered),
+straight contour segments at beach zoom, and every glyph re-seeding on any zoom step. Fixed:
+- Field: dominant SWELL train by energy flux hs²·Tp, swells (≥ 6 s) first, wind sea only if > 2× their energy; collar
+  0.5° smoothstep that never averages trains > 45° apart; nearest-cell train + lower clarity at switches (no blended
+  directions or interpolated periods); secondary crossing train kept; rays that reached but disagree → offshore direction.
+- Arrows (default): nested world lattice per integer zoom (arrows never move on zoom; next level fades in over the top
+  40 % of the level), glyph must lie over water, Hs²-weighted mean along the shaft, alpha = min(agreement, clarity), thin
+  secondary arrow in crossed seas, length 14–40 px over 5–16 s, width 1.2–4.5 px over 0–15 ft, legend key, halo 160.
+- Flow lines: own tracer (turn > 35°/step and clarity < 0.35 end a line; quarter-spacing stop; never re-enters itself;
+  world-anchored lattice per half level, rebuilt only after the camera settles), pulses sliced per copy (was
+  copies × full path → 8–16 fps), phase anchored along the travel direction, 9 px/s with ≤ 2× shoal slowing.
+- Trails: 9 px/s, 2.5 s trails, 10–16 s lives, reset on big view changes, capped births, navy on light water, no blink-outs.
+- Crest bands removed. Contours fade out z8.5→10.
+- CPU per frame: arrows/lines 0.1–0.3 ms, trails 4–5 ms.
+- Project moved to ~/Claude/ne-surf-claude (out of iCloud-synced Documents).
+
+## Swell motion v3 (2026-09-27, evening) — current
+Reed: "lines moving in all different directions", "some fast some slow", "too fast", "odd lines". A 6-agent diagnosis
+(3 investigators + 3 adversarial verifiers; 12 of 14 findings upheld) found:
+- The trails mixed wave SYSTEMS: inside the regional box they followed `swell1` (a 1.3 m S train, 16 % of the energy),
+  outside the chart's dominant partition (the 3.2 m E sea the spot pills show) → a ~90° seam at the box edge.
+- The chart's dominant partition flips cell to cell where two trains are near-equal (33 % of cells) → collision lines/holes.
+- Refraction rays ran up to 663 km with no pull-back below 60 m → shelf trails overriding NOAA, some heading out to sea;
+  unreached water fell back to h = 200 m (full speed, even on land); 4.8 s main-thread freeze on load/day change.
+- "Fast vs slow" in open water was rendering (a third of trails young/short/fading), head speed uniform at 42 px/s.
+Fixes (components/map/swellFlow.ts, swellFlow.worker.ts, useSwellFlow.ts, app/page.tsx `regionalWaves`):
+- ONE rule: dominant train everywhere (regional WW3 partitions with a 3×3 energy vote; chart outside, 0.3° collar);
+  Tp/Hs from the same train; `clarity` fades crossed seas; nearest-cell instead of holes.
+- Rays locked to the model direction ≥ 60 m, free ≤ 20 m, ≤ 40/80 km; weak resultants rejected; unreached shallow = no flow;
+  land never spawns; true depth always. Runs in a worker (~0.7 s, no freeze); previous sampler draws until ready.
+- Particles born full length, time-based trails, per-latitude speed, fade on strong convergence (no collision lines).
+- Vector contours (marching squares, joined polylines) replace the pixel-stair contour shading.
+- Four motion styles, legend switcher, `?anim=`: lines (default: evenly spaced flow lines + slow pulses), crests, arrows
+  (static; length = period, width = height), trails (14 px/s). Legend closed by default; light land restored.
+- Style review workflow (4 artifact hunters + judge): see below when complete.
+
+## Surf-chart look v2 (2026-09-27, later) — current default
+Reed's reference: a surf-app "Charts" wave-height map (saturated 1-ft ramp, charcoal land, white flow trails).
+- Palette `forecast` (default): new colour every foot to 10 ft, then 15/20/…/40, contoured at every stop; legend = equal
+  block per stop. Land charcoal in the chart look (except the paper palette).
+- Animation `components/map/swellFlow.ts` replaces the arcs AND the coastal crest lines in the chart look (Reed: crests
+  "condense at weird spots, not fluid with the open-ocean swell"). Direction grid = NOAA offshore direction refracted by
+  rays over depth, headings AVERAGED per cell (fine 0.0025° on NH CRM 90 m, coarse 0.033° on backend ETOPO); particles
+  respawn uniformly, speed ∝ c(h,Tp)/c0, whitewater (wider, brighter) where depth < 1.3·Hs. 56–60 fps headless at 1200×820.
+- Colour thins to ~45 % by zoom 11 so the CRM contours show (the 25 km field cannot vary along a beach).
+- Open: bright convergence line where the E and SSW swell regimes meet SE of Cape Ann (trails pile onto it); outside NH the
+  refraction is only 7 km ETOPO; Hs near shore is still NOAA's cell value (no shoaling/shelter in the colour).
+
+## Swell-chart look (2026-09-27) — superseded by v2
+`components/map/swellChartLook.ts`: total Hs colour field on a classic chart ramp (0–30 ft, contoured at each stop),
+storm-peak labels (local maxima ≥ 8 ft), and travelling `)))` crest arcs that face and move along NOAA's propagation
+direction (away from the storm, toward the coast); spacing and speed scale with period. Arcs fade out 8.5→10 where the
+refracted coastal crests take over; the colour thins to 30 % by zoom 10. The old streaks remain at `?look=streaks`.
+Verified in the pane: storm day (Sun, 13 ft peak, E swell in the Gulf bowing west, SSW swell south bowing north), calm day
+(Sat), zoom 8.6 and 10, 375 px phone. Open: peak labels clip at the screen edge.
+
+Palettes (2026-09-27): six ramps in `PALETTES` (classic, glow, sunset, magma, aurora, ink), switchable in the legend,
+kept in `?palette=`. Arcs flip white/navy by the luminance underneath — reads patchy on Classic/Aurora; make it per palette.
+
+## Coastal "swell meets the shore" — prototype, NOT in the app (2026-09-27)
+`workers/.scratch/ray_crests_prototype.py` (numpy + PIL, system python3): 1,400 wave rays from 22 km offshore over the NH
+CRM grid (Eckart dispersion, ~200 m depth smoothing, lateral angle diffusion against caustics); crests = ray positions at
+equal times, height from ray spacing × shoaling, breaking at 0.78 × depth drawn as foam. Close-up is clean (crests wrap
+into coves, shore-break line); open: crossing seas in the Isles of Shoals lee (draw first arrival strong, second faint)
+and one caustic band at Hampton Harbor inlet. Why this can work where the shader level sets did not: crests are real
+polylines, so nothing aliases where travel time jumps between texels.
+
+## Done in the previous pass and verified
+
+1. **Coastal solver bug (the big one).** `refineCoastal` fast sweeping left cells unsolved whenever the Godunov
+   discriminant was negative. Columns of false dry cells walled the surf zone off from the offshore anchors; travel time
+   detoured ~1,800 s around them. This was the "chaos band" behind every bad crest and 3D picture. Fixed in
+   `lib/swellField.ts`; regression test "no false dry columns" in `lib/swellField.test.ts` (fails on the old code with 174
+   dry cells). Solved cells on the NH grid 15,420 → 16,110.
+2. **Coastline.** Land outside the NH domain was Natural Earth 1:10m (blobby Cape Cod, seam at 42°N). Rebuilt from the
+   CRM 90 m coastline everywhere it exists; NH domain unchanged. Shipped as 1° hole-free pieces
+   (`workers/.scratch/rebuild_coastal_land.py`). Cape Cod 98 → 3,241 vertices.
+3. **Box seam around the domain.** Domain-shaped water tint removed; regional depth raster now feathers out at its edges
+   (`components/map/FeatheredBitmapLayer.ts`).
+4. **State-border line running out to sea** from Plaice Cove: borders masked to land.
+5. **Long straight lines across the water at beach zoom**: tier-0 streak comets (63 km trails). Streaks now fade out
+   between zoom 8.5 and 10; the dense tier thins with distance outside the domain instead of stopping at a box.
+6. **Ribbon blobs on the Isles of Shoals**: shorelines under 4 km across are skipped.
+7. **3D surface preview** (`components/map/SwellSurfaceLayer.ts`): mesh in degree offsets, sized from the map centre
+   (never from `getBounds()` when tilted), troughs at z ≥ 0, bilinear depth, displacement faded at the mesh edge and where
+   the field cannot resolve the phase.
+8. Backend: `wide_wavefield.py` per-run eikonal (dominant component per cell, shore carry ≤ 4 cells, SCALE 10 s),
+   `refresh_forecast.py` runs it and swaps ocean frames atomically, `fetch_storms.py` MRMS.
+
+Checks green at the end of the pass: `tsc`, `eslint`, 89 vitest tests, `next build`.
+
+## NOT working / unresolved
+
+### 1. Land-coloured rectangles over the Gulf of Maine — FIXED 2026-09-27
+Reproduced on load in the pane. Both rectangles sat exactly in the 67–66°W column. Cause: the CRM land file
+(`public/data/coast-land.geojson`) carries no-data as land along its eastern edge — three polygons filled Georges Bank and
+the outer Gulf of Maine (0.46–0.62 deg² of "land" per open-sea 1° cell). `rebuild_coastal_land.py` now keeps CRM detail
+east of 68.5°W only where it agrees with the Natural Earth coast (±0.03°), and takes the committed file as explicit input
+(it used to read its own output). Those cells now match the real coast (0.00–0.16); Cape Cod keeps 3,241 vertices.
+
+### 2. Coastal field is only as good as its inputs
+- Backend travel time is quantised to 10 s (`SCALE=10`) — one full period for 10 s swell; the B-spline smooths it but
+  it is a real precision loss. Encoding needs more bits or a relative origin.
+- The regional 3-hourly field and the global chart can disagree in direction at the domain edge (seen once as
+  vertical dashes inside the box, diagonal outside). Not reproduced later; watch for it when frames change.
+- Eikonal cusps behind islands (crests meeting in the lee) are real behaviour and are left as is; some read as hooks.
+
+### 3. 3D view limitations (preview quality)
+- Fixed 2026-09-28 (tilted view): swell arrows/lines/trails were invisible (z-fighting on the shared z = 0 plane);
+  town names and the "11 ft" chips lost their lower half to the ground in front of them; terrain shading changed
+  with distance (screen-space slope, now solved against the tile uv derivatives, identical when flat: mean diff 0.05);
+  buoys/selection were squashed ellipses (now billboards); the 3D swell surface ended on a hard straight edge where
+  the coastal field or its window ends (colour and height now fade over 8 % of the window).
+- Lifted relief (2026-09-28): the 3D view now raises the land. Each Terrarium tile is a 64×64 mesh + skirts
+  (`StylizedTerrainTile`, a SimpleMeshLayer) placed on the tile's Mercator rows and lifted by its decoded elevation
+  × `reliefExaggeration(zoom)` (6× overview → ~3× at zoom 9.6 → 1.6× beach) × tilt (live viewport pitch / 55), so it
+  rises and settles with the tilt animation and is exactly flat top-down (flat z9 render vs the BitmapLayer version:
+  mean diff 1.7/255, band edges only). Land is drawn after the flat ocean layers with depthCompare less-equal, so hills
+  hide the water behind them; mesh lighting is neutralised (ambient 1, no diffuse/specular) so the stylized colour
+  passes through. State borders are hidden while tilted (they lie at sea level and would float off the hills).
+  60 fps at zoom 7.4–11.5, ~81 tiles at full tilt.
+- The mask cut-off along a diagonal (seen once at zoom 9.4 tilted) did not reproduce in a 9-view tilted sweep
+  (zoom 8–12.3, 60 fps) on 2026-09-28. Watch for it.
+- Every displayed crest stands for several real crests (`crestEvery` = 4 at beach zoom); real wavelengths would need a
+  ~15 m mesh.
+- Performance not measured on a real GPU frame-by-frame (the pane's rAF loop stalls while hidden, which makes deck's
+  fps metric meaningless).
+
+### 4. Things tried and abandoned this week (do not retry blindly)
+- Per-partition wave trains and the "local directional vector field" phase mode: produced a worse, Moiré-ridden overview
+  ("a disaster"). Kept behind `?phase=trains|local`; default is the single eikonal field.
+- Whitewater fill + foam outline: smeared white along every shoreline. Removed.
+- Snow-capped terrain layer: removed at Reed's request. Radar made opt-in.
+- Island lee fade at 90°: erased real cove refraction; narrowed to near-reversals (>~100°).
+
+### 5. Data / ops gaps
+- The regional wavefield product (`wavefield/`) is the fallback when the backend wide field has no step within 3 h;
+  its look is not curated.
+- FIXED 2026-09-30: "Stale forecast" for a day. `wavefield.py` refused any step whose travel time outgrew its fixed
+  0.5 s × 16-bit scale (9.1 h); 3-5 s wind sea crosses the domain in up to ~18 h (24-43 % of cells over), so every
+  build failed at that last step from Sep 29 6:47 PM (only the 00z run slipped through). Now each step carries its own
+  `t_scale_s` (coarser only when needed, never clipped; `stepTimeScale` in `lib/wavefield.ts`), and `refresh_forecast`
+  publishes without the coastal texture if its solver ever fails again. The status pill no longer says "Stale" or turns
+  amber for age (amber = the forecast can't be read); the run's age is in the dropdown (Model run, Updated).
+  The `refresh_forecast` change loads when the updater restarts; the `wavefield.py` fix is live for the next build.
+- FIXED 2026-09-30 (same evening): the global ocean download (57 × 10 MB frames, serial) ran ~10× slower than usual
+  and hit the build's 40-min subprocess limit 3 frames short, then every retry started from zero. `fetch_ocean.py` now
+  keeps finished frames per cycle in `workers/.scratch/ocean-frames/<cycle>/` (sidecar written last, sha256 re-checked
+  on reuse, other cycles pruned) and downloads 4 at a time; output is byte-identical to before (same content hashes).
+  Seeded that night from 28 verified frames left by killed builds.
+- Review of those fixes (10-agent adversarial pass, 4 confirmed, all fixed the same night): cached ocean frames carry an
+  encoding stamp (`FORMAT` = hash of MAGIC/version/FIELDS/SCALES) and their gzip header is checked, so a frame packed by
+  older code is never reused; `refresh_forecast --force` clears the frame cache once at start; pruning takes an
+  exclusive lock on `ocean-frames/.lock` (every download holds it shared), `.part` names are per writer; solver pool
+  workers (`wavefield`, `wide_wavefield`) exit when their parent dies (`exit_with_parent`), since a timeout kill used to
+  orphan them; a coastal field that exits 0 but fails validation is also dropped at publish; the dropdown says
+  "Offshore field only" instead of "Waiting…" when a run was published without it. Not fixed (inactive): the PINN
+  texture path (`workers/pinn/texture.py`) still packs at the fixed 0.5 s scale.
+- 2026-09-30 18:05 EDT: 12z run published (2026093012-c58d18aa); forecast updater restarted at 18:06 on Reed's go
+  (pid 66368 → 77121) so the loop runs the new `refresh_forecast.py`.
+- 2026-09-30 evening: **ECMWF WAM 9 km blend** (Reed approved Open-Meteo's non-commercial CC BY 4.0 terms).
+  `nesurf/fetch_ecmwf.py` fetches the newest settled 00/12Z run (meta.json + 10 min settle; single-runs API, marine
+  API fallback) for 29 spots + 15 `VERIFY_BUOYS` in one request into `<run>/ecmwf/spots.json`; `refresh_forecast`
+  swaps it in place like HRRR, carries it into new runs, never lets it block a publish, and only keeps an ECMWF run
+  within 12 h of the GFS cycle (`MAX_CYCLE_GAP_H`, same rule as the app's `acceptEcmwf`). The app blends spot Hs 50/50
+  (every train scaled; periods/directions and the map stay GFS-Wave) and credits Open-Meteo + CC BY + "blended" in the
+  dropdown, spot pages, map attribution and About. Offline evaluation (scratchpad eval-blend): the blend beat GFS at
+  every production buoy even with ECMWF 12 h or 24 h older (6-buoy MAE 0.189 → 0.164 m with a 12 h-older run); watch
+  44098 0-24 h and 44090 12-24 h. Leads > 117 h untested.
+- **S0 archive** `workers/.verification/` (`nesurf/verification.py`, gitignored): every served run's buoy series +
+  ECMWF + NDBC obs, seeded from the study (92 GFS cycles, 10 ECMWF runs). **Fading buoy correction** (calibrate.py
+  `taper`): per buoy, f from the prior 72 h, applied f^w (full to 12 h, none from 48 h), trained AND gated on the basis
+  users see (blend vs GFS), gate = >= 7 UTC days walk-forward, day-averaged MAE < 0.95 × raw, decided on days before
+  today; app uses only the spot's first-listed buoy. Starts OFF everywhere (3 days of blended history); it can switch
+  itself on per buoy after about a week. Two adversarial reviews (8 + 8 confirmed defects) fixed the same night.
+- Python tests: `python -m unittest discover -s tests` from `workers/` (76 pass; `test_display_geometry` and
+  `test_shoreline` need `contourpy`, not in the venv).
+- Storm snapshot is a 2-minute product fetched on refresh; "hidden when stale" means Radar can look empty.
+- 3DEP contour tiles (zoom ≥ 13) fail CORS from localhost; blank tiles are drawn silently.
+- Python tests need pytest in `workers/.venv` (not installed there); they were run earlier with another interpreter.
+
+## Traps learned (so the next pass does not relearn them)
+
+- deck bundles its own earcut (2.2.4). Test tessellation with that one.
+- A raw lat/lon grid is not a "water" test; inland Maine lies inside the Gulf of Maine window. Filter by polygon.
+- `SimpleMeshLayer` with `_instanced:false` adds mesh offsets to lng/lat unprojected: mesh must be in degrees.
+- A tilted map's `getBounds()` reaches the horizon: never size a mesh from it (10 M vertices froze the page).
+- Every flat deck layer lies at z = 0: the overlay draws with `depthCompare: "always"` (stack by draw order) and only
+  the 3D surface and storm columns opt back into `less-equal`. Without it, tilting z-fights layers away and clips labels.
+- The app's animation loop stops while the browser pane is hidden; front the tab, screenshot, then dispatch
+  `visibilitychange` in a separate short call. Long JS awaits hide the pane.
+- Turbopack refuses symlinked `node_modules`; use a real copy.
+- Offline reproduction of the coastal field: vitest probe loading `public/data/nh/depth.json`, the swell-chart step and
+  the backend `f012.png` (pngjs), then `coastalSeed → refineCoastal → smoothTravelTime` exactly as the worker does.
+
+## Immediate next steps
+
+1. ~~Rectangles~~ fixed. Tune the swell-chart look with Reed (palette, arc density, label clipping).
+2. Decide the tilt policy: pitch only at zoom ≥ 10, or no masks when pitched.
+3. Raise the backend travel-time precision (SCALE 10 s → ≤ 1 s with a relative origin or 24-bit packing).
+4. Only then: merge into `~/Claude/ne-surf` and deploy, on Reed's go.
