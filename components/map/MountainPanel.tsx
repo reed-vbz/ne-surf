@@ -22,6 +22,7 @@ import {
 import type { MountainSnow } from "@/components/mountains/useMountainSnow";
 import { useMountainWeather } from "@/components/mountains/useMountainWeather";
 import WeatherBlock from "@/components/mountains/WeatherBlock";
+import ResortReportBlock, { useResortStatus } from "@/components/mountains/ResortReportBlock";
 import { snowChipColor } from "./snowChips";
 import "./mountain-panel.css";
 
@@ -161,6 +162,7 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
   const [now, setNow] = useState(() => Date.now());
   const h = useHeadline(mountain, snow);
   const wx = useMountainWeather(mountain);
+  const rr = useResortStatus(mountain.kind === "ski" ? mountain.id : null);
   useEffect(() => { panel.current?.focus({ preventScroll: true }); }, [mountain.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -252,6 +254,11 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
         </div>
         <div className="nesurf-mweek-days" style={cols}>{rows.map((r) => <span key={`${r.kind}-${r.date}`} data-today={r.date === todayKey ? "" : undefined}>{dayTag(r.date)}</span>)}</div>
         <div className="nesurf-mweek-vals" style={cols}>{rows.map((r) => <span key={`${r.kind}-${r.date}`}>{r.newIn && r.newIn[0] !== null ? (r.newIn[0] < 0.05 ? "0" : inches(r.newIn[0])) : "–"}</span>)}</div>
+      </div>}
+
+      {mountain.kind === "ski" && rr.state === "ok" && rr.data.entry && <div className="nesurf-msec">
+        <div className="nesurf-msec-head"><span className="nesurf-mkick">Resort report</span><small>{rr.data.report ? "the resort's own numbers" : ""}</small></div>
+        <ResortReportBlock mountain={mountain} st={rr} now={now} />
       </div>}
 
       <div className="nesurf-msec">

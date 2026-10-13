@@ -1,0 +1,417 @@
+{
+ "version": 1,
+ "generated": "2026-10-13",
+ "source": "read-only census of official snow-report pages, 2026-10-13 (scratchpad/reports/census-*.json)",
+ "note": "page = the resort's own snow report; adapter = a feed the worker (nesurf.snow.reports) reads hourly. Resorts whose terms forbid automated access get no adapter, only the link.",
+ "resorts": [
+  {
+   "id": "attitash-mountain-resort-nh",
+   "name": "Attitash Mountain Resort",
+   "page": "https://www.attitash.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "berkshire-east-ski-resort-ma",
+   "name": "Berkshire East Ski Resort",
+   "page": "https://berkshireeast.com/winter/mountain-conditions",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "big-moose-mountain-ski-area-me",
+   "name": "Big Moose Mountain Ski Area",
+   "page": "https://skibigmoose.com/trail-report-1",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "blue-hills-ski-area-ma",
+   "name": "Blue Hills Ski Area",
+   "page": "https://bluehillsboston.com/conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "bolton-valley-resort-vt",
+   "name": "Bolton Valley Resort",
+   "page": "https://www.boltonvalley.com/winter/trail-maps-snow-reports/snow-reports/",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://snow.boltonvalley.com/snow-report/"
+   }
+  },
+  {
+   "id": "bousquet-mountain-ma",
+   "name": "Bousquet Mountain",
+   "page": "https://bousquetmountain.com/lift-trail-status/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "bretton-woods-ski-area-nh",
+   "name": "Bretton Woods Ski Area",
+   "page": "https://www.brettonwoods.com/snow-trail-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "bromley-mountain-ski-resort-bromley-mountain-vt",
+   "name": "Bromley Mountain",
+   "page": "https://bromley.com/snow-report",
+   "adapter": {
+    "kind": "bromley",
+    "url": "https://bromley.com/snow-report"
+   }
+  },
+  {
+   "id": "burke-mountain-resort-vt",
+   "name": "Burke Mountain Resort",
+   "page": "https://skiburke.com/ski-ride/weather-conditions",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "camden-snow-bowl-me",
+   "name": "Camden Snow Bowl",
+   "page": "https://camdensnowbowl.com/current-conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "camelback-mountain-resort-pa",
+   "name": "Camelback Mountain Resort",
+   "page": "https://www.camelbackresort.com/snow-report-conditions",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://conditions.camelbackresort.com/conditions/snow-report/"
+   }
+  },
+  {
+   "id": "cannon-mountain-nh",
+   "name": "Cannon Mountain",
+   "page": "https://www.cannonmt.com/mountain-report",
+   "adapter": {
+    "kind": "cannon",
+    "url": "https://www.cannonmt.com/mountain-report"
+   }
+  },
+  {
+   "id": "cochran-s-ski-area-vt",
+   "name": "Cochran's Ski Area",
+   "page": "https://cochranskiarea.com/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "crabbe-mountain-nb",
+   "name": "Crabbe Mountain",
+   "page": "https://www.crabbemountain.com/mountain-report",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "cranmore-mountain-resort-nh",
+   "name": "Cranmore Mountain Resort",
+   "page": "https://cranmore.com/snow-report",
+   "noAdapter": "terms forbid robots/data mining"
+  },
+  {
+   "id": "crotched-mountain-ski-ride-nh",
+   "name": "Crotched Mountain Ski & Ride",
+   "page": "https://www.crotchedmtn.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "elk-mountain-ski-resort-pa",
+   "name": "Elk Mountain Ski Resort",
+   "page": "https://www.elkskier.com/conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "gore-mountain-ny",
+   "name": "Gore Mountain",
+   "page": "https://goremountain.com/",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "granite-gorge-ski-area-nh",
+   "name": "Granite Gorge Ski Area",
+   "page": "https://granitegorge.com/conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "gunstock-recreation-area-nh",
+   "name": "Gunstock Recreation Area",
+   "page": "https://www.gunstock.com/winter/snow-report/",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://www.gunstock.com/winter/snow-report/printer-friendly/"
+   }
+  },
+  {
+   "id": "hunter-mountain-ny",
+   "name": "Hunter Mountain",
+   "page": "https://www.huntermtn.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "jay-peak-resort-vt",
+   "name": "Jay Peak Resort",
+   "page": "https://jaypeakresort.com/skiing-riding/snow-report-maps/snow-report",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://digital.jaypeakresort.com/conditions/snow-report/printable-report/"
+   }
+  },
+  {
+   "id": "jiminy-peak-resort-ma",
+   "name": "Jiminy Peak Resort",
+   "page": "https://www.jiminypeak.com/the-mountain/mountain-information/snow-report/",
+   "noAdapter": "terms forbid robots/data mining"
+  },
+  {
+   "id": "killington-resort-vt",
+   "name": "Killington Resort",
+   "page": "https://killington.com/mountain-report",
+   "noAdapter": "terms forbid automated access"
+  },
+  {
+   "id": "king-pine-nh",
+   "name": "King Pine",
+   "page": "https://www.kingpine.com/the-mountain/snow-report/",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://conditions.kingpine.com/conditions/snow-report/"
+   }
+  },
+  {
+   "id": "le-massif-qc",
+   "name": "Le Massif",
+   "page": "https://www.lemassif.com/fr/montagne/hiver/neige-meteo-et-webcams",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "loon-mountain-resort-nh",
+   "name": "Loon Mountain Resort",
+   "page": "https://www.loonmtn.com/mountain-report",
+   "adapter": {
+    "kind": "boyne",
+    "url": "https://www.loonmtn.com/api/reportpal?resortName=lm&useReportPal=true"
+   }
+  },
+  {
+   "id": "mad-river-glen-vt",
+   "name": "Mad River Glen",
+   "page": "https://www.madriverglen.com/conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "magic-mountain-ski-area-vt",
+   "name": "Magic Mountain Ski Area",
+   "page": "https://www.magicmtn.com/snow-report",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "marble-mountain-nl",
+   "name": "Marble Mountain",
+   "page": "https://skimarble.com/terrain-status/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "mcintyre-ski-area-nh",
+   "name": "McIntyre Ski Area",
+   "page": "https://www.mcintyreskiarea.com/mountain-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "middlebury-college-snow-bowl-vt",
+   "name": "Middlebury College Snow Bowl",
+   "page": "https://middleburysnowbowl.com/conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "mohawk-mountain-ski-area-ct",
+   "name": "Mohawk Mountain Ski Area",
+   "page": "https://www.mohawkmtn.com/snow-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "mont-sutton-qc",
+   "name": "Mont Sutton",
+   "page": "https://montsutton.com/la-montagne/conditions-de-ski-2/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "mont-tremblant-resort-station-mont-tremblant-qc",
+   "name": "Mont Tremblant Resort, Station Mont Tremblant",
+   "page": "https://www.tremblant.ca/",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "mont-sainte-anne-qc",
+   "name": "Mont-Sainte-Anne",
+   "page": "https://mont-sainte-anne.com/conditions-de-neige-ski-alpin/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "mount-snow-vt",
+   "name": "Mount Snow",
+   "page": "https://www.mountsnow.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "mount-southington-ski-area-ct",
+   "name": "Mount Southington Ski Area",
+   "page": "https://mountsouthington.com/trails-and-conditions",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "mount-sunapee-nh",
+   "name": "Mount Sunapee",
+   "page": "https://www.mountsunapee.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "nashoba-valley-ski-area-ma",
+   "name": "Nashoba Valley Ski Area",
+   "page": "https://skinashoba.com/snow_report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "okemo-mountain-vt",
+   "name": "Okemo Mountain",
+   "page": "https://www.okemo.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "pats-peak-nh",
+   "name": "Pats Peak",
+   "page": "https://www.patspeak.com/",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "pico-mountain-resort-vt",
+   "name": "Pico Mountain Resort",
+   "page": "https://picomountain.com/mountain-report",
+   "noAdapter": "terms forbid automated access"
+  },
+  {
+   "id": "pleasant-mountain-me",
+   "name": "Pleasant Mountain",
+   "page": "https://www.pleasantmountain.com/mountain-report",
+   "adapter": {
+    "kind": "boyne",
+    "url": "https://www.pleasantmountain.com/api/reportpal?resortName=pm&useReportPal=true"
+   }
+  },
+  {
+   "id": "powder-ridge-ski-area-ct",
+   "name": "Powder Ridge Ski Area",
+   "page": "https://powderridgepark.com/trail-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "ragged-mountain-resort-nh",
+   "name": "Ragged Mountain Resort",
+   "page": "https://www.raggedmountainresort.com/mountain-report-cams/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "ski-butternut-ma",
+   "name": "Ski Butternut",
+   "page": "https://skibutternut.com/the-mountain/trails-conditions/condition-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "ski-cape-smokey-ns",
+   "name": "Ski Cape Smokey",
+   "page": "https://www.capesmokey.ca/ski-runs",
+   "noAdapter": "terms forbid automated access"
+  },
+  {
+   "id": "ski-sundown-ct",
+   "name": "Ski Sundown",
+   "page": "https://skisundown.com/the-mountain/mountain-information/conditions-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "ski-wentworth-ns",
+   "name": "Ski Wentworth",
+   "page": "https://www.skiwentworth.ca/snow-report",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://conditions.skiwentworth.ca/conditions/snow-report/snow-report/",
+    "units": "cm"
+   }
+  },
+  {
+   "id": "smugglers-notch-resort-vt",
+   "name": "Smugglers' Notch Resort",
+   "page": "https://www.smuggs.com/conditions/winter-report/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "snow-ridge-ny",
+   "name": "Snow Ridge",
+   "page": "https://snowridge.com/trail-conditions/",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  },
+  {
+   "id": "stowe-mountain-resort-vt",
+   "name": "Stowe Mountain Resort",
+   "page": "https://www.stowe.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "stratton-mountain-resort-vt",
+   "name": "Stratton Mountain Resort",
+   "page": "https://www.stratton.com/",
+   "noAdapter": "Alterra terms forbid scraping"
+  },
+  {
+   "id": "sugarbush-resort-vt",
+   "name": "Sugarbush Resort",
+   "page": "https://www.sugarbush.com/mountain/conditions",
+   "noAdapter": "Alterra terms forbid scraping"
+  },
+  {
+   "id": "sugarloaf-me",
+   "name": "Sugarloaf",
+   "page": "https://www.sugarloaf.com/mountain-report",
+   "adapter": {
+    "kind": "boyne",
+    "url": "https://www.sugarloaf.com/api/reportpal?resortName=sl&useReportPal=true"
+   }
+  },
+  {
+   "id": "sunday-river-me",
+   "name": "Sunday River",
+   "page": "https://www.sundayriver.com/mountain-report",
+   "adapter": {
+    "kind": "boyne",
+    "url": "https://www.sundayriver.com/api/reportpal?resortName=sr&useReportPal=true"
+   }
+  },
+  {
+   "id": "wachusett-mountain-ski-area-ma",
+   "name": "Wachusett Mountain Ski Area",
+   "page": "https://www.wachusett.com/the-mountain/your-visit/snow-report/",
+   "adapter": {
+    "kind": "wachusett",
+    "url": "https://wp-api.wachusett.com/api/SnowReport/Status"
+   }
+  },
+  {
+   "id": "waterville-valley-resort-nh",
+   "name": "Waterville Valley Resort",
+   "page": "https://features.waterville.com/propsnow/",
+   "adapter": {
+    "kind": "snowreport",
+    "url": "https://features.waterville.com/propsnow/"
+   }
+  },
+  {
+   "id": "whiteface-mountain-ski-center-ny",
+   "name": "Whiteface Mountain Ski Center",
+   "page": "https://whiteface.com/",
+   "noAdapter": "site blocks automated reads"
+  },
+  {
+   "id": "wildcat-mountain-nh",
+   "name": "Wildcat Mountain",
+   "page": "https://www.skiwildcat.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx",
+   "noAdapter": "server-rendered page without a feed (no parser yet)"
+  }
+ ]
+}

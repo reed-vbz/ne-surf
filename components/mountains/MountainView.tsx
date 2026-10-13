@@ -27,6 +27,7 @@ import "@/components/spots/spot-page.css";
 import "./mountain-page.css";
 import { useMountainWeather } from "./useMountainWeather";
 import WeatherBlock from "./WeatherBlock";
+import ResortReportBlock, { useResortStatus } from "./ResortReportBlock";
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 /** Summit, mid, base: the three bar colours (the page's --summit/--mid/--base). */
@@ -81,6 +82,7 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
   const mountain = live ?? initial ?? null;
   const tz = mountain?.tz ?? (past.state === "ok" ? past.data.tz : "America/New_York");
   const wx = useMountainWeather(mountain);
+  const rr = useResortStatus(mountain?.kind === "ski" ? mountain.id : null);
   const index = run.state === "ok" ? run.data.index : null;
   const series = run.state === "ok" ? run.data.series : null;
   const pastFile = past.state === "ok" ? past.data : null;
@@ -202,6 +204,13 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
         <ChartSources rows={rows} index={index} tz={tz} pastFile={pastFile} />
         {rows.length > 0 && <DayTable rows={rows} tz={tz} />}
       </section>
+
+      {mountain && mountain.kind === "ski" && rr.state === "ok" && rr.data.entry && (
+        <section className="sp-card nesurf-glass mp-resort" aria-label={`${mountain.name}'s own snow report`}>
+          <div className="mp-block-head"><span className="mp-label">Resort report</span><span className="sp-dim">{rr.data.report ? "the resort's own numbers, read hourly" : ""}</span></div>
+          <ResortReportBlock mountain={mountain} st={rr} now={now} />
+        </section>
+      )}
 
       {mountain && (
         <section className="sp-card nesurf-glass mp-weather" aria-label={`Weather at ${mountain.name}`}>
