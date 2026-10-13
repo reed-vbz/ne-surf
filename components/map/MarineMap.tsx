@@ -31,7 +31,8 @@ import { useSnowField } from "@/lib/useSnowField";
 import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from "@/lib/snow";
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
-import { buildSnowChips, snowChipCharacterSet, snowChipLayer, stableSnowChips, type SnowChip } from "./snowChips";
+import type { PickingInfo } from "@deck.gl/core";
+import { buildSnowChips, snowChipCharacterSet, snowChipLayer, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type SnowChip, type SnowChipStyle } from "./snowChips";
 import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
 import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { useWebcams } from "@/lib/useWebcams";
@@ -154,6 +155,8 @@ const CAM_CONE = { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent("
 const CAM_CLUSTER_PX = 28;
 /** Snow mode: how far below its summit point a mountain's camera mark sits, clear of the snow chip on the point. */
 const MTN_MARK_DROP_PX = 16;
+/** "merge" chip style: the camera mark sits this far right of a mountain's snow chip instead of under it */
+const MTN_MARK_SIDE_PX = 24;
 /** phone-width screens: the mountain peek card sits at the foot of the screen instead of on the map */
 const NARROW_MQ = "(max-width: 700px)";
 const subscribeNarrow = (cb: () => void) => { const mq = window.matchMedia(NARROW_MQ); mq.addEventListener("change", cb); return () => mq.removeEventListener("change", cb); };
@@ -380,6 +383,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // F7: snow has its own manifest under /cache/snow (never the wave run's folder that `forecastBase` names)
   const [snowBase] = useState(() => snowSourceBase(typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null));
   const [snowView, setSnowView] = useState<SnowView>(() => ({ ...DEFAULT_SNOW_VIEW }));
+  // how dry curated mountains read (snowChips.ts SnowChipStyle); `?chips=` picks one for the ballot, "zeros" until Reed decides
+  const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "zeros"; });
   const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played clock, epoch ms; null = the run's starting clock
   const [snowPlaying, setSnowPlaying] = useState(false);
   const [mtnsOpen, setMtnsOpen] = useState(false);
@@ -1123,9 +1128,20 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         modelMatrix: waterMatrix.current.m, updateTriggers: { getColor: landId }, pickable: false }));
       // Snow mode: the inch chips on the summits (snowChips.ts) and, tilted, the falling flakes (SnowFlakesLayer.ts)
       if (snowOn && mountains && snowPoints && snowTime !== null) {
-        const chips = stableSnowChips(chipRef.current, buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show }));
+        const chips = stableSnowChips(chipRef.current, buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show, style: chipStyle }));
         chipRef.current = chips;
-        if (chips.length) out.push(snowChipLayer({ chips, characterSet: chipChars, dark: !!land.dark, modelMatrix: waterMatrix.current.m, onPick: pickMountain }));
+        const boxed = chips.filter((c) => c.kind !== "name"), named = chips.filter((c) => c.kind === "name");
+        if (boxed.length) out.push(snowChipLayer({ chips: boxed, characterSet: chipChars, dark: !!land.dark, modelMatrix: waterMatrix.current.m, onPick: pickMountain }));
+        if (named.length) out.push(snowNameLayer({ chips: named, characterSet: chipChars, dark: !!land.dark, modelMatrix: waterMatrix.current.m, onPick: pickMountain }));
+        // "hide" / "merge": a dry curated mountain keeps a quiet summit dot (tap = its peek); in "merge" its camera mark stands in where it has one
+        if ((chipStyle === "hide" || chipStyle === "merge") && snowView.show === "new") {
+          const chipIds = new Set(chips.map((c) => c.id)), camIds = new Set(mountainGroups.map((g) => mountainIdOf(g) ?? ""));
+          const dots = mountains.filter((m) => m.curated && !chipIds.has(m.id) && !(chipStyle === "merge" && camIds.has(m.id)));
+          if (dots.length) out.push(new ScatterplotLayer<Mountain>({ id: "snow-dots", data: dots, billboard: true, getPosition: (m) => [m.summit[0], m.summit[1], m.summit_m + 30], modelMatrix: waterMatrix.current.m,
+            radiusUnits: "pixels", getRadius: 4, stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: 1.5,
+            getFillColor: land.dark ? [226, 238, 244, 235] : [20, 30, 38, 235], getLineColor: land.dark ? [10, 20, 28, 220] : [255, 255, 255, 235],
+            pickable: true, onClick: (info: PickingInfo<Mountain>) => { if (info.object) pickMountain(info.object); return !!info.object; }, parameters: { depthCompare: "always" } }));
+        }
       }
       if (snowFlakesVisible({ snowOn, tilted, reducedMotion: reduced.matches })) out.push(new SnowFlakesLayer({ id: "snow-flakes", time: t }));
       if (peaks.length && zoom < 9) out.push(new TextLayer<HsPeak>({ id: "swell-peaks", data: peaks, getPosition: (d) => d.position, getText: (d) => `${Math.round(d.ft)} ft`,
@@ -1193,7 +1209,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const marks = camMarks(shownCams, zoom, camId);
       // snow mode: the mountain's chip sits on its summit point, so the camera mark steps 16 px south of it (world-anchored,
       // so it stays put while panning; a pixel offset on the chip layer itself stops it drawing, snowChips.ts)
-      if (snowOn) for (const m of marks) if (isMountainGroup(m.lead)) m.lat -= (MTN_MARK_DROP_PX * 40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom) / 111320;
+      if (snowOn) {
+        const chipIds = new Set(chipRef.current.filter((c) => c.kind !== "name").map((c) => c.id));
+        for (const m of marks) if (isMountainGroup(m.lead)) {
+          const mpp = (40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom);   // metres per pixel here
+          if (chipStyle === "merge") { if (chipIds.has(mountainIdOf(m.lead) ?? "")) m.lon += (MTN_MARK_SIDE_PX * mpp) / (111320 * Math.cos((m.lat * Math.PI) / 180)); }   // beside the chip; on the summit when dry
+          else m.lat -= (MTN_MARK_DROP_PX * mpp) / 111320;
+        }
+      }
       if (marks.length) {
         const camR = zoom < 8 ? 4 : zoom < 10 ? 6.5 : 8.5, open = (c: CamMark) => c.lead.id === camId;
         const setCursor = (on: boolean) => { const c = map.current?.getCanvasContainer(); if (c) c.style.cursor = on ? "pointer" : ""; };
@@ -1237,7 +1260,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, snowTime, snowPoints, mountains, snowView.show, chipChars, pickMountain]);
+    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);

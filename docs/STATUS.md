@@ -28,6 +28,10 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## The "0" chips: dry-mountain ballot (2026-10-13, evening) — OPEN, Reed to pick
+
+Reed (`/design:ux-copy`): in October every headline mountain reads "0" on the snow map, which looks nothing like a high-level app; he wants a few options, mobile and desktop. Ballot https://claude.ai/artifact/Wa3Nw9vK9kN3WfTP8416Km (private; pick writes `picks/snow-dry-chips` {option, at} in the artifact's db): A zeros (today) · B dots (a 9 px summit dot, tappable) · C names (the name as a town-style label, no box) · D dash (a ghosted "–" chip) · E one mark (recommended: the camera mark alone where a dry mountain has cameras, a dot where it has none, the chip only with snow, camera mark beside the chip not under it). All five are LIVE behind `?chips=zeros|hide|names|dash|merge` (`SnowChipStyle` in snowChips.ts: `buildSnowChips({style})`, chips carry `kind` snow/zero/dash/name, `snowNameLayer` for C, a `snow-dots` ScatterplotLayer for B/E, `MTN_MARK_SIDE_PX` for E); the default stays "zeros" until he picks. Renders: `scratchpad/chips/{desktop,phone}-<style>.jpg` via `scratchpad/chips/shoot.mjs`. Copy proposed with the pick (not built yet): snow bar line "Dry through Sat 2 AM" / "Dry now · first snow Thu 7 PM at Mount Washington" when every chip reads 0 at the shown time; hover tip and peek headline "no new snow through Sat 2 AM" instead of "0 in by …". Known nit in C: the camera mark sits on the label's baseline (drop it ~6 px more if C wins).
+
 ## Mountain weather + the panel's loose ends (2026-10-13, afternoon) — current
 
 Reed: "fix all of those" (the open list under the mountain panel). Done, verified headless (desktop) and in the pane, zero console errors on fresh loads:

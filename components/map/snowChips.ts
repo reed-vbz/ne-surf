@@ -28,6 +28,12 @@ import { snowPointValue, type SnowPoints } from "@/lib/snow";
 
 export type Rgba = [number, number, number, number];
 
+/** How a dry curated mountain reads (the "0" question, Reed 2026-10-13; `?chips=` picks one until he decides):
+ *  zeros = a "0" chip (as built) · hide = no chip, a summit dot · names = the name as a quiet label, no box · dash = a ghosted "–" chip ·
+ *  merge = one mark per mountain: its camera mark where it has cameras, a summit dot where it has none, the chip only with snow. */
+export type SnowChipStyle = "zeros" | "hide" | "names" | "dash" | "merge";
+export const SNOW_CHIP_STYLES: readonly SnowChipStyle[] = ["zeros", "hide", "names", "dash", "merge"];
+
 /** Collision group of the chips (their own, so chips and town/lake names never suppress each other). */
 export const SNOW_CHIP_GROUP = "snow-chips";
 /** From this zoom a chip reads "Name 14 in"; below it, the number only. */
@@ -56,6 +62,15 @@ const RAMP_LIGHT: readonly (readonly [number, number, number])[] = [
 /** Chip of a 0 total: no ramp colour exists below the first break, so a quiet neutral. */
 const ZERO_DARK: Rgba = [34, 44, 50, 215];
 const ZERO_LIGHT: Rgba = [238, 241, 243, 225];
+/** The "dash" style: the same neutral, ghosted, with a dim ink. */
+const DASH_DARK: Rgba = [34, 44, 50, 120];
+const DASH_LIGHT: Rgba = [238, 241, 243, 140];
+const DASH_INK_DARK: Rgba = [170, 186, 196, 255];
+const DASH_INK_LIGHT: Rgba = [90, 104, 112, 255];
+/** The "names" style: no box; the label ink (a halo comes from the name layer). */
+const NAME_INK_DARK: Rgba = [226, 238, 244, 240];
+const NAME_INK_LIGHT: Rgba = [20, 30, 38, 240];
+const NO_BG: Rgba = [0, 0, 0, 0];
 /** Inks near the extremes so every ramp band clears WCAG AA 4.5:1 (the tightest, `ice` 1-2 in #427bb7, reads 4.6:1 on INK_DARK;
  *  a softer [14, 20, 28] ink gave only 4.2:1 there). */
 const INK_DARK: Rgba = [3, 6, 10, 255];
@@ -128,6 +143,8 @@ export function snowChipCharacterSet(mountains: readonly Pick<Mountain, "name">[
 
 export interface SnowChip {
   id: string;
+  /** snow = a total ≥ 0.1 in; zero / dash / name = a dry curated mountain in that style */
+  kind: "snow" | "zero" | "dash" | "name";
   mountain: Mountain;
   /** [lon, lat, summit_m + 30] at the summit (true metres; the layer's model matrix applies the 3D z-scale). */
   position: [number, number, number];
@@ -150,10 +167,12 @@ export interface SnowChipInput {
   /** What the paint shows. points.json carries new snow only, so "ground" shows no chips (a new-snow number on a depth map would
    *  contradict the paint). Default "new". */
   show?: "new" | "ground";
+  /** How dry curated mountains read (default "zeros"). */
+  style?: SnowChipStyle;
 }
 
 /** The chips for one moment and zoom (no layer; pure). Mountains missing from points.json get no chip. */
-export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new" }: SnowChipInput): SnowChip[] {
+export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new", style = "zeros" }: SnowChipInput): SnowChip[] {
   if (!points || show === "ground" || !Number.isFinite(t)) return [];
   const out: SnowChip[] = [];
   for (const m of mountains) {
@@ -164,9 +183,18 @@ export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new" 
     // a dry catalogue peak gets no chip: only the curated headline mountains read "0" (a wall of "0 in" labels over a dry range
     // said nothing; Reed, 2026-10-12: as clean as the ocean marks). A dry curated chip still ranks below every snowy one (-100).
     if (!m.curated && !(inches >= SNOW_CHIP_ZERO_IN)) continue;
+    const position: SnowChip["position"] = [m.summit[0], m.summit[1], m.summit_m + SNOW_CHIP_LIFT_M];
+    if (!(inches >= SNOW_CHIP_ZERO_IN)) {   // a dry curated mountain, in the chosen style
+      if (style === "hide" || style === "merge") continue;
+      if (style === "names") { out.push({ id: m.id, kind: "name", mountain: m, position, inches, text: m.name, priority: SNOW_CHIP_ZERO_PRIORITY, bg: [...NO_BG], ink: dark ? [...NAME_INK_DARK] : [...NAME_INK_LIGHT] }); continue; }
+      if (style === "dash") { out.push({ id: m.id, kind: "dash", mountain: m, position, inches, text: "–", priority: SNOW_CHIP_ZERO_PRIORITY, bg: dark ? [...DASH_DARK] : [...DASH_LIGHT], ink: dark ? [...DASH_INK_DARK] : [...DASH_INK_LIGHT] }); continue; }
+      const bg0 = snowChipColor(inches, dark);
+      out.push({ id: m.id, kind: "zero", mountain: m, position, inches, text: snowChipText(m.name, inches, zoom), priority: SNOW_CHIP_ZERO_PRIORITY, bg: bg0, ink: snowChipInk(bg0) });
+      continue;
+    }
     const bg = snowChipColor(inches, dark);
     out.push({
-      id: m.id, mountain: m, position: [m.summit[0], m.summit[1], m.summit_m + SNOW_CHIP_LIFT_M], inches,
+      id: m.id, kind: "snow", mountain: m, position, inches,
       text: snowChipText(m.name, inches, zoom), priority: snowChipPriority(inches), bg, ink: snowChipInk(bg),
     });
   }
@@ -177,7 +205,7 @@ const sameRgba = (a: Rgba, b: Rgba) => a[0] === b[0] && a[1] === b[1] && a[2] ==
 const samePos = (a: SnowChip["position"], b: SnowChip["position"]) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 /** Same on screen: what the layer draws and sorts by (the exact inches may differ within the same text). */
 export function sameSnowChip(a: SnowChip, b: SnowChip): boolean {
-  return a.id === b.id && a.mountain === b.mountain && a.text === b.text && a.priority === b.priority && sameRgba(a.bg, b.bg) &&
+  return a.id === b.id && a.kind === b.kind && a.mountain === b.mountain && a.text === b.text && a.priority === b.priority && sameRgba(a.bg, b.bg) &&
     sameRgba(a.ink, b.ink) && samePos(a.position, b.position);
 }
 
@@ -259,7 +287,7 @@ export function snowChipLayer(o: SnowChipLayerOptions): ChipLayer {
     background: true,
     getBackgroundColor: (c) => c.bg,
     getBorderColor: o.dark ? [6, 12, 18, 200] : [255, 255, 255, 230],
-    getBorderWidth: 1,
+    getBorderWidth: (c) => (c.kind === "dash" ? 0 : 1),
     backgroundBorderRadius: 4,
     backgroundPadding: [5, 2],
     getTextAnchor: "middle",
@@ -270,6 +298,37 @@ export function snowChipLayer(o: SnowChipLayerOptions): ChipLayer {
     pickable: !!(o.onPick || o.onHover),
     onClick: o.onPick ? (info: PickingInfo<SnowChip>) => { if (info.object) o.onPick?.(info.object.mountain); return !!info.object; } : undefined,
     onHover: o.onHover ? (info: PickingInfo<SnowChip>) => { o.onHover?.(info.object ?? null, info.x, info.y); } : undefined,
+    parameters: { depthCompare: "always" },
+  });
+}
+
+/** The "names" style's labels (chips of kind "name"): no box, a halo like the town names, in the chips' collision group. */
+export function snowNameLayer(o: SnowChipLayerOptions): ChipLayer {
+  return new TextLayer<SnowChip, CollisionFilterExtensionProps<SnowChip>>({
+    id: o.id ?? "snow-names",
+    data: o.chips,
+    visible: o.visible ?? true,
+    extensions: [chipCollision],
+    collisionEnabled: true,
+    collisionGroup: SNOW_CHIP_GROUP,
+    getCollisionPriority: (c: SnowChip) => c.priority,
+    ...(o.modelMatrix ? { modelMatrix: o.modelMatrix } : {}),
+    billboard: true,
+    getPosition: (c) => c.position,
+    getText: (c) => c.text,
+    getSize: 11,
+    getColor: (c) => c.ink,
+    fontFamily: "Barlow, Arial, sans-serif",
+    fontWeight: 600,
+    characterSet: o.characterSet,
+    fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 },
+    outlineWidth: 3,
+    outlineColor: o.dark ? [10, 30, 40, 230] : [240, 248, 250, 230],
+    getTextAnchor: "middle",
+    getAlignmentBaseline: "center",
+    updateTriggers: { outlineColor: o.dark },
+    pickable: !!o.onPick,
+    onClick: o.onPick ? (info: PickingInfo<SnowChip>) => { if (info.object) o.onPick?.(info.object.mountain); return !!info.object; } : undefined,
     parameters: { depthCompare: "always" },
   });
 }
