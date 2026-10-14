@@ -28,6 +28,48 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## The ecosystem: three faces, one clock, one place sheet (2026-10-14, ~1 AM) — current
+
+Reed: "do my picks and make the updates" on the ecosystem research page (artifact CNXamJJdxeTMwWfUdUvCZJ, local
+`scratchpad/ecosystem`). The page saved nothing, so "my picks" was read as its three recommendations: **1 C three faces on one
+map · 2 B one clock for everything · 3 A one sheet, two data shapes.** All three are built, verified in the pane (desktop and the
+375 px preset), committed locally (0690886, then the sheet commit). Nothing pushed or deployed.
+
+**Faces** (`lib/faces.ts`, `components/screen/chrome/VariantD.tsx` `.d-faces`, `app/page.tsx` `face`, `MarineMap` `face` prop):
+Surf · Snow · Weather as a row of text tabs under the top card's header, in the card's cyan signal; stays when the card is
+folded. `?face=snow|weather` in the address; the old `?snow=1` still opens the Snow face. A face sets its STARTING layers
+(Surf = swell on; Snow = mountain snow on; Weather = live radar on; the others off) and nothing else: the camera, the places
+and the clock stay; the rail's Swell / Radar / Snow / Depth switches stay independent afterwards (Reed 2026-10-13), so a face
+is a starting set, never a lock. Weather opens on the live radar and sets the clock to this hour (the one time a face moves the
+clock; a future hour with the radar as the only layer showed an empty map).
+
+**One clock** (`WeatherBar.tsx` rewritten; `MarineMap` `clockTime` / `onPickTime` / `swellRange`; `page.tsx` `pickClock`,
+`hoverIso` falls back to the raw hour): the weather bar is on every face and is the app's only time control: radar −2 h | Now |
+the forecast run (the snow run's span when it is on screen, else from this hour to the end of the swell run; both → whichever
+ends later). The forecast side shows the page's hour and sets it (whole hours; the radar side sets it too, to the frame's hour),
+so the top card's days, the drawer's hours, the pins, the swell and the snow read one time. The day columns and the drawer still
+set the same state. Steps: snow 1 h, swell 3 h (keyboard); Play = the radar loop on the left, the snow frames on the right (the
+page's clock catches up when it stops), or with the swell alone one 3-hour step every 700 ms (`SWELL_PLAY_MS`). Key: radar colours
+on the left; inches of new snow with the snow run on screen; else the swell chart's heights (`.nesurf-swell-key`, 0 · 3 · 6 · 10+ ft
+or 0 · 1 · 2 · 3+ m). Echo rule: the hour this bar sent up is not taken back from the page's answer; any other change of the page's
+clock takes the thumb along (`sent` state, `snowPick` = the thumb's own hour while scrubbing/playing).
+
+**One place sheet** (`components/map/BeachPanel.tsx`, `BeachPlace` built in `page.tsx`, mounted by `MarineMap` beside
+`MountainPanel`): a tap on a break (pin, list row, hotspot card) opens the beach sheet in the mountain panel's shape and slot
+(`.nesurf-mpanel`: right panel on wide screens, bottom sheet on phones; ×, Esc, a tap on the map close it; opening a mountain
+closes it and vice versa). Order: hero camera + LIVE pill, camera strip, "Surf · Wed 1 AM" tiles (faces in the swell chart's
+colour + rating chip + swell; wind with its alignment colour; tide height, rising/falling, next high/low), the day's best window
+line, the week as bars in the swell colours (tap a bar = set the day, i.e. the clock), Water and buoy (the resort-report slot),
+foot: Fly here · Hours · Charts (the drawer's tabs; the drawer takes the sheet's place) · Forecast page. The drawer no longer
+opens on a pin tap; it opens from the sheet or the top card's Spot forecast button. `data-sheet` on the map root moves the
+weather bar to the left, above the pills, while a sheet or the drawer holds the right side.
+
+Not built / open: the beach PEEK (mountains still peek first, beaches open the panel directly); beach cam marks on the map still
+open the CamViewer (a camera surface, not a place sheet); a snow headline in the top card on the Snow face (seam 8, "Minor");
+"Breaks" → "Places" (seam 3); typing a place (seam 7); the Weather face is radar + cams only until wind and temperature join it;
+the five-person check (section 4 of the page) is Reed's to run. Traps: a tap on a cluster lead pin zooms to its breaks first (a
+second tap opens the sheet); the pane's seed tab keeps stale Turbopack errors in its console (a fresh tab is clean).
+
 ## Radar in The Weather Channel's colours, with ice and mix (2026-10-14, after midnight) — current
 
 Reed (`/design:user-research`, three TWC screenshots): "I want the weather radar to be this exact color format, the Weather Channel's
