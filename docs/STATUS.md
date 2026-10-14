@@ -28,6 +28,23 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## Snow forecast + radar redesign — research and ballot OPEN (2026-10-14, night)
+
+Reed (`/design:user-research`): the radar + snow screen is confusing; snow must read on the radar; the motion must be easy to read and
+pleasing; everything accurate; he wants options. Page https://claude.ai/artifact/ChpjHnPA7gT5yLVehHbZZ6 (picks in its db
+`picks/snow-radar` = {time, look, motion, notes}; local copy under the `button-options` launch entry at localhost:3098/radar/).
+Contents: three jobs on two clocks (now ±1 h vs days ahead); eight findings off his screenshot (two timelines + two "now"s and two
+blues for snow are the critical ones; 8 dBZ rain at 27-59 % alpha carpets the map; the loop is a 6 fps flipbook; the key explains
+little; inch chips read as radar values; Breaks/Charts collide with the snow bar below ~1,100 px; both layers at 86 %); patterns with
+sources (one palette family per type, "snow is estimated", one slider past+forecast with a Now mark, smoothing as a setting);
+Decision 1 time (A two bars · B one timeline with NOW, recommended · C Now/Ahead tabs); Decision 2 look, LIVE on tonight's MRMS frames
+(A today · B quiet rain + white stippled snow, recommended · C NWS classic · D one hue per type); Decision 3 motion, live (A step ·
+B cross-fade · C motion-matched morph, recommended; arrows + 30-min extrapolated nowcast toggles); a 5-person test plan.
+Recipe (scratchpad/radar): `frames.py` inverts the coloured cache PNGs back to dBZ + type by nearest legend colour (bounds are
+[W, S, E, N]), crops lon -73..-64 / lat 43..47.6 at half res; block matching on 1/8 thumbnails over a 10-min baseline gives the
+storm vector (tonight ~13 px / 10 min east on the halved grid ≈ 65 km/h). NOTHING BUILT in the app yet; the pills/snow-bar
+collision (finding 7) is a bug to fix whatever is picked.
+
 ## Map buttons: "C · Cyan signal" (2026-10-13, late night) — current
 
 Reed, on the overview screenshot: "look at the buttons like at the top and others and the graphics to those buttons, show me options
