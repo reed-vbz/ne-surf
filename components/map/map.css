@@ -207,3 +207,12 @@
 .nesurf-mtns .sl-cam{color:#ffc440;gap:2px;font:800 10px 'Barlow',system-ui,sans-serif}
 .nesurf-mtns .sl-cam:hover{color:#ffd880}
 .nesurf-mtns .sl-cam b{font-size:10px}
+
+/* the 3D view's radar switch (radar3d.ts): under the top chrome, centred, only in 3D with the radar on */
+.nesurf-r3d{position:absolute;left:50%;top:calc(var(--nesurf-top, 90px) + 10px);transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:2px;
+  padding:4px;border-radius:999px;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none}
+.nesurf-r3d::-webkit-scrollbar{display:none}
+.nesurf-r3d-k{padding:0 8px 0 10px;font:800 10px 'Barlow',system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#8ea2ad;white-space:nowrap}
+.nesurf-r3d button{border:0;background:transparent;color:#cfe0e8;font:700 12px 'Barlow',system-ui,sans-serif;padding:7px 11px;border-radius:999px;white-space:nowrap;cursor:pointer}
+.nesurf-r3d button[aria-checked=true]{background:#f4f8fa;color:#06202b}
+.nesurf-r3d button:focus-visible{outline:2px solid #91edff;outline-offset:1px}

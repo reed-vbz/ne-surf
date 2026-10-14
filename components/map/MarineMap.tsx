@@ -21,7 +21,7 @@ import { hexRgb, LAND_PALETTES, lakeLabels, onLakeLabels, overlayPixelRatio, rel
 import type { LakeLabel } from "./terrainTile.worker";
 import { TERRAIN_CREDIT } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { BitmapLayer, ColumnLayer, GeoJsonLayer, IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import { BitmapLayer, GeoJsonLayer, IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import CamViewer from "./CamViewer";
 import WeatherBar from "./WeatherBar";
 import MountainsSheet from "./MountainsSheet";
@@ -46,7 +46,8 @@ import BeachPanel, { BeachPeek, type BeachPlace } from "./BeachPanel";
 import { OPEN_MOUNTAIN_EVENT } from "@/components/screen/SpotList";
 import { useMountainSnow } from "@/components/mountains/useMountainSnow";
 import { groupCams, groupPlays, type CamGroup, type Webcam } from "@/lib/webcams";
-import { stormColor, useStorms, type StormCell } from "@/lib/useStorms";
+import { useStorms } from "@/lib/useStorms";
+import { radar3dLayers, useRadar3d, RADAR3D_MAX_LIFT, RADAR3D_MODES, RADAR3D_WORD, type Radar3dMode } from "./radar3d";
 import FeatheredBitmapLayer from "./FeatheredBitmapLayer";
 import { seafloorLayer } from "./SeafloorLayer";
 import RollingWavefrontsLayer from "./RollingWavefrontsLayer";
@@ -413,6 +414,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const [snowPick, setSnowPick] = useState<number | null>(null);
   const [mtnsOpen, setMtnsOpen] = useState(false);
   const storms = useStorms(radarOn);   // root cache, not the per-run directory: storms are an independent 2-minute product
+  // the radar's height in the 3D view (radar3d.ts): rain shafts, the top of the rain, or the storm volume; ?r3d= picks, remembered per viewer
+  const [r3d, setR3d] = useState<Radar3dMode>(() => {
+    const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("r3d") : null;
+    if (q && (RADAR3D_MODES as readonly string[]).includes(q)) return q as Radar3dMode;
+    try { const v = localStorage.getItem("ne-surf-r3d"); if (v && (RADAR3D_MODES as readonly string[]).includes(v)) return v as Radar3dMode; } catch { /* per-viewer convenience only */ }
+    return "shafts";
+  });
+  const pickR3d = (m: Radar3dMode) => { setR3d(m); try { localStorage.setItem("ne-surf-r3d", m); } catch { /* per-viewer convenience only */ } };
   // Radar overlay: NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
   // Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
   const radar = useRadar(radarOn);
@@ -694,6 +703,12 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     openedFor.current = openCamsFor; openGroupRef.current(g.id);
   }, [openCamsFor, spotCamGroups]);
   const [tilted, setTilted] = useState(false);
+  // ?r3dsrc=demo: a past thunderstorm (radar3d.ts) in place of the live scan, with that scan's own flat radar under it
+  const [r3dDemo] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("r3dsrc") === "demo");
+  const radar3d = useRadar3d(radarOn && tilted && (r3d !== "prisms" || r3dDemo), r3dDemo ? "radar3d-demo" : "radar3d");
+  // the flat radar key's rain ramp, for the 3D layers' colours (a ref: the draw loop reads it without rebuilding on each reload)
+  const rainRampRef = useRef<ReadonlyArray<[number, string]>>([]);
+  useEffect(() => { rainRampRef.current = radar?.legend.ramps.rain ?? []; });
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
@@ -1146,8 +1161,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const streakRate = [40 * mpp / 9000, 40 * mpp / 2500];           // points per second so a streak crosses ~40 px/s at any zoom (tier 0 ≈ 9 km steps, tier 1 ≈ 2.5 km)
       const keepRank = zoom < 7.5 ? 0.5 : 1;                           // tier 1 (regional) streaks appear once the domain fills the view
       const lod = crestLod(zoom);
-      // the land lifts by reliefExaggeration(zoom) × live tilt (StylizedTerrainTile.draw); water follows the same factor
-      const waterZ = reliefExaggeration(zoom) * clamp01((map.current?.getPitch() ?? 0) / 55);
+      // the land lifts by reliefExaggeration(zoom) × live tilt (StylizedTerrainTile.draw); water follows the same factor. With the
+      // radar in 3D the lift is capped (radar3d.ts) and the storms share it, so rain and hills stand on one vertical scale
+      const maxLift = radarOn && tilted ? RADAR3D_MAX_LIFT : Infinity;
+      const lift = Math.min(reliefExaggeration(zoom), maxLift);
+      const waterZ = lift * clamp01((map.current?.getPitch() ?? 0) / 55);
       if (waterZ !== waterMatrix.current.z) waterMatrix.current = { z: waterZ, m: zScale(waterZ) };
       const oceanSet: Partial<Record<MaskLod, FeatureCollection>> = geometry ? { ...oceanLods, full: geometry.ocean } : oceanLods;
       const landLod = pickLod(landLods, maskLodFor(zoom)), oceanLod = pickLod(oceanSet, maskLodFor(zoom));
@@ -1195,12 +1213,16 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // The radar: the frame on screen (the picked one once loaded, else the nearest loaded one before it) and, mid-fade in the loop,
       // the next one too; both slide along the worker's storm vector so echoes travel instead of dissolving (lib/radarMotion.ts)
       const radarLayers = (): Layer[] => {
+        if (r3dDemo && tilted && radar3d?.ground) return [new BitmapLayer({ id: "radar", image: radar3d.ground, bounds: radar3d.bounds, opacity: RADAR_OPACITY, pickable: false,
+          textureParameters: { minFilter: "linear", magFilter: "linear" }, parameters: { depthCompare: "always", depthWriteEnabled: false } })];
         const r = radarDrawRef.current; if (!r) return [];
         const { i, f } = radarPosRef.current;
         let ia = Math.min(i, r.frames.length - 1); while (ia >= 0 && !r.frames[ia]) ia--;
         if (ia < 0) return [];
         const bitmap = (id: string, image: HTMLImageElement, bounds: [number, number, number, number], opacity: number) =>
-          new BitmapLayer({ id, image, bounds, opacity, pickable: false, textureParameters: { minFilter: "linear", magFilter: "linear" } });
+          new BitmapLayer({ id, image, bounds, opacity, pickable: false, textureParameters: { minFilter: "linear", magFilter: "linear" },
+            // in 3D it lies at sea level under the lifted relief: drawn over it (no depth test) so the whole picture shows, under the 3D rain
+            parameters: tilted ? { depthCompare: "always", depthWriteEnabled: false } : undefined });
         const ib = ia + 1, B = f > 0 && ib < r.frames.length ? r.frames[ib] : null;
         if (!B) return [bitmap("radar", r.frames[ia]!, r.bounds, RADAR_OPACITY)];
         const [vx, vy] = r.motion[ib] ?? r.motion[ia] ?? [0, 0];
@@ -1276,7 +1298,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       if (landLod) {
         for (const k of MASK_LODS) if (landLods[k]) out.push(new GeoJsonLayer({id:`terrain-land-base-${k}`,data:landLods[k],visible:k===landLod,filled:true,stroked:false,getFillColor:[...hexRgb(land.bands[3]),255] /* placeholder under tiles still loading: the 80-150 m band, New England's typical ground, so arriving tiles blend in instead of filling dark holes */,updateTriggers:{getFillColor:landId}}));
         // stylized land: stepped elevation tint, cel-shaded relief and antialiased contours (StylizedTerrainLayer.ts)
-        out.push(stylizedTerrain(landMaskId, zoom, land, snowOn));
+        out.push(stylizedTerrain(landMaskId, zoom, land, snowOn, maxLift));
         // state lines lie at sea level; over the lifted relief they would float off the hills, so they sit out the 3D view
         // a dark casing under a bright line, so the border reads over every relief tone and band edge; a touch wider as you zoom in
         if (!tilted) {
@@ -1380,10 +1402,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           return [c[0],c[1],c[2],245];
         },
         updateTriggers: { getColor: [Wf] }, widthUnits: "pixels", getWidth: 2.4, capRounded: true, jointRounded: true, antialiasing: true, opacity: ribbonBlend }));
-      // Volumetric storm radar: MRMS cells extruded to their 18 dBZ echo-top height (hex prisms, toon colours by reflectivity)
-      if (radarOn && tilted && storms?.cells.length) out.push(new ColumnLayer<StormCell>({ id: "storm-columns", data: storms.cells, getPosition: (d) => d.position, radius: 2300, diskResolution: 6,
-        extruded: true, getElevation: (d) => d.topM, elevationScale: 1, getFillColor: (d) => stormColor(d.dbz), getLineColor: [20, 30, 40, 120], stroked: false,
-        material: { ambient: 0.5, diffuse: 0.6, shininess: 20, specularColor: [80, 80, 80] }, opacity: 0.9, pickable: false, parameters: { depthCompare: "less-equal" } }));
+      // The radar's height in 3D (radar3d.ts): shafts, the top of the rain or the storm volume, at the relief's own exaggeration
+      if (radarOn && tilted) out.push(...radar3dLayers({ mode: r3d, exag: lift, storms: r3dDemo ? null : storms?.cells ?? null, vol: radar3d, ramp: rainRampRef.current }));
       // Buoy network: active NOAA stations emit stylized green pings (an expanding, fading ring every PING_S seconds, staggered per station)
       out.push(new ScatterplotLayer<MapBuoy>({ id: "buoy-pings", data: Bu.filter((b) => b.ok), billboard: true, getPosition: (b) => [b.lon, b.lat], radiusUnits: "pixels", stroked: true, filled: false, lineWidthUnits: "pixels", getLineWidth: 2,
         ...pingProps(t), updateTriggers: { getRadius: t, getLineColor: t }, parameters: { depthCompare: "always" } }));
@@ -1454,7 +1474,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
+    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radar3d, r3d, r3dDemo, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);
@@ -1503,6 +1523,10 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
             : <Glyph name="pause" size={19} />}
         </button>
       </div>
+    {tilted && radarOn && <div className="nesurf-r3d nesurf-glass" role="radiogroup" aria-label="How the radar shows its height in 3D">
+      <span className="nesurf-r3d-k" aria-hidden="true">3D radar</span>
+      {RADAR3D_MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={r3d === m} onClick={() => pickR3d(m)}>{RADAR3D_WORD[m]}</button>)}
+    </div>}
     {(radarShown || fcRange) && <WeatherBar radar={radarLive} radarIndex={radarIndex} side={side} now={nowT} playing={wxPlaying} dark={!!land.dark} narrow={narrow}
       snow={snowOn ? { index: snowIndex, error: snowField.error, view: snowView, dry: snowDry } : null}
       forecast={fcRange} forecastT={fcT} stepMs={forecastStepMs(snowOn && !!snowIndex)} swellKey={swellOn && !(snowOn && snowIndex) ? { palette, unit } : null}

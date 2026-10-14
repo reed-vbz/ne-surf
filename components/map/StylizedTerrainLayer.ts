@@ -524,10 +524,12 @@ const mask = new MaskExtension();
 const tileOffset = () => (typeof window !== "undefined" && window.devicePixelRatio >= 1.5 ? 1 : 0);
 /**
  * The stylized terrain as a tile layer clipped by `maskId` (the land mask). `snow` turns snow mode's paint on (textures and
- * uniforms come from snowGpu, see the file header); it is the only snow input that is a layer prop.
+ * uniforms come from snowGpu, see the file header); it is the only snow input that is a layer prop. `maxLift` caps the 3D
+ * relief's vertical exaggeration (the radar's 3D view shares it with the storms).
  */
-export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalette = LAND_PALETTES.sage, snow = false) {
-  const interval = contourInterval(zoom), exag = terrainExaggeration(zoom), lift = reliefExaggeration(zoom);
+export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalette = LAND_PALETTES.sage, snow = false, maxLift = Infinity) {
+  // maxLift: the 3D radar caps the relief's exaggeration so storms and mountains share one vertical scale (radar3d.ts)
+  const interval = contourInterval(zoom), exag = terrainExaggeration(zoom), lift = Math.min(reliefExaggeration(zoom), maxLift);
   const isoAlpha = Math.round(Math.max(0, Math.min(1, (zoom - 10) / 2)) * 20) / 20;   // lake isobaths fade in like the ocean's (zoom 10-12)
   const zoomOffset = tileOffset();
   return new TileLayer<TerrainTileData>({

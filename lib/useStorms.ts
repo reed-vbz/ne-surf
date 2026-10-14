@@ -26,4 +26,3 @@ export function useStorms(enabled=true,base:string=CACHE_BASE):Storms|null{
   },[base,enabled]);
   return value;
 }
-export const stormColor=(dbz:number):[number,number,number,number]=>dbz>=50?[255,70,60,200]:dbz>=40?[255,150,40,190]:dbz>=30?[250,225,70,180]:[90,230,130,165];

@@ -41,7 +41,7 @@ edge. The model is interpolated smoothly (Clough-Tocher, not linear triangles) a
 was measured first and rejected: it caught 7% of the radar's rain (it reads cold cloud tops and misses shallow rain).
 
     cd workers && python -m nesurf.fetch_radar            # one pass: render any new frames → public/cache/radar/
-    cd workers && python -m nesurf.fetch_radar --watch    # keep it current (checks every WATCH_S seconds)
+    cd workers && python -m nesurf.fetch_radar --watch    # keep it current (checks every WATCH_S seconds; the 3D volume every RADAR3D_EVERY_S)
     NESURF_RADAR_OUT=/some/dir python -m nesurf.fetch_radar   # render into another folder (a check before restarting the watcher)
 """
 from __future__ import annotations
@@ -839,15 +839,26 @@ def locked_pass() -> None:
         run_once()
 
 
+RADAR3D_EVERY_S = 360                    # the 3D view's volume (fetch_radar3d.py) is refreshed this often by the watcher
+
+
 def main() -> int:
     if "--watch" not in sys.argv:
         locked_pass()
         return 0
+    last3d = 0.0
     while True:
         try:
             locked_pass()
         except Exception as e:                                      # keep the last good frames; try again next minute
             print(f"{datetime.now():%H:%M:%S} radar: failed ({e}); keeping the previous frames", flush=True)
+        if time.monotonic() - last3d >= RADAR3D_EVERY_S:             # the 3D volume: its own folder, its own failures
+            last3d = time.monotonic()
+            try:
+                from . import fetch_radar3d
+                fetch_radar3d.run_once()
+            except Exception as e:
+                print(f"{datetime.now():%H:%M:%S} radar3d: failed ({e}); keeping the previous volume", flush=True)
         time.sleep(WATCH_S)
 
 
