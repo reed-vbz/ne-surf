@@ -23,6 +23,9 @@ const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[
 /** a tap this close to the Now mark, in pixels, snaps to Now */
 const NOW_SNAP_PX = 12;
 /** the swell key: the chart's colours from flat to this many feet, labelled at a few heights */
+/** the temperature key's span (F) and its marks */
+const TEMP_KEY_F: [number, number] = [-10, 100];
+const TEMP_KEY_MARKS = [0, 32, 60, 90];
 const SWELL_KEY_FT = 15;
 const SWELL_KEY_MARKS: Record<Unit, Array<[number, string]>> = { ft: [[0, "0"], [3, "3"], [6, "6"], [10, "10+ ft"]], m: [[0, "0"], [3.28, "1"], [6.56, "2"], [9.84, "3+ m"]] };
 
@@ -32,7 +35,7 @@ export interface WeatherBarSnow {
   dry: SnowDryLine | null;
 }
 
-export default function WeatherBar({ radar, radarIndex, snow, forecast, forecastT, stepMs, swellKey, side, now, playing, dark, narrow, notice, onScrub, onPlay, onView, onMountains }: {
+export default function WeatherBar({ radar, radarIndex, snow, forecast, forecastT, stepMs, swellKey, tempKey = null, side, now, playing, dark, narrow, notice, onScrub, onPlay, onView, onMountains }: {
   /** fresh radar frames, or null when the radar is off or stale */
   radar: Radar | null;
   /** the frame on screen while the radar side shows */
@@ -47,6 +50,8 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
   stepMs: number;
   /** show the swell chart's colours as the forecast side's key (the snow key wins when the snow run is on screen) */
   swellKey: { palette: PaletteId; unit: Unit } | null;
+  /** the temperature layer's colours (F → hex stops, fetch_weather.TEMP_RAMP) while it shows; drawn beside whichever key is up */
+  tempKey?: Array<[number, string]> | null;
   side: "radar" | "forecast";
   /** what "now" is: the newest frame's time with radar, else the wall clock */
   now: number;
@@ -140,6 +145,13 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
         <span>{SWELL_KEY_MARKS[swellKey.unit].map(([ft, label]) => <b key={label} style={{ left: `${(ft / SWELL_KEY_FT) * 100}%` }}>{label}</b>)}</span>
       </div>
     : null;
+  const tempEl = tempKey && tempKey.length > 1 ? (() => {
+    const lo = TEMP_KEY_F[0], hi = TEMP_KEY_F[1], x = (f: number) => ((f - lo) / (hi - lo)) * 100;
+    return <div className="nesurf-swell-key nesurf-temp-key" aria-label="Temperature, degrees Fahrenheit">
+      <i style={{ background: `linear-gradient(90deg, ${tempKey.filter(([f]) => f >= lo && f <= hi).map(([f, c]) => `${c} ${x(f).toFixed(1)}%`).join(", ")})` }} />
+      <span>{TEMP_KEY_MARKS.map((f, i) => <b key={f} style={{ left: `${x(f)}%` }}>{i === TEMP_KEY_MARKS.length - 1 ? `${f}°F` : `${f}°`}</b>)}</span>
+    </div>;
+  })() : null;
   return (
     <div className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and forecast time">
       <div className="nesurf-snow-top">
@@ -160,6 +172,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
           </div>
         </div>
         {key}
+        {tempEl}
       </div>
       {snowRun && <div className="nesurf-snow-row" role="group" aria-label="Snow layer options">
         {sw(snow!.view.show === "new", "New snow", () => onView({ show: "new" }))}

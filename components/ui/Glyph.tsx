@@ -6,7 +6,7 @@
  */
 export type GlyphName =
   | "frame" | "coast" | "near" | "plus" | "minus" | "cube" | "swell" | "radar" | "snow" | "depth" | "pause" | "play"
-  | "colours" | "cards" | "panel" | "breaks" | "charts";
+  | "colours" | "cards" | "panel" | "breaks" | "charts" | "wind" | "temp";
 
 const PATHS: Record<GlyphName, string> = {
   frame: "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -26,6 +26,8 @@ const PATHS: Record<GlyphName, string> = {
   panel: "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM15 4v16M8 9.5l3 2.5-3 2.5",
   breaks: "M4 6h16M4 12h16M4 18h10",
   charts: "M3 3v18h18M7 14l4-5 4 3 5-7",
+  wind: "M3 8.5h10.5a3 3 0 1 0-3-3M3 12.5h15a3 3 0 1 1-3 3M3 16.5h7",
+  temp: "M14 14.76V4.5a2 2 0 0 0-4 0v10.26a4 4 0 1 0 4 0zM12 10.5v7",
 };
 /** the two transport glyphs are solid */
 const FILLED: ReadonlySet<GlyphName> = new Set(["play", "pause"]);

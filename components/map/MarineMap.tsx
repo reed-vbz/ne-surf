@@ -48,6 +48,8 @@ import { useMountainSnow } from "@/components/mountains/useMountainSnow";
 import { groupCams, groupPlays, type CamGroup, type Webcam } from "@/lib/webcams";
 import { useStorms } from "@/lib/useStorms";
 import { radar3dLayers, useRadar3d, RADAR3D_MAX_LIFT, RADAR3D_MODES, RADAR3D_WORD, type Radar3dMode } from "./radar3d";
+import { tempAt, useWeather, useWeatherPlanes, weatherFrameAt } from "@/lib/useWeather";
+import { windFlow, type WindFlow, type WindTrip } from "./windFlow";
 import FeatheredBitmapLayer from "./FeatheredBitmapLayer";
 import { seafloorLayer } from "./SeafloorLayer";
 import RollingWavefrontsLayer from "./RollingWavefrontsLayer";
@@ -401,6 +403,9 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const incoming = useMemo<[number, number]>(() => { const a = ((wideWavefield?.step.dir_from_deg ?? 0) * Math.PI) / 180; return [-Math.sin(a), -Math.cos(a)]; }, [wideWavefield?.step.dir_from_deg]);
   // the layers start from the face (lib/faces.ts): Surf = the swell, Snow = the mountain snow, Weather = the live radar
   const [radarOn, setRadarOn] = useState(() => faceLayers(face).radar);
+  // the Weather face's wind (comets along the 10 m wind) and temperature (2 m, coloured) — workers/nesurf/fetch_weather.py
+  const [windOn, setWindOn] = useState(() => faceLayers(face).wind);
+  const [tempOn, setTempOn] = useState(() => faceLayers(face).temp);
   // Snow mode (F-C; docs/snow-design.md 5.1-5.5): the Snow face, or `?snow=1` (old links); `&m=<id>` flies to a mountain.
   // Its clock is the app's one clock (clockTime / onPickTime), clamped into the run for the field.
   const [snowOn, setSnowOn] = useState(() => faceLayers(face).snow || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("snow") === "1"));
@@ -452,7 +457,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const [clockNow, setClockNow] = useState(() => Date.now());
   useEffect(() => { if (!snowOn) return; const id = window.setInterval(() => setClockNow(Date.now()), 60_000); return () => window.clearInterval(id); }, [snowOn]);
   const nowT = radarLive ? radarLive.frames[radarLive.frames.length - 1].t : clockNow;
-  const [wxSide, setWxSide] = useState<"radar" | "forecast">("radar");
+  // the side the thumb starts on: the forecast when the page opens on an hour ahead (a shared link's ?t=), else the radar
+  const [wxSide, setWxSide] = useState<"radar" | "forecast">(() => (clockTime && Date.parse(clockTime) - Date.now() > 30 * 60_000 ? "forecast" : "radar"));
   const side: "radar" | "forecast" = radarShown ? wxSide : "forecast";
   const [wxPlaying, setWxPlaying] = useState(false);   // Play runs whichever side the thumb is on
   const radarPlaying = wxPlaying && side === "radar", fcPlaying = wxPlaying && side === "forecast";
@@ -488,6 +494,19 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   }, [snowRange?.[0], snowRange?.[1], swellRange?.end, nowT]);   // eslint-disable-line react-hooks/exhaustive-deps -- the tuple's values, not the tuple
   // the thumb's hour on the forecast side: inside the track, and never before Now while the radar owns everything earlier
   const fcT = fcRange ? Math.min(fcRange.end, Math.max(radarShown ? nowT : fcRange.start, fcPick)) : fcPick;
+  // temperature and wind follow the one clock: the radar frame's hour on the radar side, the thumb's hour on the forecast side
+  const weather = useWeather(windOn || tempOn);
+  const wxFrame = weatherFrameAt(weather, side === "radar" ? (radarFrameT ?? nowT) : fcT);
+  const wxPlanes = useWeatherPlanes(weather, wxFrame);
+  const tempUrl = tempOn && weather && wxFrame >= 0 ? weather.frames[wxFrame].pic : null;
+  // the towns the map names, for their temperatures under the names (the same list the town labels draw)
+  const [towns, setTowns] = useState<Array<{ name: string; position: [number, number]; minZoom: number }> | null>(null);
+  useEffect(() => {
+    if (!tempOn || towns) return;
+    let live = true;
+    fetch("/data/terrain/towns.json").then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && Array.isArray(j)) setTowns(j); }).catch(() => {});
+    return () => { live = false; };
+  }, [tempOn, towns]);
   const snowTime = snowIndex ? clampSnowTime(snowIndex, fcT) : null;
   const fcAtEnd = !!fcRange && fcT >= fcRange.end;
   if (fcPlaying && fcAtEnd) setWxPlaying(false);   // Play stops at the end of the track
@@ -597,7 +616,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   if (face !== prevFace) {
     setPrevFace(face);
     const L = faceLayers(face);
-    setSwellOn(L.swell); setSnowOn(L.snow); setRadarOn(L.radar); setWxPlaying(false); setMtnsOpen(false);
+    setSwellOn(L.swell); setSnowOn(L.snow); setRadarOn(L.radar); setWindOn(L.wind); setTempOn(L.temp); setWxPlaying(false); setMtnsOpen(false);
     if (L.radar) { setWxSide("radar"); setRadarPick(null); setSnowPick(null); }   // Weather opens on the live radar (the page sets its clock to this hour)
   }
   // Ocean depth (Reed, 2026-10-12): the bathymetry brought to the front — the CRM shaded relief at full strength, the swell colour
@@ -725,6 +744,20 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const snowRef = useRef(false);
   const hereMarker = useRef<Marker | null>(null);
   const [ready, setReady] = useState(false);
+  const windFlowRef = useRef<WindFlow | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m || !windOn || !wxPlanes) { windFlowRef.current = null; redrawRef.current(); return; }
+    const build = () => {
+      const b = m.getBounds(), c = m.getCanvas(), padLon = (b.getEast() - b.getWest()) * 0.08, padLat = (b.getNorth() - b.getSouth()) * 0.08;
+      windFlowRef.current = windFlow(wxPlanes, { west: b.getWest() - padLon, south: b.getSouth() - padLat, east: b.getEast() + padLon, north: b.getNorth() + padLat },
+        metresPerPixel(m.getZoom(), m.getCenter().lat), { w: c.clientWidth * 1.16, h: c.clientHeight * 1.16 });
+      redrawRef.current();
+    };
+    build();
+    m.on("moveend", build);
+    return () => { m.off("moveend", build); };
+  }, [ready, windOn, wxPlanes]);
   const [view, setView] = useState("offshore");
   const overviewZoom = useRef(0);
   const fitRegionRef = useRef<(() => void) | null>(null);
@@ -1231,9 +1264,16 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         return [bitmap("radar", r.frames[ia]!, shiftBounds(r.bounds, r.w, r.h, vx * steps * f, vy * steps * f), oa),
           bitmap("radar-b", B, shiftBounds(r.bounds, r.w, r.h, -vx * steps * (1 - f), -vy * steps * (1 - f)), ob)];
       };
+      // the wind: one comet per line, running at its own speed (windFlow.ts); in 3D drawn over the relief like the radar
+      const windLayer = (): Layer | null => {
+        const f = windFlowRef.current; if (!f || !f.trips.length) return null;
+        return new TripsLayer<WindTrip>({ id: "wind-flow", data: f.trips, getPath: (d) => d.path, getTimestamps: (d) => d.times, getColor: [255, 255, 255, 215],
+          getWidth: 1.7, widthUnits: "pixels", capRounded: true, jointRounded: true, trailLength: f.trail, currentTime: (t * f.rate) % f.loop, fadeTrail: true, pickable: false,
+          parameters: tilted ? { depthCompare: "always", depthWriteEnabled: false } : undefined });
+      };
       let out: Layer[];
       if (cachedLayers && cachedZoom === zoom) {
-        out = cachedLayers.flatMap((layer) => layer.id === "radar" ? radarLayers() : layer.id === "radar-b" ? [] : [(layer.id === "wide-swell" || layer.id === "wide-swell-local" || layer.id === "wavefronts" || layer.id.startsWith("swell-train-")) ? (layer as RollingWavefrontsLayer).clone({time:t})
+        out = cachedLayers.flatMap((layer) => layer.id === "radar" ? radarLayers() : layer.id === "radar-b" ? [] : layer.id === "wind-flow" ? [] : [(layer.id === "wide-swell" || layer.id === "wide-swell-local" || layer.id === "wavefronts" || layer.id.startsWith("swell-train-")) ? (layer as RollingWavefrontsLayer).clone({time:t})
           : layer.id === "swell-flow" ? flowLayer()
           : layer.id === "swell-lines" ? pulseLayer()
           : layer.id === "swell-lines-base" ? baseLinesLayer()
@@ -1247,6 +1287,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           : layer]);
         // the radar's first frame arrives after this cache was built: it goes in under the names
         if (radarDrawRef.current && !out.some((l) => l.id === "radar")) { const k = out.findIndex((l) => l.id === "terrain-towns"), rl = radarLayers(); if (k < 0) out.push(...rl); else out.splice(k, 0, ...rl); }
+        // the wind's comets move every frame (and its lines are rebuilt when the camera settles): always fresh, under the names
+        const wl = windLayer(); if (wl) { const k = out.findIndex((l) => l.id === "terrain-towns"); if (k < 0) out.push(wl); else out.splice(k, 0, wl); }
       } else {
       out = [];
       // every loaded detail level stays tessellated (hidden ones cost nothing to draw), so crossing a zoom threshold never stalls
@@ -1294,11 +1336,17 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       if (flowAt && anim === "lines") out.push(baseLinesLayer(), pulseLayer());
       if (flowAt && anim === "arrows") out.push(arrowHaloLayer(), arrowLayer());
       if (ext) out.push(extMarker);
+      // temperature (the Weather face's Temp switch; fetch_weather.py): over the land's relief and the sea, under the state lines,
+      // the radar, the wind and every name, at an opacity that lets the relief show through
+      const tempLayer = tempUrl && weather ? new BitmapLayer({ id: "wx-temp", image: tempUrl, bounds: weather.bounds, opacity: 0.68, pickable: false,
+        textureParameters: { minFilter: "linear", magFilter: "linear" }, parameters: tilted ? { depthCompare: "always", depthWriteEnabled: false } : undefined }) : null;
+      let tempDrawn = false;
       // Land after the flat ocean layers: lifted in the 3D view it is depth-tested, so hills hide the water behind them.
       if (landLod) {
         for (const k of MASK_LODS) if (landLods[k]) out.push(new GeoJsonLayer({id:`terrain-land-base-${k}`,data:landLods[k],visible:k===landLod,filled:true,stroked:false,getFillColor:[...hexRgb(land.bands[3]),255] /* placeholder under tiles still loading: the 80-150 m band, New England's typical ground, so arriving tiles blend in instead of filling dark holes */,updateTriggers:{getFillColor:landId}}));
         // stylized land: stepped elevation tint, cel-shaded relief and antialiased contours (StylizedTerrainLayer.ts)
         out.push(stylizedTerrain(landMaskId, zoom, land, snowOn, maxLift));
+        if (tempLayer) { out.push(tempLayer); tempDrawn = true; }
         // state lines lie at sea level; over the lifted relief they would float off the hills, so they sit out the 3D view
         // a dark casing under a bright line, so the border reads over every relief tone and band edge; a touch wider as you zoom in
         if (!tilted) {
@@ -1308,8 +1356,19 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           out.push(border("terrain-borders-casing", land.dark ? [6, 14, 18, 150] : [255, 255, 255, 170], bw + 2.4), border("terrain-borders", land.dark ? [232, 240, 236, 225] : [70, 82, 78, 220], bw));
         }
       }
-      // the radar over land and sea, under every name and marker (a flat image: in the 3D view the storm columns carry the height)
+      if (tempLayer && !tempDrawn) out.push(tempLayer);   // no land drawn yet: still under the radar
+      // the radar over land and sea, under every name and marker (a flat image: in the 3D view radar3d.ts carries the height), then
+      // the wind's comets over both
       out.push(...radarLayers());
+      const wl = windLayer(); if (wl) out.push(wl);
+      // with the temperature on: each named town's temperature under its name (the hour's grid, bilinear), in the ramp's own colour
+      if (tempUrl && wxPlanes && towns && weather) {
+        const shown = towns.filter((d) => zoom >= d.minZoom).map((d) => ({ position: d.position, f: tempAt(wxPlanes, d.position[0], d.position[1]) }))
+          .filter((d): d is { position: [number, number]; f: number } => d.f !== null);
+        out.push(new TextLayer<{ position: [number, number]; f: number }>({ id: "wx-temp-labels", data: shown, getPosition: (d) => d.position, getText: (d) => `${Math.round(d.f)}°`,
+          getSize: 12.5, getPixelOffset: [0, 15], getColor: [255, 255, 255, 245], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 800, characterSet: "-0123456789°",
+          fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 }, outlineWidth: 3.2, outlineColor: [12, 20, 26, 235], pickable: false }));
+      }
       // town names on top of everything on the water side: dark ink with a white halo, like a printed map
       if (geometry) out.push(new TextLayer<{name:string;position:[number,number];minZoom:number}>({ id: "terrain-towns", data: "/data/terrain/towns.json", extensions: [contourCollision],
         getPosition: (d) => d.position, getText: (d) => (zoom >= d.minZoom ? d.name : ""), getSize: 12.5,
@@ -1474,7 +1533,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radar3d, r3d, r3dDemo, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
+    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radar3d, r3d, r3dDemo, tempUrl, weather, wxPlanes, towns, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);
@@ -1511,6 +1570,12 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         <button aria-pressed={radarOn} aria-label={radarOn ? "Hide weather radar" : "Show weather radar (NOAA MRMS, every 2 minutes)"} data-tip="Radar" onClick={toggleRadar}>
           <Glyph name="radar" size={19} />
         </button>
+        <button aria-pressed={windOn} aria-label={windOn ? "Hide the wind" : "Show the wind (NOAA HRRR and GFS, 10 m)"} data-tip="Wind" onClick={() => setWindOn((v) => !v)}>
+          <Glyph name="wind" size={19} />
+        </button>
+        <button aria-pressed={tempOn} aria-label={tempOn ? "Hide the temperature" : "Show the temperature (NOAA HRRR and GFS, 2 m)"} data-tip="Temp" onClick={() => setTempOn((v) => !v)}>
+          <Glyph name="temp" size={19} />
+        </button>
         <button aria-pressed={snowOn} aria-label={snowOn ? "Hide the snow forecast" : "Show snow forecast (NOAA NBM on the mountains)"} data-tip="Snow" onClick={toggleSnow}>
           <Glyph name="snow" size={19} />
         </button>
@@ -1530,6 +1595,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     {(radarShown || fcRange) && <WeatherBar radar={radarLive} radarIndex={radarIndex} side={side} now={nowT} playing={wxPlaying} dark={!!land.dark} narrow={narrow}
       snow={snowOn ? { index: snowIndex, error: snowField.error, view: snowView, dry: snowDry } : null}
       forecast={fcRange} forecastT={fcT} stepMs={forecastStepMs(snowOn && !!snowIndex)} swellKey={swellOn && !(snowOn && snowIndex) ? { palette, unit } : null}
+      tempKey={tempUrl && weather ? weather.ramp : null}
       notice={radarOn && radar && radar.frames.length > 0 && !radarLive ? `radar paused · newest scan ${Math.round(radar.ageMin)} min old` : null}
       onScrub={scrubWx} onPlay={playWx} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
     {!snowOn && radarOn && radar && radar.frames.length > 0 && !radarLive

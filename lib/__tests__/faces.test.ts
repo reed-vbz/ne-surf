@@ -15,9 +15,9 @@ describe("faceFromSearch", () => {
 
 describe("faceLayers", () => {
   it("starts exactly one layer per face", () => {
-    expect(faceLayers("surf")).toEqual({ swell: true, snow: false, radar: false });
-    expect(faceLayers("snow")).toEqual({ swell: false, snow: true, radar: false });
-    expect(faceLayers("weather")).toEqual({ swell: false, snow: false, radar: true });
+    expect(faceLayers("surf")).toEqual({ swell: true, snow: false, radar: false, wind: false, temp: false });
+    expect(faceLayers("snow")).toEqual({ swell: false, snow: true, radar: false, wind: false, temp: false });
+    expect(faceLayers("weather")).toEqual({ swell: false, snow: false, radar: true, wind: true, temp: false });
   });
 });
 

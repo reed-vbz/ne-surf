@@ -76,6 +76,8 @@ export default function About() {
           <li><strong>Buoys</strong>: NOAA National Data Buoy Center; Coastal Data Information Program (CDIP), Scripps Institution of Oceanography; NERACOOS (Northeastern Regional Association of Coastal Ocean Observing Systems).</li>
           <li><strong>Tides</strong>: NOAA CO-OPS.</li>
           <li><strong>Radar</strong>: NOAA MRMS; east of 60° W, Environment and Climate Change Canada&apos;s radar composite (MSC GeoMet). Beyond the reach of every radar (the open ocean), NOAA&apos;s RAP model&apos;s simulated radar, matched each frame to what the radar sees where both overlap: an estimate, not an observation.</li>
+          <li><strong>Radar in 3D</strong>: NOAA MRMS&apos;s 3D reflectivity mosaic (23 altitudes, 0.5–14 km) and its 18 dBZ echo tops, drawn to scale with the hills (both exaggerated the same amount).</li>
+          <li><strong>Temperature and wind</strong>: NOAA HRRR (3 km) for the next two days, blended into NOAA GFS (0.25°) beyond HRRR&apos;s grid and out to five days; 2 m temperature and 10 m wind.</li>
           <li><strong>Ocean depth</strong>: NOAA ETOPO1 offshore; NOAA NCEI Coastal Relief Model near shore.</li>
           <li><strong>Land relief</strong>: Terrain Tiles on AWS Open Data (USGS 3DEP, SRTM, GMTED); Natural Earth.</li>
           <li><strong>Lakes, rivers and names</strong>: OpenFreeMap vector tiles, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
