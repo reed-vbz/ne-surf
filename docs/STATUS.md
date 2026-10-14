@@ -55,11 +55,17 @@ recommended set under that stated assumption (Time B · Look B · Motion C) plus
   Mercator rows the frames are sampled in); a missed scan doubles the slide. An index without `motion` = a plain cross-fade. Dry run
   tonight: 2.6 px/step east ≈ 78 km/h; the 5- and 15-step baselines agree within 2 %. The client-side block matcher from the research
   was DROPPED: 55 pairs cost 0.5–1.4 s on the main thread on every first load.
-- Look B and the extent: `BBOX (-81, 36, -60, 49.5)` (the whole map), `SCALE 1` (2100 × 1850 px), RAIN alpha 30 at 8 dBZ (was 70),
-  SNOW near-white with a 3-px lattice of pale-blue dots (`STIPPLE`), HAIL pink, legend `words`. `RENDER_REV 2` is in the frame
-  names (`…Z.r2.png`): the first pass re-renders the window and deletes older-rev frames. NOT LIVE until the watcher restarts
-  (Reed's go): `com.nesurf.claude.radar` (pid 1129) runs the OLD code and keeps writing old-palette, old-extent, no-motion frames.
-  A scratch run of the new code (18 frames in 21 s) is under scratchpad/radar-new with `preview.jpg`.
+- Look B and the extent, as shipped after Reed's two screenshots ("still does not show for the full map", "sections are
+  blocky", "the snow looks weird"): `BBOX (-82, 35, -60, 52)` = everything the map can show that MRMS covers (the MRMS grid
+  ends at 60 W, so Newfoundland and the open Atlantic never get radar), `SCALE 1` (2200 × 2368 px), `MIN_DBZ 5` with a zero-alpha
+  stop at 5 dBZ so weak echo fades in, RAIN alpha 30 at 8 dBZ (was 70), SNOW a plain pale blue-white (the look-B dot lattice was
+  built and DROPPED the same night: zoomed in it read as a polka-dot screen), HAIL pink, legend `words`. Edges: the sampled
+  reflectivity and the type masks (falling / snow / hail shares) go through a 5-tap binomial `blur` (about one 1-km cell), and the
+  masks multiply alpha as 0..1 shares instead of nearest-cell cut-outs, so echo edges are curves, not 1-km stair-steps
+  (`test_render_edges_are_soft_not_stair_steps`). `RENDER_REV 3` is in the frame names (`…Z.r3.png`): the first pass re-renders
+  the window and deletes older-rev frames. Watcher restarted twice tonight on Reed's go ("g", "go ahead and restart"); a pass
+  over the full 2-hour window takes about 2 minutes. Scratch renders: scratchpad/radar-r3 (`whole.jpg`, `snow-eagle-lake.jpg`,
+  `edges-portland.jpg`).
 - CSS: `.nesurf-radar` is `min(640px, 100% − 680px)` wide on desktops and moves above the pills at ≤ 1200 px (fixes finding 7);
   `.nesurf-wx` column; the custom track (`.nesurf-wx-track / -past / -now / -thumb / -ticks`); forecast subtitles amber
   (`.nesurf-wx-fcast`); with snow on, a stale radar shows as a `notice` in the bar instead of a second bar.

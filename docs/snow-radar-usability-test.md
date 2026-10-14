@@ -30,7 +30,7 @@ Task cards, one at a time, read aloud and then handed over:
 |---|---|---|---|
 | 1 | "Is it raining at Long Sands right now?" | The newest radar frame, the echo over the Long Sands pin (York, Maine), the bar saying "live" | "How sure are you, one to five?" |
 | 2 | "Where is that rain going in the next half hour?" | Play, the direction the echoes travel across the loop | "What told you the direction?" |
-| 3 | "Is it snowing at Sugarloaf at this moment, or raining?" | The echo colour over Sugarloaf (white with pale dots = snow, greens = rain) and the snow-level line | "Which colour means snow? What does 'estimated' mean to you?" |
+| 3 | "Is it snowing at Sugarloaf at this moment, or raining?" | The echo colour over Sugarloaf (pale white = snow, greens = rain) and the snow-level line | "Which colour means snow? What does 'estimated' mean to you?" |
 | 4 | "How much new snow does Loon get by Saturday?" | Scrub past Now to Saturday, read the inch chip beside Loon Mountain | "Is that inches or something else?" |
 | 5 | "Go from now to Saturday and back." | The thumb on Saturday, then the Now mark, then "live" in the bar | "Which part of the bar is 'now'?" |
 
@@ -73,7 +73,7 @@ and dry in the forecast, which decided what could be exercised.
 |---|---|---|
 | 1 | Radar on. The bar read "11:40 PM · live · 3 min ago · radar". A green-yellow band sat over the coast from Portsmouth to Portland, so Long Sands was in moderate rain. The pin is not labelled at the overview zoom, so a stranger must know where Long Sands is or open Breaks first. | Answerable. Finding A. |
 | 2 | Play. The clock ran 9:58 → 10:38 → 11:08 PM across three looks; the band moved east-north-east; the hold on the newest frame then the restart from −2 h read as a loop, not a glitch. The 30-minute nowcast was not built, so "where is it going" is read off the direction only. | Answerable from the loop. Finding B. |
-| 3 | No snow anywhere tonight; Sugarloaf showed faint green (light rain) and the label was off the top of the overview. Could not be exercised for real. On the new palette the test is white-with-dots vs. green; the key now says "snow (estimated)". | Not testable tonight. |
+| 3 | No snow anywhere tonight; Sugarloaf showed faint green (light rain) and the label was off the top of the overview. Could not be exercised for real. On the new palette the test is pale white vs. green; the key now says "snow (estimated)". | Not testable tonight. |
 | 4 | A tap on the Saturday tick landed on "Fri 10 PM" (two hours short, the midnight tick itself is the day boundary). Loon Mountain showed a name and no number, which in the poi style means no new snow; the nearest chips read 0.1 to 0.6 in. A first-time user may read "no number" as "no data" rather than zero. | Answerable ("none"). Finding C. |
 | 5 | Forecast → Now: a tap aimed at the Now mark landed on "Wed 6 PM". FIXED on the spot: a tap within 12 px of the mark now snaps to Now (the newest frame, "live"). Keyboard: End → "Sat 2 AM" (the run's end), Home → "9:44 PM · 116 min earlier", five ArrowRights → "9:54 PM" (2-minute steps). After the fix a tap on the mark reads "live". | Fixed and re-verified. |
 

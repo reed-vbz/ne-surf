@@ -8,9 +8,8 @@ kept for the animation; older frames are deleted. Each frame also gets a storm-m
 2-minute step, from FFT cross-correlation against the frame MOTION_BASE steps earlier) for the map's motion-matched
 loop (lib/radarMotion.ts). Frames are named with RENDER_REV: a palette or extent change re-renders the window.
 
-Look B ("quiet rain, white stippled snow", Reed 2026-10-14): rain runs muted teal → green → yellow → red → magenta
-with low alpha at the weak end, snow is near-white with a lattice of pale-blue dots every STIPPLE pixels so it reads
-as texture rather than as brighter rain at any zoom, mixed/hail is a pink.
+Look B ("quiet rain, white snow", Reed 2026-10-14): rain runs muted teal → green → yellow → red → magenta with low
+alpha at the weak end, snow is a pale blue-white, translucent when light and solid when heavy, mixed/hail is a pink.
 
 PrecipFlag codes, from NOAA's table (github.com/NOAA-National-Severe-Storms-Laboratory/mrms-support,
 GRIB2_TABLES/UserTable_MRMS_PrecipFlags.csv): -3 no coverage, 0 no precipitation, 1 warm stratiform rain, 3 snow,
@@ -37,21 +36,21 @@ from PIL import Image
 from .fetch_storms import BUCKET, SESSION, read_grid, stamp
 
 PRODUCTS = {"dbz": "MergedReflectivityQCComposite_00.50", "flag": "PrecipFlag_00.00"}
-BBOX = (-81.0, 36.0, -60.0, 49.5)        # W, S, E, N: the whole map, Lake Ontario and the Chesapeake to the Gaspé and the Grand Banks approaches
+BBOX = (-82.0, 35.0, -60.0, 52.0)        # W, S, E, N: everything the map can show that MRMS covers (its grid ends at 60 W)
 HISTORY_MIN = 120
 PAIR_TOLERANCE_S = 150                   # a type grid this close in time goes with a reflectivity grid
-MIN_DBZ = 8.0                            # weaker echoes are left transparent (mostly clear-air noise)
+MIN_DBZ = 5.0                            # weaker echoes are left transparent (mostly clear-air noise); 5-8 dBZ fades in from nothing
 SCALE = 1                                # output pixels per grid cell, each way (the 1 km grid itself; the map's linear filter smooths it)
-RENDER_REV = 2                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
+RENDER_REV = 3                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
 WATCH_S = 60
 OUT = Path(__file__).resolve().parents[2] / "public" / "cache" / "radar"
 
 # NE Surf's radar colours (dBZ, RGB, alpha), look B: quiet at the weak end so drizzle never shouts, then green, yellow, red, magenta
-RAIN = [(8, (34, 100, 118), 30), (15, (40, 150, 150), 90), (20, (55, 185, 140), 150), (25, (110, 205, 95), 195), (30, (180, 222, 70), 215),
+RAIN = [(5, (34, 100, 118), 0), (8, (34, 100, 118), 30), (15, (40, 150, 150), 90), (20, (55, 185, 140), 150), (25, (110, 205, 95), 195), (30, (180, 222, 70), 215),
         (35, (244, 224, 77), 232), (40, (247, 165, 65), 242), (45, (239, 90, 60), 250), (50, (216, 31, 90), 255), (55, (180, 31, 214), 255), (65, (255, 255, 255), 255)]
-SNOW = [(8, (205, 228, 255), 110), (15, (232, 242, 255), 185), (22, (247, 250, 255), 225), (30, (255, 255, 255), 245), (40, (255, 255, 255), 255)]
+SNOW = [(5, (200, 222, 245), 0), (8, (200, 222, 245), 110), (15, (222, 236, 250), 180), (22, (238, 245, 252), 215), (30, (248, 250, 254), 235), (40, (255, 255, 255), 245)]
 HAIL = (255, 120, 210)                   # rain mixed with hail, at 40 dBZ and up
-STIPPLE, STIPPLE_RGB = 3, (150, 195, 240)   # the snow's dot lattice: one pale-blue pixel every STIPPLE pixels each way
+# (a dot lattice over the snow was tried on 2026-10-14 and dropped the same night: zoomed in it read as a polka-dot screen)
 SNOW_CODES, HAIL_CODES = {3}, {7}
 LEGEND_WORDS = {"rain": "rain, light → heavy", "snow": "snow (estimated)", "hail": "mixed / hail"}
 
@@ -92,29 +91,42 @@ def mercator_sample(meta: dict) -> tuple[np.ndarray, np.ndarray, int, int]:
 
 def bilinear(grid: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
     r0, c0 = np.floor(rows).astype(int), np.floor(cols).astype(int)
-    fr, fc = (rows - r0)[:, None], (cols - c0)[None, :]
-    g = lambda dr, dc: grid[np.ix_(r0 + dr, c0 + dc)]
+    fr, fc = (rows - r0)[:, None].astype(np.float32), (cols - c0)[None, :].astype(np.float32)
+    g = lambda dr, dc: grid[np.ix_(r0 + dr, c0 + dc)].astype(np.float32)
     return (g(0, 0) * (1 - fr) * (1 - fc) + g(0, 1) * (1 - fr) * fc + g(1, 0) * fr * (1 - fc) + g(1, 1) * fr * fc)
+
+
+BLUR = np.array([1, 4, 6, 4, 1], np.float32) / 16     # a binomial kernel, about one cell of smoothing each way
+
+
+def blur(x: np.ndarray) -> np.ndarray:
+    """Separable 5-tap blur (edges repeated): about a cell's worth, within the radar beam's own width at range."""
+    p = np.pad(x, ((0, 0), (2, 2)), mode="edge")
+    y = sum(BLUR[i] * p[:, i:i + x.shape[1]] for i in range(5))
+    p = np.pad(y, ((2, 2), (0, 0)), mode="edge")
+    return sum(BLUR[i] * p[i:i + x.shape[0], :] for i in range(5))
 
 
 def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict) -> Image.Image:
     rows, cols, width, height = mercator_sample(meta)
-    # smooth between the 1 km cells: reflectivity is blended (no echo counts as a weak -10 dBZ, so edges fade out
-    # instead of darkening); the precipitation type, a category, takes the nearest cell
-    d = bilinear(np.where(dbz < -30, -10.0, dbz), rows, cols)
-    near = np.ix_(np.round(rows).astype(int), np.round(cols).astype(int))
-    f = flag[near] if flag is not None else np.ones_like(d)
-    d = np.where((d < MIN_DBZ) | (f == 0) | (f == -3), -99.0, d)     # no echo, no precipitation, or no coverage
+    # smooth between the 1 km cells: reflectivity is blended (no echo counts as a weak -10 dBZ, so edges fade out instead of
+    # darkening), then softened by about a cell so echo edges are curves, not 1 km stair-steps when the map is zoomed in
+    d = blur(bilinear(np.where(dbz < -30, -10.0, dbz), rows, cols))
+    if flag is not None:
+        # the type grid is categorical: each category becomes a smoothed 0..1 share, so the rain/snow edge and the "nothing is
+        # falling" cut are soft too (nearest-cell masks carved 1 km squares out of the picture)
+        f = flag[np.ix_(np.round(rows).astype(int), np.round(cols).astype(int))]
+        falling = blur(((f != 0) & (f != -3)).astype(np.float32))
+        snow = blur(np.isin(f, list(SNOW_CODES)).astype(np.float32))
+        hail = blur(np.isin(f, list(HAIL_CODES)).astype(np.float32))
+    else:
+        falling, snow, hail = np.ones_like(d), np.zeros_like(d), np.zeros_like(d)
+    d = np.where(d < MIN_DBZ, -99.0, d)
     rgb, a = ramp(RAIN, d)
-    snow = np.isin(f, list(SNOW_CODES))
-    if snow.any():
-        srgb, sa = ramp(SNOW, d)
-        yy, xx = np.indices(d.shape)
-        dots = snow & (xx % STIPPLE == 0) & (yy % STIPPLE == 0)
-        srgb = np.where(dots[..., None], np.array(STIPPLE_RGB, float), srgb)
-        rgb = np.where(snow[..., None], srgb, rgb); a = np.where(snow, sa, a)
-    hail = np.isin(f, list(HAIL_CODES)) & (d >= 40)
-    rgb = np.where(hail[..., None], np.array(HAIL, float), rgb)
+    srgb, sa = ramp(SNOW, d)
+    rgb = rgb * (1 - snow[..., None]) + srgb * snow[..., None]
+    a = (a * (1 - snow) + sa * snow) * np.clip((falling - 0.25) / 0.5, 0, 1)
+    rgb = np.where(((hail > 0.5) & (d >= 40))[..., None], np.array(HAIL, float), rgb)
     img = np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8)
     return Image.fromarray(img, "RGBA")
 

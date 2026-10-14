@@ -1,4 +1,4 @@
-"""fetch_radar: look B colours (quiet weak rain, white stippled snow), the whole-map extent, and the storm-motion estimate."""
+"""fetch_radar: look B colours (quiet weak rain, pale white snow), the whole-map extent, and the storm-motion estimate."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -40,7 +40,7 @@ def test_frame_names_carry_the_render_revision_and_round_trip():
     assert name.endswith(f".r{fr.RENDER_REV}.png") and fr.frame_time(name) == t
 
 
-def test_render_paints_quiet_rain_white_stippled_snow_over_the_whole_map():
+def test_render_paints_quiet_rain_and_pale_snow_over_the_whole_map():
     # a 0.01° grid covering BBOX with a margin, as MRMS does; rain in the west, snow in the east
     w, s, e, n = fr.BBOX
     di = 0.01
@@ -58,8 +58,31 @@ def test_render_paints_quiet_rain_white_stippled_snow_over_the_whole_map():
     assert rain[3] < 90                                      # weak rain is quiet (low alpha), not a solid teal slab
     h, w = img.shape[:2]
     block = img[h // 2 : h // 2 + 6, w - 12 : w - 6].reshape(-1, 4)   # a 6 × 6 patch of the snow
-    assert (block[:, :3].min(axis=1) >= 150).all()           # snow is white or the pale-blue dot, never a rain colour
-    assert (block[:, 3] >= 240).all()
-    dots = (block[:, :3] == np.array(fr.STIPPLE_RGB)).all(axis=1).sum()
-    assert dots == (6 // fr.STIPPLE) ** 2                    # one dot per STIPPLE × STIPPLE cell, the rest plain white
-    assert (block[:, :3] == 255).all(axis=1).sum() == len(block) - dots
+    assert (block[:, :3].min(axis=1) >= 230).all()           # snow is a pale blue-white, never a rain colour
+    assert (block[:, 3] >= 225).all()
+    assert len({tuple(px) for px in block}) == 1              # and flat: no dot lattice, no texture
+
+
+def _meta(w: float, s: float, e: float, n: float, di: float = 0.01) -> tuple[dict, int, int]:
+    lon0, lat0 = w - 0.5, n + 0.5
+    ni, nj = int(round((e - w + 1.0) / di)), int(round((n - s + 1.0) / di))
+    return ({"latitudeOfFirstGridPointInDegrees": lat0, "longitudeOfFirstGridPointInDegrees": lon0,
+             "iDirectionIncrementInDegrees": di, "jDirectionIncrementInDegrees": di, "Ni": ni, "Nj": nj}, ni, nj)
+
+
+def test_render_edges_are_soft_not_stair_steps(monkeypatch):
+    # a small box so the test is quick: rain that stops dead at a column, and rain whose type grid says "nothing" past a column
+    monkeypatch.setattr(fr, "BBOX", (-71.0, 43.0, -70.0, 44.0))
+    meta, ni, nj = _meta(*fr.BBOX)
+    dbz = np.full((nj, ni), -99.0, dtype=np.float32); dbz[:, : ni // 2] = 30.0
+    flag = np.ones((nj, ni), dtype=np.int16)
+    a = np.asarray(fr.render(dbz, flag, meta))[:, :, 3]
+    row = a[a.shape[0] // 2]
+    plateau = row[: a.shape[1] // 4].max()
+    between = {int(v) for v in row if 0 < v < plateau}
+    assert plateau > 200 and len(between) >= 2            # the edge ramps through in-between alphas instead of jumping
+    dbz[:] = 30.0; flag[:, ni // 2:] = 0                   # same, but it is the type grid that ends the rain
+    a2 = np.asarray(fr.render(dbz, flag, meta))[:, :, 3]
+    row2 = a2[a2.shape[0] // 2]
+    assert row2[: 10].min() > 200 and row2[-10:].max() == 0
+    assert len({int(v) for v in row2 if 0 < v < row2.max()}) >= 2
