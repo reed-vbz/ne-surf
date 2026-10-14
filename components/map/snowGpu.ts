@@ -331,14 +331,14 @@ export class SnowGpu {
         const liftOk = !!f.lift && !!this.lift.tex && this.lift.ready !== null;
         const groundOk = !!f.ground && this.resident(this.ground, f.ground.id, LAYERS_STEP);
         const groundOn = f.show === "ground";
-        const paint = !groundOn || groundOk;
+        const paint = !groundOn || groundOk, rampOn = f.paintOn;
         const look: 0 | 1 = f.look === "white" ? 1 : 0;
         const key = [look, mix.toFixed(3), `${this.shown.a}:${sa.id}`, `${this.shown.b}:${sb.id}`, f.showLine ? 1 : 0,
-          liftOk && f.showLift ? `1:${this.lift.ready}` : 0, groundOn ? `1:${groundOk ? f.ground!.id : "-"}` : 0, paint ? 1 : 0, this.geom.id].join("|");
+          liftOk && f.showLift ? `1:${this.lift.ready}` : 0, groundOn ? `1:${groundOk ? f.ground!.id : "-"}` : 0, paint ? 1 : 0, rampOn ? 1 : 0, this.geom.id].join("|");
         const prev = this.state;
         next = prev && prev.key === key ? prev : {
           a: sa.tex!, b: sb.tex!, geom: this.geom.tex!, lift: liftOk ? this.lift.tex : null, ground: groundOk ? this.ground.tex : null,
-          mixT: mix, key, paint, look, lineOn: f.showLine, liftOn: f.showLift && liftOk, groundOn,
+          mixT: mix, key, paint, rampOn, look, lineOn: f.showLine, liftOn: f.showLift && liftOk, groundOn,
           code: f.index.code, liftMax: f.index.lift?.sMaxMmH ?? 20, grid: this.grid, liftGrid: this.liftGrid,
         };
       }

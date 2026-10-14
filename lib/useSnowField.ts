@@ -98,7 +98,7 @@ export class SnowFieldClient {
   }
   setView(v: Partial<SnowView>): void {
     const next: SnowView = { ...DEFAULT_SNOW_VIEW, ...v }, cur = this.view;
-    if (next.look === cur.look && next.show === cur.show && next.showLine === cur.showLine && next.showLift === cur.showLift && next.playing === cur.playing) return;
+    if (next.look === cur.look && next.show === cur.show && next.showLine === cur.showLine && next.showLift === cur.showLift && next.playing === cur.playing && next.paintOn === cur.paintOn) return;
     this.view = next;
     this.update();
   }
@@ -220,12 +220,12 @@ export class SnowFieldClient {
     for (const x of [geometry, a, b, lift, ground]) if (x) { used.set(x.id, x); this.ready.delete(x.id); }
     this.handed = used;
     const key = [idx.run, a.id, b.id, pick.mix.toFixed(3), lift?.id ?? "-", ground?.id ?? "-", v.look, v.show,
-      +v.showLine, +v.showLift, +v.playing].join("|");
+      +v.showLine, +v.showLift, +v.playing, +v.paintOn].join("|");
     const prev = this.snap.frame;
     const frame: SnowFrame = prev && prev.key === key && prev.t === t && prev.index === idx && prev.a === a && prev.b === b
       && prev.geometry === geometry && prev.lift === lift && prev.ground === ground ? prev
       : { key, index: idx, t, mix: pick.mix, a, b, geometry, lift, ground, look: v.look, show: v.show, showLine: v.showLine,
-          showLift: v.showLift, playing: v.playing };
+          showLift: v.showLift, playing: v.playing, paintOn: v.paintOn };
     this.emit({ frame, error: null });
   }
 
@@ -334,9 +334,9 @@ export function useSnowField(on: boolean, base: string, time: number | null, vie
   const [store] = useState(() => new SnowStore());
   const look = view?.look ?? DEFAULT_SNOW_VIEW.look, show = view?.show ?? DEFAULT_SNOW_VIEW.show;
   const showLine = view?.showLine ?? DEFAULT_SNOW_VIEW.showLine, showLift = view?.showLift ?? DEFAULT_SNOW_VIEW.showLift;
-  const playing = view?.playing ?? DEFAULT_SNOW_VIEW.playing;
+  const playing = view?.playing ?? DEFAULT_SNOW_VIEW.playing, paintOn = view?.paintOn ?? DEFAULT_SNOW_VIEW.paintOn;
   useEffect(() => { store.setTime(time); }, [store, time]);
-  useEffect(() => { store.setView({ look, show, showLine, showLift, playing }); }, [store, look, show, showLine, showLift, playing]);
+  useEffect(() => { store.setView({ look, show, showLine, showLift, playing, paintOn }); }, [store, look, show, showLine, showLift, playing, paintOn]);
   useEffect(() => {
     if (!on || !base) return;
     const client = new SnowFieldClient(base, browserDeps());

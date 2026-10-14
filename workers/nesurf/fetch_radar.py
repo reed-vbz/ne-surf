@@ -4,7 +4,13 @@ own colours. MergedReflectivityQCComposite_00.50 is every radar merged and quali
 grid every 2 minutes, posted about a minute after the scan); PrecipFlag_00.00 is the surface precipitation type on
 the same grid. Each new pair is cropped to BBOX, resampled onto Web Mercator rows (so the map can lay the image
 between its corners without distortion), coloured, and written as one PNG frame. The last HISTORY_MIN minutes are
-kept for the animation; older frames are deleted.
+kept for the animation; older frames are deleted. Each frame also gets a storm-motion estimate (image pixels per
+2-minute step, from FFT cross-correlation against the frame MOTION_BASE steps earlier) for the map's motion-matched
+loop (lib/radarMotion.ts). Frames are named with RENDER_REV: a palette or extent change re-renders the window.
+
+Look B ("quiet rain, white stippled snow", Reed 2026-10-14): rain runs muted teal → green → yellow → red → magenta
+with low alpha at the weak end, snow is near-white with a lattice of pale-blue dots every STIPPLE pixels so it reads
+as texture rather than as brighter rain at any zoom, mixed/hail is a pink.
 
 PrecipFlag codes, from NOAA's table (github.com/NOAA-National-Severe-Storms-Laboratory/mrms-support,
 GRIB2_TABLES/UserTable_MRMS_PrecipFlags.csv): -3 no coverage, 0 no precipitation, 1 warm stratiform rain, 3 snow,
@@ -31,20 +37,31 @@ from PIL import Image
 from .fetch_storms import BUCKET, SESSION, read_grid, stamp
 
 PRODUCTS = {"dbz": "MergedReflectivityQCComposite_00.50", "flag": "PrecipFlag_00.00"}
-BBOX = (-76.0, 39.0, -64.0, 47.6)        # W, S, E, N: New England, the Gulf of Maine and the approaches
+BBOX = (-81.0, 36.0, -60.0, 49.5)        # W, S, E, N: the whole map, Lake Ontario and the Chesapeake to the Gaspé and the Grand Banks approaches
 HISTORY_MIN = 120
 PAIR_TOLERANCE_S = 150                   # a type grid this close in time goes with a reflectivity grid
 MIN_DBZ = 8.0                            # weaker echoes are left transparent (mostly clear-air noise)
-SCALE = 2                                # output pixels per grid cell, each way: smooth edges when zoomed in
+SCALE = 1                                # output pixels per grid cell, each way (the 1 km grid itself; the map's linear filter smooths it)
+RENDER_REV = 2                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
 WATCH_S = 60
 OUT = Path(__file__).resolve().parents[2] / "public" / "cache" / "radar"
 
-# NE Surf's radar colours (dBZ, RGB, alpha): quiet teal through green and yellow to red and magenta, for the dark map
-RAIN = [(8, (31, 95, 120), 70), (15, (38, 150, 160), 150), (20, (46, 190, 160), 205), (25, (90, 214, 110), 225), (30, (160, 226, 70), 235),
-        (35, (244, 224, 77), 240), (40, (247, 165, 65), 245), (45, (239, 90, 60), 250), (50, (216, 31, 90), 255), (55, (180, 31, 214), 255), (65, (255, 255, 255), 255)]
-SNOW = [(8, (70, 100, 150), 90), (15, (110, 150, 205), 170), (22, (165, 200, 240), 215), (30, (220, 235, 255), 235), (40, (255, 255, 255), 250)]
-HAIL = (255, 79, 216)                    # rain mixed with hail, at 40 dBZ and up
+# NE Surf's radar colours (dBZ, RGB, alpha), look B: quiet at the weak end so drizzle never shouts, then green, yellow, red, magenta
+RAIN = [(8, (34, 100, 118), 30), (15, (40, 150, 150), 90), (20, (55, 185, 140), 150), (25, (110, 205, 95), 195), (30, (180, 222, 70), 215),
+        (35, (244, 224, 77), 232), (40, (247, 165, 65), 242), (45, (239, 90, 60), 250), (50, (216, 31, 90), 255), (55, (180, 31, 214), 255), (65, (255, 255, 255), 255)]
+SNOW = [(8, (205, 228, 255), 110), (15, (232, 242, 255), 185), (22, (247, 250, 255), 225), (30, (255, 255, 255), 245), (40, (255, 255, 255), 255)]
+HAIL = (255, 120, 210)                   # rain mixed with hail, at 40 dBZ and up
+STIPPLE, STIPPLE_RGB = 3, (150, 195, 240)   # the snow's dot lattice: one pale-blue pixel every STIPPLE pixels each way
 SNOW_CODES, HAIL_CODES = {3}, {7}
+LEGEND_WORDS = {"rain": "rain, light → heavy", "snow": "snow (estimated)", "hail": "mixed / hail"}
+
+# storm motion: the shift between a frame and the one MOTION_BASE steps (30 minutes) earlier, on MOTION_DOWN× block-averaged alpha
+MOTION_BASE = 15
+MOTION_MIN_BASE = 5                      # at least 10 minutes apart, else the estimate is too coarse to publish
+MOTION_DOWN = 4
+MOTION_MIN_COVER = 400                   # lit cells (after the downscale) each frame needs, else no estimate
+MOTION_MAX = 25                          # downscaled pixels over the baseline (100 km in 30 min); beyond it the match is not believed
+MOTION_FILE = OUT / "motion.json"        # file name → [dx, dy] per step (or null), kept between passes
 
 
 def ramp(stops: list, dbz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -92,6 +109,9 @@ def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict) -> Image.Image:
     snow = np.isin(f, list(SNOW_CODES))
     if snow.any():
         srgb, sa = ramp(SNOW, d)
+        yy, xx = np.indices(d.shape)
+        dots = snow & (xx % STIPPLE == 0) & (yy % STIPPLE == 0)
+        srgb = np.where(dots[..., None], np.array(STIPPLE_RGB, float), srgb)
         rgb = np.where(snow[..., None], srgb, rgb); a = np.where(snow, sa, a)
     hail = np.isin(f, list(HAIL_CODES)) & (d >= 40)
     rgb = np.where(hail[..., None], np.array(HAIL, float), rgb)
@@ -116,7 +136,73 @@ def keys_since(product: str, since: datetime) -> list[str]:
 
 
 def frame_name(t: datetime) -> str:
-    return f"{t:%Y%m%dT%H%M%S}Z.png"
+    return f"{t:%Y%m%dT%H%M%S}Z.r{RENDER_REV}.png"
+
+
+def frame_time(name: str) -> datetime:
+    return datetime.strptime(name[:15], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+
+
+def field(path: Path) -> np.ndarray:
+    """A frame's alpha, block-averaged MOTION_DOWN× each way, as float32: what the motion match compares."""
+    a = np.asarray(Image.open(path).getchannel("A"), dtype=np.float32)
+    h, w = (a.shape[0] // MOTION_DOWN) * MOTION_DOWN, (a.shape[1] // MOTION_DOWN) * MOTION_DOWN
+    return a[:h, :w].reshape(h // MOTION_DOWN, MOTION_DOWN, w // MOTION_DOWN, MOTION_DOWN).mean(axis=(1, 3))
+
+
+def shift_between(a: np.ndarray, b: np.ndarray) -> tuple[float, float] | None:
+    """The (dx, dy) in field pixels that moves `a` onto `b`: the peak of the FFT cross-correlation of the mean-removed fields,
+    refined to a fraction of a pixel with a parabola through the peak. None when either field is too empty to trust or the
+    match is implausibly far."""
+    if (a > 8).sum() < MOTION_MIN_COVER or (b > 8).sum() < MOTION_MIN_COVER:
+        return None
+    A, B = a - a.mean(), b - b.mean()
+    c = np.fft.irfft2(np.fft.rfft2(B) * np.conj(np.fft.rfft2(A)), s=a.shape)
+    h, w = c.shape
+    iy, ix = (int(v) for v in np.unravel_index(int(np.argmax(c)), c.shape))
+
+    def refine(cm: float, c0: float, cp: float) -> float:
+        d = cm - 2 * c0 + cp
+        return 0.0 if d >= 0 else float(np.clip(0.5 * (cm - cp) / d, -0.5, 0.5))
+
+    dx = ix + refine(c[iy, (ix - 1) % w], c[iy, ix], c[iy, (ix + 1) % w])
+    dy = iy + refine(c[(iy - 1) % h, ix], c[iy, ix], c[(iy + 1) % h, ix])
+    if dx > w / 2: dx -= w
+    if dy > h / 2: dy -= h
+    if abs(dx) > MOTION_MAX or abs(dy) > MOTION_MAX:
+        return None
+    return float(dx), float(dy)
+
+
+def motion_per_step(shift: tuple[float, float] | None, t0: datetime, t1: datetime) -> list[float] | None:
+    """A field shift between two frames as image pixels per 2-minute step."""
+    if shift is None:
+        return None
+    steps = (t1 - t0).total_seconds() / 120
+    if steps <= 0:
+        return None
+    return [round(shift[0] * MOTION_DOWN / steps, 2), round(shift[1] * MOTION_DOWN / steps, 2)]
+
+
+def motions(frames: list[dict]) -> dict[str, list[float] | None]:
+    """Each frame's motion (per step, from the frame MOTION_BASE steps back), measured once and kept in MOTION_FILE; the first
+    frames, with too little behind them, take the earliest measured value."""
+    try:
+        kept = json.loads(MOTION_FILE.read_text()) if MOTION_FILE.exists() else {}
+    except (OSError, ValueError):
+        kept = {}
+    out: dict[str, list[float] | None] = {}
+    for k, fr in enumerate(frames):
+        if fr["file"] in kept:
+            out[fr["file"]] = kept[fr["file"]]; continue
+        j = max(0, k - MOTION_BASE)
+        if k - j < MOTION_MIN_BASE:
+            continue
+        t0, t1 = frame_time(frames[j]["file"]), frame_time(fr["file"])
+        out[fr["file"]] = motion_per_step(shift_between(field(OUT / frames[j]["file"]), field(OUT / fr["file"])), t0, t1)
+    tmp = MOTION_FILE.with_suffix(".tmp"); tmp.write_text(json.dumps(out, separators=(",", ":"))); tmp.replace(MOTION_FILE)
+    first = next((out[fr["file"]] for fr in frames if out.get(fr["file"]) is not None), None)
+    return {fr["file"]: out.get(fr["file"], first) if fr["file"] in out else first for fr in frames}
 
 
 def run_once() -> int:
@@ -140,20 +226,26 @@ def run_once() -> int:
         img = render(dbz, flag, meta)
         tmp = path.with_suffix(".tmp.png"); img.save(tmp, optimize=True); tmp.replace(path)
         new += 1
-    # keep the window, drop the rest, and publish the index the map reads
+    # keep the window, drop the rest (and any frame from an older palette or extent), and publish the index the map reads
     frames = []
-    for p in sorted(OUT.glob("*Z.png")):
-        t = datetime.strptime(p.name[:-5], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+    for p in sorted(OUT.glob("*.png")):
+        if p.name.endswith(".tmp.png"): continue
+        if not p.name.endswith(f".r{RENDER_REV}.png"): p.unlink(); continue
+        t = frame_time(p.name)
         if t < since: p.unlink(); continue
         frames.append({"t": t.isoformat().replace("+00:00", "Z"), "file": p.name})
+    for name, m in motions(frames).items():
+        next(fr for fr in frames if fr["file"] == name)["motion"] = m
     idx = OUT / "index.json"
     doc = {
         "source": "NOAA MRMS MergedReflectivityQCComposite (every radar, quality-controlled, 0.01 deg) + PrecipFlag (surface type)",
         "attribution": "Radar: NOAA MRMS",
         "generated_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "bounds": list(BBOX), "projection": "rows evenly spaced in Web Mercator between the bounds",
-        "min_dbz": MIN_DBZ, "history_min": HISTORY_MIN,
-        "legend": {"rain": [[s[0], "#%02x%02x%02x" % s[1]] for s in RAIN], "snow": [[s[0], "#%02x%02x%02x" % s[1]] for s in SNOW], "hail": "#%02x%02x%02x" % HAIL},
+        "min_dbz": MIN_DBZ, "history_min": HISTORY_MIN, "render_rev": RENDER_REV,
+        "legend": {"rain": [[s[0], "#%02x%02x%02x" % s[1]] for s in RAIN], "snow": [[s[0], "#%02x%02x%02x" % s[1]] for s in SNOW], "hail": "#%02x%02x%02x" % HAIL,
+                   "words": LEGEND_WORDS},
+        "motion": "per frame, image pixels per 2-minute step (+x east, +y south), from the frame %d steps earlier; null = not measurable" % MOTION_BASE,
         "frames": frames,
     }
     tmp = idx.with_suffix(".tmp"); tmp.write_text(json.dumps(doc, separators=(",", ":"))); tmp.replace(idx)

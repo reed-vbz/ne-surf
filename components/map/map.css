@@ -137,38 +137,47 @@
   font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf0;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 20px rgba(0,0,0,.5)}
 .nesurf-cam-tip span{display:block;font-weight:500;font-size:10px;color:#8fa3ae}
 
-/* Radar bar (RadarBar.tsx): bottom centre while the radar is on; play the last 2 hours, scrub, and the colour key */
+/* Weather bar (WeatherBar.tsx): bottom centre while the radar or snow is on. One timeline (the radar's last 2 hours | Now | the
+   forecast days), Play, the clock, the key for the side the thumb is on, and the snow switches. Clear of the bottom-left pills:
+   narrower on laptops, above them under 1200 px */
 .nesurf-radar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;
-  width:min(560px,calc(100% - 260px));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box}
+  width:min(640px,calc(100% - 680px));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box}
+@media(max-width:1200px){.nesurf-radar{width:min(640px,calc(100% - 16px));bottom:calc(66px + env(safe-area-inset-bottom))}}
 .nesurf-radar-play{flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;cursor:pointer;color:#06202b;
   background:#91edff;transition:filter 150ms ease}   /* the cyan disc (C) */
 .nesurf-radar-play:hover{filter:brightness(1.08)}
 .nesurf-radar-play:disabled{opacity:.35;cursor:default;filter:none}
-.nesurf-radar-play:focus-visible,.nesurf-radar-scrub:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.nesurf-radar-play:focus-visible,.nesurf-wx-track:focus-visible{outline:2px solid #91edff;outline-offset:2px}
 .nesurf-radar-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .nesurf-radar-time{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .nesurf-radar-time b{font-size:13px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .nesurf-radar-time span{font-size:11px;color:#8ea2ad}
 .nesurf-radar-live{color:#5ef0a4!important;font-weight:700}
-.nesurf-radar-scrub{width:100%;height:18px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
-.nesurf-radar-scrub::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(127,211,239,.55))}
-.nesurf-radar-scrub::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(127,211,239,.55))}
-.nesurf-radar-scrub::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#f4f8fa;box-shadow:0 1px 5px rgba(0,0,0,.6),0 0 0 2px #030406}
-.nesurf-radar-scrub::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#f4f8fa;box-shadow:0 1px 5px rgba(0,0,0,.6),0 0 0 2px #030406}
+.nesurf-radar-time .nesurf-wx-fcast{color:#f6c35a}
+.nesurf-wx-notice{margin-left:auto;font-size:10.5px;font-weight:700;color:#ffd166}
+/* the one track: a thin line, the radar's share tinted as the past, a cyan Now mark, a round thumb; the ticks under it */
+.nesurf-wx-track{position:relative;height:18px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.nesurf-wx-track::before{content:'';position:absolute;left:0;right:0;top:50%;margin-top:-2px;height:4px;border-radius:2px;background:rgba(255,255,255,.12)}
+.nesurf-wx-past{position:absolute;left:0;top:50%;margin-top:-2px;height:4px;border-radius:2px 0 0 2px;background:linear-gradient(90deg,rgba(127,211,239,.2),rgba(127,211,239,.6))}
+.nesurf-wx-now{position:absolute;top:50%;margin-top:-8px;width:2px;height:16px;margin-left:-1px;border-radius:1px;background:#91edff}
+.nesurf-wx-thumb{position:absolute;top:50%;margin-top:-7px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#f4f8fa;box-shadow:0 1px 5px rgba(0,0,0,.6),0 0 0 2px #030406;pointer-events:none}
+.nesurf-wx-ticks{position:relative;height:11px;margin-top:-3px;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8ea2ad}
+.nesurf-wx-ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;line-height:1}
+.nesurf-wx-ticks span.on{color:#91edff;font-weight:800}
 .nesurf-radar-key{flex-shrink:0;display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:600;color:#b8c7d1}
 .nesurf-radar-key span{display:flex;align-items:center;gap:6px}
 .nesurf-radar-key i{display:block;width:34px;height:6px;border-radius:3px}
 .nesurf-radar-key span:last-child i{width:10px;height:10px;border-radius:50%}
 @media(max-width:600px){.nesurf-radar{left:8px;right:8px;width:auto;transform:none;bottom:calc(66px + env(safe-area-inset-bottom));padding:6px 10px 6px 6px;gap:10px}
+  /* phones: the key goes on its own row under the track (beside it, it squeezes the track to nothing at 320 px) */
+  .nesurf-snow-top{flex-wrap:wrap;row-gap:6px}
+  .nesurf-radar-key,.nesurf-snow-key{flex-basis:100%;order:3;flex-direction:row;flex-wrap:wrap;gap:3px 14px;padding-left:2px}
   .nesurf-radar-key i{width:22px}}
-@media(pointer:coarse){.nesurf-radar-play{width:44px;height:44px}.nesurf-radar-scrub{height:28px}}/* Snow mode (SnowBar.tsx, MountainsSheet.tsx): the beach pins sit out snow mode; the bar is the radar bar's glass with a second row */
+@media(pointer:coarse){.nesurf-radar-play{width:44px;height:44px}.nesurf-wx-track{height:28px}}
+/* Snow mode (WeatherBar.tsx second row, MountainsSheet.tsx): the beach pins sit out swell-off; the bar stacks its rows */
 .nesurf-map[data-swell="off"] .nesurf-spot-row{display:none}
-/* Snow and Radar both on: the radar bar sits above the snow bar */
-.nesurf-map[data-snow][data-radar] .nesurf-radar:not(.nesurf-snow){bottom:calc(122px + env(safe-area-inset-bottom))}
-@media(max-width:600px){.nesurf-map[data-snow][data-radar] .nesurf-radar:not(.nesurf-snow){bottom:calc(150px + env(safe-area-inset-bottom))}}
-.nesurf-snow{flex-direction:column;align-items:stretch;gap:8px;width:min(640px,calc(100% - 260px))}
+.nesurf-wx{flex-direction:column;align-items:stretch;gap:8px}
 .nesurf-snow-top{display:flex;align-items:center;gap:12px}
-.nesurf-snow-empty{font-size:12px;color:#ffd166;font-weight:700;padding:3px 0}
 .nesurf-snow-key{flex-shrink:0;display:flex;align-items:center;gap:0;font-size:9.5px;font-weight:800;color:#dbe7ee}
 .nesurf-snow-key span{display:flex;align-items:center;justify-content:center;width:22px;height:14px;color:#0b1a22}
 .nesurf-snow-key span:first-child{border-radius:3px 0 0 3px}.nesurf-snow-key span:nth-last-child(2){border-radius:0 3px 3px 0}
@@ -182,7 +191,7 @@
 .nesurf-snow-chip:focus-visible{outline:2px solid #91edff;outline-offset:2px}
 .nesurf-mtns{position:fixed;left:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(380px,calc(100vw - 20px));height:calc(100dvh - var(--nesurf-top, 107px) - 24px);padding:12px;box-sizing:border-box;display:flex;flex-direction:column}
 .nesurf-mtns .sl{flex:1;min-height:0}
-@media(max-width:600px){.nesurf-snow{width:auto}.nesurf-snow-key{display:none}.nesurf-mtns{left:8px;right:8px;width:auto;height:min(60dvh,calc(100dvh - var(--nesurf-top, 107px) - 90px))}}
+@media(max-width:600px){.nesurf-wx{width:auto}.nesurf-mtns{left:8px;right:8px;width:auto;height:min(60dvh,calc(100dvh - var(--nesurf-top, 107px) - 90px))}}
 @media(pointer:coarse){.nesurf-snow-chip{height:32px}}
 /* the Mountains list's camera mark (CamMark on a row): amber like the beach cameras, in the row's 32/44 px slot */
 .nesurf-mtns .sl-cam{color:#ffc440;gap:2px;font:800 10px 'Barlow',system-ui,sans-serif}

@@ -75,7 +75,8 @@ export const SNOW_RAMP_ALPHA = 0.85;
 
 /** What the paint needs to know besides the textures (see `SnowGpuState` in snowGpu.ts). */
 export interface SnowPaintState {
-  paint: boolean; look: 0 | 1; mixT: number; lineOn: boolean; liftOn: boolean; groundOn: boolean;
+  /** rampOn false = neither fill (inches ramp nor white cover) draws; the snow-level line and lift still do (`SnowFrame.paintOn`) */
+  paint: boolean; rampOn: boolean; look: 0 | 1; mixT: number; lineOn: boolean; liftOn: boolean; groundOn: boolean;
   code: { maxIn: number; snowLevelStepM: number; rateMaxMmH: number }; liftMax: number; grid: GridLike; liftGrid: GridLike;
 }
 /** The block's values for one draw: everything 0 (`on` = 0) when there is nothing to paint. */
@@ -83,10 +84,10 @@ export function snowUniformValues(s: SnowPaintState | null, dark: boolean): Snow
   const n = gridVecs(s?.grid ?? SNOW_GRID_N), e = gridVecs(s?.liftGrid ?? SNOW_GRID_E);
   const on = !!s && s.paint;
   return {
-    on: on ? 1 : 0, look: on ? s.look : 0, mixT: on ? Math.min(1, Math.max(0, s.mixT)) : 0,
+    on: on ? 1 : 0, look: on && s.rampOn ? s.look : 0, mixT: on ? Math.min(1, Math.max(0, s.mixT)) : 0,
     codeMax: s?.code.maxIn ?? 150, slStep: s?.code.snowLevelStepM ?? 20, rateMax: s?.code.rateMaxMmH ?? 25, liftMax: s?.liftMax ?? 20,
     lineOn: on && s.lineOn ? 1 : 0, liftOn: on && s.liftOn ? 1 : 0, groundOn: on && s.groundOn ? 1 : 0,
-    dark: dark ? 1 : 0, rampAlpha: SNOW_RAMP_ALPHA,
+    dark: dark ? 1 : 0, rampAlpha: on && !s.rampOn ? 0 : SNOW_RAMP_ALPHA,   // look forced to the ramp with alpha 0: no fill, line only
     bounds: n.bounds, size: n.size, liftBounds: e.bounds, liftSize: e.size,
   };
 }

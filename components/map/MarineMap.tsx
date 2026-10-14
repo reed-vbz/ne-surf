@@ -23,15 +23,15 @@ import { TERRAIN_CREDIT } from "@/lib/basemaps";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { BitmapLayer, ColumnLayer, GeoJsonLayer, IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import CamViewer from "./CamViewer";
-import RadarBar from "./RadarBar";
-import SnowBar from "./SnowBar";
+import WeatherBar from "./WeatherBar";
 import MountainsSheet from "./MountainsSheet";
 import Glyph from "@/components/ui/Glyph";
-import { swellLayer, initialSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
+import { swellLayer, clampSnowTime, initialSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
 import { useSnowField } from "@/lib/useSnowField";
 import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from "@/lib/snow";
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
+import { fadeOpacities, shiftBounds, RADAR_FRAME_MS, RADAR_HOLD_FRAMES, RADAR_OPACITY } from "@/lib/radarMotion";
 import type { PickingInfo } from "@deck.gl/core";
 import { buildSnowChips, placePoiChips, snowChipCharacterSet, snowChipLayer, snowDryLine, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type MapMark, type SnowChip, type SnowChipStyle } from "./snowChips";
 import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
@@ -389,22 +389,110 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // how dry mountains read (snowChips.ts SnowChipStyle): "poi" = one mark per mountain, a dot or its camera pin on the summit with
   // the short name beside it (Reed, 2026-10-13: names, then "less cluttered"); `?chips=` still shows the others
   const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "poi"; });
-  const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played clock, epoch ms; null = the run's starting clock
-  const [snowPlaying, setSnowPlaying] = useState(false);
+  const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played forecast clock, epoch ms; null = the run's starting clock
   const [mtnsOpen, setMtnsOpen] = useState(false);
-  const snowField = useSnowField(snowOn, snowBase, snowPick, { ...snowView, playing: snowPlaying });
-  const snowIndex = snowField.index, snowPoints = snowField.points;
-  // a new run (or the first): the clock starts over inside it
+  const storms = useStorms(radarOn);   // root cache, not the per-run directory: storms are an independent 2-minute product
+  // Radar overlay: NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
+  // Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
+  const radar = useRadar(radarOn);
+  const radarLive = radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN ? radar : null;   // fresh frames, or null
+  const radarShown = radarLive !== null;
+  const [radarPick, setRadarPick] = useState<number | null>(null);   // null = follow the newest frame
+  const [radarImages, setRadarImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
+  const radarRequested = useRef(new Set<string>());
+  const redrawRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!radar) return;
+    const keep = new Set(radar.frames.map((f) => f.url));
+    for (const url of radarRequested.current) if (!keep.has(url)) radarRequested.current.delete(url);
+    for (const f of radar.frames) {
+      if (radarRequested.current.has(f.url)) continue;
+      radarRequested.current.add(f.url);
+      const img = new Image(); img.decoding = "async";
+      // each arrival also drops frames that have aged out of the 2-hour window
+      img.onload = () => setRadarImages((prev) => new Map([...prev].filter(([u]) => radarRequested.current.has(u))).set(f.url, img));
+      img.src = f.url;
+    }
+  }, [radar]);
+  const radarIndex = radar ? Math.min(radarPick ?? radar.frames.length - 1, radar.frames.length - 1) : -1;
+  const radarFrameT = radarLive ? radarLive.frames[radarIndex].t : null;
+  // One timeline for the radar and the snow forecast (WeatherBar.tsx, lib/weatherTimeline.ts; "B · One timeline, one Now", Reed
+  // 2026-10-14): "now" is the newest radar frame while the radar shows, else the wall clock to the minute. The thumb is on one side
+  // at a time: the radar side paints the radar (with snow on, the snow-level line only), the forecast side paints the forecast snow.
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  useEffect(() => { if (!snowOn) return; const id = window.setInterval(() => setClockNow(Date.now()), 60_000); return () => window.clearInterval(id); }, [snowOn]);
+  const nowT = radarLive ? radarLive.frames[radarLive.frames.length - 1].t : clockNow;
+  const [wxSide, setWxSide] = useState<"radar" | "forecast">("radar");
+  const side: "radar" | "forecast" = radarShown && snowOn ? wxSide : radarShown ? "radar" : "forecast";
+  const [wxPlaying, setWxPlaying] = useState(false);   // Play runs whichever side the thumb is on
+  const radarPlaying = wxPlaying && side === "radar", snowPlaying = wxPlaying && side === "forecast";
+  // a new run (or the first): the clock starts over inside it (state, so the field can be asked for the radar side's hour below)
   const [prevSnowIndex, setPrevSnowIndex] = useState<SnowIndex | null>(null);
+  // on the radar side the field follows the radar frame's hour (clamped into the run) and paints only the snow-level line
+  const snowFieldTime = side === "radar" && prevSnowIndex && radarFrameT !== null ? clampSnowTime(prevSnowIndex, radarFrameT) : snowPick;
+  const snowField = useSnowField(snowOn, snowBase, snowFieldTime, { ...snowView, playing: snowPlaying, paintOn: side === "forecast" });
+  const snowIndex = snowField.index, snowPoints = snowField.points;
   if (snowIndex !== prevSnowIndex) { setPrevSnowIndex(snowIndex); if (snowIndex) setSnowPick(initialSnowTime(snowIndex, forecastTime)); }
-  const snowTime = snowPick ?? (snowIndex ? initialSnowTime(snowIndex, forecastTime) : null);
+  // the forecast side's clock; with the radar showing it starts at Now (everything earlier is the radar's)
+  const snowTimeRaw = snowPick ?? (snowIndex ? initialSnowTime(snowIndex, forecastTime) : null);
+  const snowTime = snowIndex && snowTimeRaw !== null ? clampSnowTime(snowIndex, radarShown ? Math.max(nowT, snowTimeRaw) : snowTimeRaw) : snowTimeRaw;
   const snowAtEnd = !!snowIndex && snowTime !== null && snowTime >= snowRunRange(snowIndex)[1];
-  if (snowPlaying && snowAtEnd) setSnowPlaying(false);   // Play stops at the end of the run
-  useEffect(() => {   // Play: 12 forecast hours a second
+  if (snowPlaying && snowAtEnd) setWxPlaying(false);   // Play stops at the end of the run
+  useEffect(() => {   // Play, forecast side: 12 forecast hours a second
     if (!snowPlaying || !snowIndex || snowAtEnd) return;
     const id = window.setInterval(() => setSnowPick((cur) => snowPlayNext(snowIndex, cur ?? initialSnowTime(snowIndex, null)) ?? cur), SNOW_PLAY_MS);
     return () => window.clearInterval(id);
   }, [snowPlaying, snowIndex, snowAtEnd]);
+  // Play, radar side ("C · Motion-matched", lib/radarMotion.ts): RADAR_FRAME_MS a frame, each pair cross-faded while both slide along
+  // the worker's storm vector (radarLayers below), a hold on the newest frame, then over again from the oldest
+  const radarPosRef = useRef<{ i: number; f: number }>({ i: 0, f: 0 });
+  const radarIndexRef = useRef(radarIndex);
+  useEffect(() => { radarIndexRef.current = radarIndex; if (!radarPlaying) { radarPosRef.current = { i: radarIndex, f: 0 }; redrawRef.current(); } }, [radarIndex, radarPlaying]);
+  useEffect(() => {
+    if (!radarPlaying || !radar || radar.frames.length < 2) return;
+    const n = radar.frames.length;
+    let i = radarIndexRef.current < 0 || radarIndexRef.current >= n - 1 ? 0 : radarIndexRef.current, f = 0, holdUntil = 0, last = performance.now();
+    radarPosRef.current = { i, f }; setRadarPick(i);
+    let raf = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (holdUntil) { if (now < holdUntil) return; holdUntil = 0; last = now; i = 0; f = 0; setRadarPick(0); }
+      else {
+        f += (now - last) / RADAR_FRAME_MS; last = now;
+        if (f >= 1) {
+          i += Math.floor(f); f -= Math.floor(f);
+          if (i >= n - 1) { i = n - 1; f = 0; holdUntil = now + RADAR_FRAME_MS * RADAR_HOLD_FRAMES; }
+          setRadarPick(i >= n - 1 ? null : i);
+        }
+      }
+      radarPosRef.current = { i, f }; redrawRef.current();
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [radarPlaying, radar]);
+  // what the layers draw: every loaded frame in order, the worker's motion per frame, and the image size for the slide; nothing
+  // on the forecast side (the live radar under a snow forecast for Monday would say two times at once)
+  const radarDrawRef = useRef<{ frames: Array<HTMLImageElement | null>; times: number[]; motion: Array<[number, number] | null>; bounds: [number, number, number, number]; w: number; h: number } | null>(null);
+  useEffect(() => {
+    const first = radarLive && side === "radar" ? radarLive.frames.map((f) => radarImages.get(f.url)).find((im) => im) : undefined;
+    radarDrawRef.current = radarLive && first
+      ? { frames: radarLive.frames.map((f) => radarImages.get(f.url) ?? null), times: radarLive.frames.map((f) => f.t), motion: radarLive.frames.map((f) => f.motion), bounds: radarLive.bounds, w: first.naturalWidth, h: first.naturalHeight }
+      : null;
+    redrawRef.current();
+  }, [radarLive, radarImages, side]);
+  const scrubWx = (t: number) => {
+    setWxPlaying(false);
+    if (radarLive && t <= nowT) {   // the radar side: the frame nearest the time; the newest follows live
+      let k = 0;
+      for (let j = 1; j < radarLive.frames.length; j++) if (Math.abs(radarLive.frames[j].t - t) < Math.abs(radarLive.frames[k].t - t)) k = j;
+      setWxSide("radar"); setRadarPick(k >= radarLive.frames.length - 1 ? null : k);
+    } else { setWxSide("forecast"); setSnowPick(t); }
+  };
+  const playWx = () => {
+    if (wxPlaying) { setWxPlaying(false); return; }
+    if (side === "forecast" && snowIndex && snowAtEnd) setSnowPick(clampSnowTime(snowIndex, nowT));   // at the end: over again from Now
+    setWxPlaying(true);
+  };
   // the GPU side (snowGpu.ts) follows the frame; nothing stays resident once snow mode is off
   useEffect(() => { setSnowFrame(snowOn ? snowField.frame : null); }, [snowOn, snowField.frame]);
   useEffect(() => () => setSnowFrame(null), []);
@@ -426,8 +514,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
 
   const chipRef = useRef<SnowChip[]>([]);
   // Swell, Snow, Radar and Depth are independent switches (Reed, 2026-10-13): any of them on or off together
-  const toggleSnow = () => { const next = !snowOn; setSnowOn(next); setMtnsOpen(false); if (next) setSnowPlaying(false); };
-  const toggleRadar = () => setRadarOn((v) => !v);
+  const toggleSnow = () => { setSnowOn((v) => !v); setMtnsOpen(false); setWxPlaying(false); };
+  const toggleRadar = () => { setRadarOn((v) => !v); setWxPlaying(false); };
   const [swellOn, setSwellOn] = useState(() => { try { return localStorage.getItem("ne-surf-swell") !== "off"; } catch { return true; } });
   const toggleSwell = () => setSwellOn((v) => { try { localStorage.setItem("ne-surf-swell", v ? "off" : "on"); } catch { /* per-viewer convenience only */ } return !v; });
   // Ocean depth (Reed, 2026-10-12): the bathymetry brought to the front — the CRM shaded relief at full strength, the swell colour
@@ -499,55 +587,6 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const g = spotCamGroups.get(openCamsFor); if (!g) return;
     openedFor.current = openCamsFor; openGroupRef.current(g.id);
   }, [openCamsFor, spotCamGroups]);
-  const storms = useStorms(radarOn);   // root cache, not the per-run directory: storms are an independent 2-minute product
-  // Radar overlay (option C): NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours
-  // (workers/nesurf/fetch_radar.py). Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
-  const radar = useRadar(radarOn);
-  const radarFresh = !!radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN;
-  const [radarPick, setRadarPick] = useState<number | null>(null);   // null = follow the newest frame
-  const [radarPlaying, setRadarPlaying] = useState(false);
-  const [radarImages, setRadarImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
-  const radarRequested = useRef(new Set<string>());
-  const radarLayerRef = useRef<{ image: HTMLImageElement; bounds: [number, number, number, number] } | null>(null);
-  const redrawRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    if (!radar) return;
-    const keep = new Set(radar.frames.map((f) => f.url));
-    for (const url of radarRequested.current) if (!keep.has(url)) radarRequested.current.delete(url);
-    for (const f of radar.frames) {
-      if (radarRequested.current.has(f.url)) continue;
-      radarRequested.current.add(f.url);
-      const img = new Image(); img.decoding = "async";
-      // each arrival also drops frames that have aged out of the 2-hour window
-      img.onload = () => setRadarImages((prev) => new Map([...prev].filter(([u]) => radarRequested.current.has(u))).set(f.url, img));
-      img.src = f.url;
-    }
-  }, [radar]);
-  useEffect(() => {   // the loop: about 6 frames a second, then a pause on the newest frame before it starts again
-    if (!radarPlaying || !radar) return;
-    const n = radar.frames.length;
-    let hold = 0;
-    const id = window.setInterval(() => {
-      setRadarPick((cur) => {
-        const i = cur ?? n - 1;
-        if (i >= n - 1) { if (++hold < 8) return i; hold = 0; return 0; }
-        return i + 1;
-      });
-    }, 160);
-    return () => window.clearInterval(id);
-  }, [radarPlaying, radar]);
-  const radarShown = !!radar && radarFresh;
-  const radarIndex = radar ? Math.min(radarPick ?? radar.frames.length - 1, radar.frames.length - 1) : -1;
-  // the frame on screen: the picked one once it has loaded, else the nearest loaded one before it
-  const radarFrame = useMemo(() => {
-    if (!radar || !radarFresh) return null;
-    for (let i = radarIndex; i >= 0; i--) { const img = radarImages.get(radar.frames[i].url); if (img) return img; }
-    return null;
-  }, [radar, radarFresh, radarIndex, radarImages]);
-  useEffect(() => {
-    radarLayerRef.current = radarFrame && radar ? { image: radarFrame, bounds: radar.bounds } : null;
-    redrawRef.current();
-  }, [radarFrame, radar]);
   const [tilted, setTilted] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
@@ -1042,23 +1081,39 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         getColor: (d) => [255, 255, 255, Math.round(235 * d.alpha)], getWidth: (d) => 1.3 + 2.2 * clamp01(d.ft / 15), widthUnits: "pixels", capRounded: true, jointRounded: true, trailLength: LINE_PULSE_S, currentTime: t % LINE_GAP_S, fadeTrail: true, pickable: false });
       const arrowHaloLayer = () => new PathLayer<ArrowPath>({ id: "swell-arrows-halo", ...terrainClip, data: sc.arrows, getPath: (d) => d.path, getColor: (d) => [15, 25, 35, Math.round(160 * d.alpha)], getWidth: (d) => d.width + 2.5, widthUnits: "pixels", capRounded: true, jointRounded: true, pickable: false });
       const arrowLayer = () => new PathLayer<ArrowPath>({ id: "swell-arrows", ...terrainClip, data: sc.arrows, getPath: (d) => d.path, getColor: (d) => [255, 255, 255, Math.round(240 * d.alpha)], getWidth: (d) => d.width, widthUnits: "pixels", capRounded: true, jointRounded: true, pickable: false });
-      const radarLayer = () => { const r = radarLayerRef.current!; return new BitmapLayer({ id: "radar", image: r.image, bounds: r.bounds, opacity: 0.86, pickable: false,
-        textureParameters: { minFilter: "linear", magFilter: "linear" } }); };
+      // The radar: the frame on screen (the picked one once loaded, else the nearest loaded one before it) and, mid-fade in the loop,
+      // the next one too; both slide along the worker's storm vector so echoes travel instead of dissolving (lib/radarMotion.ts)
+      const radarLayers = (): Layer[] => {
+        const r = radarDrawRef.current; if (!r) return [];
+        const { i, f } = radarPosRef.current;
+        let ia = Math.min(i, r.frames.length - 1); while (ia >= 0 && !r.frames[ia]) ia--;
+        if (ia < 0) return [];
+        const bitmap = (id: string, image: HTMLImageElement, bounds: [number, number, number, number], opacity: number) =>
+          new BitmapLayer({ id, image, bounds, opacity, pickable: false, textureParameters: { minFilter: "linear", magFilter: "linear" } });
+        const ib = ia + 1, B = f > 0 && ib < r.frames.length ? r.frames[ib] : null;
+        if (!B) return [bitmap("radar", r.frames[ia]!, r.bounds, RADAR_OPACITY)];
+        const [vx, vy] = r.motion[ib] ?? r.motion[ia] ?? [0, 0];
+        const steps = (r.times[ib] - r.times[ia]) / 120_000;   // the vector is per 2-minute step; a missed scan makes the gap two
+        const [oa, ob] = fadeOpacities(f, RADAR_OPACITY);
+        return [bitmap("radar", r.frames[ia]!, shiftBounds(r.bounds, r.w, r.h, vx * steps * f, vy * steps * f), oa),
+          bitmap("radar-b", B, shiftBounds(r.bounds, r.w, r.h, -vx * steps * (1 - f), -vy * steps * (1 - f)), ob)];
+      };
       let out: Layer[];
       if (cachedLayers && cachedZoom === zoom) {
-        out = cachedLayers.map((layer) => (layer.id === "wide-swell" || layer.id === "wide-swell-local" || layer.id === "wavefronts" || layer.id.startsWith("swell-train-")) ? (layer as RollingWavefrontsLayer).clone({time:t})
+        out = cachedLayers.flatMap((layer) => layer.id === "radar" ? radarLayers() : layer.id === "radar-b" ? [] : [(layer.id === "wide-swell" || layer.id === "wide-swell-local" || layer.id === "wavefronts" || layer.id.startsWith("swell-train-")) ? (layer as RollingWavefrontsLayer).clone({time:t})
           : layer.id === "swell-flow" ? flowLayer()
           : layer.id === "swell-lines" ? pulseLayer()
           : layer.id === "swell-lines-base" ? baseLinesLayer()
           : layer.id === "swell-arrows-halo" ? arrowHaloLayer()
           : layer.id === "swell-arrows" ? arrowLayer()
           : layer.id === "snow-flakes" ? (layer as SnowFlakesLayer).clone({ time: t })
-          : layer.id === "radar" && radarLayerRef.current ? radarLayer()
           : layer.id === "buoy-pings" ? (layer as ScatterplotLayer<MapBuoy>).clone({ ...pingProps(t), updateTriggers: { getRadius: t, getLineColor: t } })
           : layer.id === "swell-streaks-0" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[0]) % STREAK_LOOP })
           : layer.id === "swell-streaks-1" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[1]) % STREAK_LOOP })
           : layer.id === "lake-names" && layer.props.modelMatrix !== waterMatrix.current.m ? layer.clone({ modelMatrix: waterMatrix.current.m })
-          : layer);
+          : layer]);
+        // the radar's first frame arrives after this cache was built: it goes in under the names
+        if (radarDrawRef.current && !out.some((l) => l.id === "radar")) { const k = out.findIndex((l) => l.id === "terrain-towns"), rl = radarLayers(); if (k < 0) out.push(...rl); else out.splice(k, 0, ...rl); }
       } else {
       out = [];
       // every loaded detail level stays tessellated (hidden ones cost nothing to draw), so crossing a zoom threshold never stalls
@@ -1121,7 +1176,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         }
       }
       // the radar over land and sea, under every name and marker (a flat image: in the 3D view the storm columns carry the height)
-      if (radarLayerRef.current) out.push(radarLayer());
+      out.push(...radarLayers());
       // town names on top of everything on the water side: dark ink with a white halo, like a printed map
       if (geometry) out.push(new TextLayer<{name:string;position:[number,number];minZoom:number}>({ id: "terrain-towns", data: "/data/terrain/towns.json", extensions: [contourCollision],
         getPosition: (d) => d.position, getText: (d) => (zoom >= d.minZoom ? d.name : ""), getSize: 12.5,
@@ -1145,7 +1200,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         if (mt) { m.lon = mt.summit[0]; m.lat = mt.summit[1]; }
       }
       // Snow mode: the inch chips on the summits (snowChips.ts) and, tilted, the falling flakes (SnowFlakesLayer.ts)
-      if (snowOn && mountains && snowPoints && snowTime !== null) {
+      if (snowOn && side === "forecast" && mountains && snowPoints && snowTime !== null) {   // the radar side keeps the map to the radar
         // "poi": the mountains with a camera pin on screen (the lead of a merged mark) are always named; every other chip's mountain
         // gets a summit dot; the labels are then laid out round every pin and dot
         const camIds = new Set(mountainGroups.map((g) => mountainIdOf(g) ?? ""));
@@ -1288,7 +1343,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
-    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
+    }, [ready, geometry, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, spots, buoys, animationPaused, chart, storms, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, ocean.frame, streakComets, incoming, tilted, look, flow, heightField, peaks, forecastTime, stops, flowAt, anim, land, landId, radarShown, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);
@@ -1337,11 +1392,12 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
             : <Glyph name="pause" size={19} />}
         </button>
       </div>
-    {radarOn && radar && radar.frames.length > 0 && (radarFresh
-      ? <RadarBar radar={radar} index={radarIndex} playing={radarPlaying} onPlay={() => setRadarPlaying((p) => !p)} onScrub={(i) => { setRadarPlaying(false); setRadarPick(i === radar.frames.length - 1 ? null : i); }} />
-      : <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>Radar paused</b><span>newest scan is {Math.round(radar.ageMin)} min old</span></div></div>)}
-    {snowOn && <SnowBar index={snowIndex} t={snowTime ?? 0} playing={snowPlaying} view={snowView} error={snowField.error} dark={!!land.dark} dry={snowDry}
-      onScrub={(t) => { setSnowPlaying(false); setSnowPick(t); }} onPlay={() => setSnowPlaying((p) => !p)} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
+    {(radarShown || snowOn) && <WeatherBar radar={radarLive} radarIndex={radarIndex} side={side} now={nowT} playing={wxPlaying} dark={!!land.dark} narrow={narrow}
+      snow={snowOn ? { index: snowIndex, error: snowField.error, t: snowTime ?? nowT, view: snowView, dry: snowDry } : null}
+      notice={radarOn && radar && radar.frames.length > 0 && !radarLive ? `radar paused · newest scan ${Math.round(radar.ageMin)} min old` : null}
+      onScrub={scrubWx} onPlay={playWx} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
+    {!snowOn && radarOn && radar && radar.frames.length > 0 && !radarLive
+      && <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>Radar paused</b><span>newest scan is {Math.round(radar.ageMin)} min old</span></div></div>}
     {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
     {peekHost && mtnSel?.stage === "peek" && mtnSelM && createPortal(<MountainPeek key={mtnSelM.id} mountain={mtnSelM} group={mtnSelGroup} snow={mtnSnow} flip={!narrow && peekFlip} sheet={narrow} lift={snowOn}
       onOpen={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c?.id ?? null })} onClose={closeMtn} />, narrow ? document.body : peekHost)}

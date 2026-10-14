@@ -28,7 +28,55 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## Snow forecast + radar redesign — research and ballot OPEN (2026-10-14, night)
+## Snow + radar: one timeline, quiet palette, motion-matched loop (2026-10-14, night) — current
+
+Reed: "I chose them" (the picks never saved: made on the local copy of the page), then "do all the steps after the in 4", then
+"the radar does not full view when zoomed out, it cuts off, we need the radar to fill the entire screen". Built the page's
+recommended set under that stated assumption (Time B · Look B · Motion C) plus the extent fix:
+
+- ONE bar, `components/map/WeatherBar.tsx` (RadarBar.tsx and SnowBar.tsx deleted): Play, the clock and its subtitle, one track
+  (`lib/weatherTimeline.ts`: the radar's last 2 h take 30 % of the track, a cyan Now mark, the forecast days the rest; piecewise
+  `tToX` / `xToT`; ticks "−2 h / −1 h / now / weekday at each local midnight", a `minGap` skip rule 0.06, 0.11 on phones which also
+  drops "−1 h"), the key for the side the thumb is on (the radar colours with the worker's words, or the inch ramp), then the snow
+  switches row. Keyboard: arrows step 2 min on the radar side and 1 h on the forecast side, Home / End.
+- The map paints ONE side at a time (`side` in MarineMap: `wxSide` state when both layers are on, forced otherwise). Radar side =
+  the radar frames plus the snow-level LINE only (`SnowView.paintOn=false` → `SnowPaintState.rampOn=false` → look forced to the ramp
+  with `rampAlpha` 0, because the white look ignores rampAlpha; the field follows the radar frame's hour via `clampSnowTime`).
+  Forecast side = the forecast snow and the poi chips, NO radar (a live radar under Monday's snow says two times at once). `nowT` =
+  the newest frame, else a wall clock kept to the minute. A scrub routes by time: ≤ now → the nearest frame (newest = follow live),
+  later → the snow pick. Play runs the side the thumb is on; at the end of the forecast it starts over from Now. One `wxPlaying`;
+  toggling Snow or Radar stops it.
+- Motion C: the WORKER measures the storm motion (`fetch_radar.py`: each frame's alpha block-averaged ×4, FFT cross-correlation
+  against the frame 15 steps / 30 min earlier, parabolic sub-pixel refine, `MOTION_MAX` 25 field px, `MOTION_MIN_COVER` 400 cells,
+  per step from the real time difference, cached in `motion.json`, the first frames take the earliest measured value) and publishes
+  `frames[].motion` = [dx, dy] image px per 2-minute step in index.json (`useRadar` parses it; null when absent). The client loop
+  (MarineMap) is rAF at 167 ms a frame with an 8-frame hold on the newest; `radarLayers()` draws frame A and, mid-fade, frame B with
+  `fadeOpacities` (coverage held at 0.86 so nothing pulses) and slides both along the vector with `shiftBounds` (exact in the
+  Mercator rows the frames are sampled in); a missed scan doubles the slide. An index without `motion` = a plain cross-fade. Dry run
+  tonight: 2.6 px/step east ≈ 78 km/h; the 5- and 15-step baselines agree within 2 %. The client-side block matcher from the research
+  was DROPPED: 55 pairs cost 0.5–1.4 s on the main thread on every first load.
+- Look B and the extent: `BBOX (-81, 36, -60, 49.5)` (the whole map), `SCALE 1` (2100 × 1850 px), RAIN alpha 30 at 8 dBZ (was 70),
+  SNOW near-white with a 3-px lattice of pale-blue dots (`STIPPLE`), HAIL pink, legend `words`. `RENDER_REV 2` is in the frame
+  names (`…Z.r2.png`): the first pass re-renders the window and deletes older-rev frames. NOT LIVE until the watcher restarts
+  (Reed's go): `com.nesurf.claude.radar` (pid 1129) runs the OLD code and keeps writing old-palette, old-extent, no-motion frames.
+  A scratch run of the new code (18 frames in 21 s) is under scratchpad/radar-new with `preview.jpg`.
+- CSS: `.nesurf-radar` is `min(640px, 100% − 680px)` wide on desktops and moves above the pills at ≤ 1200 px (fixes finding 7);
+  `.nesurf-wx` column; the custom track (`.nesurf-wx-track / -past / -now / -thumb / -ticks`); forecast subtitles amber
+  (`.nesurf-wx-fcast`); with snow on, a stale radar shows as a `notice` in the bar instead of a second bar.
+- Two fixes from my own walkthrough (docs/snow-radar-usability-test.md): a tap within 12 px of the Now mark snaps to Now
+  (`NOW_SNAP_PX`; aiming at the mark had landed on "Wed 6 PM"), and on phones the radar key and the inch key sit on their own row
+  under the track (beside it they squeezed the track to ~90 px at 288 px; the inch key is no longer hidden on phones).
+- Verified in the pane, desktop 1280 × 720 and phone 375 × 812: Play advances the radar clock, a scrub onto the forecast side swaps
+  the subtitle, key and chips and hides the radar, "−2 h" shows (5-min tolerance for the 118-min window), 0 new runtime errors.
+  The console and dev log still repeat a STALE Turbopack "Can't resolve ./RadarBar" from the file deletion while the page renders
+  the new bar; a dev-server restart clears it (not done: Reed's rule on restarting what works). `tsc`, eslint, vitest 39 green (new:
+  weatherTimeline 4, radarMotion 4), pytest `workers/tests/test_fetch_radar.py` 5 green.
+- Section 4 of the page (the five-person usability check): the kit and my own walkthrough are in `docs/snow-radar-usability-test.md`;
+  the five people are Reed's to recruit.
+- NOT built from the research page: the motion arrows, the 30-min extrapolated nowcast, smoothing as a setting, and the picks were
+  never written to the page's db.
+
+## Snow forecast + radar redesign — research and ballot (2026-10-14, night) — built from, see above
 
 Reed (`/design:user-research`): the radar + snow screen is confusing; snow must read on the radar; the motion must be easy to read and
 pleasing; everything accurate; he wants options. Page https://claude.ai/artifact/ChpjHnPA7gT5yLVehHbZZ6 (picks in its db
@@ -42,8 +90,8 @@ Decision 1 time (A two bars · B one timeline with NOW, recommended · C Now/Ahe
 B cross-fade · C motion-matched morph, recommended; arrows + 30-min extrapolated nowcast toggles); a 5-person test plan.
 Recipe (scratchpad/radar): `frames.py` inverts the coloured cache PNGs back to dBZ + type by nearest legend colour (bounds are
 [W, S, E, N]), crops lon -73..-64 / lat 43..47.6 at half res; block matching on 1/8 thumbnails over a 10-min baseline gives the
-storm vector (tonight ~13 px / 10 min east on the halved grid ≈ 65 km/h). NOTHING BUILT in the app yet; the pills/snow-bar
-collision (finding 7) is a bug to fix whatever is picked.
+storm vector (tonight ~13 px / 10 min east on the halved grid ≈ 65 km/h). Built the next night as the section above; the
+pills/snow-bar collision (finding 7) went with it.
 
 ## Map buttons: "C · Cyan signal" (2026-10-13, late night) — current
 

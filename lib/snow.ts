@@ -66,6 +66,8 @@ export interface SnowFrame {
   key: string; index: SnowIndex; t: number; mix: number;          // t = epoch ms of the displayed time
   a: SnowTex; b: SnowTex; geometry: SnowTex; lift: SnowTex | null; ground: SnowTex | null;
   look: "ramp" | "white"; show: "new" | "ground"; showLine: boolean; showLift: boolean; playing: boolean;
+  /** false = no snow fill, the snow-level line still draws (the radar side of the one timeline, MarineMap `side`) */
+  paintOn: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- extra types
@@ -76,8 +78,8 @@ export interface SnowManifest { version: 1; revision: string; index: string; gen
 export interface SnowReplay { version: 1; event: string; lead: string; cycle: string; label: string; now: string;
   window_utc: [string, string]; obs: string; notes: string[] }
 /** The UI state carried by a SnowFrame (optional 4th argument of `useSnowField`). */
-export interface SnowView { look: SnowFrame["look"]; show: SnowFrame["show"]; showLine: boolean; showLift: boolean; playing: boolean }
-export const DEFAULT_SNOW_VIEW: Readonly<SnowView> = Object.freeze({ look: "ramp", show: "new", showLine: true, showLift: false, playing: false });
+export interface SnowView { look: SnowFrame["look"]; show: SnowFrame["show"]; showLine: boolean; showLift: boolean; playing: boolean; paintOn: boolean }
+export const DEFAULT_SNOW_VIEW: Readonly<SnowView> = Object.freeze({ look: "ramp", show: "new", showLine: true, showLift: false, playing: false, paintOn: true });
 /** Which steps a time shows: A = last step <= t, B = the next one (A itself at the last step), mix = (t - tA) / (tB - tA). */
 export interface SnowPick { ia: number; ib: number; mix: number }
 /** A mountain's point forecast in display units (inches, metres). */
