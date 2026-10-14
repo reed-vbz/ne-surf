@@ -14,8 +14,10 @@ import { formatSnowInches, snowChipColor, snowChipInk } from "./snowChips";
 import { feet } from "./snowMode";
 import "../screen/spot-list.css";
 
-export default function MountainsSheet({ mountains, points, t, dark, cams = [], onPick, onCam, onClose }: {
+export default function MountainsSheet({ mountains, points, t, dark, cams = [], beaches = [], onPick, onCam, onBeach, onClose }: {
   mountains: Mountain[]; points: SnowPoints | null; t: number; dark: boolean;
+  /** the surf breaks: a typed query lists the ones that match too (one search for every place), a row opens its peek */
+  beaches?: ReadonlyArray<{ id: string; name: string; state: string }>; onBeach?: (id: string) => void;
   /** the mountain webcam groups (lib/mountainCams.ts): rows of mountains with cameras get the camera mark */
   cams?: CamGroup[];
   onPick: (m: Mountain) => void; onCam?: (g: CamGroup) => void; onClose: () => void;
@@ -26,6 +28,7 @@ export default function MountainsSheet({ mountains, points, t, dark, cams = [], 
   const q = query.trim().toLowerCase();
   const total = (m: Mountain) => (points ? snowPointValue(points, m.id, 0, t) : null);
   const list = q ? mountains.filter((m) => m.name.toLowerCase().includes(q) || m.region.toLowerCase().includes(q)) : mountains;
+  const shore = q.length >= 2 ? beaches.filter((b) => b.name.toLowerCase().includes(q) || b.state.toLowerCase() === q).slice(0, 6) : [];
   const groups = MOUNTAIN_REGIONS.map((r) => [r, list.filter((m) => m.region === r).sort((a, b) => (total(b) ?? -1) - (total(a) ?? -1) || b.summit_m - a.summit_m)] as const).filter((g) => g[1].length);
   return (
     <div className="nesurf-mtns nesurf-glass" role="dialog" aria-label="Mountains">
@@ -39,11 +42,11 @@ export default function MountainsSheet({ mountains, points, t, dark, cams = [], 
         <div className="sl-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><line x1="16" y1="16" x2="21" y2="21" /></svg>
           <label htmlFor={inputId} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search mountains</label>
-          <input id={inputId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a mountain or range" autoComplete="off" spellCheck={false} />
+          <input id={inputId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a mountain, range or break" autoComplete="off" spellCheck={false} />
           {query && <button type="button" className="sl-clear" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
         </div>
         <div className="sl-body">
-          {groups.length === 0 && <p className="sl-hint">No mountain matches.</p>}
+          {groups.length === 0 && !shore.length && <p className="sl-hint">No mountain or break matches.</p>}
           {groups.length > 0 && camsAt.size > 0 && <p className="sl-hint">{mountains.filter((m) => camsAt.has(m.id)).length} mountains have live webcams: the camera mark opens them.</p>}
           {groups.map(([region, items]) => (
             <section key={region} className="sl-group" aria-label={region}>
@@ -67,6 +70,16 @@ export default function MountainsSheet({ mountains, points, t, dark, cams = [], 
               })}
             </section>
           ))}
+          {shore.length > 0 && <section className="sl-group" aria-label="Breaks">
+            <h3 className="sl-head">Breaks</h3>
+            {shore.map((b) => <div key={b.id} className="sl-item">
+              <button type="button" className="sl-row" onClick={() => onBeach?.(b.id)} aria-label={`${b.name}, surf break, ${b.state}`}>
+                <i className="sl-dot" aria-hidden="true" style={{ background: "#ffc247", boxShadow: "none" }} />
+                <span className="sl-name">{b.name.split(" (")[0]}<small className="sl-state">{b.state}</small></span>
+                <span className="sl-rate" style={{ color: "#8ea2ad" }}>surf</span>
+              </button>
+            </div>)}
+          </section>}
         </div>
         <div className="sl-key" aria-hidden="true"><span><i style={{ background: "#91edff" }} />Ski area</span><span><i style={{ background: "#8ea2ad" }} />Peak</span><span>Tap a row to fly there</span></div>
       </div>

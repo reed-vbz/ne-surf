@@ -127,6 +127,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
         {radar.legend.order.map((k) => radar.legend.ramps[k] && <span key={k}>
           <i style={{ background: `linear-gradient(90deg, ${radar.legend.ramps[k].map(([, c]) => c).join(", ")})` }} />{radar.legend.words[k] ?? k}
         </span>)}
+        {radar.legend.note && <small className="nesurf-radar-note" title={radar.legend.note}>{radar.legend.note.replace(/^Beyond radar range: /i, "Offshore: ").replace(/^NOAA /, "")}</small>}
       </div>
     : snowRun
     ? <div className="nesurf-snow-key" aria-label="Inches of new snow">

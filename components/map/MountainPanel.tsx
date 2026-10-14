@@ -24,6 +24,7 @@ import { useMountainWeather } from "@/components/mountains/useMountainWeather";
 import WeatherBlock from "@/components/mountains/WeatherBlock";
 import ResortReportBlock, { useResortStatus } from "@/components/mountains/ResortReportBlock";
 import { snowChipColor } from "./snowChips";
+import { snowEndWord } from "@/lib/snowSummary";
 import "./mountain-panel.css";
 
 const WEEKDAY = ["S", "M", "T", "W", "T", "F", "S"];
@@ -79,7 +80,7 @@ function useHeadline(mountain: Mountain, snow: MountainSnow) {
     const fdays = series ? forecastDays(series, tz) : [];
     const end = series && series.times.length ? series.times[series.times.length - 1] : null;
     const total = series && end !== null ? cumAt(series, end) : null;
-    const endWord = end !== null ? new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric" }).format(new Date(end)) : null;
+    const endWord = series && end !== null ? snowEndWord(end, series.times[0], tz) : null;
     const depth = latestDepth(past);
     let best: { day: string; v: number } | null = null;
     for (const d of fdays) if (d.newIn[0] >= 0.1 && (!best || d.newIn[0] > best.v)) best = { day: dayTag(d.date), v: d.newIn[0] };

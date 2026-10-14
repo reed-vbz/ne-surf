@@ -28,6 +28,18 @@ alone east of it, a blend between; the composite's slot is the newest at or befo
 Inside the MRMS grid its own reflectivity is used even where its type product says "no coverage" (-3: it ends a degree
 short of the reflectivity grid, which was the straight cut east of Nova Scotia): such echoes draw as rain.
 
+Beyond every radar's range (Reed 2026-10-14: "100 percent coverage for the entire visual screen"): no radar reaches the open
+Atlantic more than about 250 km out, so there the frame shows NOAA's RAP model simulated composite reflectivity (REFC; 13 km
+grid where it reaches, the 32 km North America grid beyond; the two valid hours around the frame blended), PROBABILITY-MATCHED
+each frame to the radar where both overlap (the model's rain area is cut to the radar's rain fraction, and its values are mapped
+onto the radar's own distribution: RAP alone drew about twice the radar's rain area on 2026-10-14). Radar coverage is MRMS's
+own "no coverage" value (-999) west of the seam and Environment Canada's coverage layer (RADAR_COVERAGE_RRAI.INV, painted where
+NO radar reaches) east of it. The hand-off runs INSIDE coverage, over the outer COVER_RAMP_KM of each radar's reach (where its
+beam is already above shallow rain): all model at the coverage edge, all radar that far in, so no dry gap or hard arc marks the
+edge. The model is interpolated smoothly (Clough-Tocher, not linear triangles) and softened by MODEL_SMOOTH_KM so its 13 and
+32 km cells draw as rounded shapes, not facets. GOES-19's satellite rain rate
+was measured first and rejected: it caught 7% of the radar's rain (it reads cold cloud tops and misses shallow rain).
+
     cd workers && python -m nesurf.fetch_radar            # one pass: render any new frames → public/cache/radar/
     cd workers && python -m nesurf.fetch_radar --watch    # keep it current (checks every WATCH_S seconds)
     NESURF_RADAR_OUT=/some/dir python -m nesurf.fetch_radar   # render into another folder (a check before restarting the watcher)
@@ -47,6 +59,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.interpolate import CloughTocher2DInterpolator
+from scipy.ndimage import distance_transform_edt, gaussian_filter, label, zoom
 from scipy.spatial import cKDTree
 
 from .common import BBox
@@ -59,7 +73,7 @@ HISTORY_MIN = 120
 PAIR_TOLERANCE_S = 150                   # a type grid this close in time goes with a reflectivity grid
 MIN_DBZ = 5.0                            # weaker echoes are left transparent (mostly clear-air noise); 5-8 dBZ fades in from nothing
 SCALE = 1                                # output pixels per grid cell, each way (the 1 km grid itself; the map's linear filter smooths it)
-RENDER_REV = 5                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
+RENDER_REV = 10                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
 WATCH_S = 60
 OUT = Path(os.environ.get("NESURF_RADAR_OUT") or Path(__file__).resolve().parents[2] / "public" / "cache" / "radar")
 
@@ -71,6 +85,8 @@ EC_RES = 0.01                            # the composite's own 1 km, as 0.01 deg
 EC_STEP_MIN = 6                          # a new mosaic every 6 minutes
 EC_MAX_LAG_MIN = 20                      # the newest slot at or before a frame, up to this far back; else nothing east of the seam
 EC_SEAM = (-60.3, -60.0)                 # MRMS alone west of the first longitude, the composite alone east of the second, blended between
+EC_MAX_RAMP_DEG = 0.5                    # the stronger-echo rule ramps in over this far east of EC_BBOX's west edge
+NETWORK_SOFT_KM = 6                      # MRMS ↔ Environment Canada hand-off softening where only one of them reaches
 EC_DIR = OUT / "ec"                      # decoded class grids per slot, kept for the window
 # the discrete style's classes, bottom of its legend upward: the bin's lower bound (mm/h) and the colour it is drawn in
 # (GetLegendGraphic, sampled 2026-10-14; the top class is open-ended)
@@ -78,6 +94,22 @@ EC_CLASSES = [(0.1, (153, 204, 255)), (1.0, (0, 153, 255)), (2.0, (0, 255, 102))
               (16.0, (255, 255, 0)), (24.0, (255, 204, 0)), (32.0, (255, 153, 0)), (50.0, (255, 102, 0)), (64.0, (255, 0, 0)),
               (100.0, (255, 2, 153)), (125.0, (153, 51, 204)), (200.0, (102, 0, 153))]
 EC_NONE = 255                            # class value for "nothing drawn"
+EC_COVER_LAYER, EC_COVER_STYLE = "RADAR_COVERAGE_RRAI.INV", "Radar-Coverage_Inv-LightGray"   # painted where no radar reaches
+
+# beyond radar range: NOAA RAP's simulated composite reflectivity (hourly, on AWS), probability-matched to the radar
+RAP_BASE = "https://noaa-rap-pds.s3.amazonaws.com"
+RAP_GRIDS = ("awp130pgrb", "awip32")    # 13 km where it reaches (to about 59.7 W), the 32 km North America grid beyond
+MODEL_RES = 0.03                         # the grid the model is interpolated to over BBOX (as the HRRR type masks)
+MODEL_DIR = OUT / "model"                # one grid per valid hour, kept for the window
+MODEL_MAX_FH = 3                         # the latest cycle's analysis or a 1-3 hour forecast for each valid hour
+COVER_RAMP_KM = 60                       # radar → model over the outer this-far of radar coverage (all model at the edge)
+COVER_HOLE_KM2 = 2500                    # an uncovered patch smaller than this, enclosed by coverage, counts as covered
+MODEL_BLEND_KM = 100                     # the 13 km grid hands over to the 32 km one over this far inside its edge
+MODEL_SMOOTH_KM = 6                      # the model's softening (gaussian sigma) so 13/32 km cells draw as rounded shapes
+MODEL_CACHE_REV = 2                      # bump when the cached model grid changes meaning (2: Clough-Tocher interpolation)
+MODEL_MATCH_MIN = 3000                   # radar rain pixels (a 1-in-16 subsample) needed to match the model to it; else MODEL_FALLBACK_DBZ
+MODEL_FALLBACK_DBZ = 25.0                # RAP's composite reflectivity at or above this drew the radar's rain area on 2026-10-14
+FILL_NOTE = "Beyond radar range: NOAA RAP model estimate"
 
 # The Weather Channel app's radar key, light → heavy, sampled across each bar of its key (screenshots, 2026-10-14)
 TWC_RAIN = ["#65ea67", "#5ce15d", "#4dd152", "#41c44b", "#31b340", "#22a638", "#13972a", "#128322", "#0f6f16", "#005c04", "#084206",
@@ -303,10 +335,229 @@ def ec_sample(classes: np.ndarray, lats: np.ndarray, lons: np.ndarray) -> tuple[
     return bilinear(dbz, gi, gj), inside.astype(np.float32)
 
 
+def ec_cover_sample(covered: np.ndarray, lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
+    """Environment Canada's coverage (1 = a radar reaches) at every output pixel; 0 outside EC_BBOX."""
+    w, s_, e, n = EC_BBOX
+    gi = np.clip((n - lats) / EC_RES - 0.5, 0, covered.shape[0] - 1.001)
+    gj = np.clip((lons - w) / EC_RES - 0.5, 0, covered.shape[1] - 1.001)
+    inside = ((lats >= s_) & (lats <= n))[:, None] & ((lons >= w) & (lons <= e))[None, :]
+    return bilinear(covered.astype(np.float32), gi, gj) * inside
+
+
 def ec_weight(lons: np.ndarray) -> np.ndarray:
     """MRMS's share by longitude: 1 west of the seam, 0 east of it, linear across."""
     a, b = EC_SEAM
     return np.clip((b - lons) / (b - a), 0, 1).astype(np.float32)[None, :]
+
+
+def ec_cover_fetch(session, slot: datetime) -> np.ndarray | None:
+    """Environment Canada's radar coverage for one slot on EC_BBOX at EC_RES (rows north → south): True where a radar reaches.
+    The service paints the INVERSE (where no radar reaches), so covered = transparent. None when the service has nothing."""
+    EC_DIR.mkdir(parents=True, exist_ok=True)
+    path = EC_DIR / f"{slot:%Y%m%dT%H%M}Z.cover.npz"
+    if path.exists():
+        try:
+            with np.load(path) as z: return z["covered"]
+        except (OSError, ValueError, KeyError):
+            pass
+    w, s_, e, n = EC_BBOX
+    width, height = int(round((e - w) / EC_RES)), int(round((n - s_) / EC_RES))
+    params = {"service": "WMS", "version": "1.3.0", "request": "GetMap", "layers": EC_COVER_LAYER, "styles": EC_COVER_STYLE, "crs": "EPSG:4326",
+              "bbox": f"{s_},{w},{n},{e}", "width": width, "height": height, "format": "image/png", "transparent": "true",
+              "time": slot.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    r = session.get(EC_WMS, params=params, timeout=120)
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+        return None
+    covered = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGBA"))[..., 3] == 0
+    tmp = path.with_suffix(".tmp.npz"); np.savez_compressed(tmp, covered=covered); tmp.replace(path)
+    return covered
+
+
+def ec_cover_for(session, t: datetime, memo: dict) -> np.ndarray | None:
+    """The coverage at the newest slot at or before the frame's time within EC_MAX_LAG_MIN, remembered per pass."""
+    slot = ec_slot(t)
+    for back in range(0, EC_MAX_LAG_MIN // EC_STEP_MIN + 1):
+        at = slot - timedelta(minutes=back * EC_STEP_MIN)
+        if at not in memo:
+            try:
+                memo[at] = ec_cover_fetch(session, at)
+            except Exception as ex:
+                print(f"{datetime.now():%H:%M:%S} radar: Environment Canada coverage {at:%H:%M} unavailable ({ex})", flush=True)
+                memo[at] = None
+        if memo[at] is not None:
+            return memo[at]
+    return None
+
+
+def model_grid() -> tuple[np.ndarray, np.ndarray]:
+    """The model grid's latitudes (south → north) and longitudes over BBOX."""
+    w, s_, e, n = BBOX
+    return np.arange(s_, n + MODEL_RES / 2, MODEL_RES), np.arange(w, e + MODEL_RES / 2, MODEL_RES)
+
+
+def to_model_grid(lat: np.ndarray, lon: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Scattered model points → the MODEL_RES grid, a smooth (C1) surface between them, so no 13 or 32 km blocks and no
+    triangle facets; clipped to the points' own range (the cubic can overshoot a sharp edge); NaN outside their hull."""
+    glat, glon = model_grid()
+    ok = np.isfinite(values)
+    k = np.cos(np.radians(45.0))                                       # one longitude scale for the whole box: within 1% of true here
+    v = values[ok].astype(np.float32)
+    f = CloughTocher2DInterpolator(np.c_[lon[ok] * k, lat[ok]], v)
+    LA, LO = np.meshgrid(glat, glon, indexing="ij")
+    return np.clip(f(LO * k, LA), v.min(), v.max()).astype(np.float32)
+
+
+def rap_candidates(valid: datetime) -> list[tuple[datetime, int]]:
+    """(cycle, forecast hour) pairs valid at `valid`, the shortest forecast first (the analysis when it is out)."""
+    return [(valid - timedelta(hours=fh), fh) for fh in range(0, MODEL_MAX_FH + 1)]
+
+
+def rap_refc(session, cycle: datetime, fh: int, grid: str) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """RAP's composite reflectivity (dBZ) as points (lat, lon, value) inside BBOX; None when that file is not out yet."""
+    base = f"{RAP_BASE}/rap.{cycle:%Y%m%d}/rap.t{cycle:%H}z.{grid}f{fh:02d}.grib2"
+    r = session.get(base + ".idx", timeout=30)
+    if r.status_code != 200:
+        return None
+    lines = r.text.strip().splitlines()
+    i = next((k for k, l in enumerate(lines) if ":REFC:entire atmosphere:" in l), None)
+    if i is None:
+        return None
+    start = int(lines[i].split(":")[1]); end = int(lines[i + 1].split(":")[1]) - 1 if i + 1 < len(lines) else None
+    g = session.get(base, headers={"Range": f"bytes={start}-" if end is None else f"bytes={start}-{end}"}, timeout=120)
+    if g.status_code not in (200, 206):
+        return None
+    w, s_, e, n = BBOX
+    m = decode_hrrr_messages(g.content, BBox(south=s_, north=n, west=w, east=e), pad=0.6)
+    if not m:
+        return None
+    v = np.asarray(m[0]["values"], float)
+    return np.asarray(m[0]["lat"], float), np.asarray(m[0]["lon"], float), v
+
+
+def model_hour(session, valid: datetime) -> np.ndarray | None:
+    """The model's dBZ for one valid hour on the MODEL_RES grid: the 13 km grid where it reaches, the 32 km grid beyond. Cached in
+    MODEL_DIR (a later pass replaces a forecast with the analysis once that is out)."""
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    path = MODEL_DIR / f"{valid:%Y%m%dT%H}Z.npz"
+    cached = None
+    if path.exists():
+        try:
+            with np.load(path) as z:
+                cached = (int(z["fh"]), z["dbz"]) if int(z["rev"]) == MODEL_CACHE_REV else None
+        except (OSError, ValueError, KeyError):
+            cached = None
+    for cycle, fh in rap_candidates(valid):
+        if cached is not None and cached[0] <= fh:
+            return cached[1]
+        parts = []
+        try:
+            for grid in RAP_GRIDS:
+                pts = rap_refc(session, cycle, fh, grid)
+                if pts is None: break
+                parts.append(to_model_grid(*pts))
+        except Exception as ex:                                          # a bad read: try the next candidate
+            print(f"{datetime.now():%H:%M:%S} radar: RAP {cycle:%Y%m%d%H}f{fh:02d} unavailable ({ex})", flush=True)
+            continue
+        if len(parts) != len(RAP_GRIDS):
+            continue
+        dbz = blend_grids(parts[0], parts[1])
+        tmp = path.with_suffix(".tmp.npz"); np.savez_compressed(tmp, dbz=dbz, fh=np.array(fh), rev=np.array(MODEL_CACHE_REV), cycle=np.array(f"{cycle:%Y%m%d%H}")); tmp.replace(path)
+        return dbz
+    return cached[1] if cached is not None else None
+
+
+def blend_grids(fine: np.ndarray, coarse: np.ndarray) -> np.ndarray:
+    """The 13 km grid where it reaches, the 32 km grid beyond, handed over across the outer MODEL_BLEND_KM of the 13 km grid (a hard
+    switch drew its slanted edge as a line, and the smooth interpolation dips right at a grid's edge)."""
+    ok = np.isfinite(fine)
+    coarse = np.nan_to_num(coarse, nan=-10.0)
+    if not ok.any():
+        return coarse.astype(np.float32)
+    cell_km = MODEL_RES * 111.32 * math.cos(math.radians(43.5))
+    x = np.clip(distance_transform_edt(ok) * cell_km / MODEL_BLEND_KM, 0, 1) if not ok.all() else np.ones(ok.shape)
+    w = (x * x * (3 - 2 * x)).astype(np.float32)
+    return np.where(ok, w * np.nan_to_num(fine, nan=-10.0) + (1 - w) * coarse, coarse).astype(np.float32)
+
+
+def model_for(session, t: datetime, memo: dict) -> np.ndarray | None:
+    """The model at the frame's time: the valid hours either side, blended linearly (either alone when the other is missing)."""
+    h0 = t.replace(minute=0, second=0, microsecond=0); h1 = h0 + timedelta(hours=1)
+    for h in (h0, h1):
+        if h not in memo:
+            try:
+                memo[h] = model_hour(session, h)
+            except Exception as ex:
+                print(f"{datetime.now():%H:%M:%S} radar: RAP {h:%H}Z unavailable ({ex})", flush=True)
+                memo[h] = None
+    a, b = memo[h0], memo[h1]
+    if a is None or b is None:
+        return a if b is None else b
+    f = (t - h0).total_seconds() / 3600
+    return ((1 - f) * a + f * b).astype(np.float32)
+
+
+def match_to_radar(dm: np.ndarray, dr: np.ndarray, covered: np.ndarray) -> np.ndarray:
+    """Probability matching: where the radar covers (covered), take the radar's rain fraction and its distribution of rain values;
+    cut the model to the same rain fraction there and map its values onto the radar's, quantile for quantile. Applied
+    everywhere (it is the model's bias that is corrected). With too little radar rain to match, a fixed threshold instead."""
+    sub = (slice(None, None, 4), slice(None, None, 4))
+    m, r = dm[sub], dr[sub]
+    sel = covered[sub] & np.isfinite(m)
+    mv, rv = m[sel], r[sel]
+    rain = rv >= MIN_DBZ
+    out = np.full(dm.shape, -10.0, np.float32)
+    ok = np.isfinite(dm)
+    if rain.sum() < MODEL_MATCH_MIN or mv.size == 0:
+        keep = ok & (dm >= MODEL_FALLBACK_DBZ)
+        out[keep] = dm[keep]
+        return out
+    frac = rain.mean()
+    thr = float(np.quantile(mv, 1 - frac))
+    qs = np.linspace(0, 1, 101)
+    mq = np.quantile(mv[mv >= thr], qs) if (mv >= thr).any() else np.array([thr, thr + 1])
+    rq = np.quantile(rv[rain], qs)
+    mq = np.maximum.accumulate(mq + np.arange(mq.size) * 1e-4)          # strictly increasing for interp
+    keep = ok & (dm >= thr)
+    out[keep] = np.interp(dm[keep], mq, rq).astype(np.float32)
+    return out
+
+
+def coverage_weight(cover: np.ndarray, px_km: float) -> np.ndarray:
+    """The radar's share (0..1) from a 0/1 coverage mask: 0 at and beyond the edge of coverage, rising smoothly to 1 at
+    COVER_RAMP_KM inside it, so the hand-off happens where the radar's own beam is thinning out and the model draws in full
+    wherever no radar reaches. Small uncovered patches enclosed by coverage are filled first (a ramp around each would open a
+    model hole in the radar picture). Computed at a quarter resolution and brought back up linearly."""
+    q = 4
+    small = cover[::q, ::q].copy()
+    lab, n = label(~small)
+    if n:
+        edge = np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])
+        sizes = np.bincount(lab.ravel(), minlength=n + 1) * (q * px_km) ** 2
+        fill = sizes < COVER_HOLE_KM2; fill[0] = False; fill[edge] = False
+        small |= fill[lab]
+    if small.all():                                                      # covered everywhere (no edge to measure from)
+        return np.ones(cover.shape, np.float32)
+    km = distance_transform_edt(small) * q * px_km
+    x = np.clip(km / COVER_RAMP_KM, 0, 1).astype(np.float32)
+    big = zoom(x * x * (3 - 2 * x), q, order=1)                        # smoothstep: no kink where the ramp starts or ends
+    out = np.ones(cover.shape, np.float32)
+    h, w = min(big.shape[0], cover.shape[0]), min(big.shape[1], cover.shape[1])
+    out[:h, :w] = big[:h, :w]
+    if h < cover.shape[0]: out[h:, :] = out[h - 1:h, :]
+    if w < cover.shape[1]: out[:, w:] = out[:, w - 1:w]
+    return np.clip(out, 0, 1)
+
+
+def soften(x: np.ndarray, sigma_px: float) -> np.ndarray:
+    """A gaussian of `sigma_px` output pixels, computed at a quarter resolution and brought back up linearly (for weights)."""
+    q = 4
+    big = zoom(gaussian_filter(x[::q, ::q].astype(np.float32), sigma_px / q, mode="nearest"), q, order=1)
+    out = np.empty(x.shape, np.float32)
+    h, w = min(big.shape[0], x.shape[0]), min(big.shape[1], x.shape[1])
+    out[:h, :w] = big[:h, :w]
+    if h < x.shape[0]: out[h:, :] = out[h - 1:h, :]
+    if w < x.shape[1]: out[:, w:] = out[:, w - 1:w]
+    return out
 
 
 BLUR = np.array([1, 4, 6, 4, 1], np.float32) / 16     # a binomial kernel, about one cell of smoothing each way
@@ -320,7 +571,8 @@ def blur(x: np.ndarray) -> np.ndarray:
     return sum(BLUR[i] * p[i:i + x.shape[0], :] for i in range(5))
 
 
-def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | None = None, ec: np.ndarray | None = None) -> Image.Image:
+def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | None = None, ec: np.ndarray | None = None,
+           model: np.ndarray | None = None, ec_cover: np.ndarray | None = None) -> Image.Image:
     rows, cols, width, height, lats, lons = mercator_sample(meta)
     # smooth between the 1 km cells: reflectivity is blended (no echo counts as a weak -10 dBZ, so edges fade out instead of
     # darkening), then softened twice (about a cell and a half) so echo edges are curves, not 1 km stair-steps when zoomed in
@@ -334,13 +586,45 @@ def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | N
         falling = blur((f != 0).astype(np.float32)); snow = blur(np.isin(f, list(SNOW_CODES)).astype(np.float32))
     else:
         falling, snow = np.ones(d.shape, np.float32), np.zeros(d.shape, np.float32)
+    # MRMS: -999 = no radar reaches; and nothing beyond its own grid (the clipped sampling repeats the edge column east of 60 W)
+    lat0, lon0 = meta["latitudeOfFirstGridPointInDegrees"], meta["longitudeOfFirstGridPointInDegrees"] - (360 if meta["longitudeOfFirstGridPointInDegrees"] > 180 else 0)
+    in_grid = ((lats <= lat0) & (lats >= lat0 - (meta["Nj"] - 1) * meta["jDirectionIncrementInDegrees"]))[:, None] & \
+              ((lons >= lon0) & (lons <= lon0 + (meta["Ni"] - 1) * meta["iDirectionIncrementInDegrees"]))[None, :]
+    mcover = (bilinear((dbz > -900).astype(np.float32), rows, cols) > 0.5) & in_grid
     if ec is not None:
         # east of the MRMS grid: Environment Canada's composite, blended in across the seam (both see the same radars there)
         de, inside = ec_sample(ec, lats, lons)
         de = blur(blur(de))
-        wm = np.maximum(ec_weight(lons), 1 - inside)                    # MRMS wherever the composite does not reach
-        d = wm * d + (1 - wm) * de
-        falling = np.maximum(falling, 1 - wm)
+        ecover = ec_cover_sample(ec_cover, lats, lons) if ec_cover is not None else inside   # no coverage layer: assume it all
+        ec_ok = (ecover > 0.5) & (inside > 0.5)
+        # where both networks reach, the stronger echo (as radar mosaics do: each misses what its far beams overshoot, and MRMS
+        # reports "covered, no echo" east of 64 W where the Canadian radars see rain), ramped in from the composite's west edge
+        r = np.clip((lons - EC_BBOX[0]) / EC_MAX_RAMP_DEG, 0, 1)[None, :] * inside
+        took = (de > d) & (de >= MIN_DBZ)
+        d_both = d + r * (np.maximum(d, de) - d)
+        # by longitude across the seam where both reach; elsewhere whichever one does (MRMS reports "no coverage" over parts
+        # of the Gulf of St. Lawrence west of the seam that the Canadian radars cover), softened so the switch is no line
+        pref = np.broadcast_to(ec_weight(lons), d.shape)
+        wm = np.where(mcover & ~ec_ok, 1.0, np.where(ec_ok & ~mcover, 0.0, pref)).astype(np.float32)
+        wm = np.maximum(soften(wm, NETWORK_SOFT_KM / ((lons[1] - lons[0]) * 111.32 * math.cos(math.radians(43.5)))), 1 - inside)
+        d = wm * d_both + (1 - wm) * de
+        # the MRMS type product's "nothing falling" does not apply to an echo only the Canadian radars see
+        falling = np.maximum(falling, np.maximum(1 - wm, blur(took.astype(np.float32)) * r))
+        cover = mcover | ec_ok
+    else:
+        cover = mcover
+    dm = wr = None
+    if model is not None:
+        # beyond radar range: the model, matched to the radar where both overlap; it is drawn as its own layer and handed over to
+        # inside the coverage edge (wr = the radar's share), so the radar's "is anything falling" gate never cuts the model
+        glat, glon = model_grid()
+        cell_y = MODEL_RES * 111.32; cell_x = cell_y * math.cos(math.radians(43.5))
+        soft = gaussian_filter(np.nan_to_num(model, nan=-10.0), (MODEL_SMOOTH_KM / cell_y, MODEL_SMOOTH_KM / cell_x), mode="nearest")
+        dm = bilinear(soft, np.clip((lats - glat[0]) / MODEL_RES, 0, len(glat) - 1.001),
+                      np.clip((lons - glon[0]) / MODEL_RES, 0, len(glon) - 1.001))
+        dm = blur(match_to_radar(dm, d, cover))
+        px_km = (lons[1] - lons[0]) * 111.32 * math.cos(math.radians(43.5))
+        wr = coverage_weight(cover, px_km)
     if types is not None:
         # HRRR's surface type as shares: ice = freezing rain; mix = sleet, or snow and rain together; snow = either source
         t = sample_masks(types, lats, lons)
@@ -349,15 +633,26 @@ def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | N
         ice = mix = np.zeros(d.shape, np.float32)
     # one class per cell, the colder or riskier one on top: ice over mix over snow over rain
     mix = mix * (1 - ice); snow = snow * (1 - ice) * (1 - mix)
+    rgb, a = colorize(d, snow, mix, ice)
+    a = a * np.clip((falling - 0.25) / 0.5, 0, 1)
+    if dm is not None:
+        rgb_m, a_m = colorize(dm, snow, mix, ice)
+        ar, am = wr * a, (1 - wr) * a_m
+        a = ar + am
+        rgb = (ar[..., None] * rgb + am[..., None] * rgb_m) / np.maximum(a, 1e-6)[..., None]
+    img = np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8)
+    return Image.fromarray(img, "RGBA")
+
+
+def colorize(d: np.ndarray, snow: np.ndarray, mix: np.ndarray, ice: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """dBZ → colour and alpha: the rain ramp, with the snow, mix and ice ramps blended in by their shares."""
     d = np.where(d < MIN_DBZ, -99.0, d)
     rgb, a = ramp(RAIN, d)
     for share, stops in ((snow, SNOW), (mix, MIX), (ice, ICE)):
         if share.max() > 0:
             srgb, sa = ramp(stops, d)
             rgb = rgb * (1 - share[..., None]) + srgb * share[..., None]; a = a * (1 - share) + sa * share
-    a = a * np.clip((falling - 0.25) / 0.5, 0, 1)
-    img = np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8)
-    return Image.fromarray(img, "RGBA")
+    return rgb, a
 
 
 def keys_since(product: str, since: datetime) -> list[str]:
@@ -459,7 +754,7 @@ def run_once() -> int:
         except Exception as ex:                                         # ice and mix are an extra: rain and snow still draw
             print(f"{datetime.now():%H:%M:%S} radar: HRRR type unavailable ({ex}); rain and snow from the MRMS flag only", flush=True)
     new = 0
-    ec_memo: dict = {}
+    ec_memo: dict = {}; cover_memo: dict = {}; model_memo: dict = {}
     for key in dbz_keys:
         t = stamp(key)
         path = OUT / frame_name(t)
@@ -467,12 +762,14 @@ def run_once() -> int:
             continue
         dbz, meta = read_grid(key)
         ec = ec_for(SESSION, t, ec_memo)
+        ec_cover = ec_cover_for(SESSION, t, cover_memo) if ec is not None else None
+        model = model_for(SESSION, t, model_memo)
         pair = min(flag_times, key=lambda x: abs((x[0] - t).total_seconds()), default=None)
         flag = None
         if pair and abs((pair[0] - t).total_seconds()) <= PAIR_TOLERANCE_S:
             flag, _ = read_grid(pair[1])
             if flag.shape != dbz.shape: flag = None
-        img = render(dbz, flag, meta, types, ec)
+        img = render(dbz, flag, meta, types, ec, model, ec_cover)
         # a 256-colour palette with per-entry alpha: the colours are two one-parameter ramps and their blends, so it loses a mean of
         # about 2/255 per channel and cuts a frame from ~1.3 MB to ~200 KB (a 2-hour window is loaded on phones)
         img = img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -494,17 +791,28 @@ def run_once() -> int:
                 if datetime.strptime(p.name[:13], "%Y%m%dT%H%M").replace(tzinfo=timezone.utc) < since - timedelta(minutes=EC_MAX_LAG_MIN): p.unlink()
             except ValueError:
                 p.unlink()
+    if MODEL_DIR.exists():                                               # model hours outside the window go too
+        for p in MODEL_DIR.glob("*.npz"):
+            try:
+                if datetime.strptime(p.name[:11], "%Y%m%dT%H").replace(tzinfo=timezone.utc) < since - timedelta(hours=1): p.unlink()
+            except ValueError:
+                p.unlink()
     ec_slots = sorted(f"{k:%H:%M}" for k, v in ec_memo.items() if v is not None)
+    model_hours = sorted(f"{k:%H}Z" for k, v in model_memo.items() if v is not None)
     idx = OUT / "index.json"
     doc = {
         "source": "NOAA MRMS MergedReflectivityQCComposite (every radar, quality-controlled, 0.01 deg) + PrecipFlag (surface type); east of 60 W: Environment Canada radar composite (MSC GeoMet RADAR_1KM_RRAI, 1 km, every 6 min)",
-        "attribution": "Radar: NOAA MRMS · Environment and Climate Change Canada",
+        "attribution": "Radar: NOAA MRMS · Environment and Climate Change Canada · beyond radar range: NOAA RAP",
         "ec": {"layer": EC_LAYER, "seam": list(EC_SEAM), "slots_used": ec_slots, "dbz": "Marshall-Palmer from the style's rain-rate classes; type unknown beyond the HRRR domain (drawn as rain)"},
+        "fill": {"source": "NOAA RAP simulated composite reflectivity (13 km, 32 km beyond), probability-matched to the radar each frame",
+                 "where": "beyond radar coverage (MRMS -999; Environment Canada RADAR_COVERAGE_RRAI.INV), handed over across the outer %d km of coverage" % COVER_RAMP_KM,
+                 "hours_used": model_hours},
         "generated_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "bounds": list(BBOX), "projection": "rows evenly spaced in Web Mercator between the bounds",
         "min_dbz": MIN_DBZ, "history_min": HISTORY_MIN, "render_rev": RENDER_REV,
         "legend": {"order": list(RAMPS), "ramps": {k: [[round(s[0], 1), "#%02x%02x%02x" % s[1]] for s in stops] for k, stops in RAMPS.items()},
-                   "words": LEGEND_WORDS, "source": "The Weather Channel app's radar key, sampled 2026-10-14"},
+                   "words": LEGEND_WORDS, "source": "The Weather Channel app's radar key, sampled 2026-10-14",
+                   "note": FILL_NOTE if model_hours else None},
         "ptype": {"source": "ice and mix: HRRR surface categorical type (CFRZR freezing rain = ice; CICEP sleet, or snow with rain = mix); snow: MRMS PrecipFlag or HRRR CSNOW",
                   "hour": str(types["key"]) if types is not None else None, "valid": str(types["valid"]) if types is not None else None},
         "motion": "per frame, image pixels per 2-minute step (+x east, +y south), from the frame %d steps earlier; null = not measurable" % MOTION_BASE,

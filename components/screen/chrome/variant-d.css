@@ -148,6 +148,14 @@
 .nesurf-ui-d .d-col[aria-pressed=true] .d-col-name { color: #ffffff }
 .nesurf-ui-d .d-col-rate { display: block; min-height: 13px; margin-top: 2px; white-space: nowrap; text-align: center;
   font-size: 10.5px; line-height: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--c); opacity: .9 }
+/* the Snow face's columns (SnowCardBody.tsx): a bar per day in the chips' colour, its inches above it */
+.nesurf-ui-d .d-snowbar { position: absolute; left: 50%; bottom: 9%; width: 14px; margin-left: -7px; height: calc(var(--hl) * 82%); min-height: 3px; border-radius: 4px 4px 2px 2px;
+  background: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); transition: height 240ms var(--d-ease) }
+.nesurf-ui-d .d-snowbar[data-dry] { height: 3px; box-shadow: none }
+.nesurf-ui-d .d-col[aria-pressed=true] .d-snowbar { box-shadow: 0 0 0 2px #ffffff, 0 0 14px color-mix(in srgb, var(--c) 70%, transparent) }
+.nesurf-ui-d .d-snownum { position: absolute; left: 0; right: 0; bottom: calc(9% + var(--hl) * 82% + 5px); text-align: center; white-space: nowrap;
+  font-size: 12px; line-height: 13px; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.9) }
+.nesurf-ui-d .d-snowcol .d-col-rate { overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: .02em; text-transform: none; font-weight: 700 }
 /* baseline under the chart */
 .nesurf-ui-d .d-rule { position: absolute; top: calc(16px + var(--d-track) + 3px); left: 8px; right: 8px; height: 2px; border-radius: 1px; pointer-events: none; background: rgba(255,255,255,.08) }
 
@@ -237,3 +245,17 @@
 @media (prefers-reduced-motion: reduce) {
   .nesurf-ui-d, .nesurf-ui-d *, .nesurf-ui-d *::before { transition: none !important; animation: none !important }
 }
+
+/* the Snow face's week on a phone (SnowWeekList in the week sheet): a row per day, bar, inches, the mountain */
+.nesurf-snowweek { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px }
+.nesurf-snowweek-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 50px minmax(0, 1.15fr); align-items: center; gap: 10px;
+  min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: #dbe7ee;
+  font: 600 12px 'Barlow', system-ui, sans-serif; text-align: left; cursor: pointer }
+.nesurf-snowweek-row[aria-pressed=true] { background: rgba(255,255,255,.075) }
+.nesurf-snowweek-row:focus-visible { outline: 2px solid #91edff; outline-offset: -2px }
+.nesurf-snowweek-day { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #f2f7fa }
+.nesurf-snowweek-track { height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden }
+.nesurf-snowweek-bar { display: block; height: 100%; width: calc(var(--w) * 100%); border-radius: 4px; background: var(--c) }
+.nesurf-snowweek-num { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; color: var(--c) }
+.nesurf-snowweek-row[data-dry] .nesurf-snowweek-num { color: #5f7380; font-weight: 600 }
+.nesurf-snowweek-where { font-size: 11.5px; color: #9fb3bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

@@ -13,7 +13,11 @@ export interface RadarFrame {
   motion: [number, number] | null;
 }
 /** the colour key: one ramp of [dBZ, hex] stops per precipitation type, in the order the key shows them, with its word */
-export interface RadarLegend { order: string[]; ramps: Record<string, Array<[number, string]>>; words: Record<string, string> }
+export interface RadarLegend {
+  order: string[]; ramps: Record<string, Array<[number, string]>>; words: Record<string, string>;
+  /** where the picture is not radar: "Beyond radar range: NOAA RAP model estimate" (the worker fills past every radar's reach) */
+  note?: string | null;
+}
 export interface Radar {
   frames: RadarFrame[];
   bounds: [number, number, number, number];
@@ -29,7 +33,8 @@ export const RADAR_STALE_MIN = 30;
 function readLegend(l: unknown): RadarLegend {
   const o = (l ?? {}) as Record<string, unknown>;
   if (o.ramps && typeof o.ramps === "object" && Array.isArray(o.order)) {
-    return { order: (o.order as unknown[]).map(String), ramps: o.ramps as RadarLegend["ramps"], words: (o.words ?? {}) as Record<string, string> };
+    return { order: (o.order as unknown[]).map(String), ramps: o.ramps as RadarLegend["ramps"], words: (o.words ?? {}) as Record<string, string>,
+      note: typeof o.note === "string" ? o.note : null };
   }
   const ramps: RadarLegend["ramps"] = {};
   const order: string[] = [];

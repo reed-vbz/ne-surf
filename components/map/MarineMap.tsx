@@ -33,6 +33,7 @@ import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
 import { fadeOpacities, shiftBounds, RADAR_FRAME_MS, RADAR_HOLD_FRAMES, RADAR_OPACITY } from "@/lib/radarMotion";
 import { faceLayers, forecastStepMs, roundHour, HOUR_MS, SWELL_PLAY_MS, type Face } from "@/lib/faces";
+import { snowSummary, type SnowSummary } from "@/lib/snowSummary";
 import type { PickingInfo } from "@deck.gl/core";
 import { buildSnowChips, placePoiChips, snowChipCharacterSet, snowChipLayer, snowDryLine, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type MapMark, type SnowChip, type SnowChipStyle } from "./snowChips";
 import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
@@ -42,6 +43,7 @@ import { useMountainCams } from "@/lib/useMountainCams";
 import { groupMountainCams, isMountainGroup, mountainIdOf, MOUNTAIN_CAM_ZOOM, MOUNTAIN_GROUP_PREFIX } from "@/lib/mountainCams";
 import MountainPanel, { MountainPeek } from "./MountainPanel";
 import BeachPanel, { BeachPeek, type BeachPlace } from "./BeachPanel";
+import { OPEN_MOUNTAIN_EVENT } from "@/components/screen/SpotList";
 import { useMountainSnow } from "@/components/mountains/useMountainSnow";
 import { groupCams, groupPlays, type CamGroup, type Webcam } from "@/lib/webcams";
 import { stormColor, useStorms, type StormCell } from "@/lib/useStorms";
@@ -102,6 +104,8 @@ interface Props {
   onPlace?: { close: () => void; open: () => void; hours: () => void; charts: () => void; pickDay: (key: string) => void };
   /** a break's camera mark (on the map, in the top card, or ?cams=1): the sheet opens on that camera without moving the map */
   onOpenPlace?: (id: string, camId: string | null) => void;
+  /** the snow headline for the top card (lib/snowSummary.ts) while snow is on and its run is in; null otherwise */
+  onSnowSummary?: (s: SnowSummary | null) => void;
 }
 type Rect = [number, number, number, number];
 /** One webcam marker: a beach, or below zoom 9 the beaches that sit closer than CAM_CLUSTER_PX on screen, led by one of them. */
@@ -298,7 +302,7 @@ const pingProps = (t: number) => ({
 /** Per-train tint by period class: wind sea white, mid-period cyan, long-period groundswell blue (mixed 40 % into the Hs colour). */
 const trainTint = (tp: number): [number, number, number, number] => tp < 7 ? [0.96, 0.98, 1.0, 0.4] : tp < 11 ? [0.2, 0.9, 1.0, 0.35] : [0.45, 0.6, 1.0, 0.45];
 
-export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null, place=null, onPlace, onOpenPlace }: Props) {
+export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null, place=null, onPlace, onOpenPlace, onSnowSummary }: Props) {
   const { chart } = useSwellChart(forecastBase, forecastTime, forecastCycle);
   const swan = useSwanPreview();
   // Crest phase source: "local" = per-cell plane waves blended as phasors (raw NOAA dp/tp/hs, no refraction);
@@ -567,6 +571,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // (over the curated headline set: that is what the overview chips show, and "first snow at Mont du Lac à Foin" helps no one)
   const curatedMountains = useMemo(() => mountains?.filter((m) => m.curated) ?? null, [mountains]);
   const snowDry = useMemo(() => (snowOn && snowPoints && curatedMountains && snowTime !== null && snowView.show === "new" ? snowDryLine(snowPoints, curatedMountains, snowTime) : null), [snowOn, snowPoints, curatedMountains, snowTime, snowView.show]);
+  // the Snow face's card headline (the same points and the same curated set as the chips), sent up to the page
+  const snowSum = useMemo(() => (snowOn && snowPoints && curatedMountains ? snowSummary(snowPoints, curatedMountains, clockNow) : null), [snowOn, snowPoints, curatedMountains, clockNow]);
+  const onSnowSummaryRef = useRef(onSnowSummary);
+  useEffect(() => { onSnowSummaryRef.current = onSnowSummary; });
+  useEffect(() => { onSnowSummaryRef.current?.(snowSum); }, [snowSum]);
 
   const chipRef = useRef<SnowChip[]>([]);
   // Swell, Snow, Radar and Depth are independent switches (Reed, 2026-10-13): any of them on or off together
@@ -626,6 +635,20 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const on = () => setMtnsOpen((o) => !o);
     window.addEventListener("nesurf-open-mountains", on);
     return () => window.removeEventListener("nesurf-open-mountains", on);
+  }, []);
+  // a mountain picked from the Places search (SpotList OPEN_MOUNTAIN_EVENT): fly there and open its peek, on any face
+  const flyToMountainRef = useRef<(mt: Mountain) => void>(() => {});
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id; if (!id) return;
+      loadMountains().then((ms) => {
+        const mt = ms.find((x) => x.id === id); if (!mt) return;
+        setMountains((cur) => cur ?? ms); setMtnsOpen(false); onPlaceRef.current?.close();
+        flyToMountainRef.current(mt); setMtnSel({ id, stage: "peek", cam: null });
+      }).catch(() => { /* the catalogue did not load: nothing to fly to */ });
+    };
+    window.addEventListener(OPEN_MOUNTAIN_EVENT, on);
+    return () => window.removeEventListener(OPEN_MOUNTAIN_EVENT, on);
   }, []);
   // the peek card's host: a MapLibre marker (mounted below) carries it above the mountain's point, so it follows the map
   const [peekHost] = useState<HTMLDivElement | null>(() => {
@@ -972,6 +995,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     m.fitBounds(mountainBounds(mt), { maxZoom: 11, padding: { top: headerTop() + 40, bottom: 130, left: 40, right: 40 }, duration: reduced ? 0 : 700 });
   }, []);
+  useEffect(() => { flyToMountainRef.current = flyToMountain; }, [flyToMountain]);
   // a chip tap: the mountain's peek card (a second tap on the same chip closes it)
   const pickMountain = useCallback((mt: Mountain) => { setMtnSel((cur) => (cur?.id === mt.id && cur.stage === "peek" ? null : { id: mt.id, stage: "peek", cam: null })); }, []);
   // the peek card rides a marker above the mountain's summit; a new mountain moves it, closing removes it. It flips below the
@@ -1486,7 +1510,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       onScrub={scrubWx} onPlay={playWx} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
     {!snowOn && radarOn && radar && radar.frames.length > 0 && !radarLive
       && <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>Radar paused</b><span>newest scan is {Math.round(radar.ageMin)} min old</span></div></div>}
-    {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
+    {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} beaches={spots} onBeach={(id) => { setMtnsOpen(false); onSelect(id); }} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
     {peekHost && mtnSel?.stage === "peek" && mtnSelM && createPortal(<MountainPeek key={mtnSelM.id} mountain={mtnSelM} group={mtnSelGroup} snow={mtnSnow} flip={!narrow && peekFlip} sheet={narrow} lift={narrow ? (snowOn && snowIndex ? "snow" : "bar") : false}
       onOpen={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c?.id ?? null })} onClose={closeMtn} />, narrow ? document.body : peekHost)}
     {mtnSel?.stage === "panel" && mtnSelM && createPortal(<MountainPanel mountain={mtnSelM} group={mtnSelGroup} groups={mountainGroups} cam={mtnSelCam} snow={mtnSnow}

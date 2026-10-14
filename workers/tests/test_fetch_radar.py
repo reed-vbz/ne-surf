@@ -184,3 +184,124 @@ def test_render_fills_beyond_the_mrms_grid_from_environment_canada(monkeypatch):
     classes[:] = fr.EC_NONE
     dry = np.asarray(fr.render(dbz, flag, meta, None, classes))[:, :, 3][a.shape[0] // 2]
     assert dry[col(-58.0)] == 0 and dry[col(-61.0)] > 200                                # a dry composite paints nothing east
+
+
+def test_rap_candidates_prefer_the_analysis_then_the_shortest_forecast():
+    v = datetime(2026, 10, 14, 22, tzinfo=timezone.utc)
+    c = fr.rap_candidates(v)
+    assert c[0] == (v, 0) and c[1] == (v - timedelta(hours=1), 1)
+    assert all(cy + timedelta(hours=fh) == v for cy, fh in c) and len(c) == fr.MODEL_MAX_FH + 1
+
+
+def test_model_points_interpolate_onto_the_grid_exactly_for_a_linear_field(monkeypatch):
+    monkeypatch.setattr(fr, "BBOX", (-70.0, 40.0, -69.0, 41.0))
+    lat = np.array([39.5, 39.5, 41.5, 41.5]); lon = np.array([-70.5, -68.5, -70.5, -68.5])
+    vals = np.array([0.0, 40.0, 0.0, 40.0])                              # rises west → east only
+    g = fr.to_model_grid(lat, lon, vals)
+    glat, glon = fr.model_grid()
+    assert g.shape == (len(glat), len(glon)) and np.isfinite(g).all()
+    mid = g[len(glat) // 2]
+    assert np.all(np.diff(mid) > 0) and abs(mid[0] - 20 * (glon[0] + 70.5)) < 0.5   # a linear field stays linear, no steps
+
+
+def test_match_to_radar_cuts_the_model_to_the_radars_rain_area_and_values(monkeypatch):
+    monkeypatch.setattr(fr, "MODEL_MATCH_MIN", 100)                     # a small test field: the real frame samples ~400k cells
+    rng = np.random.default_rng(1)
+    h, w = 400, 400
+    covered = np.zeros((h, w), bool); covered[:, : w // 2] = True
+    dr = np.full((h, w), -10.0, np.float32)
+    dr[: h // 10, : w // 2] = rng.uniform(20, 40, (h // 10, w // 2))     # the radar: 10% of its area raining, 20-40 dBZ
+    dm = np.full((h, w), 5.0, np.float32)
+    dm[: 3 * h // 10, :] = rng.uniform(30, 55, (3 * h // 10, w))         # the model: 30% of the area, too strong
+    out = fr.match_to_radar(dm, dr, covered)
+    frac = (out[:, : w // 2] >= fr.MIN_DBZ).mean()
+    assert abs(frac - 0.10) < 0.02                                       # the radar's rain fraction, not the model's 30%
+    lit = out[out >= fr.MIN_DBZ]
+    assert lit.min() >= 19.5 and lit.max() <= 40.5                       # mapped onto the radar's own values
+    assert (out[:, w // 2:] >= fr.MIN_DBZ).mean() > 0.05                 # and applied beyond radar range too
+
+
+def test_match_to_radar_falls_back_to_a_threshold_when_the_radar_is_dry():
+    covered = np.ones((200, 200), bool)
+    dm = np.full((200, 200), 20.0, np.float32); dm[:50] = 35.0
+    out = fr.match_to_radar(dm, np.full((200, 200), -10.0, np.float32), covered)
+    assert (out[:50] == 35.0).all() and (out[50:] == -10.0).all()
+
+
+def test_render_fills_beyond_radar_coverage_without_a_seam(monkeypatch):
+    # MRMS covers the west half (dry); no radar reaches the east half; the model has steady rain everywhere
+    monkeypatch.setattr(fr, "BBOX", (-71.0, 43.0, -69.0, 44.0))
+    meta, ni, nj = _meta(*fr.BBOX)
+    dbz = np.full((nj, ni), -99.0, dtype=np.float32); dbz[:, ni // 2:] = -999.0
+    flag = np.zeros((nj, ni), dtype=np.int16); flag[:, ni // 2:] = -3
+    glat, glon = fr.model_grid()
+    model = np.full((len(glat), len(glon)), 35.0, np.float32)
+    a = np.asarray(fr.render(dbz, flag, meta, None, None, model))[:, :, 3]
+    row = a[a.shape[0] // 2]; w = row.size
+    assert row[int(w * 0.9)] > 200                                       # beyond coverage: the model's rain
+    assert row[int(w * 0.1)] == 0                                        # deep inside coverage: the radar's dry
+    edge = row[int(w * 0.3): int(w * 0.7)].astype(int)
+    assert np.abs(np.diff(edge)).max() < 40                              # a gradual hand-over, never a cut
+    assert np.asarray(fr.render(dbz, flag, meta))[:, :, 3][a.shape[0] // 2, int(w * 0.9)] == 0   # no model: as before
+
+
+def test_coverage_weight_hands_over_inside_coverage():
+    cover = np.zeros((64, 400), bool); cover[:, :200] = True             # 1 km pixels: covered to x = 200, open water beyond
+    row = fr.coverage_weight(cover, 1.0)[32]
+    assert row[0] > 0.99 and row[100] > 0.99                             # deeper than COVER_RAMP_KM: all radar
+    assert np.all(row[200:] < 0.01)                                      # at and beyond the edge: all model, no half-dry ring
+    assert 0.05 < row[200 - fr.COVER_RAMP_KM // 2] < 0.95                # the hand-off happens inside coverage
+    assert np.all(np.diff(row) <= 1e-6)
+
+
+def test_coverage_weight_fills_small_holes_only():
+    cover = np.ones((200, 200), bool); cover[96:104, 96:104] = False      # a 64 km2 gap inside coverage: counts as covered
+    assert fr.coverage_weight(cover, 1.0).min() > 0.99
+    cover[:, 150:] = False                                               # open water reaching the frame edge stays uncovered
+    w = fr.coverage_weight(cover, 1.0)
+    assert w[100, 190] < 0.01 and w[100, 20] > 0.99
+
+
+def test_blend_grids_hands_the_fine_grid_over_without_a_dip():
+    fine = np.full((60, 400), 30.0, np.float32); fine[:, 200:] = np.nan  # the 13 km grid reaches the west half
+    coarse = np.full((60, 400), 20.0, np.float32)
+    row = fr.blend_grids(fine, coarse)[30]
+    assert row[0] == 30.0 and np.all(row[200:] == 20.0)                 # deep inside: the fine grid; beyond it: the coarse
+    assert row.min() >= 20.0 and np.all(np.diff(row) <= 1e-4)           # a smooth hand-over, never a dry line at the edge
+    assert 20.5 < row[200 - int(fr.MODEL_BLEND_KM / (fr.MODEL_RES * 111.32 * np.cos(np.radians(43.5))) / 2)] < 29.5
+
+
+def test_render_uses_environment_canada_where_mrms_reports_no_coverage(monkeypatch):
+    # west of the seam MRMS says no radar reaches (-999) but the Canadian radars do: their rain draws, not a hole or the model
+    monkeypatch.setattr(fr, "BBOX", (-62.0, 44.0, -57.0, 45.0))
+    monkeypatch.setattr(fr, "EC_BBOX", (-63.0, 43.0, -56.0, 46.0))
+    meta, ni, nj = _meta(-62.0, 44.0, -60.5, 45.0)
+    dbz = np.full((nj, ni), -999.0, dtype=np.float32); flag = np.full((nj, ni), -3, dtype=np.int16)
+    ew, es, ee, en = fr.EC_BBOX
+    shape = (int(round((en - es) / fr.EC_RES)), int(round((ee - ew) / fr.EC_RES)))
+    classes = np.full(shape, 5, np.uint8); covered = np.ones(shape, bool)
+    a = np.asarray(fr.render(dbz, flag, meta, None, classes, None, covered))[:, :, 3]
+    w = a.shape[1]; col = lambda lon: int((lon + 62.0) / 5.0 * w)
+    row = a[a.shape[0] // 2]
+    assert row[col(-61.5)] > 200 and row[col(-58.0)] > 200                # both sides of the seam: the Canadian composite
+    east = int(round((-59.0 - ew) / fr.EC_RES))
+    covered[:, east:] = False; classes[:, east:] = fr.EC_NONE             # east of 59 W no radar reaches at all (and none sees rain)
+    a = np.asarray(fr.render(np.full((nj, ni), 30.0, np.float32), np.ones((nj, ni), np.int16), meta, None, classes, None, covered))[:, :, 3]
+    assert a[:, col(-58.0)].max() == 0                                   # the MRMS edge column is never smeared east of its grid
+
+
+def test_render_takes_the_stronger_echo_where_both_networks_reach(monkeypatch):
+    # MRMS covers to 60 W but sees nothing; the Canadian radars see rain over the same water: the rain draws (a mosaic's maximum)
+    monkeypatch.setattr(fr, "BBOX", (-63.0, 44.0, -58.0, 45.0))
+    monkeypatch.setattr(fr, "EC_BBOX", (-64.0, 43.0, -56.0, 46.0))
+    meta, ni, nj = _meta(-63.0, 44.0, -60.5, 45.0)
+    dbz = np.full((nj, ni), -99.0, dtype=np.float32); flag = np.zeros((nj, ni), dtype=np.int16)   # covered, no echo, nothing falling
+    ew, es, ee, en = fr.EC_BBOX
+    shape = (int(round((en - es) / fr.EC_RES)), int(round((ee - ew) / fr.EC_RES)))
+    classes = np.full(shape, 5, np.uint8)
+    a = np.asarray(fr.render(dbz, flag, meta, None, classes, None, np.ones(shape, bool)))[:, :, 3]
+    w = a.shape[1]; col = lambda lon: int((lon + 63.0) / 5.0 * w)
+    row = a[a.shape[0] // 2]
+    assert row[col(-61.0)] > 200 and row[col(-59.0)] > 200               # west of the seam too, not a dry notch
+    classes[:] = fr.EC_NONE
+    assert np.asarray(fr.render(dbz, flag, meta, None, classes, None, np.ones(shape, bool)))[:, :, 3].max() == 0   # both dry: dry

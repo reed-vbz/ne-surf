@@ -36,6 +36,7 @@ import { useForecastData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 import type { BeachPlace } from "@/components/map/BeachPanel";
+import { nyDayKey, type SnowSummary } from "@/lib/snowSummary";
 
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
 const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
@@ -88,6 +89,7 @@ function PageInner() {
   // the app's face (lib/faces.ts; "C · Three faces, one map", Reed 2026-10-14): Surf, Snow or Weather from ?face= (or the old
   // ?snow=1). The map applies each face's starting layers; everything else (camera, places, the clock) is shared.
   const [face, setFace] = useState<Face>(() => faceFromSearch(params));
+  const [snowSum, setSnowSum] = useState<SnowSummary | null>(null);   // the map sends it while snow is on (MarineMap onSnowSummary)
   // the drawer: one surface, three tabs (24-Hour, 7-Day, Charts). "Spot forecast" opens the last forecast tab, "Charts" the charts.
   const [drawerPref, setDrawerPref] = useState<boolean | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("hourly");
@@ -456,11 +458,11 @@ function PageInner() {
 
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
-      <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
+      <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
         forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
+        map={<MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (

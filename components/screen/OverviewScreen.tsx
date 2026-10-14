@@ -5,10 +5,12 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import TopWidget from "./chrome/VariantD";
 import WeekSheet from "./WeekSheet";
+import { OPEN_MOUNTAIN_EVENT } from "./SpotList";
 import FirstRun, { dismissFirstRun } from "./FirstRun";
 import { usePhone } from "@/lib/useMedia";
 import { TIER, TIER_WORD, WIND_ALIGN, type Tier } from "@/lib/colors";
 import type { Face } from "@/lib/faces";
+import { SnowWeekList, type SnowCard } from "./chrome/SnowCardBody";
 import Glyph from "@/components/ui/Glyph";
 
 export interface ScreenModel {
@@ -69,10 +71,11 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, toast = null, hints = false }: {
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
   /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
   /** a place sheet (a break's or a mountain's) is open: on a phone it takes the bottom of the screen, so the other sheets close */ placeOpen?: boolean;
+  /** the Snow face's card headline (SnowCardBody.tsx), when the snow run is in */ snowCard?: SnowCard | null;
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
   /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
@@ -96,6 +99,13 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     if (!phone) { try { localStorage.setItem("ne-surf-spots", next ? "open" : "closed"); } catch { /* per-viewer convenience only */ } }
     setSpotsOpen(next);
   };
+  // a mountain picked from the Places search opens its peek on the map (not a sheet): on a phone the Places sheet steps aside
+  useEffect(() => {
+    if (!phone) return;
+    const close = () => setSpotsOpen(false);
+    window.addEventListener(OPEN_MOUNTAIN_EVENT, close);
+    return () => window.removeEventListener(OPEN_MOUNTAIN_EVENT, close);
+  }, [phone]);
   // one surface at a time on a phone: the drawer, the week sheet and the spot sheet share the bottom of the screen
   const drawerUp = phone && (forecastOpen || chartsOpen || placeOpen);
   const [prevDrawerUp, setPrevDrawerUp] = useState(drawerUp);
@@ -124,10 +134,12 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
 
       {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
       <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
-        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} />
+        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />
 
       {/* THE WEEK ON A PHONE: a bottom sheet under the compact card */}
-      {phone && timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>}
+      {phone && (face === "snow" && snowCard
+        ? <WeekSheet open={weekOpen} title="New snow this week" onClose={() => setWeekOpen(false)}><SnowWeekList snow={snowCard} /></WeekSheet>
+        : timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>)}
 
       {/* THE BREAKS: a panel at the left of the map (wide screens), a bottom sheet on phones */}
       {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!spotsOpen} hidden={!spotsOpen}>{spotList}</aside>}

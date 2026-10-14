@@ -5,7 +5,8 @@
  * A row selects the break (the page opens its forecast and frames it); the star beside it stars the break.
  * On wide screens OverviewScreen stands it at the left of the map; on phones it is a bottom sheet.
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { loadMountains, type Mountain } from "@/lib/mountains";
 import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import { faceLabel } from "@/lib/display";
 import type { Unit } from "@/lib/units";
@@ -16,6 +17,16 @@ type Mode = "all" | "near" | "starred" | "best" | "cams";
 const STATES: Array<[string, string]> = [["ME", "Maine"], ["NH", "New Hampshire"], ["MA", "Massachusetts"], ["RI", "Rhode Island"]];
 const short = (n: string) => n.split(" (")[0];
 const miles = (km: number) => (km < 9.5 ? `${(km * 0.621371).toFixed(1)} mi` : `${Math.round(km * 0.621371)} mi`);
+/** one search for every place (seam 7 of the ecosystem research): a typed query also lists the mountains that match, and a row
+ *  opens that mountain's peek on the map (MarineMap listens for this event) */
+export const OPEN_MOUNTAIN_EVENT = "nesurf-open-mountain";
+const MOUNTAIN_HITS = 8;
+export function mountainHits(all: readonly Mountain[], q: string, n = MOUNTAIN_HITS): Mountain[] {
+  const t = q.trim().toLowerCase(); if (t.length < 2) return [];
+  const starts = (m: Mountain) => m.name.toLowerCase().split(/[\s-]+/).some((w) => w.startsWith(t));
+  return all.filter((m) => m.name.toLowerCase().includes(t) || m.region.toLowerCase().includes(t))
+    .sort((a, b) => Number(starts(b)) - Number(starts(a)) || Number(b.curated) - Number(a.curated) || b.summit_m - a.summit_m).slice(0, n);
+}
 
 export default function SpotList({ rows, unit, selectedId, located, onPick, onStar, onNearMe }: {
   rows: SpotRow[]; unit: Unit; selectedId: string | null;
@@ -24,6 +35,16 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
 }) {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<Mode>("all");
+  // the mountain catalogue, fetched the first time a query is typed (cached by lib/mountains for everyone else)
+  const [mountains, setMountains] = useState<Mountain[] | null>(null);
+  const typing = query.trim().length >= 2;
+  useEffect(() => {
+    if (!typing || mountains) return;
+    let live = true;
+    loadMountains().then((ms) => { if (live) setMountains(ms); }).catch(() => { /* beaches still search */ });
+    return () => { live = false; };
+  }, [typing, mountains]);
+  const hills = mountains ? mountainHits(mountains, query) : [];
   // a position arriving (the rail's Near me, or the chip) sorts the list by distance
   const [prevLocated, setPrevLocated] = useState(located);
   if (located !== prevLocated) { setPrevLocated(located); if (located) setMode("near"); }
@@ -61,8 +82,8 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
     <div className="sl">
       <div className="sl-search">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><line x1="16" y1="16" x2="21" y2="21" /></svg>
-        <label htmlFor={inputId} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search breaks</label>
-        <input id={inputId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a break" autoComplete="off" spellCheck={false} />
+        <label htmlFor={inputId} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Search breaks and mountains</label>
+        <input id={inputId} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a break or a mountain" autoComplete="off" spellCheck={false} />
         {query && <button type="button" className="sl-clear" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
       </div>
       <div className="sl-chips" role="group" aria-label="Filter">
@@ -70,13 +91,25 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
       </div>
       {mode === "near" && !located && <p className="sl-hint">Allow location to sort the breaks by distance.</p>}
       <div className="sl-body">
-        {groups.length === 0 && <p className="sl-hint">{mode === "starred" ? "No starred breaks yet. Tap a star to keep one here." : "No break matches."}</p>}
+        {groups.length === 0 && !hills.length && <p className="sl-hint">{mode === "starred" ? "No starred breaks yet. Tap a star to keep one here." : typing && !mountains ? "Searching…" : "No break or mountain matches."}</p>}
         {groups.map(([code, name, items]) => (
           <section key={code || "all"} className="sl-group" aria-label={name || undefined}>
             {name && <h3 className="sl-head">{name}</h3>}
             {items.map(row)}
           </section>
         ))}
+        {hills.length > 0 && <section className="sl-group" aria-label="Mountains">
+          <h3 className="sl-head">Mountains</h3>
+          {hills.map((m) => <div key={m.id} className="sl-item" style={{ "--c": "#91edff" } as React.CSSProperties}>
+            <button type="button" className="sl-row" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MOUNTAIN_EVENT, { detail: { id: m.id } }))}
+              aria-label={`${m.name}, ${m.kind === "ski" ? "ski area" : "peak"}, ${m.region}`}>
+              <i className="sl-dot" aria-hidden="true" style={{ background: m.kind === "ski" ? "#91edff" : "#8ea2ad", boxShadow: "none" }} />
+              <span className="sl-name">{m.name}<small className="sl-state">{m.kind === "ski" ? "SKI" : "PEAK"}</small></span>
+              <span className="sl-size">{Math.round(m.summit_m * 3.28084).toLocaleString("en-US")} ft</span>
+              <span className="sl-rate" style={{ color: "#8ea2ad" }}>{m.region.split(" / ")[0]}</span>
+            </button>
+          </div>)}
+        </section>}
       </div>
       <div className="sl-key" aria-hidden="true"><span><i style={{ background: TIER.green }} />Good</span><span><i style={{ background: TIER.moderate }} />Fair</span><span><i style={{ background: TIER.poor }} />Poor</span><span className="sl-key-cam"><i />Webcam</span></div>
     </div>

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ScreenHandlers, ScreenModel } from "../OverviewScreen";
 import type { Face } from "@/lib/faces";
+import type { SnowCard } from "./SnowCardBody";
 
 /**
  * Everything a top-chrome layout gets. A layout owns only the top of the screen; the map rail (right), the webcam viewer, the
@@ -37,4 +38,6 @@ export interface ChromeProps {
    *  applies the face's layers; the camera, the places and the clock never move) */
   face: Face;
   onFace: (f: Face) => void;
+  /** on the Snow face: the card's body becomes the snow headline (SnowCardBody.tsx); null = the surf body on every face */
+  snow?: SnowCard | null;
 }

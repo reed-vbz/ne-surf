@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { hsCss, PALETTES, SWELL_THEMES, type PaletteId } from "@/components/map/swellChartLook";
 import { FACES, FACE_WORD } from "@/lib/faces";
+import SnowCardBody from "./SnowCardBody";
 import LogoMark from "@/components/brand/LogoMark";
 import type { ChromeProps } from "./types";
 import "./variant-d.css";
@@ -96,7 +97,7 @@ const StarIcon = ({ on }: { on: boolean }) => (
   </svg>
 );
 
-export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace }: ChromeProps) {
+export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace, snow }: ChromeProps) {
   // while the forecast sheet is open the graph folds away (the sheet carries the hours) and the card is the compact one, so
   // the tapped beach stays visible between the card and the sheet; asking for the graph then closes the sheet
   const folded = useSyncExternalStore(subscribeSheet, sheetLayout, () => false) && forecastOpen;
@@ -198,7 +199,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
           </div>
 
           <div className="d-collapse" inert={collapsed}><div className="d-collapse-clip">
-          <div className="d-body">
+          {face === "snow" && snow ? <SnowCardBody snow={snow} /> : <div className="d-body">
             <div className="d-hero">
               <span className="d-accent" style={vars({ "--c": heroFt != null ? hsCss(heroFt, pal) : "rgba(255,255,255,.2)" })} aria-hidden="true" />
               <div className="d-size" aria-label={`Estimated face height ${read?.size ?? day?.range ?? "unavailable"}`}>
@@ -263,7 +264,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
                 </div>
               </div>
             </div>
-          </div>
+          </div>}
           </div></div>
           <button type="button" className="d-grab" aria-expanded={!collapsed} aria-label={collapsed ? "Open the forecast card" : "Fold the forecast card"} title={collapsed ? "Open (or swipe down)" : "Fold (or swipe up)"} onClick={() => setFold(!collapsed)} />
         </div>
