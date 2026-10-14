@@ -28,6 +28,38 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## Radar in The Weather Channel's colours, with ice and mix (2026-10-14, after midnight) — current
+
+Reed (`/design:user-research`, three TWC screenshots): "I want the weather radar to be this exact color format, the Weather Channel's
+palette, the same accuracy; the entire app needs to function like a little ecosystem (weather, detailed snow forecast, swell charts);
+the UI and UX need to flow seamlessly." Two parts. The palette is BUILT and LIVE (watcher restarted under his go, pass 00:15:46,
+`RENDER_REV 4`); the ecosystem is a research page with three decisions for him to pick by letter in chat
+(https://claude.ai/artifact/CNXamJJdxeTMwWfUdUvCZJ; local copy localhost:3098/ecosystem/ via the `button-options` launch entry).
+
+- The four ramps are the app's own key, sampled across each bar of the Fort Worth screenshot (`TWC_RAIN` 22 stops green → yellow →
+  red → dark red over 5-65 dBZ; `TWC_ICE` 25 lavender → purple, `TWC_MIX` 25 pink → magenta, `TWC_SNOW` 25 cyan → dark teal, each
+  over 5-45 dBZ). Solid like the original, with a five-stop fade-in (alpha 0 → 255 over 5-16 dBZ) because solid alphas on a
+  one-cell edge brought the stair-steps back; the reflectivity is blurred twice (about 1.5 cells). Hail is just the red top of the
+  rain ramp, as in the original; the pink hail swatch is gone.
+- ICE and MIX: the MRMS type product knows only rain and snow, so they come from the HRRR analysis's surface categorical type
+  (`hrrr_ptype_masks`: the nearest valid hour from `ptype_candidates`, the four messages CSNOW / CICEP / CFRZR / CRAIN byte-ranged
+  from the AWS mirror in one request (they sit together in the .idx), decoded with `decode_hrrr_messages`, snapped onto a 0.03°
+  grid with scipy's cKDTree, kept in `ptype.npz`; refreshed when a newer hour's .idx appears; a cached hour older than 3 h is not
+  used). In the render each mask is blurred ON ITS OWN 3 km GRID then bilinear-sampled to the 1 km pixels (nearest sampling drew the
+  HRRR cells as stair-stepped tiles), and the classes stack ice over mix over snow over rain as 0..1 shares: ice = CFRZR, mix = CICEP
+  or (CSNOW and CRAIN), snow = MRMS flag 3 or CSNOW. Tonight's live hour (03Z f01, valid 04Z) had 544 freezing-rain, 523 sleet and
+  7,472 snow cells in the box.
+- index.json legend is now `{order, ramps, words, source}`; `useRadar` reads the old shape too; the bar's key draws whatever ramps
+  the index lists, uppercase like the TWC key; `ptype` in the index names the HRRR hour used.
+- Frames are 256-colour palette PNGs (`quantize FASTOCTREE`, mean error ~2/255): ~230 KB each, 14 MB for the window instead of 76.
+- Tests: `test_fetch_radar.py` 8 green (palette verbatim, the type blend, the hour order, soft edges, motion, names).
+- Research page sections: three people and their questions; eight seams in tonight's app (three clocks, modes-as-layers, Breaks vs
+  Mountains, two place sheets, three keys, surf-only charts, no search, surf-only today); patterns (Windy map-spine + one timeline,
+  Surfline and OpenSnow place-spine, TWC radar-as-layer, Apple one-place modules); Decision 1 spine (A one map and layers · B places
+  first · C three faces one map, recommended); Decision 2 clock (A days + minutes · B one clock, recommended · C Now/Ahead);
+  Decision 3 place sheet (A one sheet two data shapes, recommended · B align the chrome); a five-person test plan. NOTHING of the
+  ecosystem is built; picks are to be said in chat (the page saves nothing, by design, after the last ballot's picks were lost).
+
 ## Snow + radar: one timeline, quiet palette, motion-matched loop (2026-10-14, night) — current
 
 Reed: "I chose them" (the picks never saved: made on the local copy of the page), then "do all the steps after the in 4", then
