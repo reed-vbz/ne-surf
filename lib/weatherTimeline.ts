@@ -87,7 +87,7 @@ export function timelineTicks(tl: Timeline, tz = "America/New_York", minGap = 0.
   return out.sort((a, b) => a.x - b.x);
 }
 
-/** keyboard and play steps: 2 minutes on the radar side, an hour on the forecast side */
-export function timelineStep(tl: Timeline, t: number): number {
-  return tl.hasRadar && t <= tl.now ? 2 * 60_000 : HOUR;
+/** keyboard steps: 2 minutes on the radar side; on the forecast side an hour (the snow frames) or the swell's 3 hours */
+export function timelineStep(tl: Timeline, t: number, forecastStep = HOUR): number {
+  return tl.hasRadar && t <= tl.now ? 2 * 60_000 : forecastStep;
 }

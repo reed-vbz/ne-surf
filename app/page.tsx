@@ -34,6 +34,7 @@ import { SPOTS } from "@/lib/spots";
 import type { FlowField } from "@/lib/streamlines";
 import { useForecastData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
+import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
 const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
@@ -83,6 +84,9 @@ function PageInner() {
   const urlT = useMemo(() => { const t = refMode ? null : params.get("t"); const ms = t ? Date.parse(t) : NaN; return Number.isFinite(ms) ? ms : null; }, [params, refMode]);
   const urlDay = useMemo(() => (refMode ? null : params.get("day")) ?? (urlT != null ? dayKeyOf(urlT) : null), [params, refMode, urlT]);
   const [dayPick, setDayPick] = useState<number | null>(null);
+  // the app's face (lib/faces.ts; "C · Three faces, one map", Reed 2026-10-14): Surf, Snow or Weather from ?face= (or the old
+  // ?snow=1). The map applies each face's starting layers; everything else (camera, places, the clock) is shared.
+  const [face, setFace] = useState<Face>(() => faceFromSearch(params));
   // the drawer: one surface, three tabs (24-Hour, 7-Day, Charts). "Spot forecast" opens the last forecast tab, "Charts" the charts.
   const [drawerPref, setDrawerPref] = useState<boolean | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("hourly");
@@ -161,7 +165,9 @@ function PageInner() {
 
   // Map fields follow the hovered hour when the drawer is being read, else the day's representative step
   const hours = useMemo(() => (focus && day ? hourlySeries(focus.points, day) : []), [focus, day]);
-  const hoverIso = activeTime !== null ? hours.find((h) => h.t === activeTime)?.iso ?? null : null;
+  // the one clock ("B · One clock for everything", Reed 2026-10-14): a picked time is the map's time even when the break has no
+  // point at that hour (a night hour, a day past the 7-day list), so the weather bar can set any hour of the run
+  const hoverIso = activeTime !== null ? hours.find((h) => h.t === activeTime)?.iso ?? new Date(activeTime).toISOString() : null;
   const mapTime = hoverIso ?? daily[0]?.rep?.valid_time ?? null;
   const gridKey = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|${mapTime}`;
   const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|${mapTime}`;
@@ -261,6 +267,12 @@ function PageInner() {
       obs: st.history.filter((o) => o.hs_m != null).map((o) => ({ t: Date.parse(o.t), hsFt: o.hs_m! * M_TO_FT, tp: o.tp_s, dir: o.dir_deg })) };
   }, [focus, liveBuoys]);
   const pickTime = (t: number) => { const i = days.findIndex((d) => d.key === dayKeyOf(t)); if (i >= 0 && i !== dayIdx) setDayIdx(i); setActiveTime(t); };
+  // the weather bar's forecast side: a whole hour anywhere in the run (the day follows it when the hour is on a listed day)
+  const pickClock = (t: number) => pickTime(roundHour(t));
+  // the swell run's span, for the bar's forecast side when the snow run is not on screen
+  const swellRange = useMemo(() => { const s = data.ww3?.index.steps ?? []; if (!s.length) return null; const a = Date.parse(s[0].valid_time), b = Date.parse(s[s.length - 1].valid_time); return Number.isFinite(a) && Number.isFinite(b) && b > a ? { start: a, end: b } : null; }, [data.ww3]);
+  // Weather opens on the live radar, so the app's clock goes to this hour with it; Surf and Snow keep the time where it is
+  const pickFace = (f: Face) => { setFace(f); if (f === "weather") pickTime(roundHour(Date.now())); try { const u = new URL(window.location.href); u.searchParams.set("face", f); u.searchParams.delete("snow"); window.history.replaceState(null, "", u); } catch { /* convenience only */ } };
   // the address carries the break, the day and the hour, so any view can be shared or bookmarked
   const focusId = focus?.spot.id ?? null;
   useEffect(() => {
@@ -390,11 +402,11 @@ function PageInner() {
 
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
-      <OverviewScreen palette={palette} onPalette={pickPalette} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
+      <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
         forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap palette={palette} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
+        map={<MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (

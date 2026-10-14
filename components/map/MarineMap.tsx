@@ -26,12 +26,13 @@ import CamViewer from "./CamViewer";
 import WeatherBar from "./WeatherBar";
 import MountainsSheet from "./MountainsSheet";
 import Glyph from "@/components/ui/Glyph";
-import { swellLayer, clampSnowTime, initialSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
+import { swellLayer, clampSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
 import { useSnowField } from "@/lib/useSnowField";
 import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from "@/lib/snow";
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
 import { fadeOpacities, shiftBounds, RADAR_FRAME_MS, RADAR_HOLD_FRAMES, RADAR_OPACITY } from "@/lib/radarMotion";
+import { faceLayers, forecastStepMs, roundHour, HOUR_MS, SWELL_PLAY_MS, type Face } from "@/lib/faces";
 import type { PickingInfo } from "@deck.gl/core";
 import { buildSnowChips, placePoiChips, snowChipCharacterSet, snowChipLayer, snowDryLine, snowNameLayer, stableSnowChips, SNOW_CHIP_STYLES, type MapMark, type SnowChip, type SnowChipStyle } from "./snowChips";
 import SnowFlakesLayer, { snowFlakesVisible } from "./SnowFlakesLayer";
@@ -87,6 +88,14 @@ interface Props {
   onNearMe?: () => void;
   /** open this break's webcams once its cameras are known (the spot page's camera mark links here with ?cams=1) */
   openCamsFor?: string | null;
+  /** the app's face (lib/faces.ts): a change applies the face's starting layers; the rail's switches stay free afterwards */
+  face?: Face;
+  /** the one clock ("B", Reed 2026-10-14): the hour the page has the swell and the pins on (ISO); the bar's forecast side shows
+   *  it and asks for a new one through onPickTime (a whole hour) */
+  clockTime?: string | null;
+  onPickTime?: (t: number) => void;
+  /** the swell run's span (epoch ms): the forecast side's track when the snow run is not on screen */
+  swellRange?: { start: number; end: number } | null;
 }
 type Rect = [number, number, number, number];
 /** One webcam marker: a beach, or below zoom 9 the beaches that sit closer than CAM_CLUSTER_PX on screen, led by one of them. */
@@ -283,7 +292,7 @@ const pingProps = (t: number) => ({
 /** Per-train tint by period class: wind sea white, mid-period cyan, long-period groundswell blue (mixed 40 % into the Hs colour). */
 const trainTint = (tp: number): [number, number, number, number] => tp < 7 ? [0.96, 0.98, 1.0, 0.4] : tp < 11 ? [0.2, 0.9, 1.0, 0.35] : [0.45, 0.6, 1.0, 0.45];
 
-export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null }: Props) {
+export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null }: Props) {
   const { chart } = useSwellChart(forecastBase, forecastTime, forecastCycle);
   const swan = useSwanPreview();
   // Crest phase source: "local" = per-cell plane waves blended as phasors (raw NOAA dp/tp/hs, no refraction);
@@ -379,17 +388,19 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   }, [chart?.grid, flow, look]);
   const streakComets = useMemo(() => comets(streaks, STREAK_LOOP, STREAK_TRAIL), [streaks]);
   const incoming = useMemo<[number, number]>(() => { const a = ((wideWavefield?.step.dir_from_deg ?? 0) * Math.PI) / 180; return [-Math.sin(a), -Math.cos(a)]; }, [wideWavefield?.step.dir_from_deg]);
-  const [radarOn, setRadarOn] = useState(false);   // weather radar is opt-in
-  // Snow mode (F-C; docs/snow-design.md 5.1-5.5): opt-in, exclusive with radar; `?snow=1` opens it, `&m=<id>` flies to a mountain.
-  // The map owns the snow clock: it starts at the forecast time when that lies inside the run, else at the run's origin.
-  const [snowOn, setSnowOn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("snow") === "1");
+  // the layers start from the face (lib/faces.ts): Surf = the swell, Snow = the mountain snow, Weather = the live radar
+  const [radarOn, setRadarOn] = useState(() => faceLayers(face).radar);
+  // Snow mode (F-C; docs/snow-design.md 5.1-5.5): the Snow face, or `?snow=1` (old links); `&m=<id>` flies to a mountain.
+  // Its clock is the app's one clock (clockTime / onPickTime), clamped into the run for the field.
+  const [snowOn, setSnowOn] = useState(() => faceLayers(face).snow || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("snow") === "1"));
   // F7: snow has its own manifest under /cache/snow (never the wave run's folder that `forecastBase` names)
   const [snowBase] = useState(() => snowSourceBase(typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null));
   const [snowView, setSnowView] = useState<SnowView>(() => ({ ...DEFAULT_SNOW_VIEW }));
   // how dry mountains read (snowChips.ts SnowChipStyle): "poi" = one mark per mountain, a dot or its camera pin on the summit with
   // the short name beside it (Reed, 2026-10-13: names, then "less cluttered"); `?chips=` still shows the others
   const [chipStyle] = useState<SnowChipStyle>(() => { const v = new URLSearchParams(window.location.search).get("chips"); return v && (SNOW_CHIP_STYLES as readonly string[]).includes(v) ? (v as SnowChipStyle) : "poi"; });
-  const [snowPick, setSnowPick] = useState<number | null>(null);   // the scrubbed / played forecast clock, epoch ms; null = the run's starting clock
+  // the forecast side's own clock (epoch ms) while this bar is scrubbing or playing ahead of the page; null = the page's clock
+  const [snowPick, setSnowPick] = useState<number | null>(null);
   const [mtnsOpen, setMtnsOpen] = useState(false);
   const storms = useStorms(radarOn);   // root cache, not the per-run directory: storms are an independent 2-minute product
   // Radar overlay: NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
@@ -423,26 +434,61 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   useEffect(() => { if (!snowOn) return; const id = window.setInterval(() => setClockNow(Date.now()), 60_000); return () => window.clearInterval(id); }, [snowOn]);
   const nowT = radarLive ? radarLive.frames[radarLive.frames.length - 1].t : clockNow;
   const [wxSide, setWxSide] = useState<"radar" | "forecast">("radar");
-  const side: "radar" | "forecast" = radarShown && snowOn ? wxSide : radarShown ? "radar" : "forecast";
+  const side: "radar" | "forecast" = radarShown ? wxSide : "forecast";
   const [wxPlaying, setWxPlaying] = useState(false);   // Play runs whichever side the thumb is on
-  const radarPlaying = wxPlaying && side === "radar", snowPlaying = wxPlaying && side === "forecast";
-  // a new run (or the first): the clock starts over inside it (state, so the field can be asked for the radar side's hour below)
+  const radarPlaying = wxPlaying && side === "radar", fcPlaying = wxPlaying && side === "forecast";
+  // The one clock ("B · One clock for everything", Reed 2026-10-14). The page owns it (clockTime: the hour the swell and the pins are
+  // on); this bar's forecast side shows it and sets it (onPickTime). While scrubbing or playing, snowPick is the thumb's own
+  // hour so the picture never waits for the round trip; the hour this bar sent up is not taken back from the echo, and any
+  // other change of the page's clock (the top card's days, the drawer's hours) takes the thumb along.
+  const pageT = clockTime ? Date.parse(clockTime) : NaN;
+  const [sent, setSent] = useState<number | null>(null);   // the hour this bar last sent up
+  const [prevClock, setPrevClock] = useState(clockTime);
+  if (clockTime !== prevClock) {
+    setPrevClock(clockTime);
+    if (Number.isFinite(pageT) && pageT !== sent) { setSnowPick(null); if (pageT - nowT > 30 * 60_000) setWxSide("forecast"); }   // an hour ahead: the thumb goes to it
+  }
+  const fcPick = snowPick ?? (Number.isFinite(pageT) ? pageT : nowT);
+  const fcPickRef = useRef(fcPick), onPickTimeRef = useRef(onPickTime);
+  useEffect(() => { fcPickRef.current = fcPick; onPickTimeRef.current = onPickTime; });
+  const sendClock = (h: number) => { setSent(h); onPickTimeRef.current?.(h); };
+  // a new run (or the first), kept as state so the field can be asked for the radar side's hour below
   const [prevSnowIndex, setPrevSnowIndex] = useState<SnowIndex | null>(null);
   // on the radar side the field follows the radar frame's hour (clamped into the run) and paints only the snow-level line
-  const snowFieldTime = side === "radar" && prevSnowIndex && radarFrameT !== null ? clampSnowTime(prevSnowIndex, radarFrameT) : snowPick;
-  const snowField = useSnowField(snowOn, snowBase, snowFieldTime, { ...snowView, playing: snowPlaying, paintOn: side === "forecast" });
+  const snowFieldTime = side === "radar" && prevSnowIndex && radarFrameT !== null ? clampSnowTime(prevSnowIndex, radarFrameT) : prevSnowIndex ? clampSnowTime(prevSnowIndex, fcPick) : null;
+  const snowField = useSnowField(snowOn, snowBase, snowFieldTime, { ...snowView, playing: fcPlaying && snowOn, paintOn: side === "forecast" });
   const snowIndex = snowField.index, snowPoints = snowField.points;
-  if (snowIndex !== prevSnowIndex) { setPrevSnowIndex(snowIndex); if (snowIndex) setSnowPick(initialSnowTime(snowIndex, forecastTime)); }
-  // the forecast side's clock; with the radar showing it starts at Now (everything earlier is the radar's)
-  const snowTimeRaw = snowPick ?? (snowIndex ? initialSnowTime(snowIndex, forecastTime) : null);
-  const snowTime = snowIndex && snowTimeRaw !== null ? clampSnowTime(snowIndex, radarShown ? Math.max(nowT, snowTimeRaw) : snowTimeRaw) : snowTimeRaw;
-  const snowAtEnd = !!snowIndex && snowTime !== null && snowTime >= snowRunRange(snowIndex)[1];
-  if (snowPlaying && snowAtEnd) setWxPlaying(false);   // Play stops at the end of the run
-  useEffect(() => {   // Play, forecast side: 12 forecast hours a second
-    if (!snowPlaying || !snowIndex || snowAtEnd) return;
-    const id = window.setInterval(() => setSnowPick((cur) => snowPlayNext(snowIndex, cur ?? initialSnowTime(snowIndex, null)) ?? cur), SNOW_PLAY_MS);
+  if (snowIndex !== prevSnowIndex) setPrevSnowIndex(snowIndex);
+  // the forecast side's track: the snow run's span when it is on screen (its origin is where "new snow since" starts), else from this
+  // hour to the end of the swell run; with both, to whichever ends later. Null until a run is in.
+  const snowRange = snowOn && snowIndex ? snowRunRange(snowIndex) : null;
+  const fcRange = useMemo(() => {
+    const ends = [snowRange?.[1], swellRange?.end].filter((e): e is number => e != null);
+    if (!ends.length) return null;
+    return { start: snowRange ? snowRange[0] : Math.floor(nowT / HOUR_MS) * HOUR_MS, end: Math.max(...ends) };
+  }, [snowRange?.[0], snowRange?.[1], swellRange?.end, nowT]);   // eslint-disable-line react-hooks/exhaustive-deps -- the tuple's values, not the tuple
+  // the thumb's hour on the forecast side: inside the track, and never before Now while the radar owns everything earlier
+  const fcT = fcRange ? Math.min(fcRange.end, Math.max(radarShown ? nowT : fcRange.start, fcPick)) : fcPick;
+  const snowTime = snowIndex ? clampSnowTime(snowIndex, fcT) : null;
+  const fcAtEnd = !!fcRange && fcT >= fcRange.end;
+  if (fcPlaying && fcAtEnd) setWxPlaying(false);   // Play stops at the end of the track
+  const snowPlaying = fcPlaying && snowOn && !!snowIndex;
+  useEffect(() => {   // Play with snow on screen: 12 forecast hours a second, the snow frames only; the page's clock catches up when it stops
+    if (!snowPlaying || !snowIndex || fcAtEnd) return;
+    const id = window.setInterval(() => setSnowPick((cur) => snowPlayNext(snowIndex, cur ?? fcPickRef.current) ?? cur), SNOW_PLAY_MS);
     return () => window.clearInterval(id);
-  }, [snowPlaying, snowIndex, snowAtEnd]);
+  }, [snowPlaying, snowIndex, fcAtEnd]);
+  const wasSnowPlaying = useRef(false);
+  useEffect(() => {   // the snow loop stopped (Pause, the end, a layer switch): the page's clock goes where the thumb is
+    if (wasSnowPlaying.current && !snowPlaying && snowOn) sendClock(roundHour(fcPickRef.current));
+    wasSnowPlaying.current = snowPlaying;
+  }, [snowPlaying, snowOn]);
+  useEffect(() => {   // Play with the swell alone: the shared clock steps 3 hours at a time, slowly enough for each step's fields to load
+    if (!fcPlaying || snowPlaying || !fcRange || fcAtEnd) return;
+    const end = fcRange.end;
+    const id = window.setInterval(() => { const next = Math.min(end, roundHour(fcPickRef.current) + forecastStepMs(false)); setSnowPick(next); sendClock(next); }, SWELL_PLAY_MS);
+    return () => window.clearInterval(id);
+  }, [fcPlaying, snowPlaying, fcRange, fcAtEnd]);
   // Play, radar side ("C · Motion-matched", lib/radarMotion.ts): RADAR_FRAME_MS a frame, each pair cross-faded while both slide along
   // the worker's storm vector (radarLayers below), a hold on the newest frame, then over again from the oldest
   const radarPosRef = useRef<{ i: number; f: number }>({ i: 0, f: 0 });
@@ -486,11 +532,15 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       let k = 0;
       for (let j = 1; j < radarLive.frames.length; j++) if (Math.abs(radarLive.frames[j].t - t) < Math.abs(radarLive.frames[k].t - t)) k = j;
       setWxSide("radar"); setRadarPick(k >= radarLive.frames.length - 1 ? null : k);
-    } else { setWxSide("forecast"); setSnowPick(t); }
+      sendClock(roundHour(radarLive.frames[k].t));   // the pins and the swell go to that hour too: one clock
+    } else {   // the forecast side: a whole hour, shown at once here and sent up as the app's clock
+      const h = roundHour(fcRange ? Math.min(fcRange.end, Math.max(fcRange.start, t)) : t);
+      setWxSide("forecast"); setSnowPick(h); sendClock(h);
+    }
   };
   const playWx = () => {
     if (wxPlaying) { setWxPlaying(false); return; }
-    if (side === "forecast" && snowIndex && snowAtEnd) setSnowPick(clampSnowTime(snowIndex, nowT));   // at the end: over again from Now
+    if (side === "forecast" && fcAtEnd) { const h = roundHour(Math.max(nowT, fcRange?.start ?? nowT)); setSnowPick(h); sendClock(h); }   // at the end: over again from Now
     setWxPlaying(true);
   };
   // the GPU side (snowGpu.ts) follows the frame; nothing stays resident once snow mode is off
@@ -516,8 +566,16 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Swell, Snow, Radar and Depth are independent switches (Reed, 2026-10-13): any of them on or off together
   const toggleSnow = () => { setSnowOn((v) => !v); setMtnsOpen(false); setWxPlaying(false); };
   const toggleRadar = () => { setRadarOn((v) => !v); setWxPlaying(false); };
-  const [swellOn, setSwellOn] = useState(() => { try { return localStorage.getItem("ne-surf-swell") !== "off"; } catch { return true; } });
+  const [swellOn, setSwellOn] = useState(() => { if (!faceLayers(face).swell) return false; try { return localStorage.getItem("ne-surf-swell") !== "off"; } catch { return true; } });
   const toggleSwell = () => setSwellOn((v) => { try { localStorage.setItem("ne-surf-swell", v ? "off" : "on"); } catch { /* per-viewer convenience only */ } return !v; });
+  // a face change (the top card's Surf · Snow · Weather) sets that face's starting layers; nothing else moves (lib/faces.ts)
+  const [prevFace, setPrevFace] = useState(face);
+  if (face !== prevFace) {
+    setPrevFace(face);
+    const L = faceLayers(face);
+    setSwellOn(L.swell); setSnowOn(L.snow); setRadarOn(L.radar); setWxPlaying(false); setMtnsOpen(false);
+    if (L.radar) { setWxSide("radar"); setRadarPick(null); setSnowPick(null); }   // Weather opens on the live radar (the page sets its clock to this hour)
+  }
   // Ocean depth (Reed, 2026-10-12): the bathymetry brought to the front — the CRM shaded relief at full strength, the swell colour
   // thinned over it, isobaths and their depths from the region zoom down. Remembered per viewer.
   const [bathy, setBathy] = useState(() => { try { return localStorage.getItem("ne-surf-bathy") === "on"; } catch { return false; } });
@@ -1353,7 +1411,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const cv = m.getCanvas(), b = openBand(cv.clientWidth, cv.clientHeight);
     m.easeTo({ zoom: m.getZoom() + d, around: m.unproject([(b.left + b.right) / 2, (b.top + b.bottom) / 2]), duration: 250 });
   };
-  return <div className="nesurf-map absolute inset-0" data-drawer={drawerOpen ? "" : undefined} data-snow={snowOn ? "" : undefined} data-radar={radarOn ? "" : undefined} data-swell={swellOn ? undefined : "off"} data-mtn={mtnSel?.stage} style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
+  return <div className="nesurf-map absolute inset-0" data-face={face} data-drawer={drawerOpen ? "" : undefined} data-snow={snowOn ? "" : undefined} data-radar={radarOn ? "" : undefined} data-swell={swellOn ? undefined : "off"} data-mtn={mtnSel?.stage} style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
 <div className="nesurf-rail nesurf-glass" role="toolbar" aria-orientation="vertical" aria-label="Map controls" data-shift={drawerOpen ? "" : undefined} data-cam={camId ? "" : undefined}>
         <button disabled={view === "offshore"} aria-label="Show all of New England" data-tip="New England" onClick={frame}>
           <Glyph name="frame" size={19} />
@@ -1392,8 +1450,9 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
             : <Glyph name="pause" size={19} />}
         </button>
       </div>
-    {(radarShown || snowOn) && <WeatherBar radar={radarLive} radarIndex={radarIndex} side={side} now={nowT} playing={wxPlaying} dark={!!land.dark} narrow={narrow}
-      snow={snowOn ? { index: snowIndex, error: snowField.error, t: snowTime ?? nowT, view: snowView, dry: snowDry } : null}
+    {(radarShown || fcRange) && <WeatherBar radar={radarLive} radarIndex={radarIndex} side={side} now={nowT} playing={wxPlaying} dark={!!land.dark} narrow={narrow}
+      snow={snowOn ? { index: snowIndex, error: snowField.error, view: snowView, dry: snowDry } : null}
+      forecast={fcRange} forecastT={fcT} stepMs={forecastStepMs(snowOn && !!snowIndex)} swellKey={swellOn && !(snowOn && snowIndex) ? { palette, unit } : null}
       notice={radarOn && radar && radar.frames.length > 0 && !radarLive ? `radar paused · newest scan ${Math.round(radar.ageMin)} min old` : null}
       onScrub={scrubWx} onPlay={playWx} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
     {!snowOn && radarOn && radar && radar.frames.length > 0 && !radarLive

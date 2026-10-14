@@ -8,6 +8,7 @@ import WeekSheet from "./WeekSheet";
 import FirstRun, { dismissFirstRun } from "./FirstRun";
 import { usePhone } from "@/lib/useMedia";
 import { TIER, TIER_WORD, WIND_ALIGN, type Tier } from "@/lib/colors";
+import type { Face } from "@/lib/faces";
 import Glyph from "@/components/ui/Glyph";
 
 export interface ScreenModel {
@@ -68,8 +69,9 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, toast = null, hints = false }: {
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, toast = null, hints = false }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
+  /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
   /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
@@ -119,7 +121,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
 
       {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
       <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
-        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} />
+        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} />
 
       {/* THE WEEK ON A PHONE: a bottom sheet under the compact card */}
       {phone && timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>}

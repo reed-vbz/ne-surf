@@ -172,6 +172,7 @@
   /* phones: the key goes on its own row under the track (beside it, it squeezes the track to nothing at 320 px) */
   .nesurf-snow-top{flex-wrap:wrap;row-gap:6px}
   .nesurf-radar-key,.nesurf-snow-key{flex-basis:100%;order:3;flex-direction:row;flex-wrap:wrap;gap:3px 14px;padding-left:2px}
+  .nesurf-swell-key{flex-basis:100%;order:3;width:auto;padding:0 2px}
   .nesurf-radar-key i{width:22px}}
 @media(pointer:coarse){.nesurf-radar-play{width:44px;height:44px}.nesurf-wx-track{height:28px}}
 /* Snow mode (WeatherBar.tsx second row, MountainsSheet.tsx): the beach pins sit out swell-off; the bar stacks its rows */
@@ -182,6 +183,11 @@
 .nesurf-snow-key span{display:flex;align-items:center;justify-content:center;width:22px;height:14px;color:#0b1a22}
 .nesurf-snow-key span:first-child{border-radius:3px 0 0 3px}.nesurf-snow-key span:nth-last-child(2){border-radius:0 3px 3px 0}
 .nesurf-snow-key small{margin-left:6px;font-size:10.5px;color:#8ea2ad;font-weight:700}
+.nesurf-swell-key{flex-shrink:0;display:flex;flex-direction:column;gap:3px;width:112px}
+.nesurf-swell-key i{display:block;height:6px;border-radius:3px}
+.nesurf-swell-key span{position:relative;display:block;height:11px;font-size:9.5px;font-weight:700;letter-spacing:.04em;color:#8ea2ad}
+.nesurf-swell-key b{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;line-height:1}
+.nesurf-swell-key b:first-child{transform:none}.nesurf-swell-key b:last-child{transform:translateX(-100%)}
 .nesurf-snow-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:0 0 0 2px}
 .nesurf-snow-row i{width:1px;height:16px;margin:0 3px;background:rgba(255,255,255,.14)}
 /* the switches are text tabs (C): no box, cyan text with a 2 px underline when on */

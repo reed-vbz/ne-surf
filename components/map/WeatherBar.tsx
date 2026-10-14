@@ -1,17 +1,20 @@
 "use client";
 /**
- * The one bar for the radar and the snow forecast ("B · One timeline, one Now", Reed 2026-10-14; lib/weatherTimeline.ts): Play,
- * the clock with its subtitle, one track with the last two hours of radar on the left, a cyan Now mark, and the forecast days on
- * the right, the ticks under it, and the key for whichever side the thumb is on (radar colours, or inches of new snow). With snow
- * on, the second row keeps the snow switches. The map paints the radar for a time on the left and the forecast snow for a time
- * on the right, never both (MarineMap `side`); the bar only says which and asks for a time (`onScrub`).
+ * The app's one clock ("B · One clock for everything", Reed 2026-10-14; lib/weatherTimeline.ts): Play, the clock with its
+ * subtitle, one track with the last two hours of radar on the left, a cyan Now mark, and the forecast days on the right, the
+ * ticks under it, and the key for whichever side the thumb is on (radar colours; inches of new snow with the snow run on
+ * screen; else the swell chart's heights). With snow on, the second row keeps the snow switches. The map paints the radar for
+ * a time on the left and the forecast for a time on the right, never both (MarineMap `side`); the bar only says which and
+ * asks for a time (`onScrub`), which MarineMap sends up to the page as the hour the swell, the pins and the snow are on.
  */
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { Radar } from "@/lib/useRadar";
 import type { SnowIndex, SnowView } from "@/lib/snow";
+import type { Unit } from "@/lib/units";
 import { timeline, timelineStep, timelineTicks, tToX, xToT } from "@/lib/weatherTimeline";
 import { SNOW_RAMP_BREAKS, snowChipColor, type SnowDryLine } from "./snowChips";
 import { isEmptySnowRun, snowClock, snowOriginLabel, snowRunRange } from "./snowMode";
+import { hsCss, type PaletteId } from "./swellChartLook";
 import Glyph from "@/components/ui/Glyph";
 
 const clock = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(t));
@@ -19,22 +22,31 @@ const dayLabel = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "Am
 const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
 /** a tap this close to the Now mark, in pixels, snaps to Now */
 const NOW_SNAP_PX = 12;
+/** the swell key: the chart's colours from flat to this many feet, labelled at a few heights */
+const SWELL_KEY_FT = 15;
+const SWELL_KEY_MARKS: Record<Unit, Array<[number, string]>> = { ft: [[0, "0"], [3, "3"], [6, "6"], [10, "10+ ft"]], m: [[0, "0"], [3.28, "1"], [6.56, "2"], [9.84, "3+ m"]] };
 
 export interface WeatherBarSnow {
-  index: SnowIndex | null; error: string | null;
-  /** the forecast hour on screen (epoch ms) */
-  t: number; view: SnowView;
-  /** set when every mountain reads 0 at `t` (snowChips.ts snowDryLine): the bar says "dry" once instead of the map saying it 36 times */
+  index: SnowIndex | null; error: string | null; view: SnowView;
+  /** set when every mountain reads 0 at the shown hour (snowChips.ts snowDryLine): the bar says "dry" once instead of the map saying it 36 times */
   dry: SnowDryLine | null;
 }
 
-export default function WeatherBar({ radar, radarIndex, snow, side, now, playing, dark, narrow, notice, onScrub, onPlay, onView, onMountains }: {
+export default function WeatherBar({ radar, radarIndex, snow, forecast, forecastT, stepMs, swellKey, side, now, playing, dark, narrow, notice, onScrub, onPlay, onView, onMountains }: {
   /** fresh radar frames, or null when the radar is off or stale */
   radar: Radar | null;
   /** the frame on screen while the radar side shows */
   radarIndex: number;
   /** null when snow mode is off */
   snow: WeatherBarSnow | null;
+  /** the forecast side's span (the snow run, else from this hour to the end of the swell run); null until a run is in */
+  forecast: { start: number; end: number } | null;
+  /** the thumb's hour on the forecast side (epoch ms) */
+  forecastT: number;
+  /** the keyboard's step on the forecast side: an hour with the snow run on screen, else the swell's 3 hours */
+  stepMs: number;
+  /** show the swell chart's colours as the forecast side's key (the snow key wins when the snow run is on screen) */
+  swellKey: { palette: PaletteId; unit: Unit } | null;
   side: "radar" | "forecast";
   /** what "now" is: the newest frame's time with radar, else the wall clock */
   now: number;
@@ -47,19 +59,16 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
 }) {
   const track = useRef<HTMLDivElement>(null);
   const n = radar?.frames.length ?? 0;
-  const tl = timeline({
-    radar: radar && n > 1 ? { start: radar.frames[0].t, end: radar.frames[n - 1].t } : null,
-    snow: snow?.index ? (([start, end]) => ({ start, end }))(snowRunRange(snow.index)) : null,
-    now,
-  });
+  const tl = timeline({ radar: radar && n > 1 ? { start: radar.frames[0].t, end: radar.frames[n - 1].t } : null, snow: forecast, now });
   if (!tl) {
     return <div className="nesurf-radar nesurf-wx nesurf-glass" role="status"><div className="nesurf-radar-time">
-      <b>{snow?.error ? "Snow forecast unavailable" : "Loading the snow forecast…"}</b>{snow?.error && <span>{snow.error}</span>}</div></div>;
+      <b>{snow?.error ? "Snow forecast unavailable" : "Loading the forecast…"}</b>{snow?.error && <span>{snow.error}</span>}</div></div>;
   }
   const onRadar = side === "radar" && tl.hasRadar && !!radar;
   const frame = onRadar ? radar!.frames[Math.min(Math.max(0, radarIndex), n - 1)] : null;
-  const t = frame ? frame.t : Math.min(tl.tMax, Math.max(tl.tMin, snow?.t ?? tl.now));
-  const empty = !!snow?.index && isEmptySnowRun(snow.index);
+  const t = frame ? frame.t : Math.min(tl.tMax, Math.max(tl.tMin, forecastT));
+  const snowRun = snow?.index ?? null;
+  const empty = !!snowRun && isEmptySnowRun(snowRun);
 
   let title: string, sub: string, subClass: string | undefined;
   if (frame && radar) {
@@ -67,15 +76,17 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
     title = clock(frame.t);
     sub = latest ? `live · ${Math.max(0, Math.round(radar.ageMin))} min ago · radar` : `${Math.round((radar.frames[n - 1].t - frame.t) / 60000)} min earlier · radar`;
     subClass = latest ? "nesurf-radar-live" : undefined;
-  } else if (snow?.index) {
-    const [origin, end] = snowRunRange(snow.index);
+  } else if (snowRun) {
+    const [origin, end] = snowRunRange(snowRun);
     title = snowClock(t); subClass = "nesurf-wx-fcast";
-    sub = snow.view.show === "ground" ? `snow on the ground · ${snow.index.ground ? "estimated" : "not available"}`
+    sub = snow!.view.show === "ground" ? `snow on the ground · ${snowRun.ground ? "estimated" : "not available"}`
       : empty ? `No snow forecast through ${dayLabel(end)}`
-      : snow.dry ? (snow.dry.first ? `Dry now · first snow ${snowClock(snow.dry.first.t)} at ${snow.dry.first.name}` : `Dry through ${snowClock(snow.dry.through)}`)
+      : snow!.dry ? (snow!.dry.first ? `Dry now · first snow ${snowClock(snow!.dry.first.t)} at ${snow!.dry.first.name}` : `Dry through ${snowClock(snow!.dry.through)}`)
       : `forecast · new snow since ${snowOriginLabel(origin)}`;
+  } else if (snow) {
+    title = snowClock(t); sub = snow.error ?? "loading the snow forecast…"; subClass = "nesurf-wx-fcast";
   } else {
-    title = snowClock(t); sub = snow?.error ?? "loading the snow forecast…"; subClass = "nesurf-wx-fcast";
+    title = snowClock(t); sub = swellKey ? "forecast · swell every 3 h" : "forecast"; subClass = "nesurf-wx-fcast";
   }
 
   const seek = (clientX: number) => {
@@ -88,7 +99,7 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
   const down = (e: PointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e.clientX); };
   const move = (e: PointerEvent<HTMLDivElement>) => { if (e.buttons & 1) seek(e.clientX); };
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = timelineStep(tl, t);
+    const step = timelineStep(tl, t, stepMs);
     if (e.key === "ArrowLeft") onScrub(Math.max(tl.tMin, t - step));
     else if (e.key === "ArrowRight") onScrub(Math.min(tl.tMax, t + step));
     else if (e.key === "Home") onScrub(tl.tMin);
@@ -100,11 +111,29 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
   const sw = (on: boolean, label: string, onClick: () => void, titleText?: string) => (
     <button type="button" className="nesurf-snow-chip" aria-pressed={on} title={titleText} onClick={onClick}>{label}</button>
   );
+  const playLabel = onRadar ? (playing ? "Pause the radar loop" : "Play the last 2 hours of radar")
+    : snowRun ? (playing ? "Pause the snow forecast" : "Play the snow forecast") : (playing ? "Pause the forecast" : "Play the forecast");
+  const key = onRadar && radar
+    ? <div className="nesurf-radar-key" aria-label="Radar colours">
+        {radar.legend.order.map((k) => radar.legend.ramps[k] && <span key={k}>
+          <i style={{ background: `linear-gradient(90deg, ${radar.legend.ramps[k].map(([, c]) => c).join(", ")})` }} />{radar.legend.words[k] ?? k}
+        </span>)}
+      </div>
+    : snowRun
+    ? <div className="nesurf-snow-key" aria-label="Inches of new snow">
+        {SNOW_RAMP_BREAKS.map((b, i) => <span key={b} style={{ background: rgba(snowChipColor(b, dark)) }} title={`${i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b} in`}>{i === 0 ? "" : i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b}</span>)}
+        <small>in</small>
+      </div>
+    : swellKey
+    ? <div className="nesurf-swell-key" aria-label={`Swell height, ${swellKey.unit === "ft" ? "feet" : "metres"}`}>
+        <i style={{ background: `linear-gradient(90deg, ${[0, 1, 2, 3, 4, 5, 6, 8, 10, 15].map((ft) => `${hsCss(ft, swellKey.palette)} ${((ft / SWELL_KEY_FT) * 100).toFixed(1)}%`).join(", ")})` }} />
+        <span>{SWELL_KEY_MARKS[swellKey.unit].map(([ft, label]) => <b key={label} style={{ left: `${(ft / SWELL_KEY_FT) * 100}%` }}>{label}</b>)}</span>
+      </div>
+    : null;
   return (
-    <div className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and snow forecast">
+    <div className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and forecast time">
       <div className="nesurf-snow-top">
-        <button className="nesurf-radar-play" onClick={onPlay} disabled={!onRadar && empty}
-          aria-label={onRadar ? (playing ? "Pause the radar loop" : "Play the last 2 hours of radar") : (playing ? "Pause the snow forecast" : "Play the snow forecast")}>
+        <button className="nesurf-radar-play" onClick={onPlay} disabled={!onRadar && empty && !swellKey} aria-label={playLabel}>
           {playing ? <Glyph name="pause" size={15} /> : <Glyph name="play" size={15} />}
         </button>
         <div className="nesurf-radar-mid">
@@ -120,26 +149,17 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
               style={{ left: `${k.x * 100}%`, transform: k.x < 0.02 ? "none" : k.x > 0.98 ? "translateX(-100%)" : undefined }}>{k.label}</span>)}
           </div>
         </div>
-        {onRadar && radar
-          ? <div className="nesurf-radar-key" aria-label="Radar colours">
-              {radar.legend.order.map((k) => radar.legend.ramps[k] && <span key={k}>
-                <i style={{ background: `linear-gradient(90deg, ${radar.legend.ramps[k].map(([, c]) => c).join(", ")})` }} />{radar.legend.words[k] ?? k}
-              </span>)}
-            </div>
-          : <div className="nesurf-snow-key" aria-label="Inches of new snow">
-              {SNOW_RAMP_BREAKS.map((b, i) => <span key={b} style={{ background: rgba(snowChipColor(b, dark)) }} title={`${i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b} in`}>{i === 0 ? "" : i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b}</span>)}
-              <small>in</small>
-            </div>}
+        {key}
       </div>
-      {snow?.index && <div className="nesurf-snow-row" role="group" aria-label="Snow layer options">
-        {sw(snow.view.show === "new", "New snow", () => onView({ show: "new" }))}
-        {sw(snow.view.show === "ground", "On the ground", () => onView({ show: "ground" }), "Estimated snow depth (SNODAS / ECCC CaLDAS analysis)")}
+      {snowRun && <div className="nesurf-snow-row" role="group" aria-label="Snow layer options">
+        {sw(snow!.view.show === "new", "New snow", () => onView({ show: "new" }))}
+        {sw(snow!.view.show === "ground", "On the ground", () => onView({ show: "ground" }), "Estimated snow depth (SNODAS / ECCC CaLDAS analysis)")}
         <i aria-hidden="true" />
-        {sw(snow.view.look === "ramp", "Inches", () => onView({ look: "ramp" }))}
-        {sw(snow.view.look === "white", "White", () => onView({ look: "white" }))}
+        {sw(snow!.view.look === "ramp", "Inches", () => onView({ look: "ramp" }))}
+        {sw(snow!.view.look === "white", "White", () => onView({ look: "white" }))}
         <i aria-hidden="true" />
-        {sw(snow.view.showLine, "Snow level", () => onView({ showLine: !snow.view.showLine }), "Rain below this height, snow above (shown where precipitation is falling)")}
-        {snow.index.lift?.shown && sw(snow.view.showLift, "Lift", () => onView({ showLift: !snow.view.showLift }), "Orographic lift: air rising over the ranges (windward) or sinking (lee)")}
+        {sw(snow!.view.showLine, "Snow level", () => onView({ showLine: !snow!.view.showLine }), "Rain below this height, snow above (shown where precipitation is falling)")}
+        {snowRun.lift?.shown && sw(snow!.view.showLift, "Lift", () => onView({ showLift: !snow!.view.showLift }), "Orographic lift: air rising over the ranges (windward) or sinking (lee)")}
         <i aria-hidden="true" />
         <button type="button" className="nesurf-snow-chip" onClick={onMountains}>Mountains</button>
         <a className="nesurf-snow-chip" href="/about#sources">About</a>

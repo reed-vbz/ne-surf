@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ScreenHandlers, ScreenModel } from "../OverviewScreen";
+import type { Face } from "@/lib/faces";
 
 /**
  * Everything a top-chrome layout gets. A layout owns only the top of the screen; the map rail (right), the webcam viewer, the
@@ -32,4 +33,8 @@ export interface ChromeProps {
    *  gives the exact colour the map paints a wave height); onPalette recolours the map and the widget together */
   palette: string;
   onPalette: (id: string) => void;
+  /** the app's face (lib/faces.ts): Surf · Snow · Weather, a row of text tabs under the header; onFace switches it (the map
+   *  applies the face's layers; the camera, the places and the clock never move) */
+  face: Face;
+  onFace: (f: Face) => void;
 }

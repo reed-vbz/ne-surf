@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { hsCss, PALETTES, SWELL_THEMES, type PaletteId } from "@/components/map/swellChartLook";
+import { FACES, FACE_WORD } from "@/lib/faces";
 import LogoMark from "@/components/brand/LogoMark";
 import type { ChromeProps } from "./types";
 import "./variant-d.css";
@@ -95,7 +96,7 @@ const StarIcon = ({ on }: { on: boolean }) => (
   </svg>
 );
 
-export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette }: ChromeProps) {
+export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace }: ChromeProps) {
   // while the forecast sheet is open the graph folds away (the sheet carries the hours) and the card is the compact one, so
   // the tapped beach stays visible between the card and the sheet; asking for the graph then closes the sheet
   const folded = useSyncExternalStore(subscribeSheet, sheetLayout, () => false) && forecastOpen;
@@ -189,6 +190,11 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
                 <Glyph name="panel" size={15} />
               </button>
             </div>
+          </div>
+          {/* the three faces ("C · Three faces, one map", Reed 2026-10-14): text tabs in the card's cyan signal; the map, the
+              places and the clock are shared, so switching never moves anything but the layers. Stays when the card is folded. */}
+          <div className="d-faces" role="radiogroup" aria-label="Surf, snow or weather">
+            {FACES.map((f) => <button key={f} type="button" role="radio" aria-checked={f === face} className="hit44" onClick={() => onFace(f)}>{FACE_WORD[f]}</button>)}
           </div>
 
           <div className="d-collapse" inert={collapsed}><div className="d-collapse-clip">

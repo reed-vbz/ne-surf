@@ -62,6 +62,16 @@
 .nesurf-ui-d .nesurf-status > summary:hover, .nesurf-ui-d .nesurf-status-pill:hover { background: rgba(255,255,255,.08) }
 .nesurf-ui-d .d-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
+/* the faces row (Surf · Snow · Weather): text tabs under the header, the chosen one in the cyan signal with a 2 px rule; a hairline
+   under the row separates it from the readout */
+.nesurf-ui-d .d-faces { display: flex; align-items: stretch; gap: 2px; margin: 4px -4px 0; padding: 0 4px; border-bottom: 1px solid rgba(255,255,255,.07) }
+.nesurf-ui-d .d-faces button { position: relative; flex: 0 0 auto; height: 30px; padding: 0 10px; border: 0; background: transparent; cursor: pointer; color: #8ea2ad;
+  font: 700 12px/1 'Barlow', system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; border-radius: 8px 8px 0 0; transition: color 150ms ease, background 150ms ease }
+.nesurf-ui-d .d-faces button:hover { color: #dbe7ee; background: rgba(255,255,255,.06) }
+.nesurf-ui-d .d-faces button[aria-checked=true] { color: #91edff }
+.nesurf-ui-d .d-faces button[aria-checked=true]::before { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 1px; background: #91edff }
+.nesurf-ui-d .d-faces button:focus-visible { outline: 2px solid #91edff; outline-offset: -2px }
+
 /* hero: the chosen day's best surf */
 .nesurf-ui-d .d-hero { display: flex; align-items: center; gap: 12px; margin-top: 10px; min-height: 50px }
 .nesurf-ui-d .d-size { display: flex; align-items: baseline; flex-shrink: 0; line-height: 1; color: #ffffff; font-variant-numeric: tabular-nums; white-space: nowrap }
@@ -179,6 +189,8 @@
   .nesurf-ui-d .nesurf-brand-mark svg { width: 26px; height: 26px }
   .nesurf-ui-d .d-actions { gap: 4px }
   .nesurf-ui-d .nesurf-glass-btn.d-icon { width: 32px; height: 32px }
+  .nesurf-ui-d .d-faces { margin-top: 2px }
+  .nesurf-ui-d .d-faces button { flex: 1 1 0; height: 28px; padding: 0 6px; font-size: 11px; letter-spacing: .1em }
   .nesurf-ui-d .d-colors-pop { right: -44px }
   .nesurf-ui-d .d-body { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; margin-top: 6px }
   .nesurf-ui-d .d-hero { display: grid; grid-template-columns: 3px auto minmax(0, 1fr); column-gap: 8px; align-items: center; margin-top: 0; min-height: 0; min-width: 0 }
