@@ -7,7 +7,7 @@
  * a time on the left and the forecast for a time on the right, never both (MarineMap `side`); the bar only says which and
  * asks for a time (`onScrub`), which MarineMap sends up to the page as the hour the swell, the pins and the snow are on.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Radar } from "@/lib/useRadar";
 import type { SnowIndex, SnowView } from "@/lib/snow";
 import type { Unit } from "@/lib/units";
@@ -63,6 +63,16 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
   onScrub: (t: number) => void; onPlay: () => void; onView: (patch: Partial<SnowView>) => void; onMountains: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
+  // the bar's top edge as --nesurf-wx-top, so the map rail on a phone stops above it (map.css) whatever the bar's height
+  const edgeOff = useRef<(() => void) | null>(null);
+  const barRef = useCallback((el: HTMLDivElement | null) => {
+    edgeOff.current?.(); edgeOff.current = null;
+    const root = document.documentElement;
+    if (!el) { root.style.removeProperty("--nesurf-wx-top"); return; }
+    const set = () => root.style.setProperty("--nesurf-wx-top", `${Math.round(el.getBoundingClientRect().top)}px`);
+    const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener("resize", set); set();
+    edgeOff.current = () => { ro.disconnect(); window.removeEventListener("resize", set); };
+  }, []);
   // a short track (a phone, or a sheet holding the right side) spaces the day ticks wider, whatever the viewport says
   const [trackW, setTrackW] = useState(0);
   useEffect(() => {
@@ -153,7 +163,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
     </div>;
   })() : null;
   return (
-    <div className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and forecast time">
+    <div ref={barRef} className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and forecast time">
       <div className="nesurf-snow-top">
         <button className="nesurf-radar-play" onClick={onPlay} disabled={!onRadar && empty && !swellKey} aria-label={playLabel}>
           {playing ? <Glyph name="pause" size={15} /> : <Glyph name="play" size={15} />}

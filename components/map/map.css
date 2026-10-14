@@ -216,3 +216,9 @@
 .nesurf-r3d button{border:0;background:transparent;color:#cfe0e8;font:700 12px 'Barlow',system-ui,sans-serif;padding:7px 11px;border-radius:999px;white-space:nowrap;cursor:pointer}
 .nesurf-r3d button[aria-checked=true]{background:#f4f8fa;color:#06202b}
 .nesurf-r3d button:focus-visible{outline:2px solid #91edff;outline-offset:1px}
+
+/* phones: the rail stops above the weather bar (WeatherBar publishes --nesurf-wx-top) and scrolls if it must; zoom is a pinch
+   on a touch phone, so its two buttons step aside (the Wind and Temp switches made the rail run under the bar) */
+@media(max-width:600px){.nesurf-rail{max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--nesurf-top, 107px) - 20px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .nesurf-rail::-webkit-scrollbar{display:none}}
+@media(max-width:600px) and (pointer:coarse){.nesurf-rail button[data-zoom]{display:none}}

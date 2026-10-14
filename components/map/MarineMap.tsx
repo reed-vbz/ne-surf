@@ -1554,10 +1554,10 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         {onNearMe && <button aria-label="Near me" data-tip="Near me" onClick={onNearMe}>
           <Glyph name="near" size={19} />
         </button>}
-        <button aria-label="Zoom in" data-tip="Zoom in" onClick={() => zoomBy(1)}>
+        <button aria-label="Zoom in" data-tip="Zoom in" data-zoom="" onClick={() => zoomBy(1)}>
           <Glyph name="plus" size={19} />
         </button>
-        <button aria-label="Zoom out" data-tip="Zoom out" disabled={view === "offshore"} onClick={() => zoomBy(-1)}>
+        <button aria-label="Zoom out" data-tip="Zoom out" data-zoom="" disabled={view === "offshore"} onClick={() => zoomBy(-1)}>
           <Glyph name="minus" size={19} />
         </button>
         <span className="nesurf-rail-sep" aria-hidden="true" />
