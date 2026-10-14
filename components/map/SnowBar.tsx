@@ -8,6 +8,7 @@
 import type { SnowIndex, SnowView } from "@/lib/snow";
 import { SNOW_RAMP_BREAKS, snowChipColor, type SnowDryLine } from "./snowChips";
 import { HOUR_MS, isEmptySnowRun, snowClock, snowOriginLabel, snowRunRange } from "./snowMode";
+import Glyph from "@/components/ui/Glyph";
 
 const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
 
@@ -31,8 +32,8 @@ export default function SnowBar({ index, t, playing, view, error, dark, dry, onS
       <div className="nesurf-snow-top">
         <button className="nesurf-radar-play" aria-label={playing ? "Pause the snow forecast" : "Play the snow forecast"} onClick={onPlay} disabled={empty}>
           {playing
-            ? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
-            : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>}
+            ? <Glyph name="pause" size={15} />
+            : <Glyph name="play" size={15} />}
         </button>
         <div className="nesurf-radar-mid">
           <div className="nesurf-radar-time">

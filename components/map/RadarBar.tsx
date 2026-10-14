@@ -4,6 +4,7 @@
  * and read the colours (rain by intensity, snow, rain with hail). The same black glass as the other widgets.
  */
 import type { Radar } from "@/lib/useRadar";
+import Glyph from "@/components/ui/Glyph";
 
 const clock = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(t));
 
@@ -18,8 +19,8 @@ export default function RadarBar({ radar, index, playing, onPlay, onScrub }: {
     <div className="nesurf-radar nesurf-glass" role="group" aria-label="Weather radar">
       <button className="nesurf-radar-play" aria-label={playing ? "Pause radar loop" : "Play the last 2 hours of radar"} onClick={onPlay}>
         {playing
-          ? <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
-          : <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>}
+          ? <Glyph name="pause" size={15} />
+          : <Glyph name="play" size={15} />}
       </button>
       <div className="nesurf-radar-mid">
         <div className="nesurf-radar-time">

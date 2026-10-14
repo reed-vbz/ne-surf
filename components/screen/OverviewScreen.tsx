@@ -8,6 +8,7 @@ import WeekSheet from "./WeekSheet";
 import FirstRun, { dismissFirstRun } from "./FirstRun";
 import { usePhone } from "@/lib/useMedia";
 import { TIER, TIER_WORD, WIND_ALIGN, type Tier } from "@/lib/colors";
+import Glyph from "@/components/ui/Glyph";
 
 export interface ScreenModel {
   dateLabel: string;
@@ -138,11 +139,11 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       {/* BOTTOM-LEFT PILLS: Breaks (the spot list) and Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) */}
       {collapsibleDock && (spotList || h.onCharts) && <div className="nesurf-pills" style={{ position: "absolute", left: 12, bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
         {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={spotsOpen} aria-expanded={spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="14" y2="18" /></svg>
+          <Glyph name="breaks" size={13} />
           Breaks
         </button>}
         {h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 17 8 11 12 14 17 7 21 10" /><line x1="3" y1="21" x2="21" y2="21" /></svg>
+          <Glyph name="charts" size={13} />
           Charts
         </button>}
       </div>}
@@ -171,7 +172,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       <style>{`.nesurf-dock{padding:0 8px calc(8px + env(safe-area-inset-bottom))}.nesurf-dock::-webkit-scrollbar{display:none}.nesurf-dock>:not(dialog){flex:none;width:clamp(216px,66vw,256px)}
 @media(min-width:760px){.nesurf-dock{padding-inline:12px;max-width:1504px}.nesurf-dock>:not(dialog){flex:1 1 0;min-width:0;width:auto}}
 .nesurf-dock-toggle{position:absolute;left:12px;z-index:6;display:flex;align-items:center;gap:7px;padding:0 16px;min-height:40px;color:#e8eef2;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.03em;cursor:pointer}.nesurf-dock-toggle:hover{filter:brightness(1.25)}.nesurf-dock-toggle:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-dock-toggle[aria-pressed=true]{background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);color:#06202b;border-color:transparent}
+.nesurf-dock-toggle[aria-pressed=true]{color:#91edff}
 .nesurf-spots{position:absolute;left:12px;top:calc(var(--nesurf-top,107px) + 12px);bottom:calc(68px + env(safe-area-inset-bottom));width:304px;z-index:5;border-radius:18px;padding:12px 10px 10px 12px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
 .nesurf-spots[hidden]{display:none}
 .nesurf-toast{position:absolute;left:50%;bottom:calc(68px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:9px 16px;border-radius:999px;font:600 12.5px 'Barlow',system-ui,sans-serif;color:#eef5f9;white-space:nowrap;animation:nesurf-toast 2.6s ease both;pointer-events:none}

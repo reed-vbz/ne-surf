@@ -26,6 +26,7 @@ import CamViewer from "./CamViewer";
 import RadarBar from "./RadarBar";
 import SnowBar from "./SnowBar";
 import MountainsSheet from "./MountainsSheet";
+import Glyph from "@/components/ui/Glyph";
 import { swellLayer, initialSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
 import { useSnowField } from "@/lib/useSnowField";
 import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from "@/lib/snow";
@@ -1300,40 +1301,40 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   return <div className="nesurf-map absolute inset-0" data-drawer={drawerOpen ? "" : undefined} data-snow={snowOn ? "" : undefined} data-radar={radarOn ? "" : undefined} data-swell={swellOn ? undefined : "off"} data-mtn={mtnSel?.stage} style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
 <div className="nesurf-rail nesurf-glass" role="toolbar" aria-orientation="vertical" aria-label="Map controls" data-shift={drawerOpen ? "" : undefined} data-cam={camId ? "" : undefined}>
         <button disabled={view === "offshore"} aria-label="Show all of New England" data-tip="New England" onClick={frame}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" /><circle cx="12" cy="12" r="2.5" /></svg>
+          <Glyph name="frame" size={19} />
         </button>
         <button disabled={view === "coast"} aria-label="Frame the coast" data-tip="The coast" onClick={coast}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21.5s-6.5-5.6-6.5-10.8a6.5 6.5 0 0 1 13 0c0 5.2-6.5 10.8-6.5 10.8z" /><circle cx="12" cy="10.7" r="2.3" /></svg>
+          <Glyph name="coast" size={19} />
         </button>
         {onNearMe && <button aria-label="Near me" data-tip="Near me" onClick={onNearMe}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><line x1="12" y1="2.5" x2="12" y2="5.5" /><line x1="12" y1="18.5" x2="12" y2="21.5" /><line x1="2.5" y1="12" x2="5.5" y2="12" /><line x1="18.5" y1="12" x2="21.5" y2="12" /></svg>
+          <Glyph name="near" size={19} />
         </button>}
         <button aria-label="Zoom in" data-tip="Zoom in" onClick={() => zoomBy(1)}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+          <Glyph name="plus" size={19} />
         </button>
         <button aria-label="Zoom out" data-tip="Zoom out" disabled={view === "offshore"} onClick={() => zoomBy(-1)}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+          <Glyph name="minus" size={19} />
         </button>
         <span className="nesurf-rail-sep" aria-hidden="true" />
         <button aria-pressed={tilted} aria-label={tilted ? "Return to top-down view" : "Tilt to 3D view"} data-tip={tilted ? "Top-down" : "3D view"} onClick={() => setTilted((v) => !v)}>
-          <span className="nesurf-rail-text">3D</span>
+          <Glyph name="cube" size={19} />
         </button>
         <button aria-pressed={swellOn} aria-label={swellOn ? "Hide the swell" : "Show the swell (GFS-Wave chart, crests, buoys, wind ribbon)"} data-tip="Swell" onClick={toggleSwell}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 9.5c2.4-3 4.8-3 7.2 0s4.8 3 7.2 0 3.3-2.6 4.6-2.6" /><path d="M2.5 15.5c2.4-3 4.8-3 7.2 0s4.8 3 7.2 0 3.3-2.6 4.6-2.6" /></svg>
+          <Glyph name="swell" size={19} />
         </button>
         <button aria-pressed={radarOn} aria-label={radarOn ? "Hide weather radar" : "Show weather radar (NOAA MRMS, every 2 minutes)"} data-tip="Radar" onClick={toggleRadar}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a6 6 0 1 1 10 0" /><path d="M4.5 20.5a10 10 0 1 1 15 0" /><circle cx="12" cy="13" r="1.6" fill="currentColor" /></svg>
+          <Glyph name="radar" size={19} />
         </button>
         <button aria-pressed={snowOn} aria-label={snowOn ? "Hide the snow forecast" : "Show snow forecast (NOAA NBM on the mountains)"} data-tip="Snow" onClick={toggleSnow}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="21" /><line x1="4.2" y1="7.5" x2="19.8" y2="16.5" /><line x1="4.2" y1="16.5" x2="19.8" y2="7.5" /><path d="M12 3l-2 2.2M12 3l2 2.2M12 21l-2-2.2M12 21l2-2.2M4.2 7.5l2.9.6M4.2 7.5l.6-2.9M19.8 16.5l-2.9-.6M19.8 16.5l-.6 2.9M4.2 16.5l2.9-.6M4.2 16.5l.6 2.9M19.8 7.5l-2.9.6M19.8 7.5l-.6-2.9" /></svg>
+          <Glyph name="snow" size={19} />
         </button>
         <button aria-pressed={bathy} aria-label={bathy ? "Hide ocean depth" : "Show ocean depth (NOAA bathymetry, contours in metres)"} data-tip="Depth" onClick={toggleBathy}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3.5c5.2 0 8.5 3.6 8.5 8.5s-3.3 8.5-8.5 8.5S3.5 16.9 3.5 12 6.8 3.5 12 3.5z" /><path d="M12 7.5c3 0 4.8 2 4.8 4.5s-1.8 4.5-4.8 4.5-4.8-2-4.8-4.5 1.8-4.5 4.8-4.5z" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /></svg>
+          <Glyph name="depth" size={19} />
         </button>
         <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} data-tip={animationPaused ? "Play" : "Pause"} onClick={() => setAnimationPaused((p) => !p)}>
           {animationPaused
-            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
-            : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>}
+            ? <Glyph name="play" size={19} />
+            : <Glyph name="pause" size={19} />}
         </button>
       </div>
     {radarOn && radar && radar.frames.length > 0 && (radarFresh

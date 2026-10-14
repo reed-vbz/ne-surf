@@ -25,16 +25,20 @@
 .nesurf-rail button{position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:transparent;color:#cfe0ea;cursor:pointer;
   transition:background 150ms ease,color 150ms ease}
 .nesurf-rail button:hover{background:rgba(255,255,255,.08);color:#fff}
-.nesurf-rail button[aria-pressed=true]{background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);color:#06202b;box-shadow:inset 0 1px 0 #fff}
+/* on = the cyan glyph and a 2 x 18 px cyan bar at the rail's inner edge ("C · Cyan signal", Reed 2026-10-13): the button grows
+   5 px into the rail's padding so the bar sits on the edge while the glyph stays put; no fill, no tile */
+.nesurf-rail button[aria-pressed=true]{width:41px;margin-left:-5px;padding-left:5px;box-sizing:border-box;color:#91edff;box-shadow:none;
+  background:linear-gradient(#91edff,#91edff) no-repeat 0 50%/2px 18px}
+.nesurf-rail button[aria-pressed=true]:hover{background-color:rgba(145,237,255,.08);color:#b5f3ff}
 .nesurf-rail button:disabled{opacity:.3;cursor:default;background:transparent}
 .nesurf-rail button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-rail-text{font:800 12px 'Barlow',system-ui,sans-serif;letter-spacing:.04em}
 .nesurf-rail-sep{width:20px;height:1px;margin:3px 0;background:rgba(255,255,255,.12)}
 /* hover labels to the left of the rail (mouse only) */
 @media(hover:hover){.nesurf-rail button[data-tip]:hover::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;
   white-space:nowrap;pointer-events:none;font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf2;border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 16px rgba(0,0,0,.45)}}
 @media(max-width:700px){.nesurf-map[data-mtn] .nesurf-rail{opacity:0;pointer-events:none}}   /* the mountain card / sheet covers it on a phone */
-@media(max-width:600px){.nesurf-rail{right:8px;top:calc(var(--nesurf-top, 107px) + 8px);padding:4px;border-radius:14px}.nesurf-rail button{width:34px;height:34px}}
+@media(max-width:600px){.nesurf-rail{right:8px;top:calc(var(--nesurf-top, 107px) + 8px);padding:4px;border-radius:14px}.nesurf-rail button{width:34px;height:34px}
+  .nesurf-rail button[aria-pressed=true]{width:38px;margin-left:-4px;padding-left:4px}}
 /* touch: 44 px targets; the tiles keep their look and spread apart, each target reaching halfway into the gaps */
 @media(pointer:coarse){.nesurf-rail{gap:8px}.nesurf-rail button{width:36px;height:36px}.nesurf-rail button::before{content:'';position:absolute;inset:-4px}}
 
@@ -136,8 +140,10 @@
 /* Radar bar (RadarBar.tsx): bottom centre while the radar is on; play the last 2 hours, scrub, and the colour key */
 .nesurf-radar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;
   width:min(560px,calc(100% - 260px));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box}
-.nesurf-radar-play{flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:12px;cursor:pointer;color:#06202b;
-  background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%);box-shadow:inset 0 1px 0 #fff}
+.nesurf-radar-play{flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;cursor:pointer;color:#06202b;
+  background:#91edff;transition:filter 150ms ease}   /* the cyan disc (C) */
+.nesurf-radar-play:hover{filter:brightness(1.08)}
+.nesurf-radar-play:disabled{opacity:.35;cursor:default;filter:none}
 .nesurf-radar-play:focus-visible,.nesurf-radar-scrub:focus-visible{outline:2px solid #91edff;outline-offset:2px}
 .nesurf-radar-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .nesurf-radar-time{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
@@ -169,14 +175,15 @@
 .nesurf-snow-key small{margin-left:6px;font-size:10.5px;color:#8ea2ad;font-weight:700}
 .nesurf-snow-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:0 0 0 2px}
 .nesurf-snow-row i{width:1px;height:16px;margin:0 3px;background:rgba(255,255,255,.14)}
-.nesurf-snow-chip{height:26px;padding:0 9px;border-radius:999px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:#d6e8f1;font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}
-.nesurf-snow-chip:hover{background:rgba(255,255,255,.1)}
-.nesurf-snow-chip[aria-pressed=true]{background:rgba(145,237,255,.14);border-color:rgba(145,237,255,.5);color:#91edff}
+/* the switches are text tabs (C): no box, cyan text with a 2 px underline when on */
+.nesurf-snow-chip{height:24px;padding:0 4px;border:0;border-radius:0;background:transparent;color:#9fb3bf;font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;transition:color 150ms ease}
+.nesurf-snow-chip:hover{color:#d6e8f1}
+.nesurf-snow-chip[aria-pressed=true]{color:#91edff;box-shadow:inset 0 -2px 0 #91edff}
 .nesurf-snow-chip:focus-visible{outline:2px solid #91edff;outline-offset:2px}
 .nesurf-mtns{position:fixed;left:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(380px,calc(100vw - 20px));height:calc(100dvh - var(--nesurf-top, 107px) - 24px);padding:12px;box-sizing:border-box;display:flex;flex-direction:column}
 .nesurf-mtns .sl{flex:1;min-height:0}
 @media(max-width:600px){.nesurf-snow{width:auto}.nesurf-snow-key{display:none}.nesurf-mtns{left:8px;right:8px;width:auto;height:min(60dvh,calc(100dvh - var(--nesurf-top, 107px) - 90px))}}
-@media(pointer:coarse){.nesurf-snow-chip{height:36px}}
+@media(pointer:coarse){.nesurf-snow-chip{height:32px}}
 /* the Mountains list's camera mark (CamMark on a row): amber like the beach cameras, in the row's 32/44 px slot */
 .nesurf-mtns .sl-cam{color:#ffc440;gap:2px;font:800 10px 'Barlow',system-ui,sans-serif}
 .nesurf-mtns .sl-cam:hover{color:#ffd880}

@@ -28,6 +28,26 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## Map buttons: "C · Cyan signal" (2026-10-13, late night) — current
+
+Reed, on the overview screenshot: "look at the buttons like at the top and others and the graphics to those buttons, show me options
+that could look better". Ballot https://claude.ai/artifact/PCCKah3RoG88qkFw28BWhr (five treatments at true size over his map; pick
+in db `picks/map-buttons`, written as `c` from his chat "Do c"; the page is also served locally by the `button-options` launch entry,
+port 3098, where picks cannot save). Built C:
+
+- ONE icon family, `components/ui/Glyph.tsx`: 24-unit grid, 1.6 px stroke, round caps, fills only on play/pause. Top widget 15 px,
+  rail 19 px, snow/radar play 15 px, dock pills 13 px. New glyphs: cube for 3D (the word is gone), palette for the chart colours
+  (the rainbow swatch is gone), three day cards for the days, panel-open for the spot forecast, locate arrow for Near me, ring +
+  sweep for radar, a sounding gauge (surface wave over a tick gauge) for depth, the Lucide-style snowflake. Add glyphs there, never
+  an inline svg.
+- Nothing boxed: rail buttons and the top trio are bare glyphs on the glass; on = cyan glyph (#91edff) plus a 2 × 18 px cyan bar at
+  the rail's inner edge (the pressed button grows 5 px into the rail's padding so the bar sits on the edge and the glyph stays put;
+  4 px on phones) or a 4 px cyan dot under a top button (`::before`; `.hit44` owns `::after`). The date pill lost its box too.
+- Snow bar switches are text tabs: grey, cyan with a 2 px underline when on, 24 px (32 on touch). Play is a cyan disc on both the
+  snow and radar bars. Breaks / Charts pills keep their glass and turn cyan when open.
+- Verified in the pane (desktop overview) and headless desktop + phone, 0 errors; 282 tests green. The ballot's own note: the
+  on-state leans on colour alone, so it is the hardest of the five to read in sun; if that bites, B's white tile is the fallback.
+
 ## The "0" chips → one mark per mountain, "poi" style (2026-10-13, evening → night) — current
 
 Reed (`/design:ux-copy`): in October every headline mountain reads "0" on the snow map, which looks nothing like a high-level app; he wants a few options, mobile and desktop. Ballot https://claude.ai/artifact/Wa3Nw9vK9kN3WfTP8416Km (private; its db pick `picks/snow-dry-chips` still says "names"): A zeros · B dots · C names · D dash · E one mark. All are LIVE behind `?chips=zeros|hide|names|dash|merge|poi` (`SnowChipStyle` in snowChips.ts). Reed picked **C · Names**, then "you're missing mountain names for ski areas" (every ski area is labelled from its own zoom: `skiNameZoom` = vertical ≥ 300 m → 7.5, ≥ 150 → 8.5, else 10; curated always), then, seeing names stacked over camera pins with count badges, "find me a better looking less cluttered way of showing these" → the default is now **`"poi"`**:

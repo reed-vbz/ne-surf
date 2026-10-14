@@ -16,6 +16,7 @@ import LogoMark from "@/components/brand/LogoMark";
 import type { ChromeProps } from "./types";
 import "./variant-d.css";
 import CamMark from "../CamMark";
+import Glyph from "@/components/ui/Glyph";
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 /** Below 744 px the spot forecast is a bottom sheet (ForecastDrawer), with no room for the hourly graph above it. */
@@ -170,7 +171,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
             <div className="d-actions">
               <div className="d-colors" ref={colorsRef}>
                 <button type="button" className="nesurf-glass-btn d-icon hit44" aria-expanded={colorsOpen} aria-haspopup="true" aria-label={`Swell chart colours: ${PALETTES[pal].label}`} title="Swell chart colours" onClick={() => setColorsOpen((v) => !v)}>
-                  <span className="d-swatch" style={{ background: rampCss(pal) }} aria-hidden="true" />
+                  <Glyph name="colours" size={15} />
                 </button>
                 {colorsOpen && <div className="nesurf-glass d-colors-pop" role="radiogroup" aria-label="Swell chart colours">
                   <div className="d-colors-title">Swell chart colours</div>
@@ -182,10 +183,10 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
               </div>
               {(timeline || hasWeek) && <button type="button" className="nesurf-glass-btn d-icon hit44" aria-pressed={phone ? weekOpen : showGraph}
                 aria-label={phone ? (weekOpen ? "Hide the week" : "Show the week") : (showGraph ? "Hide the day cards" : "Show the day cards")} title={phone ? "This week" : "Day cards"} onClick={phone ? onWeek : onHourly}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 17 8 11 12 14 17 7 21 10" /></svg>
+                <Glyph name="cards" size={15} />
               </button>}
               <button type="button" className="nesurf-glass-btn d-icon hit44" aria-pressed={!!forecastOpen} aria-label="Spot forecast" title="Spot forecast" onClick={h.onForecast}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><line x1="14" y1="4" x2="14" y2="20" /><line x1="16.5" y1="9" x2="18.5" y2="9" /><line x1="16.5" y1="12.5" x2="18.5" y2="12.5" /></svg>
+                <Glyph name="panel" size={15} />
               </button>
             </div>
           </div>
