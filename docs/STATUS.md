@@ -28,6 +28,34 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   in the 3D view the storm cells also rise as extruded columns. Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## Radar to the edge of the map: the type-flag cut, and Environment Canada east of 60 W (2026-10-14, late morning) — current
+
+Reed (with a screenshot of a straight diagonal cut through Nova Scotia): "the radar is still cut off and does not extend to
+full screen". Measured, not guessed (`workers/nesurf/fetch_radar.py`, the live frames and the live MRMS grids):
+
+- The frames' paint stopped at a fixed stepped line (−61.06 W at 45 N, −61.54, −62.04 further south), identical from frame to
+  frame, a full degree short of the frame's edge at −60. The MRMS reflectivity grid itself runs to −59.995 and HAD echoes east
+  of −61 (29,816 cells > 5 dBZ in the −61..−60 band at 15:12Z). Its PrecipFlag product, though, is −3 "no coverage" for every
+  one of those cells (it ends where the model inputs end), and the renderer multiplied alpha by "something is falling", which
+  excluded −3. So the cut was OUR rule, not the data. Fix: an echo with flag −3 draws (as rain, type unknown); flag 0 still
+  gates clutter out.
+- Beyond −60 there is no MRMS at all. Environment Canada's composite (MSC GeoMet WMS `RADAR_1KM_RRAI`: all Canadian and US
+  radars, 1 km, a mosaic every 6 min, domain to −50; verified live) fills east of the seam: the WMS serves pictures only (no
+  WCS, no GetStyles), so the worker requests the discrete 14-class style, maps each class colour back to its rain-rate bin
+  (legend sampled: 0.1, 1, 2, 4, 8, 12, 16, 24, 32, 50, 64, 100, 125, 200 mm/h; 13-14 exact colours in a live picture, alpha
+  0/255) and the bin's geometric middle to dBZ by Marshall-Palmer (Z = 200 R^1.6). `EC_BBOX` (−64..−54, 38..52) at 0.01°;
+  slots cached as class grids in `OUT/ec/*.npz`; per frame the newest slot at or before its time within 20 min; MRMS alone
+  west of −60.3, the composite alone east of −60.0, a linear blend between (`EC_SEAM`); the composite's snow layer is the
+  same echo in cm/h, so there is no type east of the HRRR domain (drawn as rain). The frame now spans −82..−54 (BBOX E was
+  −60; 2800 × 2368 px), `RENDER_REV 5`; `NESURF_RADAR_OUT` renders into another folder for a check before the watcher restart.
+- Tests: 13 in `workers/tests/test_fetch_radar.py` (5 new: the −3 echo draws, the class decode, Marshall-Palmer per class,
+  the 6-minute slot, the fill beyond the grid with a seam that never opens).
+
+The live watcher (`com.nesurf.claude.radar`) still runs the old code until it is restarted (Reed's go; it deletes the r4 frames
+and renders the r5 window, 2-3 minutes). Limits that remain: no radar covers the open Atlantic more than ~250 km from any
+radar (every product stops there, The Weather Channel's included); the composite steps every 6 min while MRMS steps every 2
+(the loop's slide carries the Canadian part between its updates); snow east of the HRRR domain shows in rain colours.
+
 ## The ecosystem: three faces, one clock, one place sheet (2026-10-14, ~1 AM) — current
 
 Reed: "do my picks and make the updates" on the ecosystem research page (artifact CNXamJJdxeTMwWfUdUvCZJ, local

@@ -20,14 +20,25 @@ GRIB2_TABLES/UserTable_MRMS_PrecipFlags.csv): -3 no coverage, 0 no precipitation
 6 convective rain, 7 rain mixed with hail, 10 cold stratiform rain, 91 tropical/stratiform rain mix,
 96 tropical/convective rain mix.
 
+East of the MRMS grid (it ends at 60 W, Reed 2026-10-14: "the radar is still cut off"): Environment Canada's radar
+composite (MSC GeoMet WMS, RADAR_1KM_RRAI: every Canadian and American radar, 1 km, a mosaic every 6 minutes, to 50 W),
+read from its 14-class discrete style (the WMS serves pictures, not values: each class colour maps back to its rain-rate
+bin, and the bin's geometric middle to dBZ by Marshall-Palmer Z = 200 R^1.6). MRMS alone west of EC_SEAM, the composite
+alone east of it, a blend between; the composite's slot is the newest at or before the frame's time (EC_MAX_LAG_MIN).
+Inside the MRMS grid its own reflectivity is used even where its type product says "no coverage" (-3: it ends a degree
+short of the reflectivity grid, which was the straight cut east of Nova Scotia): such echoes draw as rain.
+
     cd workers && python -m nesurf.fetch_radar            # one pass: render any new frames → public/cache/radar/
     cd workers && python -m nesurf.fetch_radar --watch    # keep it current (checks every WATCH_S seconds)
+    NESURF_RADAR_OUT=/some/dir python -m nesurf.fetch_radar   # render into another folder (a check before restarting the watcher)
 """
 from __future__ import annotations
 
 import fcntl
+import io
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -43,14 +54,30 @@ from .fetch_hrrr import AWS_BASE, _parse_idx, cycle_paths, decode_hrrr_messages
 from .fetch_storms import BUCKET, SESSION, read_grid, stamp
 
 PRODUCTS = {"dbz": "MergedReflectivityQCComposite_00.50", "flag": "PrecipFlag_00.00"}
-BBOX = (-82.0, 35.0, -60.0, 52.0)        # W, S, E, N: everything the map can show that MRMS covers (its grid ends at 60 W)
+BBOX = (-82.0, 35.0, -54.0, 52.0)        # W, S, E, N: everything the map can show; MRMS to 60 W, Environment Canada beyond (EC_SEAM)
 HISTORY_MIN = 120
 PAIR_TOLERANCE_S = 150                   # a type grid this close in time goes with a reflectivity grid
 MIN_DBZ = 5.0                            # weaker echoes are left transparent (mostly clear-air noise); 5-8 dBZ fades in from nothing
 SCALE = 1                                # output pixels per grid cell, each way (the 1 km grid itself; the map's linear filter smooths it)
-RENDER_REV = 4                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
+RENDER_REV = 5                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
 WATCH_S = 60
-OUT = Path(__file__).resolve().parents[2] / "public" / "cache" / "radar"
+OUT = Path(os.environ.get("NESURF_RADAR_OUT") or Path(__file__).resolve().parents[2] / "public" / "cache" / "radar")
+
+# Environment Canada's composite (MSC GeoMet) for everything east of the MRMS grid
+EC_WMS = "https://geo.weather.gc.ca/geomet"
+EC_LAYER, EC_STYLE = "RADAR_1KM_RRAI", "Radar-Rain_Dis-14colors"
+EC_BBOX = (-64.0, 38.0, -54.0, 52.0)     # W, S, E, N: the MRMS grid's last degrees (for the seam) and everything east to the map's edge
+EC_RES = 0.01                            # the composite's own 1 km, as 0.01 degree pixels of a plain lat/lon picture
+EC_STEP_MIN = 6                          # a new mosaic every 6 minutes
+EC_MAX_LAG_MIN = 20                      # the newest slot at or before a frame, up to this far back; else nothing east of the seam
+EC_SEAM = (-60.3, -60.0)                 # MRMS alone west of the first longitude, the composite alone east of the second, blended between
+EC_DIR = OUT / "ec"                      # decoded class grids per slot, kept for the window
+# the discrete style's classes, bottom of its legend upward: the bin's lower bound (mm/h) and the colour it is drawn in
+# (GetLegendGraphic, sampled 2026-10-14; the top class is open-ended)
+EC_CLASSES = [(0.1, (153, 204, 255)), (1.0, (0, 153, 255)), (2.0, (0, 255, 102)), (4.0, (0, 204, 0)), (8.0, (0, 153, 0)), (12.0, (0, 102, 0)),
+              (16.0, (255, 255, 0)), (24.0, (255, 204, 0)), (32.0, (255, 153, 0)), (50.0, (255, 102, 0)), (64.0, (255, 0, 0)),
+              (100.0, (255, 2, 153)), (125.0, (153, 51, 204)), (200.0, (102, 0, 153))]
+EC_NONE = 255                            # class value for "nothing drawn"
 
 # The Weather Channel app's radar key, light → heavy, sampled across each bar of its key (screenshots, 2026-10-14)
 TWC_RAIN = ["#65ea67", "#5ce15d", "#4dd152", "#41c44b", "#31b340", "#22a638", "#13972a", "#128322", "#0f6f16", "#005c04", "#084206",
@@ -147,7 +174,7 @@ def hrrr_ptype_masks(session, now: datetime) -> dict | None:
             cached = None
     for cycle, fh in ptype_candidates(now):
         key = f"{cycle:%Y%m%d%H}f{fh:02d}"
-        if cached is not None and str(cached["key"]) == key:
+        if cached is not None and str(cached["key"]) == key and abs(float(cached["lon"][-1]) - lon[-1]) < PTYPE_RES and abs(float(cached["lon"][0]) - lon[0]) < PTYPE_RES:
             return cached
         d, f = cycle_paths(cycle, fh); base = f"{AWS_BASE}/{d}/{f}"
         try:
@@ -200,6 +227,88 @@ def bilinear(grid: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray
     return (g(0, 0) * (1 - fr) * (1 - fc) + g(0, 1) * (1 - fr) * fc + g(1, 0) * fr * (1 - fc) + g(1, 1) * fr * fc)
 
 
+def ec_class_dbz() -> np.ndarray:
+    """dBZ for each class (index) by Marshall-Palmer at the geometric middle of its bin; the open top bin runs to 1.25× its floor."""
+    lows = [c[0] for c in EC_CLASSES]
+    out = []
+    for k, lo in enumerate(lows):
+        hi = lows[k + 1] if k + 1 < len(lows) else lo * 1.25
+        out.append(10 * math.log10(200) + 16 * math.log10(math.sqrt(lo * hi)))
+    return np.array(out, np.float32)
+
+
+def ec_decode(rgba: np.ndarray) -> np.ndarray:
+    """The style's picture → a class index per pixel (EC_NONE where transparent or an unknown colour)."""
+    rgb = rgba[..., :3].astype(np.int32)
+    cols = np.array([c[1] for c in EC_CLASSES], np.int32)
+    dist = ((rgb[..., None, :] - cols[None, None, :, :]) ** 2).sum(axis=-1)      # (h, w, classes)
+    k = dist.argmin(axis=-1).astype(np.uint8)
+    ok = (rgba[..., 3] > 0) & (np.take_along_axis(dist, k[..., None].astype(np.intp), axis=-1)[..., 0] <= 3 * 12 ** 2)
+    return np.where(ok, k, EC_NONE).astype(np.uint8)
+
+
+def ec_slot(t: datetime) -> datetime:
+    """The mosaic slot at or before `t` (slots are every EC_STEP_MIN minutes on the hour)."""
+    return t.replace(second=0, microsecond=0, minute=t.minute - t.minute % EC_STEP_MIN)
+
+
+def ec_fetch(session, slot: datetime) -> np.ndarray | None:
+    """The composite for one slot as a class grid on EC_BBOX at EC_RES (rows north → south), from EC_DIR or the WMS; None when the
+    service has nothing for that slot."""
+    EC_DIR.mkdir(parents=True, exist_ok=True)
+    path = EC_DIR / f"{slot:%Y%m%dT%H%M}Z.npz"
+    if path.exists():
+        try:
+            with np.load(path) as z: return z["classes"]
+        except (OSError, ValueError, KeyError):
+            pass
+    w, s_, e, n = EC_BBOX
+    width, height = int(round((e - w) / EC_RES)), int(round((n - s_) / EC_RES))
+    params = {"service": "WMS", "version": "1.3.0", "request": "GetMap", "layers": EC_LAYER, "styles": EC_STYLE, "crs": "EPSG:4326",
+              "bbox": f"{s_},{w},{n},{e}", "width": width, "height": height, "format": "image/png", "transparent": "true",
+              "time": slot.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    r = session.get(EC_WMS, params=params, timeout=120)
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+        return None
+    classes = ec_decode(np.asarray(Image.open(io.BytesIO(r.content)).convert("RGBA")))
+    tmp = path.with_suffix(".tmp.npz"); np.savez_compressed(tmp, classes=classes, slot=np.array(slot.strftime("%Y-%m-%dT%H:%M:%SZ"))); tmp.replace(path)
+    return classes
+
+
+def ec_for(session, t: datetime, memo: dict) -> np.ndarray | None:
+    """The newest slot at or before the frame's time within EC_MAX_LAG_MIN, remembered per pass."""
+    slot = ec_slot(t)
+    for back in range(0, EC_MAX_LAG_MIN // EC_STEP_MIN + 1):
+        at = slot - timedelta(minutes=back * EC_STEP_MIN)
+        if at not in memo:
+            try:
+                memo[at] = ec_fetch(session, at)
+            except Exception as ex:                                     # the service down: nothing east of the seam this pass
+                print(f"{datetime.now():%H:%M:%S} radar: Environment Canada {at:%H:%M} unavailable ({ex})", flush=True)
+                memo[at] = None
+        if memo[at] is not None:
+            return memo[at]
+    return None
+
+
+def ec_sample(classes: np.ndarray, lats: np.ndarray, lons: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The composite's dBZ at every output pixel (no echo counts as -10, as for MRMS) and a 0/1 mask of the pixels EC_BBOX covers."""
+    w, s_, e, n = EC_BBOX
+    dbz = np.full(classes.shape, -10.0, np.float32)
+    lit = classes != EC_NONE
+    dbz[lit] = ec_class_dbz()[classes[lit]]
+    gi = np.clip((n - lats) / EC_RES - 0.5, 0, classes.shape[0] - 1.001)
+    gj = np.clip((lons - w) / EC_RES - 0.5, 0, classes.shape[1] - 1.001)
+    inside = ((lats >= s_) & (lats <= n))[:, None] & ((lons >= w) & (lons <= e))[None, :]
+    return bilinear(dbz, gi, gj), inside.astype(np.float32)
+
+
+def ec_weight(lons: np.ndarray) -> np.ndarray:
+    """MRMS's share by longitude: 1 west of the seam, 0 east of it, linear across."""
+    a, b = EC_SEAM
+    return np.clip((b - lons) / (b - a), 0, 1).astype(np.float32)[None, :]
+
+
 BLUR = np.array([1, 4, 6, 4, 1], np.float32) / 16     # a binomial kernel, about one cell of smoothing each way
 
 
@@ -211,18 +320,27 @@ def blur(x: np.ndarray) -> np.ndarray:
     return sum(BLUR[i] * p[i:i + x.shape[0], :] for i in range(5))
 
 
-def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | None = None) -> Image.Image:
+def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | None = None, ec: np.ndarray | None = None) -> Image.Image:
     rows, cols, width, height, lats, lons = mercator_sample(meta)
     # smooth between the 1 km cells: reflectivity is blended (no echo counts as a weak -10 dBZ, so edges fade out instead of
     # darkening), then softened twice (about a cell and a half) so echo edges are curves, not 1 km stair-steps when zoomed in
     d = blur(blur(bilinear(np.where(dbz < -30, -10.0, dbz), rows, cols)))
     if flag is not None:
         # the MRMS type grid is categorical: its "something is falling" and "snow" become smoothed 0..1 shares, so the cut and
-        # the rain/snow edge are as soft as the echo edges (nearest-cell masks carved 1 km squares out of the picture)
+        # the rain/snow edge are as soft as the echo edges (nearest-cell masks carved 1 km squares out of the picture).
+        # -3 ("no coverage") is where the type product ends, a degree short of the reflectivity grid: an echo there is real
+        # (the Canadian radars') and draws as rain, the type unknown
         f = flag[np.ix_(np.round(rows).astype(int), np.round(cols).astype(int))]
-        falling = blur(((f != 0) & (f != -3)).astype(np.float32)); snow = blur(np.isin(f, list(SNOW_CODES)).astype(np.float32))
+        falling = blur((f != 0).astype(np.float32)); snow = blur(np.isin(f, list(SNOW_CODES)).astype(np.float32))
     else:
         falling, snow = np.ones(d.shape, np.float32), np.zeros(d.shape, np.float32)
+    if ec is not None:
+        # east of the MRMS grid: Environment Canada's composite, blended in across the seam (both see the same radars there)
+        de, inside = ec_sample(ec, lats, lons)
+        de = blur(blur(de))
+        wm = np.maximum(ec_weight(lons), 1 - inside)                    # MRMS wherever the composite does not reach
+        d = wm * d + (1 - wm) * de
+        falling = np.maximum(falling, 1 - wm)
     if types is not None:
         # HRRR's surface type as shares: ice = freezing rain; mix = sleet, or snow and rain together; snow = either source
         t = sample_masks(types, lats, lons)
@@ -341,18 +459,20 @@ def run_once() -> int:
         except Exception as ex:                                         # ice and mix are an extra: rain and snow still draw
             print(f"{datetime.now():%H:%M:%S} radar: HRRR type unavailable ({ex}); rain and snow from the MRMS flag only", flush=True)
     new = 0
+    ec_memo: dict = {}
     for key in dbz_keys:
         t = stamp(key)
         path = OUT / frame_name(t)
         if path.exists():
             continue
         dbz, meta = read_grid(key)
+        ec = ec_for(SESSION, t, ec_memo)
         pair = min(flag_times, key=lambda x: abs((x[0] - t).total_seconds()), default=None)
         flag = None
         if pair and abs((pair[0] - t).total_seconds()) <= PAIR_TOLERANCE_S:
             flag, _ = read_grid(pair[1])
             if flag.shape != dbz.shape: flag = None
-        img = render(dbz, flag, meta, types)
+        img = render(dbz, flag, meta, types, ec)
         # a 256-colour palette with per-entry alpha: the colours are two one-parameter ramps and their blends, so it loses a mean of
         # about 2/255 per channel and cuts a frame from ~1.3 MB to ~200 KB (a 2-hour window is loaded on phones)
         img = img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -368,10 +488,18 @@ def run_once() -> int:
         frames.append({"t": t.isoformat().replace("+00:00", "Z"), "file": p.name})
     for name, m in motions(frames).items():
         next(fr for fr in frames if fr["file"] == name)["motion"] = m
+    if EC_DIR.exists():                                                  # the composite slots outside the window go too
+        for p in EC_DIR.glob("*.npz"):
+            try:
+                if datetime.strptime(p.name[:13], "%Y%m%dT%H%M").replace(tzinfo=timezone.utc) < since - timedelta(minutes=EC_MAX_LAG_MIN): p.unlink()
+            except ValueError:
+                p.unlink()
+    ec_slots = sorted(f"{k:%H:%M}" for k, v in ec_memo.items() if v is not None)
     idx = OUT / "index.json"
     doc = {
-        "source": "NOAA MRMS MergedReflectivityQCComposite (every radar, quality-controlled, 0.01 deg) + PrecipFlag (surface type)",
-        "attribution": "Radar: NOAA MRMS",
+        "source": "NOAA MRMS MergedReflectivityQCComposite (every radar, quality-controlled, 0.01 deg) + PrecipFlag (surface type); east of 60 W: Environment Canada radar composite (MSC GeoMet RADAR_1KM_RRAI, 1 km, every 6 min)",
+        "attribution": "Radar: NOAA MRMS · Environment and Climate Change Canada",
+        "ec": {"layer": EC_LAYER, "seam": list(EC_SEAM), "slots_used": ec_slots, "dbz": "Marshall-Palmer from the style's rain-rate classes; type unknown beyond the HRRR domain (drawn as rain)"},
         "generated_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "bounds": list(BBOX), "projection": "rows evenly spaced in Web Mercator between the bounds",
         "min_dbz": MIN_DBZ, "history_min": HISTORY_MIN, "render_rev": RENDER_REV,

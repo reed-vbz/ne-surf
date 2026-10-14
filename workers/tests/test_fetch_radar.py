@@ -1,4 +1,5 @@
-"""fetch_radar: The Weather Channel ramps (rain, ice, mix, snow), the HRRR type masks, the whole-map extent, soft edges, and the storm-motion estimate."""
+"""fetch_radar: The Weather Channel ramps (rain, ice, mix, snow), the HRRR type masks, the whole-map extent, soft edges, the storm-motion
+estimate, echoes without a type flag, and Environment Canada's composite beyond the MRMS grid."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -124,3 +125,62 @@ def test_render_edges_are_soft_not_stair_steps(monkeypatch):
     row2 = a2[a2.shape[0] // 2]
     assert row2[: 10].min() > 200 and row2[-10:].max() == 0
     assert len({int(v) for v in row2 if 0 < v < row2.max()}) >= 1
+
+
+def test_an_echo_where_the_type_product_has_no_coverage_still_draws_as_rain(monkeypatch):
+    # east of about 61 W the PrecipFlag is -3 everywhere while the reflectivity grid runs to 60 W: those echoes are real
+    monkeypatch.setattr(fr, "BBOX", (-71.0, 43.0, -70.0, 44.0))
+    meta, ni, nj = _meta(*fr.BBOX)
+    dbz = np.full((nj, ni), 30.0, dtype=np.float32); flag = np.full((nj, ni), -3, dtype=np.int16)
+    a = np.asarray(fr.render(dbz, flag, meta))[:, :, 3]
+    assert a[a.shape[0] // 2, a.shape[1] // 2] > 200
+    flag[:] = 0                                                        # "no precipitation" still gates clutter out
+    assert np.asarray(fr.render(dbz, flag, meta))[a.shape[0] // 2, a.shape[1] // 2, 3] == 0
+
+
+def test_ec_decode_maps_the_style_colours_to_classes_and_nothing_else():
+    cols = [c[1] for c in fr.EC_CLASSES]
+    img = np.zeros((2, len(cols) + 2, 4), np.uint8)
+    for k, c in enumerate(cols): img[:, k, :3] = c; img[:, k, 3] = 255
+    img[:, -2] = (153, 204, 255, 0)                                    # transparent: nothing drawn
+    img[:, -1] = (20, 20, 20, 255)                                     # a colour the style never uses (a label, a border)
+    out = fr.ec_decode(img)
+    assert out[0, : len(cols)].tolist() == list(range(len(cols)))
+    assert out[0, -2] == fr.EC_NONE and out[0, -1] == fr.EC_NONE
+
+
+def test_ec_class_dbz_is_marshall_palmer_and_rises_with_the_rate():
+    d = fr.ec_class_dbz()
+    assert len(d) == len(fr.EC_CLASSES) and np.all(np.diff(d) > 0)
+    assert abs(d[1] - (10 * np.log10(200) + 16 * np.log10(np.sqrt(1.0 * 2.0)))) < 1e-4      # 1-2 mm/h → 25.4 dBZ
+    assert 10 < d[0] < 20 and 55 < d[-1] < 65
+
+
+def test_ec_slot_is_the_six_minute_mosaic_at_or_before_the_frame():
+    t = datetime(2026, 10, 14, 15, 11, 38, tzinfo=timezone.utc)
+    assert fr.ec_slot(t) == datetime(2026, 10, 14, 15, 6, tzinfo=timezone.utc)
+    assert fr.ec_slot(datetime(2026, 10, 14, 15, 6, tzinfo=timezone.utc)) == datetime(2026, 10, 14, 15, 6, tzinfo=timezone.utc)
+
+
+def test_render_fills_beyond_the_mrms_grid_from_environment_canada(monkeypatch):
+    # the map runs to 57 W; the MRMS grid ends at 60 W (rain to its edge); the composite has rain everywhere in its box
+    monkeypatch.setattr(fr, "BBOX", (-62.0, 44.0, -57.0, 45.0))
+    monkeypatch.setattr(fr, "EC_BBOX", (-61.0, 43.0, -56.0, 46.0))
+    di = 0.01
+    lon0, lat0 = -62.5, 45.5
+    ni, nj = int(round((-60.0 - lon0) / di)), int(round(2.0 / di))      # the grid ends exactly at 60 W
+    meta = {"latitudeOfFirstGridPointInDegrees": lat0, "longitudeOfFirstGridPointInDegrees": lon0,
+            "iDirectionIncrementInDegrees": di, "jDirectionIncrementInDegrees": di, "Ni": ni, "Nj": nj}
+    dbz = np.full((nj, ni), 30.0, dtype=np.float32); flag = np.ones((nj, ni), dtype=np.int16)
+    ew, es, ee, en = fr.EC_BBOX
+    classes = np.full((int(round((en - es) / fr.EC_RES)), int(round((ee - ew) / fr.EC_RES))), 5, np.uint8)   # 12-16 mm/h everywhere
+    a = np.asarray(fr.render(dbz, flag, meta, None, classes))[:, :, 3]
+    w = a.shape[1]; col = lambda lon: int((lon + 62.0) / 5.0 * w)
+    row = a[a.shape[0] // 2]
+    assert row[col(-61.0)] > 200 and row[col(-58.0)] > 200 and row[col(-57.2)] > 200   # MRMS side, composite side, the far east
+    assert row[col(-60.5): col(-59.5)].min() > 150                                       # the seam never opens
+    without = np.asarray(fr.render(dbz, flag, meta, None, None))[:, :, 3][a.shape[0] // 2]
+    assert without[col(-61.0)] > 200                                                     # no composite: MRMS as before
+    classes[:] = fr.EC_NONE
+    dry = np.asarray(fr.render(dbz, flag, meta, None, classes))[:, :, 3][a.shape[0] // 2]
+    assert dry[col(-58.0)] == 0 and dry[col(-61.0)] > 200                                # a dry composite paints nothing east
