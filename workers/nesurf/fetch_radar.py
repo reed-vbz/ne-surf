@@ -157,7 +157,7 @@ def frame_time(name: str) -> datetime:
 
 def field(path: Path) -> np.ndarray:
     """A frame's alpha, block-averaged MOTION_DOWN× each way, as float32: what the motion match compares."""
-    a = np.asarray(Image.open(path).getchannel("A"), dtype=np.float32)
+    a = np.asarray(Image.open(path).convert("RGBA").getchannel("A"), dtype=np.float32)
     h, w = (a.shape[0] // MOTION_DOWN) * MOTION_DOWN, (a.shape[1] // MOTION_DOWN) * MOTION_DOWN
     return a[:h, :w].reshape(h // MOTION_DOWN, MOTION_DOWN, w // MOTION_DOWN, MOTION_DOWN).mean(axis=(1, 3))
 
@@ -236,6 +236,9 @@ def run_once() -> int:
             flag, _ = read_grid(pair[1])
             if flag.shape != dbz.shape: flag = None
         img = render(dbz, flag, meta)
+        # a 256-colour palette with per-entry alpha: the colours are two one-parameter ramps and their blends, so it loses a mean of
+        # about 2/255 per channel and cuts a frame from ~1.3 MB to ~200 KB (a 2-hour window is loaded on phones)
+        img = img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
         tmp = path.with_suffix(".tmp.png"); img.save(tmp, optimize=True); tmp.replace(path)
         new += 1
     # keep the window, drop the rest (and any frame from an older palette or extent), and publish the index the map reads
