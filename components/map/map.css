@@ -167,7 +167,7 @@
 .nesurf-radar-key{flex-shrink:0;display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:600;color:#b8c7d1}
 .nesurf-radar-key span{display:flex;align-items:center;gap:6px}
 .nesurf-radar-key i{display:block;width:34px;height:6px;border-radius:3px}
-.nesurf-radar-key span:last-child i{width:10px;height:10px;border-radius:50%}
+.nesurf-radar-key span{text-transform:uppercase;letter-spacing:.08em;font-size:10px}
 @media(max-width:600px){.nesurf-radar{left:8px;right:8px;width:auto;transform:none;bottom:calc(66px + env(safe-area-inset-bottom));padding:6px 10px 6px 6px;gap:10px}
   /* phones: the key goes on its own row under the track (beside it, it squeezes the track to nothing at 320 px) */
   .nesurf-snow-top{flex-wrap:wrap;row-gap:6px}

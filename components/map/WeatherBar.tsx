@@ -17,7 +17,6 @@ import Glyph from "@/components/ui/Glyph";
 const clock = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(t));
 const dayLabel = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" }).format(new Date(t));
 const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
-const KEY_WORDS = { rain: "rain, light → heavy", snow: "snow (estimated)", hail: "mixed / hail" };
 /** a tap this close to the Now mark, in pixels, snaps to Now */
 const NOW_SNAP_PX = 12;
 
@@ -101,7 +100,6 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
   const sw = (on: boolean, label: string, onClick: () => void, titleText?: string) => (
     <button type="button" className="nesurf-snow-chip" aria-pressed={on} title={titleText} onClick={onClick}>{label}</button>
   );
-  const words = radar?.legend.words ?? KEY_WORDS;
   return (
     <div className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and snow forecast">
       <div className="nesurf-snow-top">
@@ -124,9 +122,9 @@ export default function WeatherBar({ radar, radarIndex, snow, side, now, playing
         </div>
         {onRadar && radar
           ? <div className="nesurf-radar-key" aria-label="Radar colours">
-              <span><i style={{ background: `linear-gradient(90deg, ${radar.legend.rain.map(([, c]) => c).join(", ")})` }} />{words.rain}</span>
-              <span><i style={{ background: `linear-gradient(90deg, ${radar.legend.snow.map(([, c]) => c).join(", ")})` }} />{words.snow}</span>
-              <span><i style={{ background: radar.legend.hail }} />{words.hail}</span>
+              {radar.legend.order.map((k) => radar.legend.ramps[k] && <span key={k}>
+                <i style={{ background: `linear-gradient(90deg, ${radar.legend.ramps[k].map(([, c]) => c).join(", ")})` }} />{radar.legend.words[k] ?? k}
+              </span>)}
             </div>
           : <div className="nesurf-snow-key" aria-label="Inches of new snow">
               {SNOW_RAMP_BREAKS.map((b, i) => <span key={b} style={{ background: rgba(snowChipColor(b, dark)) }} title={`${i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b} in`}>{i === 0 ? "" : i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b}</span>)}

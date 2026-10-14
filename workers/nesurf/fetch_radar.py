@@ -8,8 +8,12 @@ kept for the animation; older frames are deleted. Each frame also gets a storm-m
 2-minute step, from FFT cross-correlation against the frame MOTION_BASE steps earlier) for the map's motion-matched
 loop (lib/radarMotion.ts). Frames are named with RENDER_REV: a palette or extent change re-renders the window.
 
-Look B ("quiet rain, white snow", Reed 2026-10-14): rain runs muted teal → green → yellow → red → magenta with low
-alpha at the weak end, snow is a pale blue-white, translucent when light and solid when heavy, mixed/hail is a pink.
+Colours (Reed, 2026-10-14, later that night: "this exact color format, the Weather Channel's palette"): the four ramps of
+The Weather Channel app's radar key, sampled from its key bar, Rain green → yellow → red → dark red, Ice lavender → purple,
+Mix pink → magenta, Snow cyan → dark teal, drawn solid like the original except a short fade-in over 5-10 dBZ so edges stay
+soft. The MRMS type product knows rain and snow only, so ICE (freezing rain) and MIX (sleet, or rain and snow together) come
+from the HRRR analysis's surface categorical type (CSNOW / CICEP / CFRZR / CRAIN, the nearest hour, byte-ranged from the AWS
+mirror the way fetch_hrrr.py does, snapped onto a 3 km grid and kept in ptype.npz between passes).
 
 PrecipFlag codes, from NOAA's table (github.com/NOAA-National-Severe-Storms-Laboratory/mrms-support,
 GRIB2_TABLES/UserTable_MRMS_PrecipFlags.csv): -3 no coverage, 0 no precipitation, 1 warm stratiform rain, 3 snow,
@@ -32,7 +36,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.spatial import cKDTree
 
+from .common import BBox
+from .fetch_hrrr import AWS_BASE, _parse_idx, cycle_paths, decode_hrrr_messages
 from .fetch_storms import BUCKET, SESSION, read_grid, stamp
 
 PRODUCTS = {"dbz": "MergedReflectivityQCComposite_00.50", "flag": "PrecipFlag_00.00"}
@@ -41,18 +48,39 @@ HISTORY_MIN = 120
 PAIR_TOLERANCE_S = 150                   # a type grid this close in time goes with a reflectivity grid
 MIN_DBZ = 5.0                            # weaker echoes are left transparent (mostly clear-air noise); 5-8 dBZ fades in from nothing
 SCALE = 1                                # output pixels per grid cell, each way (the 1 km grid itself; the map's linear filter smooths it)
-RENDER_REV = 3                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
+RENDER_REV = 4                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
 WATCH_S = 60
 OUT = Path(__file__).resolve().parents[2] / "public" / "cache" / "radar"
 
-# NE Surf's radar colours (dBZ, RGB, alpha), look B: quiet at the weak end so drizzle never shouts, then green, yellow, red, magenta
-RAIN = [(5, (34, 100, 118), 0), (8, (34, 100, 118), 30), (15, (40, 150, 150), 90), (20, (55, 185, 140), 150), (25, (110, 205, 95), 195), (30, (180, 222, 70), 215),
-        (35, (244, 224, 77), 232), (40, (247, 165, 65), 242), (45, (239, 90, 60), 250), (50, (216, 31, 90), 255), (55, (180, 31, 214), 255), (65, (255, 255, 255), 255)]
-SNOW = [(5, (200, 222, 245), 0), (8, (200, 222, 245), 110), (15, (222, 236, 250), 180), (22, (238, 245, 252), 215), (30, (248, 250, 254), 235), (40, (255, 255, 255), 245)]
-HAIL = (255, 120, 210)                   # rain mixed with hail, at 40 dBZ and up
-# (a dot lattice over the snow was tried on 2026-10-14 and dropped the same night: zoomed in it read as a polka-dot screen)
-SNOW_CODES, HAIL_CODES = {3}, {7}
-LEGEND_WORDS = {"rain": "rain, light → heavy", "snow": "snow (estimated)", "hail": "mixed / hail"}
+# The Weather Channel app's radar key, light → heavy, sampled across each bar of its key (screenshots, 2026-10-14)
+TWC_RAIN = ["#65ea67", "#5ce15d", "#4dd152", "#41c44b", "#31b340", "#22a638", "#13972a", "#128322", "#0f6f16", "#005c04", "#084206",
+            "#c3ca14", "#f6c307", "#e39c04", "#d87404", "#cc4e04", "#c12201", "#b00b05", "#a50806", "#980704", "#920301", "#7e0807"]
+TWC_ICE = ["#b6a1ec", "#b79cec", "#b197e4", "#a994e0", "#a691da", "#a28dd7", "#9b86d2", "#9b82d1", "#947fcd", "#907ac8", "#8c77c4", "#8973c3", "#846ebe",
+           "#8068b6", "#8063b3", "#7c5fb1", "#775aab", "#7457a7", "#6e51a2", "#694c9f", "#66499b", "#614499", "#614098", "#5a3c94", "#553b93"]
+TWC_MIX = ["#f99bc9", "#f995c9", "#f390c3", "#ec8bbe", "#e685b8", "#e47fb3", "#e179ae", "#dd72ab", "#da6da6", "#d3669f", "#d1639f", "#ca5c96", "#c65690",
+           "#c3508b", "#bd4b83", "#b84681", "#b43f7b", "#b13a76", "#ae3474", "#a92d6e", "#a52869", "#a02465", "#9c1d5f", "#961759", "#970d4c"]
+TWC_SNOW = ["#8bebf6", "#82e4e7", "#7bd7df", "#72ced4", "#6cc4c8", "#63b9bc", "#60aeb6", "#59a3ac", "#549aa2", "#4a9096", "#45868d", "#3d7c84", "#356f77",
+            "#2d646f", "#285a69", "#1f4f5f", "#1a4556", "#163848", "#113041", "#0e3241", "#0c3140", "#0c3140", "#0e2f42", "#0c3042", "#0d2f3d"]
+
+
+def twc_ramp(hexes: list[str], lo: float, hi: float) -> list:
+    """(dBZ, RGB, alpha) stops spread evenly from lo to hi dBZ: the first five fade in from nothing over about 11 dBZ (wide
+    enough to span a smoothed echo edge, so edges stay soft), the rest solid like the original."""
+    n = len(hexes); alphas = [0, 100, 170, 220, 245] + [255] * (n - 5)
+    return [(lo + k * (hi - lo) / (n - 1), tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)), alphas[k]) for k, h in enumerate(hexes)]
+
+
+RAIN, ICE, MIX, SNOW = twc_ramp(TWC_RAIN, 5, 65), twc_ramp(TWC_ICE, 5, 45), twc_ramp(TWC_MIX, 5, 45), twc_ramp(TWC_SNOW, 5, 45)
+RAMPS = {"rain": RAIN, "ice": ICE, "mix": MIX, "snow": SNOW}
+LEGEND_WORDS = {"rain": "Rain", "ice": "Ice", "mix": "Mix", "snow": "Snow"}
+SNOW_CODES = {3}                         # MRMS PrecipFlag: snow (hail, code 7, is just the red top of the rain ramp, as in the original)
+
+# surface precipitation type from the HRRR analysis, for ice and mix (and a second opinion on snow)
+PTYPE_VARS = ("CSNOW", "CICEP", "CFRZR", "CRAIN")
+PTYPE_RES = 0.03                         # the grid the HRRR points are snapped to (HRRR's own spacing is 3 km)
+PTYPE_SNAP = 0.06                        # a grid point farther than this (in cos-lat degrees, ~6 km) from any HRRR point gets nothing
+PTYPE_FILE = OUT / "ptype.npz"           # the newest hour's masks, kept between passes
+PTYPE_MAX_AGE_H = 3                      # a cached hour older than this is not used; the MRMS flag alone decides rain vs snow
 
 # storm motion: the shift between a frame and the one MOTION_BASE steps (30 minutes) earlier, on MOTION_DOWN× block-averaged alpha
 MOTION_BASE = 15
@@ -71,9 +99,10 @@ def ramp(stops: list, dbz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return rgb, np.where(dbz < xs[0], 0, a)
 
 
-def mercator_sample(meta: dict) -> tuple[np.ndarray, np.ndarray, int, int]:
+def mercator_sample(meta: dict) -> tuple[np.ndarray, np.ndarray, int, int, np.ndarray, np.ndarray]:
     """Fractional source rows and columns for an output image SCALE times finer than the grid, with rows evenly spaced
-    in Web Mercator y (so the map can stretch it between its corners without distortion)."""
+    in Web Mercator y (so the map can stretch it between its corners without distortion), plus each row's latitude and
+    each column's longitude."""
     lat0, lon0 = meta["latitudeOfFirstGridPointInDegrees"], meta["longitudeOfFirstGridPointInDegrees"]
     if lon0 > 180: lon0 -= 360
     di, dj = meta["iDirectionIncrementInDegrees"], meta["jDirectionIncrementInDegrees"]
@@ -85,8 +114,83 @@ def mercator_sample(meta: dict) -> tuple[np.ndarray, np.ndarray, int, int]:
     ys = merc(n) - (np.arange(height) + 0.5) * px
     lats = np.degrees(2 * np.arctan(np.exp(ys)) - math.pi / 2)
     rows = np.clip((lat0 - lats) / dj, 0, meta["Nj"] - 1.001)        # MRMS rows run north → south
-    cols = np.clip((w + (np.arange(width) + 0.5) * di / SCALE - lon0) / di, 0, meta["Ni"] - 1.001)
-    return rows, cols, width, height
+    lons = w + (np.arange(width) + 0.5) * di / SCALE
+    cols = np.clip((lons - lon0) / di, 0, meta["Ni"] - 1.001)
+    return rows, cols, width, height, lats, lons
+
+
+def ptype_candidates(now: datetime) -> list[tuple[datetime, int]]:
+    """(cycle, forecast hour) pairs whose valid hour is at most 30 minutes ahead of `now`, nearest valid hour first (ties: the
+    analysis before the 1-hour forecast), over the last six cycles."""
+    top = now.replace(minute=0, second=0, microsecond=0)
+    out = []
+    for back in range(0, 7):
+        cycle = top - timedelta(hours=back)
+        for fh in (0, 1):
+            valid = cycle + timedelta(hours=fh)
+            if valid <= now + timedelta(minutes=30):
+                out.append((abs((valid - now).total_seconds()), fh, cycle, fh))
+    out.sort(key=lambda x: (x[0], x[1]))
+    return [(c, f) for _, _, c, f in out]
+
+
+def hrrr_ptype_masks(session, now: datetime) -> dict | None:
+    """The nearest HRRR hour's surface type as 0/1 masks on the PTYPE_RES grid over BBOX: {key, valid, lat, lon, csnow, cicep,
+    cfrzr, crain}. Read from PTYPE_FILE when it already holds that hour; None when nothing recent can be read."""
+    w, s, e, n = BBOX
+    lat = np.arange(s, n + PTYPE_RES / 2, PTYPE_RES); lon = np.arange(w, e + PTYPE_RES / 2, PTYPE_RES)
+    cached = None
+    if PTYPE_FILE.exists():
+        try:
+            with np.load(PTYPE_FILE) as z: cached = {k: z[k] for k in z.files}
+        except (OSError, ValueError):
+            cached = None
+    for cycle, fh in ptype_candidates(now):
+        key = f"{cycle:%Y%m%d%H}f{fh:02d}"
+        if cached is not None and str(cached["key"]) == key:
+            return cached
+        d, f = cycle_paths(cycle, fh); base = f"{AWS_BASE}/{d}/{f}"
+        try:
+            r = session.get(base + ".idx", timeout=30)
+            if r.status_code != 200: continue
+            rows = _parse_idx(r.text)
+            want = [i for i, (_, var, lvl) in enumerate(rows) if var in PTYPE_VARS and lvl == "surface"]
+            if len(want) != 4 or want[-1] - want[0] != 3: continue       # the four sit together in the file
+            start, last = rows[want[0]][0], want[-1]
+            end = rows[last + 1][0] - 1 if last + 1 < len(rows) else None
+            g = session.get(base, headers={"Range": f"bytes={start}-" if end is None else f"bytes={start}-{end}"}, timeout=120)
+            if g.status_code not in (200, 206): continue
+            msgs = decode_hrrr_messages(g.content, BBox(south=s, north=n, west=w, east=e), pad=0.1)
+        except Exception as ex:                                        # a missing hour or a bad read: try the next candidate
+            print(f"{datetime.now():%H:%M:%S} radar: HRRR type {key} unavailable ({ex})", flush=True)
+            continue
+        if len(msgs) != 4: continue
+        src = msgs[0]
+        tree = cKDTree(np.c_[src["lon"] * np.cos(np.radians(src["lat"])), src["lat"]])
+        glat, glon = np.meshgrid(lat, lon, indexing="ij")
+        dist, idx = tree.query(np.c_[(glon * np.cos(np.radians(glat))).ravel(), glat.ravel()], distance_upper_bound=PTYPE_SNAP)
+        ok = idx < len(src["lat"])
+        out = {"key": np.array(key), "valid": np.array(src["valid_time"]), "lat": lat, "lon": lon}
+        for name, m in zip(("csnow", "cicep", "cfrzr", "crain"), msgs):   # the .idx order: CSNOW, CICEP, CFRZR, CRAIN
+            v = np.nan_to_num(np.asarray(m["values"], float), nan=0.0)
+            mask = np.zeros(len(ok), np.uint8); mask[ok] = v[idx[ok]] > 0.5
+            out[name] = mask.reshape(glat.shape)
+        tmp = PTYPE_FILE.with_suffix(".tmp.npz"); np.savez(tmp, **out); tmp.replace(PTYPE_FILE)
+        return out
+    if cached is not None:
+        valid = datetime.strptime(str(cached["valid"]), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        if now - valid <= timedelta(hours=PTYPE_MAX_AGE_H):
+            return cached
+    return None
+
+
+def sample_masks(types: dict, lats: np.ndarray, lons: np.ndarray) -> dict[str, np.ndarray]:
+    """Each type mask as a 0..1 share at every output row's latitude and column's longitude: smoothed on its own 3 km grid
+    first, then bilinear onto the 1 km pixels, so type edges are gentle at the scale the model resolves (nearest-cell sampling
+    drew the 3 km cells as stair-stepped tiles)."""
+    gi = np.clip((lats - types["lat"][0]) / PTYPE_RES, 0, len(types["lat"]) - 1.001)
+    gj = np.clip((lons - types["lon"][0]) / PTYPE_RES, 0, len(types["lon"]) - 1.001)
+    return {k: bilinear(blur(types[k].astype(np.float32)), gi, gj) for k in ("csnow", "cicep", "cfrzr", "crain")}
 
 
 def bilinear(grid: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
@@ -107,26 +211,33 @@ def blur(x: np.ndarray) -> np.ndarray:
     return sum(BLUR[i] * p[i:i + x.shape[0], :] for i in range(5))
 
 
-def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict) -> Image.Image:
-    rows, cols, width, height = mercator_sample(meta)
+def render(dbz: np.ndarray, flag: np.ndarray | None, meta: dict, types: dict | None = None) -> Image.Image:
+    rows, cols, width, height, lats, lons = mercator_sample(meta)
     # smooth between the 1 km cells: reflectivity is blended (no echo counts as a weak -10 dBZ, so edges fade out instead of
-    # darkening), then softened by about a cell so echo edges are curves, not 1 km stair-steps when the map is zoomed in
-    d = blur(bilinear(np.where(dbz < -30, -10.0, dbz), rows, cols))
+    # darkening), then softened twice (about a cell and a half) so echo edges are curves, not 1 km stair-steps when zoomed in
+    d = blur(blur(bilinear(np.where(dbz < -30, -10.0, dbz), rows, cols)))
     if flag is not None:
-        # the type grid is categorical: each category becomes a smoothed 0..1 share, so the rain/snow edge and the "nothing is
-        # falling" cut are soft too (nearest-cell masks carved 1 km squares out of the picture)
+        # the MRMS type grid is categorical: its "something is falling" and "snow" become smoothed 0..1 shares, so the cut and
+        # the rain/snow edge are as soft as the echo edges (nearest-cell masks carved 1 km squares out of the picture)
         f = flag[np.ix_(np.round(rows).astype(int), np.round(cols).astype(int))]
-        falling = blur(((f != 0) & (f != -3)).astype(np.float32))
-        snow = blur(np.isin(f, list(SNOW_CODES)).astype(np.float32))
-        hail = blur(np.isin(f, list(HAIL_CODES)).astype(np.float32))
+        falling = blur(((f != 0) & (f != -3)).astype(np.float32)); snow = blur(np.isin(f, list(SNOW_CODES)).astype(np.float32))
     else:
-        falling, snow, hail = np.ones_like(d), np.zeros_like(d), np.zeros_like(d)
+        falling, snow = np.ones(d.shape, np.float32), np.zeros(d.shape, np.float32)
+    if types is not None:
+        # HRRR's surface type as shares: ice = freezing rain; mix = sleet, or snow and rain together; snow = either source
+        t = sample_masks(types, lats, lons)
+        ice = t["cfrzr"]; mix = np.maximum(t["cicep"], np.minimum(t["csnow"], t["crain"])); snow = np.maximum(snow, t["csnow"])
+    else:
+        ice = mix = np.zeros(d.shape, np.float32)
+    # one class per cell, the colder or riskier one on top: ice over mix over snow over rain
+    mix = mix * (1 - ice); snow = snow * (1 - ice) * (1 - mix)
     d = np.where(d < MIN_DBZ, -99.0, d)
     rgb, a = ramp(RAIN, d)
-    srgb, sa = ramp(SNOW, d)
-    rgb = rgb * (1 - snow[..., None]) + srgb * snow[..., None]
-    a = (a * (1 - snow) + sa * snow) * np.clip((falling - 0.25) / 0.5, 0, 1)
-    rgb = np.where(((hail > 0.5) & (d >= 40))[..., None], np.array(HAIL, float), rgb)
+    for share, stops in ((snow, SNOW), (mix, MIX), (ice, ICE)):
+        if share.max() > 0:
+            srgb, sa = ramp(stops, d)
+            rgb = rgb * (1 - share[..., None]) + srgb * share[..., None]; a = a * (1 - share) + sa * share
+    a = a * np.clip((falling - 0.25) / 0.5, 0, 1)
     img = np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8)
     return Image.fromarray(img, "RGBA")
 
@@ -223,6 +334,12 @@ def run_once() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     dbz_keys, flag_keys = keys_since(PRODUCTS["dbz"], since), keys_since(PRODUCTS["flag"], since)
     flag_times = [(stamp(k), k) for k in flag_keys]
+    types = None
+    if any(not (OUT / frame_name(stamp(k))).exists() for k in dbz_keys):   # only a pass that renders needs the type masks
+        try:
+            types = hrrr_ptype_masks(SESSION, now)
+        except Exception as ex:                                         # ice and mix are an extra: rain and snow still draw
+            print(f"{datetime.now():%H:%M:%S} radar: HRRR type unavailable ({ex}); rain and snow from the MRMS flag only", flush=True)
     new = 0
     for key in dbz_keys:
         t = stamp(key)
@@ -235,7 +352,7 @@ def run_once() -> int:
         if pair and abs((pair[0] - t).total_seconds()) <= PAIR_TOLERANCE_S:
             flag, _ = read_grid(pair[1])
             if flag.shape != dbz.shape: flag = None
-        img = render(dbz, flag, meta)
+        img = render(dbz, flag, meta, types)
         # a 256-colour palette with per-entry alpha: the colours are two one-parameter ramps and their blends, so it loses a mean of
         # about 2/255 per channel and cuts a frame from ~1.3 MB to ~200 KB (a 2-hour window is loaded on phones)
         img = img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
@@ -258,8 +375,10 @@ def run_once() -> int:
         "generated_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "bounds": list(BBOX), "projection": "rows evenly spaced in Web Mercator between the bounds",
         "min_dbz": MIN_DBZ, "history_min": HISTORY_MIN, "render_rev": RENDER_REV,
-        "legend": {"rain": [[s[0], "#%02x%02x%02x" % s[1]] for s in RAIN], "snow": [[s[0], "#%02x%02x%02x" % s[1]] for s in SNOW], "hail": "#%02x%02x%02x" % HAIL,
-                   "words": LEGEND_WORDS},
+        "legend": {"order": list(RAMPS), "ramps": {k: [[round(s[0], 1), "#%02x%02x%02x" % s[1]] for s in stops] for k, stops in RAMPS.items()},
+                   "words": LEGEND_WORDS, "source": "The Weather Channel app's radar key, sampled 2026-10-14"},
+        "ptype": {"source": "ice and mix: HRRR surface categorical type (CFRZR freezing rain = ice; CICEP sleet, or snow with rain = mix); snow: MRMS PrecipFlag or HRRR CSNOW",
+                  "hour": str(types["key"]) if types is not None else None, "valid": str(types["valid"]) if types is not None else None},
         "motion": "per frame, image pixels per 2-minute step (+x east, +y south), from the frame %d steps earlier; null = not measurable" % MOTION_BASE,
         "frames": frames,
     }
