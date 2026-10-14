@@ -90,8 +90,8 @@ function useHeadline(mountain: Mountain, snow: MountainSnow) {
 
 export function MountainPeek({ mountain, group, snow, flip, sheet, lift, onOpen, onClose }: {
   mountain: Mountain; group: CamGroup | null; snow: MountainSnow;
-  /** flip: caret on top (the card hangs below the point); sheet: a fixed card at the foot of the screen (phones); lift: the snow bar is below it */
-  flip?: boolean; sheet?: boolean; lift?: boolean; onOpen: (cam: Webcam | null) => void; onClose: () => void;
+  /** flip: caret on top (the card hangs below the point); sheet: a fixed card at the foot of the screen (phones); lift: the weather bar is below it ("snow" = with its snow switches row) */
+  flip?: boolean; sheet?: boolean; lift?: "bar" | "snow" | false; onOpen: (cam: Webcam | null) => void; onClose: () => void;
 }) {
   const h = useHeadline(mountain, snow);
   const [now] = useState(() => Date.now());
@@ -105,7 +105,7 @@ export function MountainPeek({ mountain, group, snow, flip, sheet, lift, onOpen,
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <section className="nesurf-mpeek" data-flip={flip ? "" : undefined} data-sheet={sheet ? "" : undefined} data-lift={lift ? "" : undefined} role="dialog" aria-label={`${mountain.name}, peek`}>
+    <section className="nesurf-mpeek" data-flip={flip ? "" : undefined} data-sheet={sheet ? "" : undefined} data-lift={lift || undefined} role="dialog" aria-label={`${mountain.name}, peek`}>
       <div className="nesurf-mpeek-head">
         <div>
           <span className="nesurf-mkick">{kindWord(mountain.kind)} · {mountain.region} · {feet(mountain.summit_m)} ft</span>

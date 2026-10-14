@@ -64,11 +64,22 @@ foot: Fly here · Hours · Charts (the drawer's tabs; the drawer takes the sheet
 opens on a pin tap; it opens from the sheet or the top card's Spot forecast button. `data-sheet` on the map root moves the
 weather bar to the left, above the pills, while a sheet or the drawer holds the right side.
 
-Not built / open: the beach PEEK (mountains still peek first, beaches open the panel directly); beach cam marks on the map still
-open the CamViewer (a camera surface, not a place sheet); a snow headline in the top card on the Snow face (seam 8, "Minor");
-"Breaks" → "Places" (seam 3); typing a place (seam 7); the Weather face is radar + cams only until wind and temperature join it;
-the five-person check (section 4 of the page) is Reed's to run. Traps: a tap on a cluster lead pin zooms to its breaks first (a
-second tap opens the sheet); the pane's seed tab keeps stale Turbopack errors in its console (a fresh tab is clean).
+**Follow-up (2026-10-14, morning; Reed: "make all the adjustments you want to build")**: the beach PEEK (`BeachPeek` in
+`BeachPanel.tsx`): a tap on a break, a Places row, the hotspot card or a shared `?spot=` link opens the mountain peek's card on
+the pin (kicker + facing, name, the face height in the swell colour, rating · hour, two camera thumbs + "N cams", the day's
+best window, Open → the panel); it rides the same MapLibre marker as the mountain peek (`peekAt`: summit or pin, flips under
+the header) and is a foot card on phones, lifted above the weather bar (`data-lift="bar"` 186 px, `"snow"` 232 px with the snow
+switches row; the mountain peek uses the same levels). Beach CAMERA MARKS (the pin's chip, the top card's mark, `?cams=1`)
+now open the sheet's panel on that camera without moving the map (`onOpenPlace`); the CamViewer remains for free cameras
+only. The bottom-left pill is "Places": the breaks list on Surf and Weather, the Mountains list on Snow (a `nesurf-open-mountains`
+event; the catalogue loads for it). On a phone a place sheet closes the week and places sheets (`placeOpen` in OverviewScreen).
+The bar's day ticks space by the track's MEASURED width (ResizeObserver, < 430 px), not only the viewport. Both lists already
+had a search box (seam 7 was half-true: there is no single box for beaches AND mountains).
+
+Still open: a snow headline in the top card on the Snow face (seam 8, "Minor"; the card is surf-only on every face); one
+list for beaches and mountains together; the Weather face is radar + cams only until wind and temperature join it; the
+five-person check (section 4 of the page) is Reed's to run. Traps: a tap on a cluster lead pin zooms to its breaks first (a
+second tap opens the peek); the pane's seed tab can keep stale Turbopack errors in its console (a fresh tab is clean).
 
 ## Radar in The Weather Channel's colours, with ice and mix (2026-10-14, after midnight) — current
 

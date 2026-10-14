@@ -69,9 +69,10 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, toast = null, hints = false }: {
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, toast = null, hints = false }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
   /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
+  /** a place sheet (a break's or a mountain's) is open: on a phone it takes the bottom of the screen, so the other sheets close */ placeOpen?: boolean;
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
   /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
@@ -88,13 +89,15 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
   const toggleGraph = () => setGraphOpen((v) => { try { localStorage.setItem("ne-surf-graph", v ? "closed" : "open"); } catch { /* per-viewer convenience only */ } return !v; });
   const toggleWeek = () => { if (!weekOpen) { h.onWeek?.(); if (phone) setSpotsOpen(false); } setWeekOpen(!weekOpen); };   // the page's drawer closes first; never from inside an updater
   const toggleSpots = () => {
+    // the Places pill: the breaks on Surf and Weather; on the Snow face the map's mountains list (MarineMap listens)
+    if (face === "snow") { window.dispatchEvent(new Event("nesurf-open-mountains")); return; }
     const next = !spotsOpen;
     if (next && phone) { h.onWeek?.(); setWeekOpen(false); }
     if (!phone) { try { localStorage.setItem("ne-surf-spots", next ? "open" : "closed"); } catch { /* per-viewer convenience only */ } }
     setSpotsOpen(next);
   };
   // one surface at a time on a phone: the drawer, the week sheet and the spot sheet share the bottom of the screen
-  const drawerUp = phone && (forecastOpen || chartsOpen);
+  const drawerUp = phone && (forecastOpen || chartsOpen || placeOpen);
   const [prevDrawerUp, setPrevDrawerUp] = useState(drawerUp);
   if (drawerUp !== prevDrawerUp) { setPrevDrawerUp(drawerUp); if (drawerUp) { setWeekOpen(false); setSpotsOpen(false); } }
   // the first-run hint has done its job once the viewer opens any surface
@@ -127,8 +130,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       {phone && timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>}
 
       {/* THE BREAKS: a panel at the left of the map (wide screens), a bottom sheet on phones */}
-      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Breaks" aria-hidden={!spotsOpen} hidden={!spotsOpen}>{spotList}</aside>}
-      {phone && spotList && <WeekSheet open={spotsOpen} title="Breaks" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
+      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!spotsOpen} hidden={!spotsOpen}>{spotList}</aside>}
+      {phone && spotList && <WeekSheet open={spotsOpen} title="Places" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
 
       {/* BREAK CALLOUTS */}
       {m.callouts.map((c) => (
@@ -138,11 +141,11 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
         </div>
       ))}
 
-      {/* BOTTOM-LEFT PILLS: Breaks (the spot list) and Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) */}
+      {/* BOTTOM-LEFT PILLS: Places (the breaks; on the Snow face the mountains) and Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) */}
       {collapsibleDock && (spotList || h.onCharts) && <div className="nesurf-pills" style={{ position: "absolute", left: 12, bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
-        {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={spotsOpen} aria-expanded={spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
-          <Glyph name="breaks" size={13} />
-          Breaks
+        {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={face === "snow" ? undefined : spotsOpen} aria-expanded={face === "snow" ? undefined : spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
+          <Glyph name={face === "snow" ? "snow" : "breaks"} size={13} />
+          Places
         </button>}
         {h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
           <Glyph name="charts" size={13} />

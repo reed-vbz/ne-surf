@@ -7,7 +7,7 @@
  * a time on the left and the forecast for a time on the right, never both (MarineMap `side`); the bar only says which and
  * asks for a time (`onScrub`), which MarineMap sends up to the page as the hour the swell, the pins and the snow are on.
  */
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Radar } from "@/lib/useRadar";
 import type { SnowIndex, SnowView } from "@/lib/snow";
 import type { Unit } from "@/lib/units";
@@ -58,6 +58,15 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
   onScrub: (t: number) => void; onPlay: () => void; onView: (patch: Partial<SnowView>) => void; onMountains: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
+  // a short track (a phone, or a sheet holding the right side) spaces the day ticks wider, whatever the viewport says
+  const [trackW, setTrackW] = useState(0);
+  useEffect(() => {
+    const el = track.current; if (!el) return;
+    const ro = new ResizeObserver(() => setTrackW(el.getBoundingClientRect().width));
+    ro.observe(el); setTrackW(el.getBoundingClientRect().width);
+    return () => ro.disconnect();
+  }, []);
+  const tight = narrow || (trackW > 0 && trackW < 430);
   const n = radar?.frames.length ?? 0;
   const tl = timeline({ radar: radar && n > 1 ? { start: radar.frames[0].t, end: radar.frames[n - 1].t } : null, snow: forecast, now });
   if (!tl) {
@@ -107,7 +116,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
     else return;
     e.preventDefault();
   };
-  const ticks = timelineTicks(tl, "America/New_York", narrow ? 0.11 : 0.06);
+  const ticks = timelineTicks(tl, "America/New_York", tight ? 0.11 : 0.06);
   const sw = (on: boolean, label: string, onClick: () => void, titleText?: string) => (
     <button type="button" className="nesurf-snow-chip" aria-pressed={on} title={titleText} onClick={onClick}>{label}</button>
   );

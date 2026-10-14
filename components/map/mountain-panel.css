@@ -9,7 +9,8 @@
 .nesurf-mpeek[data-flip]::after{bottom:auto;top:-9px;transform:translateX(-50%) rotate(225deg)}
 /* phones: a card at the foot of the screen, above the Breaks/Charts row, or above the snow bar when it is out */
 .nesurf-mpeek[data-sheet]{position:fixed;left:12px;right:12px;bottom:calc(66px + env(safe-area-inset-bottom));width:auto;z-index:30}
-.nesurf-mpeek[data-sheet][data-lift]{bottom:calc(222px + env(safe-area-inset-bottom))}
+.nesurf-mpeek[data-sheet][data-lift]{bottom:calc(186px + env(safe-area-inset-bottom))}      /* above the weather bar */
+.nesurf-mpeek[data-sheet][data-lift="snow"]{bottom:calc(232px + env(safe-area-inset-bottom))}   /* …with its snow switches row */
 .nesurf-mpeek[data-sheet]::after{display:none}
 .nesurf-mpeek-head{display:flex;align-items:flex-start;gap:12px}
 .nesurf-mpeek-head>div:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}

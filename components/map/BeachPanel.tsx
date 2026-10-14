@@ -18,6 +18,10 @@ import "./mountain-panel.css";
 
 export interface BeachPlace {
   id: string; name: string; lat: number; lon: number;
+  /** peek: the small card on the pin (Open brings the panel); panel: the full sheet */
+  stage: "peek" | "panel";
+  /** the camera to lead with (a camera mark was tapped); null = the first */
+  cam: string | null;
   /** "Beach break · York, Maine" */
   kicker: string;
   /** short facts under the name: "Faces E", "Likes mid/high tide", "Offshore W" */
@@ -46,6 +50,55 @@ export interface BeachPlace {
 }
 
 const BIG_FT = 10;   // the week's bars: this many feet fill the chart
+
+/** The peek: the mountain peek's card (name, the headline number, two cameras, one line, Open) for a break. */
+export function BeachPeek({ place, group, palette, flip, sheet, lift, onOpen, onClose }: {
+  place: BeachPlace; group: CamGroup | null; palette: PaletteId;
+  /** flip: caret on top (the card hangs below the pin); sheet: a fixed card at the foot of the screen (phones); lift: how far above the weather bar */
+  flip?: boolean; sheet?: boolean; lift?: "bar" | "snow" | false; onOpen: (cam: Webcam | null) => void; onClose: () => void;
+}) {
+  const [now] = useState(() => Date.now());
+  const cams = group?.cams ?? [];
+  const shown = cams.slice(0, 2);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const n = place.now;
+  return (
+    <section className="nesurf-mpeek" data-flip={flip ? "" : undefined} data-sheet={sheet ? "" : undefined} data-lift={lift || undefined} role="dialog" aria-label={`${place.name}, peek`}>
+      <div className="nesurf-mpeek-head">
+        <div>
+          <span className="nesurf-mkick">{place.kicker} · {place.facts[0]}</span>
+          <b className="nesurf-mpeek-name">{place.name}</b>
+        </div>
+        <div>
+          <span className="nesurf-mbig"><b style={{ color: n?.faceFt != null ? hsCss(n.faceFt, palette) : "#dbe7ee" }}>{n?.size ?? "—"}</b>{n?.unit && <span>{n.unit}</span>}</span>
+          <span className="nesurf-mkick" style={{ letterSpacing: ".06em", whiteSpace: "nowrap", color: n ? TIER[n.tier] : undefined }}>{n ? `${n.rating} · ${n.time}` : "loading"}</span>
+        </div>
+        <button type="button" className="nesurf-mx" aria-label="Close" onClick={onClose}><CloseIcon /></button>
+      </div>
+      {cams.length > 0 && <div className="nesurf-mpeek-cams">
+        {shown.map((c) => {
+          const src = camThumb(c, now);
+          return <button key={c.id} type="button" className="nesurf-mthumb" aria-label={`Open the ${viewOf(c)} camera`} onClick={() => onOpen(c)}>
+            {src ? <Thumb src={src} /> : <Ridge />}
+            <LivePill cam={c} /><span>{viewOf(c)}</span>
+          </button>;
+        })}
+        <button type="button" className="nesurf-mmore" aria-label={`All ${cams.length} cameras`} onClick={() => onOpen(cams[0])}>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.5 7h10a2 2 0 0 1 2 2v1.3l4.3-2.7a.6.6 0 0 1 .9.5v7.8a.6.6 0 0 1-.9.5l-4.3-2.7V15a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" /></svg>
+          <b>{cams.length} {cams.length === 1 ? "cam" : "cams"}</b>
+        </button>
+      </div>}
+      <div className="nesurf-mpeek-foot">
+        <span>{place.next ?? (n?.wind ? `Wind ${n.wind}` : cams.length ? "" : "No public camera at this break")}</span>
+        <button type="button" className="nesurf-mbtn" data-primary="" onClick={() => onOpen(cams[0] ?? null)}>Open<Chevron /></button>
+      </div>
+    </section>
+  );
+}
 
 export default function BeachPanel({ place, group, cam, palette, onPickCam, onPickDay, onHours, onCharts, onFly, onClose }: {
   place: BeachPlace; group: CamGroup | null; cam: Webcam | null; palette: PaletteId;
