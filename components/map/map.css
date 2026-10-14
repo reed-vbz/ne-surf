@@ -143,6 +143,9 @@
 .nesurf-radar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;
   width:min(640px,calc(100% - 680px));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box}
 @media(max-width:1200px){.nesurf-radar{width:min(640px,calc(100% - 16px));bottom:calc(66px + env(safe-area-inset-bottom))}}
+/* a place sheet (a beach or a mountain panel) holds the right side: the bar moves to the left, above the pills */
+@media(min-width:701px){.nesurf-map[data-sheet] .nesurf-radar,.nesurf-map[data-drawer] .nesurf-radar{left:12px;transform:none;width:min(640px,calc(100% - 640px));bottom:calc(66px + env(safe-area-inset-bottom))}
+  .nesurf-map[data-drawer]:not([data-sheet]) .nesurf-radar{width:min(640px,calc(100% - 500px))}}
 .nesurf-radar-play{flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;cursor:pointer;color:#06202b;
   background:#91edff;transition:filter 150ms ease}   /* the cyan disc (C) */
 .nesurf-radar-play:hover{filter:brightness(1.08)}

@@ -39,7 +39,7 @@ function snowInk(v: number | null): string {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 /** The camera's own picture for a thumbnail: YouTube's frame, the owner's still, or null (a player with no frame to fetch). */
-function camThumb(c: Webcam, now: number): string | null {
+export function camThumb(c: Webcam, now: number): string | null {
   if (c.status === "offline") return null;
   if (c.kind === "youtube" && c.embed) return `https://i.ytimg.com/vi/${encodeURIComponent(c.embed)}/mqdefault.jpg`;
   if (c.kind === "image" && c.embed) return c.bust === false ? c.embed : freshImage(c.embed, now, 300);
@@ -51,11 +51,11 @@ const where = (c: Webcam) => (c as MountainCam).where;
 const whereWord = (c: Webcam) => ({ summit: "summit", mid: "mid-mountain", base: "base", pass: "pass road", view: "view of the mountain" }[where(c) ?? "view"] ?? "");
 
 /** The owner's live frame as a thumbnail (YouTube's frame or their still): not a static asset, so not next/image. */
-function Thumb({ src }: { src: string }) {
+export function Thumb({ src }: { src: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- the owner's live frame, refreshed per view
   return <img src={src} alt="" />;
 }
-function Ridge() {
+export function Ridge() {
   return (
     <svg className="nesurf-mridge" viewBox="0 0 184 84" preserveAspectRatio="none" aria-hidden="true">
       <polygon points="0,70 40,40 80,56 120,22 160,50 184,40 184,84 0,84" fill="#1b2d38" />
@@ -63,12 +63,12 @@ function Ridge() {
     </svg>
   );
 }
-function LivePill({ cam }: { cam: Webcam }) {
+export function LivePill({ cam }: { cam: Webcam }) {
   return <span className="nesurf-mlive" data-kind={liveKind(cam)}><i aria-hidden="true" />{liveWord(cam)}</span>;
 }
 const CamIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.5 7h10a2 2 0 0 1 2 2v1.3l4.3-2.7a.6.6 0 0 1 .9.5v7.8a.6.6 0 0 1-.9.5l-4.3-2.7V15a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" /></svg>;
-const Chevron = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
-const CloseIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>;
+export const Chevron = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
+export const CloseIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>;
 
 /** The headline numbers both the peek and the panel read from the loaded snow. */
 function useHeadline(mountain: Mountain, snow: MountainSnow) {
@@ -138,7 +138,7 @@ export function MountainPeek({ mountain, group, snow, flip, sheet, lift, onOpen,
   );
 }
 
-function HeroPlayer({ cam, now }: { cam: Webcam; now: number }) {
+export function HeroPlayer({ cam, now }: { cam: Webcam; now: number }) {
   const [broken, setBroken] = useState(false);
   const offline = cam.status === "offline";
   const src = offline ? null : camPlayerSrc(cam);

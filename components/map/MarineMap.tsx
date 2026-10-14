@@ -41,6 +41,7 @@ import { useWebcams } from "@/lib/useWebcams";
 import { useMountainCams } from "@/lib/useMountainCams";
 import { groupMountainCams, isMountainGroup, mountainIdOf, MOUNTAIN_CAM_ZOOM, MOUNTAIN_GROUP_PREFIX } from "@/lib/mountainCams";
 import MountainPanel, { MountainPeek } from "./MountainPanel";
+import BeachPanel, { type BeachPlace } from "./BeachPanel";
 import { useMountainSnow } from "@/components/mountains/useMountainSnow";
 import { groupCams, groupPlays, type CamGroup, type Webcam } from "@/lib/webcams";
 import { stormColor, useStorms, type StormCell } from "@/lib/useStorms";
@@ -96,6 +97,9 @@ interface Props {
   onPickTime?: (t: number) => void;
   /** the swell run's span (epoch ms): the forecast side's track when the snow run is not on screen */
   swellRange?: { start: number; end: number } | null;
+  /** the place sheet for the selected break (BeachPanel.tsx; the page builds it): drawn here in the mountain panel's place */
+  place?: BeachPlace | null;
+  onPlace?: { close: () => void; hours: () => void; charts: () => void; pickDay: (key: string) => void };
 }
 type Rect = [number, number, number, number];
 /** One webcam marker: a beach, or below zoom 9 the beaches that sit closer than CAM_CLUSTER_PX on screen, led by one of them. */
@@ -292,7 +296,7 @@ const pingProps = (t: number) => ({
 /** Per-train tint by period class: wind sea white, mid-period cyan, long-period groundswell blue (mixed 40 % into the Hs colour). */
 const trainTint = (tp: number): [number, number, number, number] => tp < 7 ? [0.96, 0.98, 1.0, 0.4] : tp < 11 ? [0.2, 0.9, 1.0, 0.35] : [0.45, 0.6, 1.0, 0.45];
 
-export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null }: Props) {
+export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null, place=null, onPlace }: Props) {
   const { chart } = useSwellChart(forecastBase, forecastTime, forecastCycle);
   const swan = useSwanPreview();
   // Crest phase source: "local" = per-cell plane waves blended as phasors (raw NOAA dp/tp/hs, no refraction);
@@ -603,6 +607,16 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const closeMtn = useCallback(() => setMtnSel(null), []);
   const closeMtnRef = useRef(closeMtn);
   useEffect(() => { closeMtnRef.current = closeMtn; }, [closeMtn]);
+  // the beach sheet (BeachPanel.tsx) and the mountain panel share one slot: opening either closes the other
+  const [beachCam, setBeachCam] = useState<string | null>(null);
+  const [prevPlaceId, setPrevPlaceId] = useState<string | null>(null);
+  if ((place?.id ?? null) !== prevPlaceId) { setPrevPlaceId(place?.id ?? null); setBeachCam(null); if (place) { setMtnSel(null); setMtnsOpen(false); } }
+  const onPlaceRef = useRef(onPlace);
+  useEffect(() => { onPlaceRef.current = onPlace; });
+  const mtnOpenId = mtnSel?.id ?? null;
+  useEffect(() => { if (mtnOpenId) onPlaceRef.current?.close(); }, [mtnOpenId]);
+  const placeGroup = place ? spotCamGroups.get(place.id) ?? null : null;
+  const placeCam = placeGroup ? placeGroup.cams.find((c) => c.id === beachCam) ?? placeGroup.cams[0] : null;
   // the peek card's host: a MapLibre marker (mounted below) carries it above the mountain's point, so it follows the map
   const [peekHost] = useState<HTMLDivElement | null>(() => {
     if (typeof document === "undefined") return null;
@@ -1411,7 +1425,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const cv = m.getCanvas(), b = openBand(cv.clientWidth, cv.clientHeight);
     m.easeTo({ zoom: m.getZoom() + d, around: m.unproject([(b.left + b.right) / 2, (b.top + b.bottom) / 2]), duration: 250 });
   };
-  return <div className="nesurf-map absolute inset-0" data-face={face} data-drawer={drawerOpen ? "" : undefined} data-snow={snowOn ? "" : undefined} data-radar={radarOn ? "" : undefined} data-swell={swellOn ? undefined : "off"} data-mtn={mtnSel?.stage} style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
+  return <div className="nesurf-map absolute inset-0" data-face={face} data-sheet={place || mtnSel?.stage === "panel" ? "" : undefined} data-drawer={drawerOpen ? "" : undefined} data-snow={snowOn ? "" : undefined} data-radar={radarOn ? "" : undefined} data-swell={swellOn ? undefined : "off"} data-mtn={mtnSel?.stage} style={{ zIndex: 0, isolation: "isolate" }}><div ref={el} className="h-full w-full" />
 <div className="nesurf-rail nesurf-glass" role="toolbar" aria-orientation="vertical" aria-label="Map controls" data-shift={drawerOpen ? "" : undefined} data-cam={camId ? "" : undefined}>
         <button disabled={view === "offshore"} aria-label="Show all of New England" data-tip="New England" onClick={frame}>
           <Glyph name="frame" size={19} />
@@ -1463,6 +1477,10 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     {mtnSel?.stage === "panel" && mtnSelM && createPortal(<MountainPanel mountain={mtnSelM} group={mtnSelGroup} groups={mountainGroups} cam={mtnSelCam} snow={mtnSnow}
       onPickCam={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c.id })} onNearby={(g) => { const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); }}
       onFly={() => flyToMountain(mtnSelM)} onClose={closeMtn} />, document.body)}
+    {place && createPortal(<BeachPanel key={place.id} place={place} group={placeGroup} cam={placeCam} palette={palette}
+      onPickCam={(c) => setBeachCam(c.id)} onPickDay={(k) => onPlace?.pickDay(k)} onHours={() => onPlace?.hours()} onCharts={() => onPlace?.charts()}
+      onFly={() => { const m = map.current; if (!m) return; modeRef.current = "custom"; setView("custom"); m.easeTo({ center: [place.lon, place.lat], zoom: Math.max(m.getZoom(), 11.5), duration: 600 }); }}
+      onClose={() => onPlace?.close()} />, document.body)}
     {camTip && <div className="nesurf-cam-tip" style={{ left: camTip.x, top: camTip.y }}>{camTip.mark.lead.title}<span>
       {camTip.mark.groups.length > 1 && `and ${camTip.mark.groups.length - 1} more ${isMountainGroup(camTip.mark.lead) ? (camTip.mark.groups.length > 2 ? "mountains" : "mountain") : camTip.mark.groups.length > 2 ? "beaches" : "beach"} · `}
       {camTip.mark.cams > 1 ? `${camTip.mark.cams} cameras` : camTip.mark.lead.cams[0].provider} · {groupPlays(camTip.mark.lead) ? "plays here" : "opens the owner's site"}</span></div>}

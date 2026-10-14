@@ -25,7 +25,7 @@ import { kmBetween, useLiveBuoys } from "@/lib/useLiveBuoys";
 import { loadWavefieldImage, loadWavefieldIndex, stepTimeScale, type Wavefield, type WavefieldIndex } from "@/lib/wavefield";
 import { TIER, TIER_WORD, tierFor, WIND_ALIGN } from "@/lib/colors";
 import { bilinearField, windVectorField } from "@/lib/overlays";
-import { faceLabel, forecastTime, heightLabel, tempLabel } from "@/lib/display";
+import { faceLabel, forecastTime, heightLabel, heightNumber, tempLabel } from "@/lib/display";
 import { setUnit, useUnit } from "@/lib/units";
 import { toggleStar, useStars } from "@/lib/stars";
 import { assessWind } from "@/lib/quality";
@@ -35,6 +35,7 @@ import type { FlowField } from "@/lib/streamlines";
 import { useForecastData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
+import type { BeachPlace } from "@/components/map/BeachPanel";
 
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
 const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
@@ -93,9 +94,12 @@ function PageInner() {
   const lastForecastTab = useRef<DrawerTab>("hourly");
   const drawerOpen = !refMode && (drawerPref ?? false);
   const chartsOpen = drawerOpen && drawerTab === "charts", forecastOpen = drawerOpen && drawerTab !== "charts";
-  const onTab = (t: DrawerTab) => { setDrawerTab(t); if (t !== "charts") lastForecastTab.current = t; setDrawerPref(true); };
-  const onForecast = () => { if (forecastOpen) setDrawerPref(false); else { setDrawerTab(lastForecastTab.current); setDrawerPref(true); } };
-  const onCharts = () => { if (chartsOpen) setDrawerPref(false); else { setDrawerTab("charts"); setDrawerPref(true); } };
+  // the place sheet ("A · One sheet, two data shapes", Reed 2026-10-14; BeachPanel.tsx): a tap on a break opens it in the
+  // mountain panel's shape; the drawer (hours, days, charts) opens from it and takes its place, one surface at a time
+  const [placeOpen, setPlaceOpen] = useState(false);
+  const onTab = (t: DrawerTab) => { setDrawerTab(t); if (t !== "charts") lastForecastTab.current = t; setDrawerPref(true); setPlaceOpen(false); };
+  const onForecast = () => { if (forecastOpen) setDrawerPref(false); else { setDrawerTab(lastForecastTab.current); setDrawerPref(true); setPlaceOpen(false); } };
+  const onCharts = () => { if (chartsOpen) setDrawerPref(false); else { setDrawerTab("charts"); setDrawerPref(true); setPlaceOpen(false); } };
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const say = (text: string) => setToast({ id: Date.now(), text });
   // Near me: the browser's position, for the blue dot, the map's framing and the list's distances
@@ -236,7 +240,7 @@ function PageInner() {
 
   const hotWind = hot?.best?.cond.wind ? assessWind(hot.spot, hot.best.cond.wind) : null;
   const windWord = !hotWind ? "" : hotWind.label === "offshore" || hotWind.label === "glassy" ? "Optimal" : hotWind.label === "onshore" || hotWind.label === "cross-on" ? "Onshore" : "Cross-shore";
-  const go = (id: string) => { const s = REGION_SPOTS.find((x) => x.id === id); if (!s) { router.push(`/spots/${id}`); return; } setSelected(id); setDrawerPref(true); setFlyTo({ lon: s.location.lon, lat: s.location.lat, key: ++flyKey.current }); };
+  const go = (id: string) => { const s = REGION_SPOTS.find((x) => x.id === id); if (!s) { router.push(`/spots/${id}`); return; } setSelected(id); setPlaceOpen(true); setDrawerPref(false); setFlyTo({ lon: s.location.lon, lat: s.location.lat, key: ++flyKey.current }); };
 
   const hourWord = (t: number) => { const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", hour12: false }).format(new Date(t))) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
   const radarPoint = focus && mapTime ? atTime(focus.points, mapTime, 1) : null;
@@ -337,6 +341,49 @@ function PageInner() {
   // the header's days and readout follow the SAME break as the Forecast tool (the selected break, else the day's best), with the
   // tool's own numbers, so the widget and the drawer always agree
   const focusDays = useMemo(() => days.map((d) => focus?.grouped.find((x) => x.day === d.key)?.best ?? null), [days, focus]);
+  // the place sheet's data for the selected break, from the same points as the card and the drawer (BeachPanel.tsx)
+  const place = useMemo<BeachPlace | null>(() => {
+    if (!placeOpen || !selected || !focus || focus.spot.id !== selected) return null;
+    const s = focus.spot, dayName = days[dayIdx]?.name ?? "";
+    const cap = (x: string) => x.charAt(0) + x.slice(1).toLowerCase();
+    const tAt = activeTime ?? (mapTime ? Date.parse(mapTime) : null);
+    const w = curHour ? windAt(curHour) : "unknown";
+    const windKey = w === "offshore" || w === "cross-off" || w === "glassy" ? "offshore" : w === "cross" ? "cross" : w === "cross-on" || w === "onshore" ? "onshore" : "light";
+    const flat = !!curHour && curHour.faceFt < 0.5;
+    let tideLine: BeachPlace["tide"] = null;
+    if (tAt != null && tide.series.length) {
+      const i = tide.series.reduce((b, x, k) => (Math.abs(x.t - tAt) < Math.abs(tide.series[b].t - tAt) ? k : b), 0);
+      const near = tide.series[i], after = tide.series[i + 1] ?? null;
+      const dir = after ? (after.v > near.v ? "rising" : after.v < near.v ? "falling" : "slack") : "";
+      const next = tide.hilo.find((x) => x.t > tAt);
+      tideLine = { line: `${heightLabel(near.v * M_TO_FT, unit)}${dir ? ` · ${dir}` : ""}`, next: next ? `${next.type === "H" ? "high" : "low"} at ${new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" }).format(new Date(next.t))}` : null };
+    }
+    const best = focus.best, bw = best?.cond.wind ? assessWind(s, best.cond.wind) : null;
+    const buoyId = s.buoys.find((id) => buoys.some((b) => b.id === id)) ?? null;
+    const BREAK: Record<string, string> = { beach: "Beach break", reef: "Reef", point: "Point break", jetty: "Jetty", rivermouth: "River mouth", slab: "Slab" };
+    return {
+      id: s.id, name: spotTitle(s.name), lat: s.location.lat, lon: s.location.lon,
+      kicker: `${BREAK[s.break_type] ?? "Break"} · ${s.area ?? s.state}`,
+      facts: [`Faces ${compass(s.facing_deg)}`, `Likes ${s.tide.preferred.join("/")} tide`, `Offshore ${compass(s.wind.offshore_deg)}`],
+      now: curHour ? { time: `${cap(dayName)} ${hourWord(curHour.t)}`.trim(), size: flat ? "Flat" : heightNumber(curHour.faceFt, unit), unit: flat ? "" : unit, faceFt: curHour.faceFt,
+        tier: curHour.tier, rating: TIER_WORD[curHour.tier], swell: curHour.tp != null && curHour.dp != null ? `${curHour.tp.toFixed(0)} s ${compass(curHour.dp)} swell` : "",
+        wind: curHour.windKts != null && curHour.windFrom != null ? `${Math.round(curHour.windKts)} kt ${compass(curHour.windFrom)}${w === "unknown" ? "" : ` · ${w}`}` : null,
+        windColor: curHour.windKts != null ? WIND_ALIGN[windKey] : null } : null,
+      next: best ? `Best ${cap(dayName) || "window"} · ${hourWord(Date.parse(best.valid_time))} · ${faceLabel(best.result.face_ft, unit)}${best.cond.wind ? ` · ${compass(best.cond.wind.dir_from_deg)} wind${bw && bw.label !== "unknown" ? `, ${bw.label}` : ""}` : ""}` : null,
+      tide: tideLine,
+      water: water ? `${tempLabel(water.tempF, unit)} · buoy ${water.buoyId}` : null,
+      buoy: buoyId ? buoys.find((b) => b.id === buoyId)?.label ?? null : null,
+      days: days.map((d, i) => { const b = focusDays[i]; return { key: d.key, tag: d.name, ft: b ? b.result.face_ft : null, size: b ? (b.result.face_ft < 0.5 ? "flat" : heightNumber(b.result.face_ft, unit)) : "–", tier: b ? tierFor(b.result.score) : null, label: d.label, today: d.key === todayKey, active: i === dayIdx }; }),
+      page: `/spots/${s.id}`,
+      run: data.ww3 ? `GFS-Wave run ${forecastTime(data.ww3.index.cycle)}` : null,
+    };
+  }, [placeOpen, selected, focus, days, dayIdx, activeTime, mapTime, curHour, tide, buoys, water, focusDays, unit, todayKey, data.ww3]);   // eslint-disable-line react-hooks/exhaustive-deps -- windAt and hourWord are stable helpers of this render
+  const onPlace = useMemo(() => ({
+    close: () => setPlaceOpen(false),
+    hours: () => { setPlaceOpen(false); setDrawerTab(lastForecastTab.current); setDrawerPref(true); },
+    charts: () => { setPlaceOpen(false); setDrawerTab("charts"); setDrawerPref(true); },
+    pickDay: (key: string) => { const i = days.findIndex((d) => d.key === key); if (i >= 0) { setDayPick(i); setActiveTime(null); } },
+  }), [days]);
   const model: ScreenModel = {
     dateLabel: days[dayIdx]?.label ?? "",
     days: (days.length ? days : Array.from({ length: 7 }, (_, i) => ({ key: String(i), name: "", label: "" }))).map((d, i) => { const b = focusDays[i];
@@ -406,7 +453,7 @@ function PageInner() {
         forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
+        map={<MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (
