@@ -141,6 +141,8 @@ function PageInner() {
   useEffect(() => { loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, []);
 
   useEffect(() => {
+    // not before the first forecast: until then the base is the unversioned root, which a bucket does not serve (a 404 each visit)
+    if (!data.ww3?.index.cycle) return;
     let live = true;
     loadWavefieldIndex(data.base).then((index) => {
       if (!live) return;

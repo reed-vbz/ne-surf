@@ -41,7 +41,7 @@ from scipy.interpolate import LinearNDInterpolator, RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import Delaunay
 
-from .common import BBox, decode_grib_messages, make_session
+from .common import BBox, CACHE_DIR, SCRATCH_DIR, decode_grib_messages, make_session
 from .fetch_hrrr import AWS_BASE as HRRR_BASE, _parse_idx, cycle_paths, decode_hrrr_messages, earth_relative
 
 BBOX = (-80.0, 34.0, -53.0, 51.0)        # W, S, E, N: the map's reach (-78..-55, 35..50) and a margin for its edges
@@ -55,8 +55,8 @@ BACK_H = 2                                # frames from this many hours before n
 BLEND_KM = 150                            # HRRR → GFS hand-over inside HRRR's edge
 WANTED = (("TMP", "2 m above ground"), ("UGRD", "10 m above ground"), ("VGRD", "10 m above ground"))
 WATCH_S = 600
-OUT = Path(os.environ.get("NESURF_WEATHER_OUT") or Path(__file__).resolve().parents[2] / "public" / "cache" / "weather")
-LOCK = OUT.parent / ".weather.lock"
+OUT = Path(os.environ.get("NESURF_WEATHER_OUT") or CACHE_DIR / "weather")
+LOCK = SCRATCH_DIR / f"weather-{OUT.name}.lock"   # out of the published tree
 SESSION = make_session()
 
 # NE Surf's temperature ramp (F → colour), cold violet through freezing cyan, mild green, warm yellow and orange to hot crimson.
@@ -253,8 +253,12 @@ def frame_times(start: datetime, end: datetime) -> list[datetime]:
     return out
 
 
-def name(t: datetime) -> str:
-    return f"{t:%Y%m%dT%H}Z"
+def name(t: datetime, src: dict | None = None) -> str:
+    """A frame's file stem: its valid time and, when given, the cycles it was made from ("20261015T21Z-h1512g1506"), so a
+    rebuild for newer cycles writes new files beside the ones the live index names instead of overwriting them."""
+    if not src:
+        return f"{t:%Y%m%dT%H}Z"
+    return f"{t:%Y%m%dT%H}Z-h{(src.get('hrrr') or 'xxxxxxxxxx')[6:]}g{src['gfs'][6:]}"
 
 
 # ---------------------------------------------------------------- a pass
@@ -292,17 +296,13 @@ def run_once(now: datetime | None = None) -> int:
         except Exception as ex:                                          # a missing hour: the frames either side still draw
             print(f"{datetime.now():%H:%M:%S} weather: {iso} skipped ({ex})", flush=True)
             continue
-        n = name(t)
-        temp_picture(g["t"]).save(OUT / f"{n}.t.png", optimize=True)
+        n = name(t, src)
+        tmp = OUT / f"{n}.t.tmp.png"; temp_picture(g["t"]).save(tmp, optimize=True); tmp.replace(OUT / f"{n}.t.png")
         tmp = OUT / f"{n}.bin.tmp"; tmp.write_bytes(data_planes(g)); tmp.replace(OUT / f"{n}.bin")
         frames.append({"t": iso, "pic": f"{n}.t.png", "data": f"{n}.bin", "src": used})
         made += 1
     if not frames:
         return 0
-    keep = {f["pic"] for f in frames} | {f["data"] for f in frames}
-    for p in list(OUT.glob("*.t.png")) + list(OUT.glob("*.bin")):
-        if p.name not in keep:
-            p.unlink()
     k = data_step()
     doc = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -319,6 +319,11 @@ def run_once(now: datetime | None = None) -> int:
         "frames": frames,
     }
     tmp = idx_path.with_suffix(".tmp"); tmp.write_text(json.dumps(doc, separators=(",", ":"))); tmp.replace(idx_path)
+    # only now that the new index is live: files no frame of it names (the previous cycles' set, hours past the window)
+    keep = {f["pic"] for f in frames} | {f["data"] for f in frames}
+    for p in list(OUT.glob("*.t.png")) + list(OUT.glob("*.bin")):
+        if p.name not in keep:
+            p.unlink()
     print(f"{datetime.now():%H:%M:%S} weather: {made} new frame(s), {len(frames)} kept, HRRR {src['hrrr']}, GFS {src['gfs']}", flush=True)
     return made
 

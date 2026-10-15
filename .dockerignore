@@ -1,0 +1,11 @@
+# The data host's image (deploy/Dockerfile) needs only workers/, data/ and public/data/
+*
+!workers/
+!data/
+!public/data/
+workers/.venv/
+workers/.scratch/
+workers/.verification/
+workers/**/__pycache__/
+workers/*.egg-info/
+deploy/host.env

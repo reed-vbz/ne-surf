@@ -432,3 +432,32 @@ class SubgridWarpTest(unittest.TestCase):
         np.testing.assert_allclose(e, 2.0 * elon - 3.0 * elat + 0.5 * elon * elat, rtol=1e-5, atol=1e-3)
         with self.assertRaises(ValueError):
             nbm.SubgridWarp(lat[:30], lon)
+
+
+class LatestCompleteCoreTest(unittest.TestCase):
+    """A whole cycle missing from the COG bucket (2026-10-13 12Z onward) is taken from the GRIB2 core once that has posted."""
+
+    def setUp(self):
+        from nesurf.snow import atmos
+        f024 = (FIX.parent / "idx" / "nbm_core_2026012412_f024.idx").read_text()
+        # the f024 fixture renamed to f264: "24 hour fcst" -> "264 hour fcst", "18-24 hour acc" -> "258-264 hour acc"
+        self.f264 = f024.replace(":18-24 hour acc fcst:", ":258-264 hour acc fcst:").replace(":24 hour fcst:", ":264 hour fcst:")
+        self.atmos = atmos
+        self.saved = (nbm.list_cycle, atmos.get_text)
+        nbm.list_cycle = lambda version, cyc, products=nbm.REQUIRED + nbm.PCT_PRODUCTS, workers=8: {p: {} for p in products}
+
+    def tearDown(self):
+        nbm.list_cycle, self.atmos.get_text = self.saved
+
+    def test_core_stands_in_for_an_empty_cog_cycle(self):
+        self.atmos.get_text = lambda url, sess=None, timeout=60: self.f264 if url.endswith("f264.co.grib2.idx") else None
+        now = datetime(2026, 10, 15, 15, 50, tzinfo=timezone.utc)
+        cyc, lst = nbm.latest_complete("blendv5.0", now=now, log=None)
+        self.assertEqual(cyc, datetime(2026, 10, 15, 12, tzinfo=timezone.utc))
+        self.assertFalse(any(lst.values()))            # fetch() then swaps in the core schedule for every product
+
+    def test_no_core_yet_says_why(self):
+        self.atmos.get_text = lambda url, sess=None, timeout=60: None
+        with self.assertRaises(FileNotFoundError) as e:
+            nbm.latest_complete("blendv5.0", now=datetime(2026, 10, 15, 15, 50, tzinfo=timezone.utc), max_back_h=6, log=None)
+        self.assertIn("2026-10-15T12:00:00Z: no COGs posted; core f264 .idx not posted", str(e.exception))

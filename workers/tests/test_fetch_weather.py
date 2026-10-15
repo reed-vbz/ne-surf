@@ -69,3 +69,12 @@ def test_data_planes_are_int8_temperature_and_half_metre_winds(monkeypatch):
     k = fw.data_step(); n = len(glat[::k]) * len(glon[::k])
     a = np.frombuffer(b, np.int8)
     assert a.size == 3 * n and a[0] == 55 and a[n] == -7 and a[2 * n] == 15   # 55 F; -3.5 and 7.5 m/s in half m/s
+
+
+def test_frame_names_carry_their_cycles_so_a_rebuild_never_overwrites_a_live_frame():
+    from datetime import datetime, timezone
+    from nesurf.fetch_weather import name
+    t = datetime(2026, 10, 15, 21, tzinfo=timezone.utc)
+    assert name(t) == "20261015T21Z"
+    assert name(t, {"hrrr": "2026101512", "gfs": "2026101506"}) == "20261015T21Z-h1512g1506"
+    assert name(t, {"hrrr": None, "gfs": "2026101506"}) == "20261015T21Z-hxxxxg1506"

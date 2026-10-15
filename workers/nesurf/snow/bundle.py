@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -426,13 +427,20 @@ def step_dt_h(lead_end_h: int) -> int:
 
 
 def remove_store(root: str | Path) -> None:
-    """Move a store folder to ~/.Trash (never deletes; workspace rule)."""
+    """Retire a store folder: into ~/.Trash on a Mac (a person's machine: never delete there, workspace rule); deleted on a
+    server, which has no Trash (moving ~310 MB per rebuild into a hidden folder only fills its disk), and on a Mac whose Trash
+    refuses the move (launchd jobs cannot write it, see publish.discard_stage). Stores are regenerable program output."""
     root = Path(root)
     if not root.exists():
         return
-    trash = Path.home() / ".Trash"
-    dest = trash / f"{root.name}-{datetime.now().strftime('%Y%m%d%H%M%S%f')}"
-    shutil.move(str(root), str(dest))
+    if sys.platform == "darwin":
+        dest = Path.home() / ".Trash" / f"{root.name}-{datetime.now().strftime('%Y%m%d%H%M%S%f')}"
+        try:
+            shutil.move(str(root), str(dest))
+            return
+        except OSError:
+            pass
+    shutil.rmtree(root, ignore_errors=True)
 
 
 __all__ = [

@@ -337,6 +337,7 @@ def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max
     snowlvl 12:47, qpf24p10 19:23 UTC], so `fetch` takes them from the newest earlier cycle that has them (``pct_back_h``)."""
     now = utc(now or datetime.now(timezone.utc))
     c = now.replace(hour=(now.hour // 6) * 6, minute=0, second=0, microsecond=0)
+    tried = []
     for k in range(max_back_h // 6 + 1):
         cyc = c - timedelta(hours=6 * k)
         lst = list_cycle(version, cyc)
@@ -347,9 +348,38 @@ def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max
                                    need_pct=need_pct)
         if not probs:
             return cyc, lst
+        if not any(lst.get(p) for p in REQUIRED):
+            # a whole cycle missing from the COG bucket (none at all after 2026-10-13 11Z while the GRIB2 core kept posting
+            # [V listings 2026-10-15]): `fetch` reads every window from the GRIB2 core instead (`with_core_schedule`), so the
+            # cycle is usable once the core has posted its last lead
+            core = core_problems(cyc)
+            if not core:
+                if log:
+                    log(f"nbm {version} {iso(cyc)}: no COGs posted; the GRIB2 core is complete and stands in")
+                return cyc, lst
+            probs = ["no COGs posted"] + core
+        tried.append(f"{iso(cyc)}: {'; '.join(probs[:2])}")
         if log:
             log(f"nbm {version} {iso(cyc)} incomplete: {probs[:3]}")
-    raise FileNotFoundError(f"no complete {version} cycle in the last {max_back_h} h")
+    # the newest two cycles' reasons ride on the error, so a watcher that logs only the exception still says why
+    raise FileNotFoundError(f"no complete {version} cycle in the last {max_back_h} h ({' | '.join(tried[:2])})")
+
+
+def core_problems(cycle: datetime) -> list[str]:
+    """What keeps the GRIB2 core from standing in for a whole cycle (empty = usable): the core posts lead by lead, so its last
+    lead's .idx must be there and list every record `core_fallback` reads at that lead."""
+    url = core_url(cycle, MAX_LEAD_H) + ".idx"
+    try:
+        text = atmos.get_text(url)
+    except Exception as e:  # noqa: BLE001 - a network failure is a reason, not a crash of the cycle search
+        return [f"core f{MAX_LEAD_H:03d} .idx: {e}"]
+    if text is None:
+        return [f"core f{MAX_LEAD_H:03d} .idx not posted"]
+    try:
+        atmos.select(atmos.parse_idx(text), [core_key(p, MAX_LEAD_H) for p in PHASE_PRODUCTS + ("qpf06", "snowamt06")])
+    except (KeyError, ValueError) as e:
+        return [f"core f{MAX_LEAD_H:03d}: {e}"]
+    return []
 
 
 # ---------------------------------------------------------------- COG reads + cache

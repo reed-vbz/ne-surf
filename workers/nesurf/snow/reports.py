@@ -40,7 +40,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]           # the project (workers/nesurf/snow/reports.py -> ne-surf-claude)
 REGISTRY = ROOT / "data" / "resort-reports.json"
-OUT = ROOT / "public" / "cache" / "snow" / "reports.json"
+OUT = Path(os.environ.get("NESURF_CACHE_DIR") or ROOT / "public" / "cache") / "snow" / "reports.json"   # beside the snow runs
 UA = "ne-surf/1.0 (+https://github.com/ne-surf; resort snow reports, hourly)"
 EAST = ZoneInfo("America/New_York")
 

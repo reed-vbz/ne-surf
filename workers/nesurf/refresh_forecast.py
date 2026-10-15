@@ -83,14 +83,23 @@ def current_root():
 
 def replace_dir(fresh,target):
     """Put directory `fresh` at `target` and delete the previous contents.
-    macOS exchanges the two names in one renamex_np(RENAME_SWAP), so a reader never finds `target` missing. Elsewhere two
-    renames leave it absent for microseconds, which the app treats as a failed read and retries on its next poll."""
-    if target.is_dir() and sys.platform=='darwin':
-        swap=ctypes.CDLL(None,use_errno=True).renamex_np
-        swap.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.c_uint];swap.restype=ctypes.c_int
-        if swap(os.fsencode(fresh),os.fsencode(target),0x2)==0:   # RENAME_SWAP from <stdio.h>; `fresh` now holds the old tree
-            shutil.rmtree(fresh);return
-        LOG.warning('Atomic swap of %s failed (errno %d); replacing with two renames',target,ctypes.get_errno())
+    macOS exchanges the two names in one renamex_np(RENAME_SWAP) and Linux in one renameat2(RENAME_EXCHANGE), so a reader
+    never finds `target` missing. Where neither works two renames leave it absent for microseconds, which the app treats as a
+    failed read and retries on its next poll."""
+    if target.is_dir() and sys.platform in ('darwin','linux'):
+        try:
+            libc=ctypes.CDLL(None,use_errno=True)
+            if sys.platform=='darwin':
+                swap=libc.renamex_np;swap.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.c_uint]
+                call=lambda:swap(os.fsencode(fresh),os.fsencode(target),0x2)   # RENAME_SWAP from <stdio.h>
+            else:
+                swap=libc.renameat2;swap.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint]
+                call=lambda:swap(-100,os.fsencode(fresh),-100,os.fsencode(target),0x2)   # AT_FDCWD, RENAME_EXCHANGE (glibc 2.28+)
+            swap.restype=ctypes.c_int
+            if call()==0:   # `fresh` now holds the old tree
+                shutil.rmtree(fresh);return
+            LOG.warning('Atomic swap of %s failed (errno %d); replacing with two renames',target,ctypes.get_errno())
+        except AttributeError:LOG.warning('No atomic directory swap in this C library; replacing %s with two renames',target)
     old=target.with_name(target.name+'.old');shutil.rmtree(old,ignore_errors=True)
     if target.is_dir():target.rename(old)
     fresh.rename(target);shutil.rmtree(old,ignore_errors=True)
@@ -227,7 +236,10 @@ def update_reference():
 
 def pair_faces():
     # TypeScript, because the faces are the app's own scoring (lib/forecast + lib/quality); tsx runs it against the served run.
-    node=shutil.which('node') or '/usr/local/bin/node'
+    # A data host without Node or the app's node_modules skips it (it calibrates data/face-calibration.json, a file of the
+    # app's source tree, not of the published data).
+    node=shutil.which('node') or ('/usr/local/bin/node' if os.path.exists('/usr/local/bin/node') else None)
+    if not node or not (REPO_ROOT/'node_modules/tsx/dist/cli.mjs').exists():return
     subprocess.run([node,str(REPO_ROOT/'node_modules/tsx/dist/cli.mjs'),'scripts/calibrate-faces.ts','--quiet'],cwd=REPO_ROOT,check=True,timeout=300,
                    env={**os.environ,'PATH':'/usr/local/bin:'+os.environ.get('PATH','')})
 
@@ -246,13 +258,18 @@ def refresh(force=False):
     try:
         tide_age=time.time()-datetime.fromisoformat(read(CACHE_DIR/'tides/index.json')['generated_at'].replace('Z','+00:00')).timestamp()
     except (OSError,ValueError,KeyError):tide_age=float('inf')
-    if tide_age>86400:run('fetch_tides',CACHE_DIR)
+    if tide_age>86400:
+        # tides are their own product: a failed fetch keeps yesterday's tables and must not mark the forecast check failed
+        try:run('fetch_tides',CACHE_DIR)
+        except subprocess.SubprocessError:LOG.exception('Tide fetch failed; the previous tide tables stay published')
     LOG.info('Source check complete; active run %s',iso)
     return iso
 
 def refresh_models(force=False):
-    # Observations are independent of model cycles and are atomically replaced by their worker.
-    run('fetch_ndbc',CACHE_DIR)
+    # Observations are independent of model cycles and are atomically replaced by their worker; one buoy's error must not
+    # hold back a new wave run (it aborted fetch_ndbc and with it the whole refresh), so the previous observations stay.
+    try:run('fetch_ndbc',CACHE_DIR)
+    except subprocess.SubprocessError:LOG.exception('Buoy observations failed; the previous file stays published')
     current=current_root()
     cycle=latest_cycle(make_session(),168);key=cycle.strftime('%Y%m%d%H');iso=cycle.strftime('%Y-%m-%dT%H:00:00Z')
     if current==CACHE_DIR:
@@ -281,8 +298,9 @@ def refresh_models(force=False):
             except subprocess.SubprocessError:LOG.exception('HRRR unavailable; wave forecast retains its NOAA wind fallback')
             carry_ecmwf(current,stage)
             publish(stage)
-            # The global partition frames are too large to copy per run: swap the staged set into the root atomically.
-            if (stage/'ocean').is_dir():
+            # The global partition frames are too large to copy per run: swap the staged set into the root atomically. Only the
+            # dev-only ?phase=trains view reads them, so a data host sets NESURF_SERVE_OCEAN=0 and skips the 538 MB copy.
+            if (stage/'ocean').is_dir() and os.environ.get('NESURF_SERVE_OCEAN','1')!='0':
                 fresh=CACHE_DIR/'ocean.next'
                 shutil.rmtree(fresh,ignore_errors=True);shutil.copytree(stage/'ocean',fresh)
                 replace_dir(fresh,CACHE_DIR/'ocean')

@@ -237,6 +237,30 @@ def prune_live_bundles(keep: int = LIVE_BUNDLES_KEEP, log=print) -> list[str]:
     return removed
 
 
+INPUT_CACHES = ("nbm/blendv5.0", "gfs", "ecmwf")      # per-cycle download caches under atmos.cache_root(), one folder a cycle
+INPUT_CACHE_KEEP = 4                                   # the served cycle, the next, and the percentile look-back (pct_back_h 18 h)
+
+
+def prune_input_caches(keep: int = INPUT_CACHE_KEEP, log=print) -> list[str]:
+    """--watch on a data host (NESURF_PRUNE_SNOW_CACHE=1): keep only the newest `keep` cycle folders of each per-cycle input
+    cache. Each holds ~100-200 MB a cycle at four cycles a day, so a server disk fills in weeks. Off by default because on the
+    Mac the same folders also hold the replay and backtest inputs (2025-26 winter cycles)."""
+    import shutil
+    from . import atmos
+    removed = []
+    for sub in INPUT_CACHES:
+        root = atmos.cache_root() / sub
+        if not root.is_dir():
+            continue
+        cycles = sorted((p for p in root.iterdir() if p.is_dir() and re.fullmatch(r"\d{10}", p.name)), key=lambda p: p.name, reverse=True)
+        for p in cycles[keep:]:
+            shutil.rmtree(p, ignore_errors=True)
+            removed.append(f"{sub}/{p.name}")
+    if removed:
+        log(f"pruned input caches {removed}")
+    return removed
+
+
 # ---------------------------------------------------------------- replay extras (C9)
 
 def load_event(event_id: str) -> dict:
@@ -523,6 +547,8 @@ def watch(args, log) -> int:
                 with BuildLock():
                     build(root=args.root, allow_unscored=args.allow_unscored, config_arg=args.config, log=log)
                     prune_live_bundles(log=log)
+                    if os.environ.get("NESURF_PRUNE_SNOW_CACHE") == "1":
+                        prune_input_caches(log=log)
         except LockHeld as e:
             log(str(e))
         except KeyboardInterrupt:

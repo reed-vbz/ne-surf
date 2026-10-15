@@ -2,9 +2,11 @@
 estimate, echoes without a type flag, and Environment Canada's composite beyond the MRMS grid."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
+from PIL import Image
 
 from nesurf import fetch_radar as fr
 
@@ -305,3 +307,33 @@ def test_render_takes_the_stronger_echo_where_both_networks_reach(monkeypatch):
     assert row[col(-61.0)] > 200 and row[col(-59.0)] > 200               # west of the seam too, not a dry notch
     classes[:] = fr.EC_NONE
     assert np.asarray(fr.render(dbz, flag, meta, None, classes, None, np.ones(shape, bool)))[:, :, 3].max() == 0   # both dry: dry
+
+
+def test_a_scan_that_will_not_read_is_skipped_retried_then_given_up_and_the_index_still_published(monkeypatch, tmp_path):
+    # one bad MRMS file used to abort the pass before the index, freezing the radar until that scan left the 2-hour window
+    now = datetime.now(timezone.utc)
+    key = lambda m: f"CONUS/x/MRMS_x_{now - timedelta(minutes=m):%Y%m%d-%H%M%S}.grib2.gz"
+    good, bad = [key(10), key(6)], key(8)
+    keys = sorted(good + [bad], key=fr.stamp)
+    reads, typed = [], []
+    def read_grid(k):
+        reads.append(k)
+        if k == bad: raise OSError("truncated GRIB2")
+        return np.zeros((4, 4), np.float32), {}
+    for name, value in {"OUT": tmp_path, "EC_DIR": tmp_path / "ec", "MODEL_DIR": tmp_path / "model", "FAILED": {},
+                        "keys_since": lambda product, since: keys if product == fr.PRODUCTS["dbz"] else [],
+                        "read_grid": read_grid, "hrrr_ptype_masks": lambda session, t: typed.append(t),
+                        "ec_for": lambda session, t, memo: None, "model_for": lambda session, t, memo: None,
+                        "render": lambda *a, **k: Image.new("RGBA", (4, 4)), "motions": lambda frames: {}}.items():
+        monkeypatch.setattr(fr, name, value)
+    for attempt in range(1, fr.FAILED_TRIES + 1):
+        fr.run_once()
+        doc = json.loads((tmp_path / "index.json").read_text())
+        assert [f["file"] for f in doc["frames"]] == [fr.frame_name(fr.stamp(k)) for k in good]   # the others still publish
+        assert fr.FAILED == {bad: attempt}
+    reads.clear(); typed.clear()
+    fr.run_once()
+    assert reads == [] and typed == []                                   # given up: no read, and no pass that renders
+    keys.remove(bad)                                                     # the scan leaves the window
+    fr.run_once()
+    assert fr.FAILED == {}

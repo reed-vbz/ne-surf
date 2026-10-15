@@ -63,7 +63,7 @@ from scipy.interpolate import CloughTocher2DInterpolator
 from scipy.ndimage import distance_transform_edt, gaussian_filter, label, zoom
 from scipy.spatial import cKDTree
 
-from .common import BBox
+from .common import BBox, CACHE_DIR
 from .fetch_hrrr import AWS_BASE, _parse_idx, cycle_paths, decode_hrrr_messages
 from .fetch_storms import BUCKET, SESSION, read_grid, stamp
 
@@ -75,7 +75,7 @@ MIN_DBZ = 5.0                            # weaker echoes are left transparent (m
 SCALE = 1                                # output pixels per grid cell, each way (the 1 km grid itself; the map's linear filter smooths it)
 RENDER_REV = 10                           # bump when the palette, extent or scale changes: frames carry it, older ones are re-rendered
 WATCH_S = 60
-OUT = Path(os.environ.get("NESURF_RADAR_OUT") or Path(__file__).resolve().parents[2] / "public" / "cache" / "radar")
+OUT = Path(os.environ.get("NESURF_RADAR_OUT") or CACHE_DIR / "radar")
 
 # Environment Canada's composite (MSC GeoMet) for everything east of the MRMS grid
 EC_WMS = "https://geo.weather.gc.ca/geomet"
@@ -743,11 +743,17 @@ def motions(frames: list[dict]) -> dict[str, list[float] | None]:
     return {fr["file"]: out.get(fr["file"], first) if fr["file"] in out else first for fr in frames}
 
 
+FAILED: dict[str, int] = {}    # MRMS keys that would not read or render, by tries (a watcher gives up on one after FAILED_TRIES)
+FAILED_TRIES = 3
+
+
 def run_once() -> int:
     now = datetime.now(timezone.utc)
     since = now - timedelta(minutes=HISTORY_MIN)
     OUT.mkdir(parents=True, exist_ok=True)
     dbz_keys, flag_keys = keys_since(PRODUCTS["dbz"], since), keys_since(PRODUCTS["flag"], since)
+    for k in FAILED.keys() - set(dbz_keys): del FAILED[k]                   # scans that left the window are forgotten
+    dbz_keys = [k for k in dbz_keys if FAILED.get(k, 0) < FAILED_TRIES]     # and one given up on no longer triggers a render pass
     flag_times = [(stamp(k), k) for k in flag_keys]
     types = None
     if any(not (OUT / frame_name(stamp(k))).exists() for k in dbz_keys):   # only a pass that renders needs the type masks
@@ -762,20 +768,28 @@ def run_once() -> int:
         path = OUT / frame_name(t)
         if path.exists():
             continue
-        dbz, meta = read_grid(key)
-        ec = ec_for(SESSION, t, ec_memo)
-        ec_cover = ec_cover_for(SESSION, t, cover_memo) if ec is not None else None
-        model = model_for(SESSION, t, model_memo)
-        pair = min(flag_times, key=lambda x: abs((x[0] - t).total_seconds()), default=None)
-        flag = None
-        if pair and abs((pair[0] - t).total_seconds()) <= PAIR_TOLERANCE_S:
-            flag, _ = read_grid(pair[1])
-            if flag.shape != dbz.shape: flag = None
-        img = render(dbz, flag, meta, types, ec, model, ec_cover)
-        # a 256-colour palette with per-entry alpha: the colours are two one-parameter ramps and their blends, so it loses a mean of
-        # about 2/255 per channel and cuts a frame from ~1.3 MB to ~200 KB (a 2-hour window is loaded on phones)
-        img = img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-        tmp = path.with_suffix(".tmp.png"); img.save(tmp, optimize=True); tmp.replace(path)
+        # one scan that will not read or render is skipped, not the pass: it used to abort before the index, freezing the
+        # radar until that scan left the 2-hour window
+        try:
+            dbz, meta = read_grid(key)
+            ec = ec_for(SESSION, t, ec_memo)
+            ec_cover = ec_cover_for(SESSION, t, cover_memo) if ec is not None else None
+            model = model_for(SESSION, t, model_memo)
+            pair = min(flag_times, key=lambda x: abs((x[0] - t).total_seconds()), default=None)
+            flag = None
+            if pair and abs((pair[0] - t).total_seconds()) <= PAIR_TOLERANCE_S:
+                flag, _ = read_grid(pair[1])
+                if flag.shape != dbz.shape: flag = None
+            img = render(dbz, flag, meta, types, ec, model, ec_cover)
+            # a 256-colour palette with per-entry alpha: the colours are two one-parameter ramps and their blends, so it loses a mean of
+            # about 2/255 per channel and cuts a frame from ~1.3 MB to ~200 KB (a 2-hour window is loaded on phones)
+            img = img.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+            tmp = path.with_suffix(".tmp.png"); img.save(tmp, optimize=True); tmp.replace(path)
+        except Exception as ex:                                          # noqa: BLE001 - the next scan still renders
+            FAILED[key] = FAILED.get(key, 0) + 1
+            print(f"{datetime.now():%H:%M:%S} radar: scan {t:%H:%M:%S}Z skipped ({type(ex).__name__}: {ex}); "
+                  f"try {FAILED[key]} of {FAILED_TRIES}", flush=True)
+            continue
         new += 1
     # keep the window, drop the rest (and any frame from an older palette or extent), and publish the index the map reads
     frames = []
