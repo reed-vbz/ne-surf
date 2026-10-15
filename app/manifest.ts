@@ -5,10 +5,12 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "NE Surf",
     short_name: "NE Surf",
-    description: "Free New England surf forecast: swell, wind, tide and live buoys for every break from Rhode Island to Maine.",
+    description: "Free surf, snow and weather for New England: every break from Rhode Island to Maine, the mountains' snow, and live radar.",
+    id: "/",
     start_url: "/",
+    scope: "/",
     display: "standalone",
-    orientation: "portrait",
+    // no orientation lock: the map is used sideways on tablets and phones too
     background_color: "#0e2029",
     theme_color: "#0e2029",
     icons: [

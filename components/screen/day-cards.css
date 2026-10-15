@@ -3,7 +3,7 @@
 .dc { --dc-ease: cubic-bezier(.2, .8, .2, 1); display: flex; flex-direction: column; gap: 9px; width: 100%; min-width: 0; color: #eef5f9; font-family: 'Barlow', system-ui, sans-serif; font-variant-numeric: tabular-nums }
 
 .dc-strip { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; font-size: 12px; font-weight: 600; color: #b9c9d3; white-space: nowrap; overflow: hidden }
-.dc-strip-lead { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden }
+.dc-strip-lead { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden }
 .dc-strip-name { font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #f2f7fa; overflow: hidden; text-overflow: ellipsis }
 .dc-star { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #8ea2ad; cursor: pointer; transition: color 150ms ease, background 150ms ease }
 .dc-star:hover { color: #fff; background: rgba(255,255,255,.08) }
@@ -11,8 +11,11 @@
 .dc-stars { display: inline-flex; gap: 4px; margin-left: 8px; overflow: hidden }
 .dc-star-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.11); background: rgba(255,255,255,.05); color: #dbe7ee; font: 700 11.5px 'Barlow', system-ui, sans-serif; letter-spacing: .02em; cursor: pointer; white-space: nowrap; transition: background 150ms ease }
 .dc-star-chip:hover { background: rgba(255,255,255,.11); color: #fff }
-.dc-strip-meta { display: flex; align-items: center; gap: 14px; overflow: hidden; flex-shrink: 0 }
-.dc-strip-meta > span { display: inline-flex; align-items: center; gap: 5px }
+/* the strip's notes take what room the name leaves and drop from the end (the hint, then the buoy, then the water) rather than
+   push Share off the edge: one 24 px line, the items that do not fit wrap onto a second line that is clipped away */
+.dc-strip-meta { flex: 1 1 0; min-width: 0; height: 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 14px; overflow: hidden }
+.dc-strip-meta > span { height: 24px; display: inline-flex; align-items: center; gap: 5px }
+.dc-share { flex-shrink: 0 }
 .dc-share { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.11); background: rgba(255,255,255,.055); color: #d6e8f1; font: 700 11.5px 'Barlow', system-ui, sans-serif; letter-spacing: .03em; cursor: pointer; transition: background 150ms ease }
 .dc-share:hover { background: rgba(255,255,255,.11) }
 .dc-legend { gap: 4px; color: #dbe7ee }
@@ -23,7 +26,7 @@
 
 /* the row of cards */
 .dc-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px }
-.dc-card { position: relative; min-width: 0; margin: 0; padding: 9px 10px 9px; border-radius: 14px; text-align: left; color: inherit; font: inherit; cursor: pointer;
+.dc-card { container-type: inline-size; position: relative; min-width: 0; margin: 0; padding: 9px 10px 9px; border-radius: 14px; text-align: left; color: inherit; font: inherit; cursor: pointer;
   display: flex; flex-direction: column; gap: 6px;
   /* the card wears its rating lightly: a soft wash over the glass, a lit top edge, and the colour itself on the size and the curve */
   border: 1px solid color-mix(in srgb, var(--c) 36%, transparent);
@@ -54,7 +57,12 @@
 .dc-obs { position: absolute; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 0 1px #1a1204 }
 .dc-now { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: rgba(255,255,255,.7); box-shadow: 0 0 6px rgba(255,255,255,.6) }
 .dc-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: #c7d6de; white-space: nowrap; overflow: hidden }
-.dc-meta > span { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis }
+.dc-meta > span { display: inline-flex; align-items: center; gap: 5px; overflow: hidden }
+.dc-word { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+/* a narrow card (a laptop's week) drops the compass letters, the swell's arrow still showing its direction, and sets its lines
+   a size smaller: never a word cut in half */
+@container (max-width: 149px) { .dc-dir { display: none } }
+@container (max-width: 131px) { .dc-meta { font-size: 11px } .dc-meta > .dc-tides { gap: 2px 4px } }
 .dc-meta > .dc-tides { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px }
 .dc-tides b { color: #9fcbe0; font-weight: 800 }
 
@@ -101,10 +109,14 @@
 .dc-key-bar { display: inline-block; width: 9px; height: 11px; border-radius: 2px; background: linear-gradient(180deg, #7CF2AA, #1E9E5A) }
 .dc-key-tide { display: inline-block; width: 14px; height: 2px; background: rgba(127,196,230,.8) }
 
-@media (max-width: 1100px) { .dc-row { grid-template-columns: repeat(var(--n), minmax(136px, 1fr)); overflow-x: auto; scrollbar-width: none; padding-bottom: 2px } .dc-row::-webkit-scrollbar { display: none } }
+/* below 1366 px seven cards no longer fit at their narrowest (116 px): the row scrolls sideways instead of cutting words, its padding
+   keeping the open card's pointer, the hover lift and the focus ring inside the scroller */
+@media (max-width: 1365px) { .dc-row { grid-template-columns: repeat(var(--n), minmax(116px, 1fr)); overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  padding: 4px 4px 10px; margin: -4px -4px -10px } .dc-row::-webkit-scrollbar { display: none } }
+@media (max-width: 1100px) { .dc-row { grid-template-columns: repeat(var(--n), minmax(136px, 1fr)) } }
 @media (max-width: 743px) {
   .dc-strip { flex-wrap: wrap; row-gap: 4px }
-  .dc-strip-meta > span:not(.dc-legend) { display: none } .dc-strip-meta .dc-share { display: inline-flex }
+  .dc-strip-meta { flex: 1 0 auto } .dc-strip-meta > span:not(.dc-legend) { display: none }
   .dc-stars { display: none }
   .dc-size b { font-size: 30px } .dc-dhead { font-size: 12px } .dc-share span { display: none } .dc-share { padding: 0 7px }
 }

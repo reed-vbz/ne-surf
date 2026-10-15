@@ -26,8 +26,12 @@ export const SNOW_SOURCE_FLAGS = [0, 85, 170, 255] as const;
 export const SNOW_GROUND_FLAGS = [0, 64, 128, 192] as const;
 /** Options for every createImageBitmap call: data bytes must arrive untouched (A is always 255, C2). */
 export const SNOW_BITMAP_OPTIONS: ImageBitmapOptions = Object.freeze({ premultiplyAlpha: "none", colorSpaceConversion: "none" });
-/** Default client root (C15). */
-export const SNOW_ROOT = "/cache/snow";
+/** The data host's root (lib/cache.ts CACHE_BASE, read here from the same setting: this file stays free of the app's other
+ *  modules for lib/snowDecode.worker.ts, where `process` may not exist): "/cache" locally, the storage the workers publish to
+ *  in production. */
+const CACHE_ROOT = ((typeof process !== "undefined" ? process.env.NEXT_PUBLIC_CACHE_BASE : undefined) ?? "/cache").replace(/\/+$/, "");
+/** Default client root (C15), under the data host's root (a fixed "/cache/snow" left production reading snow from the site itself). */
+export const SNOW_ROOT = `${CACHE_ROOT}/snow`;
 export const SNOW_FIXTURE_INDEX = "/snow-fixture/index.json";
 const HOUR_MS = 3_600_000;
 
@@ -247,12 +251,15 @@ export function parseSnowReplay(x: unknown): SnowReplay {
 // ---------------------------------------------------------------------------------------------------------------- URLs (C15)
 
 /**
- * The `base` for `useSnowField` from the page's query (C15): `?snowFixture=1` -> the dev fixture index, `?snowReplay=<id>` ->
- * `<cache>/snow/replay/<id>/index.json`, else the snow root `<cache>/snow` (read through `manifest.json`).
+ * The `base` for `useSnowField` from the page's query (C15): in development `?snowFixture=1` -> the dev fixture index and
+ * `?snowReplay=<id>` -> `<cache>/snow/replay/<id>/index.json`; else (and always in production) the snow root `<cache>/snow`
+ * (read through `manifest.json`).
  * An id that is not a plain token is ignored (no path traversal through the query).
  */
-export function snowSourceBase(params: { get(name: string): string | null } | null | undefined, cacheBase = "/cache"): string {
+export function snowSourceBase(params: { get(name: string): string | null } | null | undefined, cacheBase = CACHE_ROOT): string {
   const root = `${cacheBase.replace(/\/+$/, "")}/snow`;
+  // the fixture and the replays are development tools: production always reads the live snow
+  if (process.env.NODE_ENV === "production") return root;
   if (params?.get("snowFixture") === "1") return SNOW_FIXTURE_INDEX;
   const replay = params?.get("snowReplay");
   if (replay && REPLAY_ID_RE.test(replay)) return `${root}/replay/${replay}/index.json`;

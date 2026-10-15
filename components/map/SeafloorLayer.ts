@@ -19,8 +19,11 @@
 import { BitmapLayer, type BitmapLayerProps } from "@deck.gl/layers";
 import { TileLayer } from "@deck.gl/geo-layers";
 import { MaskExtension } from "@deck.gl/extensions";
+import { CACHE_BASE } from "@/lib/cache";
 
-export const SEAFLOOR_TILES = "/tiles/seafloor/{z}/{x}/{y}.png";
+/** The tiles: served by the site locally; in production from the data host (tiles/seafloor beside the published data, uploaded
+ *  once: the 88 MB set is not in git, so a deploy from git has none of them) */
+export const SEAFLOOR_TILES = `${CACHE_BASE.startsWith("/") ? "" : CACHE_BASE}/tiles/seafloor/{z}/{x}/{y}.png`;
 /** the tile pyramid's box (seafloor_tiles.py W, S, E, N) */
 export const SEAFLOOR_EXTENT: [number, number, number, number] = [-78, 35, -55, 50];
 const TILE_PX = 512, MIN_Z = 4, MAX_Z = 9;

@@ -23,8 +23,11 @@ export interface WeatherPlanes { grid: WeatherGrid; temp: Int8Array; u: Int8Arra
 
 const HOUR = 3_600_000;
 
-export function useWeather(enabled: boolean, base: string = CACHE_BASE): Weather | null {
+/** The frames while `enabled`, and whether the last read failed (the last good frames are kept: a missed re-read does not take
+ *  the wind off the map; the map says the weather is unavailable when there is none). */
+export function useWeather(enabled: boolean, base: string = CACHE_BASE): { weather: Weather | null; failed: boolean } {
   const [value, setValue] = useState<Weather | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -38,15 +41,15 @@ export function useWeather(enabled: boolean, base: string = CACHE_BASE): Weather
         const frames: WeatherFrame[] = j.frames.map((f: { t: string; pic: string; data: string; src: string }) =>
           ({ t: Date.parse(f.t), pic: `${base}/weather/${f.pic}`, data: `${base}/weather/${f.data}`, src: f.src })).filter((f: WeatherFrame) => Number.isFinite(f.t));
         const g = j.grid;
-        if (live) setValue({ frames, bounds: j.bounds, grid: { west: g.west, south: g.south, res: g.res, nlat: g.nlat, nlon: g.nlon },
-          ramp: j.legend?.ramp ?? [], attribution: j.attribution ?? "" });
-      } catch { if (live) setValue(null); }
+        if (live) { setValue({ frames, bounds: j.bounds, grid: { west: g.west, south: g.south, res: g.res, nlat: g.nlat, nlon: g.nlon },
+          ramp: j.legend?.ramp ?? [], attribution: j.attribution ?? "" }); setFailed(false); }
+      } catch { if (live) setFailed(true); }
     };
     load();
     const id = window.setInterval(load, 600_000);
     return () => { live = false; window.clearInterval(id); };
   }, [enabled, base]);
-  return value;
+  return { weather: enabled ? value : null, failed: enabled && failed };
 }
 
 /** The frame showing at `t`: the newest at or before it, while it is no further back than the frames' own spacing allows (3 h);
@@ -59,7 +62,8 @@ export function weatherFrameAt(w: Weather | null, t: number): number {
   return t - w.frames[i].t <= 3 * HOUR ? i : -1;
 }
 
-/** The planes of one frame (fetched once per frame and kept while it is current). */
+/** The planes of one frame (fetched once per frame; the previous frame's stay while the next loads). None for no frame (-1: the
+ *  time is outside the run): the last frame's wind kept blowing past the run's end, at a time it was not forecast for. */
 export function useWeatherPlanes(w: Weather | null, i: number): WeatherPlanes | null {
   const url = w && i >= 0 ? w.frames[i].data : null;
   const grid = w?.grid ?? null;
@@ -78,7 +82,7 @@ export function useWeatherPlanes(w: Weather | null, i: number): WeatherPlanes | 
     })();
     return () => { live = false; };
   }, [url, grid]);
-  return value?.planes ?? null;
+  return url ? value?.planes ?? null : null;
 }
 
 /** Bilinear in one plane at (lon, lat); null off the grid. */

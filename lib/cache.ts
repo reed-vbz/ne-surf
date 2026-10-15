@@ -72,10 +72,11 @@ export interface Bathymetry { generated_at: string; source: string; spots: Recor
 const memo = new Map<string, { expires: number; promise: Promise<unknown> }>();
 
 /**
- * Where the JSON cache lives. Locally the workers write to public/cache and Next serves it from /cache.
- * In production the GitHub Actions cron publishes immutable snapshots through a manifest on the `data` branch, and the site reads it
- * straight from raw.githubusercontent.com so no rebuild is needed per model run:
- *   NEXT_PUBLIC_CACHE_BASE=https://raw.githubusercontent.com/<owner>/ne-surf/data/public/cache
+ * Where the data lives. Locally the workers write to public/cache and Next serves it from /cache. In production the workers run
+ * on a server and publish the same tree to object storage (docs/hosting.md), which the site reads directly, so no rebuild is needed
+ * per model run:
+ *   NEXT_PUBLIC_CACHE_BASE=https://<the bucket's public address>
+ * A `data` branch read through raw.githubusercontent.com (the earlier GitHub Actions publisher) is still understood.
  */
 export const CACHE_BASE = (process.env.NEXT_PUBLIC_CACHE_BASE ?? "/cache").replace(/\/$/, "");
 
@@ -94,7 +95,9 @@ export function loadJson<T>(path: string): Promise<T | null> {
 /** The mutable manifest points at an immutable, retained data commit. */
 export async function resolveDataSource(): Promise<{ base: string; revision: string; published: string | null }> {
   const m = await loadJson<{ revision?: string; generated_at?: string }>(`${CACHE_BASE}/manifest.json`);
-  if (CACHE_BASE.startsWith("/") && m?.revision && /^\d{10}-[a-f0-9]{8}$/.test(m.revision))
+  // refresh_forecast.py's runs: the manifest names an immutable folder under runs/, wherever the tree is served from (on storage
+  // too: pinned only for a relative base, production read the root, where no forecast is)
+  if (m?.revision && /^\d{10}-[a-f0-9]{8}$/.test(m.revision))
     return {base:`${CACHE_BASE}/runs/${m.revision}`,revision:m.revision,published:m.generated_at??null};
   const match = CACHE_BASE.match(/^(https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+)\/[^/]+\/public\/cache$/);
   if (match && m?.revision && /^[a-f0-9]{40}$/.test(m.revision))

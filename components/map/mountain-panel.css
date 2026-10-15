@@ -105,7 +105,9 @@
 /* the beach sheet (BeachPanel.tsx) on the same bones: a rating chip in the surf tile, the week's bars as buttons, two plain lines */
 .nesurf-mrate{display:inline-flex;align-items:center;gap:5px;padding:1px 7px 1px 6px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
 .nesurf-mrate i{width:6px;height:6px;border-radius:50%;background:var(--c)}
-.nesurf-mweek button.nesurf-mweek-bar{padding:0;border:0;cursor:pointer;border-radius:3px;min-height:3px;background:#4b5c66;transition:filter 120ms ease}
+.nesurf-mweek button.nesurf-mweek-bar{position:relative;padding:0;border:0;cursor:pointer;border-radius:3px;min-height:3px;background:#4b5c66;transition:filter 120ms ease}
+/* a flat day's bar is 3 px tall: the tap target is the whole column, from the top of the chart down through its day and size */
+.nesurf-mweek button.nesurf-mweek-bar::before{content:'';position:absolute;left:-3px;right:-3px;bottom:-36px;height:92px}
 .nesurf-mweek button.nesurf-mweek-bar:hover{filter:brightness(1.15)}
 .nesurf-mweek button.nesurf-mweek-bar[aria-pressed=true]{box-shadow:0 0 0 2px #91edff}
 .nesurf-mweek-days span[data-active]{color:#fff}

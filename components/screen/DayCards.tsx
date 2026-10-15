@@ -119,11 +119,11 @@ export default function DayCards({ spotId, spotName, hours, days, selectedDay, a
           {water && <span><i className="dc-dot" style={vars({ "--c": "#7fd3ef" })} aria-hidden="true" />Water {tempLabel(water.tempF, unit)}<span className="dc-dim"> · buoy {water.buoyId}</span></span>}
           {buoy && <span><i className="dc-dot" style={vars({ "--c": "#ffd166" })} aria-hidden="true" />Buoy {buoy.id} observed<span className="dc-dim"> · {buoy.km < 1 ? "<1" : Math.round(buoy.km)} km</span></span>}
           <span className="dc-dim dc-hint">Tap a day for its hours</span>
-          <button type="button" className="dc-share hit44" aria-label="Share this forecast" title="Share" onClick={onShare}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 v12" /><path d="M8 7 l4 -4 4 4" /><path d="M5 12 v7 a2 2 0 0 0 2 2 h10 a2 2 0 0 0 2 -2 v-7" /></svg>
-            <span>Share</span>
-          </button>
         </span>
+        <button type="button" className="dc-share hit44" aria-label="Share this forecast" title="Share" onClick={onShare}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 v12" /><path d="M8 7 l4 -4 4 4" /><path d="M5 12 v7 a2 2 0 0 0 2 2 h10 a2 2 0 0 0 2 -2 v-7" /></svg>
+          <span>Share</span>
+        </button>
       </div>
 
       <div className="dc-row" ref={rowRef} role="group" aria-label={`Best surf by day at ${spotName}`}>
@@ -155,8 +155,9 @@ export default function DayCards({ spotId, spotName, hours, days, selectedDay, a
                 {now >= d.start && now < d.end && <i className="dc-now" style={{ left: `${xOf(now).toFixed(1)}%` }} />}
               </span>
               <span className="dc-meta">
-                <span>{best?.dp != null && <Arrow deg={best.dp} />}{best?.swellFt != null ? `${heightLabel(best.swellFt, unit)} @ ${Math.round(best.tp ?? 0)} s ${best.dp != null ? compass(best.dp) : ""}` : "swell n/a"}</span>
-                <span><i className="dc-dot" style={vars({ "--c": best ? windColor(best.windLabel) : WIND_ALIGN.light })} aria-hidden="true" />{best?.windKts != null && best.windFrom != null ? `${Math.round(best.windKts)} kt ${compass(best.windFrom)} ${windWord(best.windLabel)}`.trim() : "wind n/a"}</span>
+                <span>{best?.dp != null && <Arrow deg={best.dp} />}{best?.swellFt != null ? <>{`${heightLabel(best.swellFt, unit)} @ ${Math.round(best.tp ?? 0)} s`}{best.dp != null && <span className="dc-dir">{compass(best.dp)}</span>}</> : "swell n/a"}</span>
+                <span><i className="dc-dot" style={vars({ "--c": best ? windColor(best.windLabel) : WIND_ALIGN.light })} aria-hidden="true" />{best?.windKts != null && best.windFrom != null
+                  ? <>{`${Math.round(best.windKts)} kt`}<span className="dc-dir">{compass(best.windFrom)}</span>{windWord(best.windLabel) && <span className="dc-word">{windWord(best.windLabel)}</span>}</> : "wind n/a"}</span>
                 <span className="dc-tides">{ev.length ? ev.map((e) => <span key={e.t}><b>{e.type}</b> {clock(e.t)}</span>) : <span className="dc-dim">tides n/a</span>}</span>
               </span>
             </button>

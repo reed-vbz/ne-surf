@@ -44,8 +44,11 @@ function readLegend(l: unknown): RadarLegend {
   return { order, ramps, words };
 }
 
-export function useRadar(enabled: boolean, base: string = CACHE_BASE): Radar | null {
+/** The frames while `enabled`, and whether the last read failed (the last good frames are kept; the map says the radar is
+ *  unavailable when there are none, instead of a Radar switch that shows nothing). */
+export function useRadar(enabled: boolean, base: string = CACHE_BASE): { radar: Radar | null; failed: boolean } {
   const [value, setValue] = useState<Radar | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -66,12 +69,13 @@ export function useRadar(enabled: boolean, base: string = CACHE_BASE): Radar | n
         setValue((prev) => (prev && prev.frames.at(-1)?.url === frames.at(-1)?.url && prev.frames.length === frames.length
           ? { ...prev, ageMin: (Date.now() - (frames.at(-1)?.t ?? 0)) / 60000 }
           : { frames, bounds: j.bounds, legend, generatedAt: j.generated_at, ageMin: (Date.now() - (frames.at(-1)?.t ?? 0)) / 60000 }));
-      } catch { /* keep the last good frames */ }
+        setFailed(false);
+      } catch { if (live) setFailed(true); /* keep the last good frames */ }
     };
     void load();
     const id = setInterval(load, 60_000);
     document.addEventListener("visibilitychange", load);
     return () => { live = false; clearInterval(id); document.removeEventListener("visibilitychange", load); };
   }, [enabled, base]);
-  return enabled ? value : null;
+  return { radar: enabled ? value : null, failed: enabled && failed };
 }

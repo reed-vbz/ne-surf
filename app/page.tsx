@@ -15,6 +15,7 @@ import SpectraGraph from "@/components/screen/SpectraGraph";
 import PolarRadar from "@/components/screen/PolarRadar";
 import type { WindLabel } from "@/components/screen/WaveAvatar";
 import type { MapBuoy, MapHover, MapSpot } from "@/components/map/MarineMap";
+import MapBoundary from "@/components/map/MapBoundary";   // the map fails soft (WebGL off, a lost GPU): the chrome keeps working
 import { atTime, buoyFresh, validStep, loadHrrrStep, loadWw3Step, type GridIndex, type HrrrStep, type Ww3Step } from "@/lib/cache";
 import { EcmwfCredit } from "@/components/spots/SpotPanel";
 import { taperKey } from "@/lib/conditions";
@@ -76,7 +77,8 @@ function PageInner() {
   const data = useForecastData();
   const router = useRouter();
   const params = useSearchParams();
-  const refMode = params.get("ref") === "1";   // pixel-diff hook: reference chrome content over the live map
+  // pixel-diff hook (development only): reference chrome content over the live map; in production it showed made-up forecasts
+  const refMode = process.env.NODE_ENV !== "production" && params.get("ref") === "1";
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "standard");
   const unit = useUnit();
   const stars = useStars();
@@ -415,18 +417,20 @@ function PageInner() {
   // swell chart colours: one choice recolours the map's swell chart and the top widget together (?palette=, else the last pick)
   const pickPalette = (id: string) => { try { localStorage.setItem("ne-surf-palette", id); const u = new URL(window.location.href); u.searchParams.set("palette", id); window.history.replaceState(null, "", u); } catch { /* convenience only */ } window.dispatchEvent(new Event("ne-surf-palette")); };
   // the selected time, in the top widget; it opens the forecast data details (labelled rows, the model notes folded away)
-  // and the high-contrast switch. The pill only turns amber when the forecast cannot be read; the run's age lives in the
-  // details (Model run, Updated), never as a warning on the map
+  // and the high-contrast switch. The pill turns amber when the forecast cannot be read or its run is late (useForecastData's
+  // stale: the run over 18 h old, or published over 12 h ago, where a new one comes every 6 h); a run's ordinary age lives in
+  // the details (Model run, Updated), never as a warning on the map
   const refresh = data.refreshStatus;
+  const late = !data.loading && !data.error && data.stale && !!data.ww3;
   // what the spot numbers are made of: GFS-Wave alone or blended 50/50 with ECMWF (at the shown hour, credited whenever any height
   // is blended), and which buoys' fading correction these heights carry
   const ecmwfRun = data.ecmwf ? forecastTime(data.ecmwf.cycle) : null;
-  const status = refMode ? undefined : <details className="nesurf-status" data-alert={data.error ? true : undefined}>
+  const status = refMode ? undefined : <details className="nesurf-status" data-alert={data.error || late ? true : undefined}>
     <summary><span>{data.error ?? (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</span></summary>
     <div className="nesurf-status-pop nesurf-glass">
       <div className="nesurf-status-title">Forecast data</div>
       <dl className="nesurf-status-grid">
-        <dt>Model run</dt><dd>{data.ww3 ? forecastTime(data.ww3.index.cycle) : "Unavailable"}</dd>
+        <dt>Model run</dt><dd>{data.ww3 ? forecastTime(data.ww3.index.cycle) : "Unavailable"}{late && " · late: newer runs have not arrived"}</dd>
         <dt>Spot heights</dt><dd>{blended ? <>{radarPoint && !radarPoint.cond.blend ? "GFS-Wave only this hour" : "GFS-Wave + ECMWF"} (ECMWF run {ecmwfRun})
           <EcmwfCredit style={{ display: "block", fontSize: 11, fontWeight: 500 }} linkStyle={{ color: "#9fd3e6" }} /></> : "GFS-Wave only"}</dd>
         <dt>Buoy correction</dt><dd>{liveTaper.length ? `On at ${liveTaper.length} buoy${liveTaper.length === 1 ? "" : "s"} · fades out by 48 h` : "Off"}</dd>
@@ -462,7 +466,7 @@ function PageInner() {
         forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} />}
+        map={<MapBoundary><MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} /></MapBoundary>}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (

@@ -32,7 +32,7 @@ export function useForecastData(): LoadedData {
         const [wi, ws, hi, hs, es, cal, ndbc, ti, refreshStatus] = await Promise.all([
           loadWw3Index(source.base), loadWw3Spots(source.base), loadHrrrIndex(source.base), loadHrrrSpots(source.base), loadEcmwfSpots(source.base),
           loadCalibration(auxiliaryBase), loadNdbc(auxiliaryBase), loadTidesIndex(auxiliaryBase),
-          CACHE_BASE.startsWith("/")?loadJson<RefreshStatus>(`${CACHE_BASE}/refresh-status.json`):Promise.resolve(null),
+          loadJson<RefreshStatus>(`${CACHE_BASE}/refresh-status.json`),
         ]);
         if (!live) return;
         if (!validGrid(wi) || !ws || ws.cycle !== wi.cycle || !Array.isArray(ws.spots)) {

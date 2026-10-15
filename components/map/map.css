@@ -1,5 +1,6 @@
 /* Map-layer styling only (build-spec §05 layer 0). Chrome lives in components/screen/OverviewScreen.tsx. */
-/* Map credits: folded behind a small black-glass (i) at every width (MarineMap folds them on load; every source is also on /about#sources) */
+/* Map credits: open on load, then folded behind a small black-glass (i) after 5 s or the viewer's first pan or tap (MarineMap; OSMF
+   attribution guidelines); every source is also on /about#sources */
 .nesurf-map .maplibregl-ctrl-bottom-right { right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); transition: right 260ms cubic-bezier(.2,.8,.2,1); }
 @media (min-width: 744px) { .nesurf-map[data-drawer] .maplibregl-ctrl-bottom-right { right: 404px; } }   /* beside the side drawer, which reaches the bottom */
 .nesurf-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0; }
@@ -12,35 +13,47 @@
   background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23e8eef2' d='M9 7a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0'/%3E%3C/svg%3E") center / 22px no-repeat, linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,0) 60%), #07090c;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.10), 0 4px 12px rgba(0,0,0,.45); }
 .nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button { background-color: transparent; box-shadow: none; }
-@media (max-width: 600px) { .nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 124px); } }   /* clear of the Panels pill */
+/* open credits lie over the weather bar and the rail, never half-hidden under them; on a phone, where the bar is the full width,
+   they sit just above it instead (WeatherBar publishes --nesurf-wx-top), full width; folded, the (i) goes back to its corner */
+.nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) { z-index: 7; }
+@media (max-width: 600px) {
+  .nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) { left: calc(8px + env(safe-area-inset-left)); bottom: calc(100% - var(--nesurf-wx-top, 100%) + 8px); }
+  .nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: none; }
+}
 .nesurf-map .maplibregl-ctrl-attrib-button:focus-visible { outline: 2px solid #91edff; outline-offset: 2px; }
 
 /* Map controls: a slim vertical glass rail on the right, under the top widget; it steps left of the forecast drawer where that is
-   a side panel, and fades out under the phone sheets (the forecast, and the webcam viewer below 601 px) */
-.nesurf-rail{position:absolute;right:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:6;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px;border-radius:16px;
+   a side panel, and fades out under the phone sheets (the forecast, and the webcam viewer below 601 px).
+   It stops above the weather bar (WeatherBar publishes --nesurf-wx-top) and, where that leaves too little height (a small phone,
+   a short laptop window), wraps into a second column instead of squashing its buttons or scrolling them out of sight: a grid
+   of quarter-button rows filled column by column, each button spanning four rows and the separator one (--rail-b = button,
+   --rail-gap = the space between two buttons, --rail-pad = the rail's padding). */
+.nesurf-rail{--rail-b:36px;--rail-gap:2px;--rail-pad:5px;position:absolute;right:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:6;
+  display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fit, calc((var(--rail-b) + var(--rail-gap)) / 4));column-gap:4px;justify-items:start;
+  max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--nesurf-top, 107px) - 24px);padding:var(--rail-pad);border-radius:16px;
   transition:right 260ms cubic-bezier(.2,.8,.2,1),opacity 200ms ease,visibility 200ms}
 @media(min-width:744px){.nesurf-rail[data-shift]{right:404px}}
 @media(max-width:743px){.nesurf-rail[data-shift]{opacity:0;visibility:hidden}}
 @media(max-width:600px){.nesurf-rail[data-cam]{opacity:0;visibility:hidden}}
-.nesurf-rail button{position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:transparent;color:#cfe0ea;cursor:pointer;
+.nesurf-rail button{grid-row:span 4;align-self:center;position:relative;width:var(--rail-b);height:var(--rail-b);display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:transparent;color:#cfe0ea;cursor:pointer;
   transition:background 150ms ease,color 150ms ease}
 .nesurf-rail button:hover{background:rgba(255,255,255,.08);color:#fff}
 /* on = the cyan glyph and a 2 x 18 px cyan bar at the rail's inner edge ("C · Cyan signal", Reed 2026-10-13): the button grows
    5 px into the rail's padding so the bar sits on the edge while the glyph stays put; no fill, no tile */
-.nesurf-rail button[aria-pressed=true]{width:41px;margin-left:-5px;padding-left:5px;box-sizing:border-box;color:#91edff;box-shadow:none;
+.nesurf-rail button[aria-pressed=true]{width:calc(var(--rail-b) + var(--rail-pad));margin-left:calc(-1 * var(--rail-pad));padding-left:var(--rail-pad);box-sizing:border-box;color:#91edff;box-shadow:none;
   background:linear-gradient(#91edff,#91edff) no-repeat 0 50%/2px 18px}
 .nesurf-rail button[aria-pressed=true]:hover{background-color:rgba(145,237,255,.08);color:#b5f3ff}
 .nesurf-rail button:disabled{opacity:.3;cursor:default;background:transparent}
 .nesurf-rail button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-rail-sep{width:20px;height:1px;margin:3px 0;background:rgba(255,255,255,.12)}
+.nesurf-rail-sep{grid-row:span 1;align-self:center;justify-self:center;width:20px;height:1px;background:rgba(255,255,255,.12)}
 /* hover labels to the left of the rail (mouse only) */
 @media(hover:hover){.nesurf-rail button[data-tip]:hover::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;
   white-space:nowrap;pointer-events:none;font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf2;border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 16px rgba(0,0,0,.45)}}
 @media(max-width:700px){.nesurf-map[data-mtn] .nesurf-rail{opacity:0;pointer-events:none}}   /* the mountain card / sheet covers it on a phone */
-@media(max-width:600px){.nesurf-rail{right:8px;top:calc(var(--nesurf-top, 107px) + 8px);padding:4px;border-radius:14px}.nesurf-rail button{width:34px;height:34px}
-  .nesurf-rail button[aria-pressed=true]{width:38px;margin-left:-4px;padding-left:4px}}
+@media(max-width:600px){.nesurf-rail{--rail-b:34px;--rail-pad:4px;right:8px;top:calc(var(--nesurf-top, 107px) + 8px);
+  max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--nesurf-top, 107px) - 20px);border-radius:14px}}
 /* touch: 44 px targets; the tiles keep their look and spread apart, each target reaching halfway into the gaps */
-@media(pointer:coarse){.nesurf-rail{gap:8px}.nesurf-rail button{width:36px;height:36px}.nesurf-rail button::before{content:'';position:absolute;inset:-4px}}
+@media(pointer:coarse){.nesurf-rail{--rail-b:36px;--rail-gap:8px}.nesurf-rail button::before{content:'';position:absolute;inset:-4px}}
 
 .nesurf-map .maplibregl-canvas-container{cursor:default}
 
@@ -179,8 +192,9 @@
   .nesurf-swell-key{flex-basis:100%;order:3;width:auto;padding:0 2px}
   .nesurf-radar-key i{width:22px}}
 @media(pointer:coarse){.nesurf-radar-play{width:44px;height:44px}.nesurf-wx-track{height:28px}}
-/* Snow mode (WeatherBar.tsx second row, MountainsSheet.tsx): the beach pins sit out swell-off; the bar stacks its rows */
-.nesurf-map[data-swell="off"] .nesurf-spot-row{display:none}
+/* Snow mode (WeatherBar.tsx second row, MountainsSheet.tsx): on the Snow and Weather faces the beach pins sit out with the swell; on
+   Surf they stay (the swell switch is remembered per viewer: turned off once, it left the Surf face with no pins on every visit) */
+.nesurf-map[data-swell="off"]:not([data-face="surf"]) .nesurf-spot-row{display:none}
 .nesurf-wx{flex-direction:column;align-items:stretch;gap:8px}
 .nesurf-snow-top{display:flex;align-items:center;gap:12px}
 .nesurf-snow-key{flex-shrink:0;display:flex;align-items:center;gap:0;font-size:9.5px;font-weight:800;color:#dbe7ee}
@@ -212,8 +226,11 @@
 .nesurf-r3d{position:absolute;left:50%;top:calc(var(--nesurf-top, 90px) + 10px);transform:translateX(-50%);z-index:6;padding:4px 6px;border-radius:20px;max-width:calc(100% - 24px)}
 .nesurf-r3d-note{margin:2px 8px;font:600 11.5px/1.3 'Barlow',system-ui,sans-serif;color:#a9bcc6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 
-/* phones: the rail stops above the weather bar (WeatherBar publishes --nesurf-wx-top) and scrolls if it must; zoom is a pinch
-   on a touch phone, so its two buttons step aside (the Wind and Temp switches made the rail run under the bar) */
-@media(max-width:600px){.nesurf-rail{max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--nesurf-top, 107px) - 20px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
-  .nesurf-rail::-webkit-scrollbar{display:none}}
+/* zoom is a pinch on a touch phone, so its two buttons step aside there */
 @media(max-width:600px) and (pointer:coarse){.nesurf-rail button[data-zoom]{display:none}}
+
+/* the map could not start (MapBoundary.tsx): a card where the map was; the forecast chrome above it keeps working */
+.nesurf-map-failed{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:#0e2029}
+.nesurf-map-failed-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:420px;padding:18px 20px;border-radius:18px;color:#d6e8f1;
+  font:500 14px/1.45 'Barlow',system-ui,sans-serif}
+.nesurf-map-failed-card b{font-size:16px;font-weight:800;color:#f2f7fa}

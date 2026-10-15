@@ -4,7 +4,7 @@ import lakeIndex from "@/public/data/lake-depth/index.json";
 import webcamIndex from "@/public/data/webcams.json";
 import { SNOW_CREDITS } from "@/components/mountains/mountainData";
 
-export const metadata = { title: "About — NE Surf" };
+export const metadata = { title: "About" };
 
 type LakeSource = { lake: string; method: string; year: string; credit: string; source_url: string };
 type Cam = { id: string; name: string; state: string; provider: string; page: string };
@@ -29,7 +29,7 @@ export default function About() {
 
       <section className="sp-card nesurf-glass sp-doc-intro">
         <h1>How NE Surf works</h1>
-        <p>NE Surf is a free, open-source surf forecast for the New England coast, from Connecticut to Maine. It takes the public wave, wind and tide models that NOAA publishes, adds ECMWF&apos;s wave model through Open-Meteo, and works out what each break should be doing hour by hour for the week ahead.</p>
+        <p>NE Surf is a free, open-source forecast for New England: the surf at every break from Rhode Island to Maine, snow for the mountains, and radar, wind and temperature on the map. For the surf it takes the public wave, wind and tide models that NOAA publishes, adds ECMWF&apos;s wave model through Open-Meteo, and works out what each break should be doing hour by hour for the week ahead.</p>
         <p>Every break gets one of three words, Good, Fair or Poor, from how the swell, the wind and the tide line up with what that spot likes. The face heights and the ratings are estimates from physics and hand-entered local knowledge; no human forecaster checks or corrects them, so treat them as a starting point rather than a report from the beach.</p>
         <p>The buoys and the tides are live: observations refresh every few minutes, and where a buoy shows the model running high or low, the forecast is nudged towards it for the next day or two. Nothing is sold or tracked, and the code and every spot definition are open. <Link href="/">Back to the map</Link>.</p>
       </section>
@@ -76,10 +76,10 @@ export default function About() {
           <li><strong>Buoys</strong>: NOAA National Data Buoy Center; Coastal Data Information Program (CDIP), Scripps Institution of Oceanography; NERACOOS (Northeastern Regional Association of Coastal Ocean Observing Systems).</li>
           <li><strong>Tides</strong>: NOAA CO-OPS.</li>
           <li><strong>Radar</strong>: NOAA MRMS; east of 60° W, Environment and Climate Change Canada&apos;s radar composite (MSC GeoMet). Beyond the reach of every radar (the open ocean), NOAA&apos;s RAP model&apos;s simulated radar, matched each frame to what the radar sees where both overlap: an estimate, not an observation.</li>
-          <li><strong>Radar in 3D</strong>: NOAA MRMS&apos;s 3D reflectivity mosaic (23 altitudes, 0.5–14 km) and its 18 dBZ echo tops, drawn to scale with the hills (both exaggerated the same amount).</li>
+          <li><strong>Radar in 3D</strong>: NOAA MRMS&apos;s 3D reflectivity mosaic (28 altitudes, 0.5–19 km): each storm&apos;s echo top (where the echo falls below 18 dBZ in rain, 11 dBZ in snow and sleet), coloured by MRMS&apos;s surface precipitation type and NOAA HRRR&apos;s, drawn to scale with the hills (both exaggerated the same amount).</li>
           <li><strong>Temperature and wind</strong>: NOAA HRRR (3 km) for the next two days, blended into NOAA GFS (0.25°) beyond HRRR&apos;s grid and out to five days; 2 m temperature and 10 m wind.</li>
-          <li><strong>Ocean depth</strong>: NOAA ETOPO1 offshore; NOAA NCEI Coastal Relief Model near shore.</li>
-          <li><strong>Land relief</strong>: Terrain Tiles on AWS Open Data (USGS 3DEP, SRTM, GMTED); Natural Earth.</li>
+          <li><strong>Ocean depth</strong>: NOAA ETOPO1 offshore and NOAA NCEI ETOPO 2022 under the Depth layer; NOAA NCEI Coastal Relief Model near shore.</li>
+          <li><strong>Land relief</strong>: Terrain Tiles on AWS Open Data (Mapzen): United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration; Canada terrain data contains information licensed under the Open Government Licence – Canada. Natural Earth.</li>
           <li><strong>Lakes, rivers and names</strong>: OpenFreeMap vector tiles, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>State and national borders</strong>: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>Snow</strong>:

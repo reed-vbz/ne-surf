@@ -66,7 +66,7 @@ import type { Color, Layer } from "@deck.gl/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ribbonColor, windAlignment, windTier, TIER, TIER_WORD, type Tier } from "@/lib/colors";
-import { faceLabel, heightNumber } from "@/lib/display";
+import { faceLabel, forecastTime as whenWord, heightNumber } from "@/lib/display";
 import type { Unit } from "@/lib/units";
 import { OCEAN_BBOX, REGION_ID, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import type { FlowField } from "@/lib/streamlines";
@@ -145,8 +145,13 @@ const textWidth = (() => {
     return w;
   };
 })();
-/** Chrome that is on screen: not hidden, faded out, or inside a closed popover (a closed <details> keeps its layout box). */
-const onScreen = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+/** Chrome that is on screen: not hidden, faded out, or inside a closed popover (a closed <details> keeps its layout box). Safari
+ *  before 17.4 has no checkVisibility (calling it threw on every frame there): its layout boxes, visibility and opacity instead. */
+const onScreen = (el: Element) => {
+  if (typeof el.checkVisibility === "function") return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const s = getComputedStyle(el);
+  return el.getClientRects().length > 0 && s.visibility !== "hidden" && s.opacity !== "0";
+};
 /** The right edge of the spot list when it stands at the left of the map (not the phone sheet), else 0: framing clears it. */
 const leftPanelEdge = () => {
   const p = document.querySelector<HTMLElement>(".nesurf-spots[aria-hidden='false']"); if (!p || !onScreen(p)) return 0;
@@ -311,8 +316,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Crest phase source: "local" = per-cell plane waves blended as phasors (raw NOAA dp/tp/hs, no refraction);
   // "eikonal" (?phase=eikonal) = level sets of the backend travel-time field.
   // Default: the single backend eikonal field with the coastal continuation — one clean crest system. Trains and the
-  // per-cell plane-wave mode stay reachable (?phase=trains, ?phase=local) but are not the default: they read as clutter.
-  const [phaseMode] = useState<"trains" | "local" | "eikonal">(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("phase") : null; return q === "trains" || q === "local" ? q : "eikonal"; });
+  // per-cell plane-wave mode stay reachable in development (?phase=trains, ?phase=local) but are not the default: they read as clutter.
+  const [phaseMode] = useState<"trains" | "local" | "eikonal">(() => { const q = typeof window !== "undefined" && process.env.NODE_ENV !== "production" ? new URLSearchParams(window.location.search).get("phase") : null; return q === "trains" || q === "local" ? q : "eikonal"; });
   const swanUse = useMemo(() => swanStatus(swan, chart?.reference ? null : forecastTime, forecastCycle), [swan, chart?.reference, forecastTime, forecastCycle]);
   const depthData = useMemo(() => depth ? { lat0: depth.lat0, lon0: depth.lon0, res: depth.res, nlat: depth.nlat, nlon: depth.nlon, data: depth.data } : null, [depth]);
   // Offshore source of truth: the backend metric eikonal (workers/nesurf/wide_wavefield.py) — plane waves injected from the
@@ -421,7 +426,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const [mtnsOpen, setMtnsOpen] = useState(false);
   // Radar overlay: NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
   // Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
-  const radar = useRadar(radarOn);
+  const { radar, failed: radarFailed } = useRadar(radarOn);
   const radarLive = radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN ? radar : null;   // fresh frames, or null
   const radarShown = radarLive !== null;
   const [radarPick, setRadarPick] = useState<number | null>(null);   // null = follow the newest frame
@@ -435,7 +440,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     for (const f of radar.frames) {
       if (radarRequested.current.has(f.url)) continue;
       radarRequested.current.add(f.url);
-      const img = new Image(); img.decoding = "async";
+      // CORS-enabled: from the data host (another origin in production) a plain image taints the map's WebGL and cannot be drawn
+      const img = new Image(); img.decoding = "async"; img.crossOrigin = "anonymous";
       // each arrival also drops frames that have aged out of the 2-hour window
       img.onload = () => setRadarImages((prev) => new Map([...prev].filter(([u]) => radarRequested.current.has(u))).set(f.url, img));
       img.src = f.url;
@@ -487,10 +493,24 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // the thumb's hour on the forecast side: inside the track, and never before Now while the radar owns everything earlier
   const fcT = fcRange ? Math.min(fcRange.end, Math.max(radarShown ? nowT : fcRange.start, fcPick)) : fcPick;
   // temperature and wind follow the one clock: the radar frame's hour on the radar side, the thumb's hour on the forecast side
-  const weather = useWeather(windOn || tempOn);
-  const wxFrame = weatherFrameAt(weather, side === "radar" ? (radarFrameT ?? nowT) : fcT);
+  const { weather, failed: weatherFailed } = useWeather(windOn || tempOn);
+  const wxT = side === "radar" ? (radarFrameT ?? nowT) : fcT;
+  const wxFrame = weatherFrameAt(weather, wxT);
   const wxPlanes = useWeatherPlanes(weather, wxFrame);
   const tempUrl = tempOn && weather && wxFrame >= 0 ? weather.frames[wxFrame].pic : null;
+  // what the radar and the weather say when they cannot show (the bar's notice, or on their own when the bar is not up): a Radar or
+  // Wind switch that is on and draws nothing says why
+  const radarNote = !radarOn ? null
+    : radar && radar.frames.length > 0 && !radarLive ? `radar paused · newest scan ${Math.round(radar.ageMin)} min old`
+    : (!radar && radarFailed) || (radar && radar.frames.length === 0) ? "radar unavailable right now"
+    : null;
+  const wxLast = weather?.frames.at(-1)?.t ?? null;
+  const wxNote = !(windOn || tempOn) ? null
+    : !weather ? (weatherFailed ? "wind and temperature unavailable right now" : null)
+    : wxFrame >= 0 ? null
+    : wxLast !== null && wxT > wxLast ? `wind and temperature run to ${whenWord(new Date(wxLast).toISOString())}`
+    : "no wind or temperature for this hour";
+  const mapNote = [radarNote, wxNote].filter(Boolean).join(" · ") || null;
   // the towns the map names, for their temperatures under the names (the same list the town labels draw)
   const [towns, setTowns] = useState<Array<{ name: string; position: [number, number]; minZoom: number }> | null>(null);
   useEffect(() => {
@@ -913,11 +933,22 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `${TERRAIN_CREDIT_DEM} · Water: OpenFreeMap © OpenMapTiles, OpenStreetMap · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · ${TERRAIN_CREDIT} · Depth NOAA ETOPO1 + CRM · Snow: NOAA NBM, SNODAS, ECCC · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) · <a href="/about#sources">About &amp; all sources</a>` } });
-    // MapLibre opens the compact credits expanded, a full line across the bottom under the Panels pill: start them folded
-    // behind the (i) at every width (every source is also on /about#sources)
+    const m = new MLMap({ container: el.current, style: STYLE, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Water: OpenFreeMap © OpenMapTiles · ${TERRAIN_CREDIT_DEM}; Canada terrain data contains information licensed under the Open Government Licence – Canada · ${TERRAIN_CREDIT} · Depth: NOAA ETOPO1, ETOPO 2022, CRM · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · Radar: NOAA MRMS, Environment and Climate Change Canada, NOAA RAP · Wind and temperature: NOAA HRRR, GFS · Snow: NOAA NBM, SNODAS, ECCC · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) · <a href="/about#sources">About &amp; all sources</a>` } });
+    // The credits open in full at every width, then fold behind the (i) after five seconds or at the first pan, zoom or tap (the
+    // OSM Foundation's attribution guidelines: shown to anyone who views the map, collapsed only on interaction or after five
+    // seconds; folded from the start, as before, they were never shown). Every source is also on /about#sources.
     const credits = m.getContainer().querySelector(".maplibregl-ctrl-attrib");
-    credits?.classList.remove("maplibregl-compact-show"); credits?.removeAttribute("open");
+    credits?.classList.add("maplibregl-compact-show"); credits?.setAttribute("open", "");
+    let creditsFolded = false, creditsTimer = 0;
+    // the viewer's own pan or zoom (an event with the input that caused it), not the map framing itself on load
+    const onViewerMove = (e: { originalEvent?: unknown }) => { if (e.originalEvent) foldCredits(); };
+    const foldCredits = () => {
+      if (creditsFolded) return;
+      creditsFolded = true; window.clearTimeout(creditsTimer); m.off("movestart", onViewerMove);
+      credits?.classList.remove("maplibregl-compact-show"); credits?.removeAttribute("open");
+    };
+    creditsTimer = window.setTimeout(foldCredits, 5000);
+    m.on("movestart", onViewerMove); m.once("click", foldCredits);
     // Set the minimum from the constrained fit, never from an arbitrary zoom.
     let framing = false;
     const mode = modeRef;
@@ -1116,12 +1147,13 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           const members = clusters.current.get(s.id);
           if (members) zoomToBreaks(members); else propsRef.current.onSelect(s.id);
         });
-        root.addEventListener("mouseenter", (ev) => {
-          if (clusters.current.has(s.id) || !(ev.target as Element).closest?.("[data-spot]")) return;
+        // the hover card is for a mouse: a tap also fires the emulated mouseenter, which left the card stuck open over the map
+        root.addEventListener("pointerenter", (ev) => {
+          if (ev.pointerType !== "mouse" || clusters.current.has(s.id) || !(ev.target as Element).closest?.("[data-spot]")) return;
           const r = map.current?.getContainer().getBoundingClientRect(); if (!r) return;
           spotHoverRef.current?.(propsRef.current.spots.find((x) => x.id === s.id) ?? s, ev.clientX - r.left, ev.clientY - r.top);
         }, true);
-        root.addEventListener("mouseleave", () => propsRef.current.onHover(null), true);
+        root.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") propsRef.current.onHover(null); }, true);
         k = new Marker({ element: root, anchor: "center" }).setLngLat([s.lon, s.lat]).addTo(m); markers.current.set(s.id, k);   // the circle's centre on the point; tags grow to the right
       }
       const sel = selectedId === s.id, g = spotCamGroups.get(s.id), name = esc(s.name.split(" (")[0]);
@@ -1474,7 +1506,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       out.push(new ScatterplotLayer({ id: "buoys", beforeId: "deck-top", data: Bu, billboard: true /* round, not squashed, in 3D */, getPosition: (b: MapBuoy) => [b.lon, b.lat], radiusUnits: "pixels", getRadius: (b: MapBuoy) => (b.ok ? 5.5 : 4.5), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: 1.5,
         getFillColor: (b: MapBuoy) => (b.ok ? [92, 255, 150, 255] : [156, 158, 161, 200]), getLineColor: (b: MapBuoy) => (b.ok ? [10, 60, 34, 255] : [14, 32, 41, 255]), pickable: true, updateTriggers: { getFillColor: [Bu], getLineColor: [Bu], getRadius: [Bu] },
         onHover: (info) => { if (!info.object) { hov(null); return; } hov({ kind: "buoy", buoy: info.object as MapBuoy, x: info.x, y: info.y }); } }));
-      // the HTML pins own their hover (mouseenter); this reads the wind against the beach from the ribbon for the tooltip
+      // the HTML pins own their hover (pointerenter, a mouse only); this reads the wind against the beach from the ribbon for the tooltip
       spotHoverRef.current = (s: MapSpot, x: number, y: number) => { let best: RibbonFeature | null = null, bd = Infinity;
           for (const f of R) { const dx = (f.properties.m[0] - s.lon) * Math.cos((s.lat * Math.PI) / 180), dy = f.properties.m[1] - s.lat; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = f; } }
           const w = best ? Wf?.at(best.properties.m[1], best.properties.m[0]) : null; const toward = w ? (Math.atan2(w.u, w.v) * 180) / Math.PI : null;
@@ -1598,10 +1630,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       snow={snowOn ? { index: snowIndex, error: snowField.error, view: snowView, dry: snowDry } : null}
       forecast={fcRange} forecastT={fcT} stepMs={forecastStepMs(snowOn && !!snowIndex)} swellKey={swellOn && !(snowOn && snowIndex) ? { palette, unit } : null}
       tempKey={tempUrl && weather ? weather.ramp : null}
-      notice={radarOn && radar && radar.frames.length > 0 && !radarLive ? `radar paused · newest scan ${Math.round(radar.ageMin)} min old` : null}
+      notice={mapNote}
       onScrub={scrubWx} onPlay={playWx} onView={(patch) => setSnowView((v) => ({ ...v, ...patch }))} onMountains={() => setMtnsOpen((o) => !o)} />}
-    {!snowOn && radarOn && radar && radar.frames.length > 0 && !radarLive
-      && <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>Radar paused</b><span>newest scan is {Math.round(radar.ageMin)} min old</span></div></div>}
+    {/* without the bar (no forecast to scrub yet) the note stands alone where the bar would be (both took that place: the box covered the bar) */}
+    {!(radarShown || fcRange) && mapNote
+      && <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>{radarNote ? "Radar" : "Weather"}</b><span>{mapNote}</span></div></div>}
     {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} beaches={spots} onBeach={(id) => { setMtnsOpen(false); onSelect(id); }} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
     {peekHost && mtnSel?.stage === "peek" && mtnSelM && createPortal(<MountainPeek key={mtnSelM.id} mountain={mtnSelM} group={mtnSelGroup} snow={mtnSnow} flip={!narrow && peekFlip} sheet={narrow} lift={narrow ? (snowOn && snowIndex ? "snow" : "bar") : false}
       onOpen={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c?.id ?? null })} onClose={closeMtn} />, narrow ? document.body : peekHost)}
