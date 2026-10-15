@@ -140,7 +140,7 @@ class RunFolderTests(unittest.TestCase):
              patch.object(refresh,'current_root',return_value=Path('/served')),patch.object(refresh,'read',side_effect=OSError),\
              patch.object(refresh,'run') as run:
             self.assertEqual(refresh.refresh(),'2026-09-29T06:00:00Z')
-        self.assertEqual([c.args[0] for c in run.call_args_list],['fetch_tides','fetch_storms'])
+        self.assertEqual([c.args[0] for c in run.call_args_list],['fetch_tides'])
     def test_failed_or_mismatched_fetch_keeps_served_wind(self):
         def broken(out):raise subprocess.CalledProcessError(1,'fetch_hrrr')
         with tempfile.TemporaryDirectory() as tmp:
@@ -259,7 +259,7 @@ class EcmwfTests(unittest.TestCase):
              patch.object(refresh,'run') as run:
             self.assertEqual(refresh.refresh(),'2026-09-30T12:00:00Z')
         fetch.assert_called_once_with(Path('/served'));prune.assert_called_once_with()
-        self.assertEqual([c.args[0] for c in run.call_args_list],['fetch_tides','fetch_storms'])
+        self.assertEqual([c.args[0] for c in run.call_args_list],['fetch_tides'])
     def test_retry_backoff_after_failure(self):
         now=time.time()
         with patch.object(refresh,'refresh_ecmwf',side_effect=RuntimeError('single-runs lagging')) as fetch,\

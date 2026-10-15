@@ -283,7 +283,7 @@ function PageInner() {
   const pickClock = (t: number) => pickTime(roundHour(t));
   // the swell run's span, for the bar's forecast side when the snow run is not on screen
   const swellRange = useMemo(() => { const s = data.ww3?.index.steps ?? []; if (!s.length) return null; const a = Date.parse(s[0].valid_time), b = Date.parse(s[s.length - 1].valid_time); return Number.isFinite(a) && Number.isFinite(b) && b > a ? { start: a, end: b } : null; }, [data.ww3]);
-  // Weather opens on the live radar, so the app's clock goes to this hour with it; Surf and Snow keep the time where it is
+  // Weather opens on the weather now, so the app's clock goes to this hour with it; Surf and Snow keep the time where it is
   const pickFace = (f: Face) => { setFace(f); if (f === "weather") pickTime(roundHour(Date.now())); try { const u = new URL(window.location.href); u.searchParams.set("face", f); u.searchParams.delete("snow"); window.history.replaceState(null, "", u); } catch { /* convenience only */ } };
   // the address carries the break, the day and the hour, so any view can be shared or bookmarked
   const focusId = focus?.spot.id ?? null;

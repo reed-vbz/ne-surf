@@ -247,9 +247,6 @@ def refresh(force=False):
         tide_age=time.time()-datetime.fromisoformat(read(CACHE_DIR/'tides/index.json')['generated_at'].replace('Z','+00:00')).timestamp()
     except (OSError,ValueError,KeyError):tide_age=float('inf')
     if tide_age>86400:run('fetch_tides',CACHE_DIR)
-    # Radar cells are a 2-minute product independent of model cycles; a failure never blocks the forecast.
-    try:run('fetch_storms',CACHE_DIR)
-    except subprocess.SubprocessError:LOG.exception('MRMS storm cells unavailable; previous snapshot retained')
     LOG.info('Source check complete; active run %s',iso)
     return iso
 

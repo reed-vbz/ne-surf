@@ -1,6 +1,8 @@
-"""The 3D radar's data (nesurf/fetch_radar3d.py): slices on the flat radar's rows, the volume's opacity rule, the cube and what is
-cut from it (shells, rings, storm tops)."""
-from datetime import datetime, timezone
+"""The 3D radar's data (nesurf/fetch_radar3d.py): the cube, the storm tops read from it, their colours by surface type, and how a
+volume is published."""
+import fcntl
+import json
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 from PIL import Image
@@ -16,37 +18,36 @@ def _meta(w, s, e, n, di=0.01):
             "iDirectionIncrementInDegrees": di, "jDirectionIncrementInDegrees": di, "Ni": ni, "Nj": nj}, ni, nj
 
 
-def test_slices_draw_nothing_beyond_the_mrms_grid(monkeypatch):
-    # the grid ends at 60 W with rain on its last column: the slice must not smear that column east (the clipped sampling would)
-    monkeypatch.setattr(fr, "BBOX", (-62.0, 44.0, -58.0, 45.0))
-    meta, ni, nj = _meta(-62.0, 43.5, -60.0, 45.5)
-    dbz = np.full((nj, ni), 40.0, np.float32)
-    a = np.asarray(f3.slice_image(dbz, meta))[:, :, 3]
-    w = a.shape[1]
-    assert a[:, : int(w * 0.4)].min() > 0 and a[:, int(w * 0.6):].max() == 0
-
-
-def test_volume_opacity_rises_with_reflectivity(monkeypatch):
-    monkeypatch.setattr(fr, "BBOX", (-71.0, 43.0, -70.0, 44.0))
-    meta, ni, nj = _meta(-71.5, 42.5, -69.5, 44.5)
-    alpha = {}
-    for v in (15.0, 25.0, 35.0, 45.0, 55.0):
-        a = np.asarray(f3.slice_image(np.full((nj, ni), v, np.float32), meta, volume=True))[:, :, 3]
-        alpha[v] = int(np.median(a))
-    flat = np.asarray(f3.slice_image(np.full((nj, ni), 25.0, np.float32), meta))[:, :, 3]
-    assert alpha[15.0] < 10 and alpha[55.0] >= 250                      # light rain a haze, the cores solid
-    assert alpha[15.0] < alpha[25.0] < alpha[35.0] < alpha[45.0] <= alpha[55.0]
-    assert int(np.median(flat)) > alpha[25.0]                           # the ground slice keeps the flat radar's own alpha
-
-
 def test_common_stamp_is_the_newest_scan_every_level_has(monkeypatch):
-    def keys(product, day):
+    def keys(product, day, since=None):
         stamps = ["20261014-230040", "20261014-230241", "20261014-230440"]
         if product.endswith("_14.00"): stamps = stamps[:2]               # the top level is a scan behind
         return [f"CONUS/{product}/{day}/MRMS_{product}_{s}.grib2.gz" for s in stamps]
     monkeypatch.setattr(f3, "latest_keys", keys)
     assert f3.common_stamp("20261014") == datetime(2026, 10, 14, 23, 2, 41, tzinfo=timezone.utc)
     assert f3.common_stamp("20261014", datetime(2026, 10, 14, 23, 1, tzinfo=timezone.utc)) == datetime(2026, 10, 14, 23, 0, 40, tzinfo=timezone.utc)
+
+
+def test_newest_stamp_looks_in_the_day_before_just_after_midnight(monkeypatch):
+    asked = []
+    def common(day, at=None, since=None):
+        asked.append(day)
+        return datetime(2026, 10, 14, 23, 58, 40, tzinfo=timezone.utc) if day == "20261014" else None
+    monkeypatch.setattr(f3, "common_stamp", common)
+    assert f3.newest_stamp(datetime(2026, 10, 15, 0, 1, tzinfo=timezone.utc)) == datetime(2026, 10, 14, 23, 58, 40, tzinfo=timezone.utc)
+    assert asked == ["20261015", "20261014"]
+    asked.clear()
+    assert f3.newest_stamp(datetime(2026, 10, 15, 14, 0, tzinfo=timezone.utc)) is None and asked == ["20261015"]
+
+
+def test_the_type_grid_is_the_nearest_even_minute(monkeypatch):
+    def keys(product, day, since=None):
+        assert product == f3.FLAG
+        return [f"CONUS/{product}/{day}/MRMS_{product}_{day}-{hm}00.grib2.gz" for hm in ("1412", "1414", "1416", "1418")]
+    monkeypatch.setattr(f3, "latest_keys", keys)
+    t = datetime(2026, 10, 15, 14, 16, 42, tzinfo=timezone.utc)                # the mosaic posts ~40 s after the type grid
+    assert f3.flag_key(t).endswith("20261015-141600.grib2.gz")
+    assert f3.flag_key(t + timedelta(minutes=5)) is None                       # nothing within 150 s: no type grid (all rain)
 
 
 def test_cube_levels_average_reflectivity_not_decibels(monkeypatch):
@@ -73,76 +74,6 @@ def test_fill_down_carries_rain_only_through_levels_no_beam_reached():
     assert list(f[:5, 0, 1]) == [f3.CUBE_NONE] * 3 + [40.0, f3.CUBE_NONE]
     assert np.all(f[:, 0, 2] == f3.CUBE_NONE)
     assert np.all(f[:, 0, 3] == f3.CUBE_NONE)                           # its height is not measured: left to the flat radar
-
-
-def _edges(tri):
-    e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
-    _, n = np.unique(e, axis=0, return_counts=True)
-    return n
-
-
-def test_isosurface_of_a_ball_is_closed_round_and_faces_out():
-    z = np.array([0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10.])  # uneven levels, as MRMS's
-    y = -np.arange(24) * 0.5                                            # rows run north → south
-    x = np.arange(26) * 0.5
-    c = np.array([4.0, -5.8, 6.1])                                      # (z, y, x)
-    Z, Y, X = np.meshgrid(z, y, x, indexing="ij")
-    v = 3.37 - np.sqrt((Z - c[0]) ** 2 + (Y - c[1]) ** 2 + (X - c[2]) ** 2)
-    verts, nrm, tri = f3.isosurface(v, z, y, x, 0.0)
-    pos = np.stack([np.interp(verts[:, 2], np.arange(26), x), np.interp(verts[:, 1], np.arange(24), y), np.interp(verts[:, 0], np.arange(15), z)], -1)
-    r = np.linalg.norm(pos - c[::-1], axis=1)
-    assert len(tri) > 500 and np.all(np.abs(r - 3.37) < 0.12)            # on the sphere, within the grid's linear interpolation
-    assert np.all(_edges(tri) == 2)                                     # closed: every edge between exactly two triangles
-    out = (pos - c[::-1]) / r[:, None]
-    assert np.all((nrm * out).sum(1) > 0.9)                             # normals point out
-    a, b, d = pos[tri[:, 0]], pos[tri[:, 1]], pos[tri[:, 2]]
-    face = np.cross(b - a, d - a); big = np.linalg.norm(face, axis=1) > 1e-6
-    assert np.all(((face * ((a + b + d) / 3 - c[::-1])).sum(1))[big] > 0)  # wound counter-clockwise seen from outside
-
-
-def test_rings_close_around_a_round_echo():
-    j, i = np.mgrid[0:40, 0:50]
-    v = 50 - 3.0 * np.sqrt((j - 19.3) ** 2 + (i - 24.6) ** 2)             # 50 dBZ at the centre, 20 dBZ ten cells out
-    s = f3.rings(v, 20.0)
-    r = np.sqrt((s[..., 0] - 19.3) ** 2 + (s[..., 1] - 24.6) ** 2)
-    assert len(s) > 40 and np.all(np.abs(r - 10) < 0.1)
-    _, n = np.unique(np.round(s.reshape(-1, 2), 4), axis=0, return_counts=True)
-    assert np.all(n == 2)                                               # one closed loop: every end meets the next segment's start
-    assert len(f3.rings(v, 60.0)) == 0
-
-
-def test_rings_join_a_saddle_by_the_cell_mean():
-    v = np.array([[30.0, 10.0], [10.0, 30.0]])                         # two high corners across a cell (mean 20): case 5
-    near = lambda s: sorted(tuple(np.round(seg.mean(0)).astype(int)) for seg in s)   # the corner each segment cuts off
-    assert near(f3.rings(v, 15.0)) == [(0, 1), (1, 0)]                  # mean above: the high corners join, the low ones are cut off
-    assert near(f3.rings(v, 22.0)) == [(0, 0), (1, 1)]                  # mean below: each high corner is its own island
-
-
-def test_cube_products_write_shells_rings_and_the_cube_picture(monkeypatch, tmp_path):
-    import gzip, json
-    monkeypatch.setattr(f3, "OUT", tmp_path)
-    L, R, C = len(f3.LEVELS_KM), 30, 31
-    k, j, i = np.meshgrid(np.arange(L), np.arange(R), np.arange(C), indexing="ij")
-    cube = (55 - 2.5 * np.sqrt((j - 14.2) ** 2 + (i - 15.1) ** 2) - 2.0 * k).astype(np.float32)   # a cone: 55 dBZ low, weaker up and out
-    cube[:2, :, :5] = f3.NO_BEAM                                                    # the lowest levels unreached on the west side
-    made = f3.cube_products(cube, 44.0, -71.0, "T")
-    json.dumps(made)
-    w, s, e, n, z0, z1 = made["box"]
-    for sh in made["shells"]:
-        raw = gzip.decompress((tmp_path / sh["file"]).read_bytes())
-        nv, nt = sh["vertices"], sh["triangles"]
-        off = nv * 6 + nv * 3; off += -off % 4
-        assert len(raw) == off + nt * 12 and off % 4 == 0                          # the triangles start on a 4-byte boundary
-        if nt:
-            q = np.frombuffer(raw[: nv * 6], "<u2").reshape(-1, 3).astype(float) / 65535
-            lon, lat = w + q[:, 0] * (e - w), s + q[:, 1] * (n - s)
-            assert lon.min() > -71.1 and lon.max() < -71.0 + C * 0.03 and lat.max() < 44.05
-            assert np.frombuffer(raw[off:], "<u4").max() < nv
-    assert made["shells"][0]["triangles"] > made["shells"][1]["triangles"] > 0      # 36 dBZ wraps more than 45
-    assert sum(g["count"] for g in made["rings"]["groups"]) * 8 == len(gzip.decompress((tmp_path / made["rings"]["file"]).read_bytes()))
-    pic = np.asarray(Image.open(tmp_path / made["cube"]["file"]))
-    assert pic.shape == (L * R, C) and pic[14, 15] == round(cube[0, 14, 15] * f3.CUBE_ATLAS_SCALE)   # grey = dBZ × 3, level by level
-    assert pic[R + 14, 2] == pic[2 * R + 14, 2]                                     # the unreached low levels carry the first reached one
 
 
 def test_tallest_reads_where_the_rain_falls_below_18_dbz():
@@ -185,8 +116,28 @@ def test_top_field_follows_the_rain_up_from_near_the_ground():
     assert t[4] == 19000
 
 
-def _tops(monkeypatch, top, lat_n=44.5, lon_w=-71.5):
-    """storm_tops over a small map with the composite at 40 dBZ wherever the top field has a top."""
+def test_snow_s_tops_are_read_7_db_lower_than_rain_s():
+    z = np.array([float(k) for k in f3.LEVELS_KM])
+    c = np.full((len(z), 1, 2), f3.CUBE_NONE, np.float32)
+    c[:, 0, 0] = c[:, 0, 1] = _column(z, [(0.5, 5.0, 15.0)])               # 15 dBZ to 5 km: light rain, or steady snow
+    t = f3.top_field(c, np.array([[f3.TOP_DBZ, f3.TOP_DBZ - f3.TOP_FROZEN_DB]], np.float32))[0]
+    assert t[0] == 0                                                       # as rain: under 18 dBZ, no top
+    assert abs(t[1] - (5000 + (15 - 11) / (15 - f3.CUBE_NONE) * 500)) < 1  # as snow: the top where it falls below 11
+
+
+def test_the_threshold_eases_from_rain_to_snow(monkeypatch):
+    monkeypatch.setattr(fr, "BBOX", (-72.0, 43.0, -69.0, 45.0))
+    meta, ni, nj = _meta(-73.0, 42.0, -68.0, 46.0)
+    flag = np.ones((nj, ni), np.float32); flag[:, : ni // 2] = 3           # MRMS: snow west of 70.5 W, rain east of it
+    thr = f3.frozen_threshold((40, 60), 44.5, -71.5, flag, meta, None)[20]
+    lon = -71.5 + np.arange(60) * 0.03
+    assert np.allclose(thr[lon < -70.6], f3.TOP_DBZ - f3.TOP_FROZEN_DB) and np.allclose(thr[lon > -70.4], f3.TOP_DBZ)
+    assert np.all(np.diff(thr) >= 0) and len(np.unique(np.round(thr, 2))) > 3   # a ramp across the line, not a step
+
+
+def _tops(monkeypatch, top, lat_n=44.5, lon_w=-71.5, flag_code=None):
+    """storm_tops over a small map with the composite at 40 dBZ wherever the top field has a top (and, given a code, MRMS's
+    surface type grid holding it everywhere)."""
     monkeypatch.setattr(fr, "BBOX", (-72.0, 43.0, -69.0, 45.0))
     monkeypatch.setattr(f3, "TOPS_N", 257); monkeypatch.setattr(f3, "TOPS_TEX", 257)
     meta, ni, nj = _meta(-73.0, 42.0, -68.0, 46.0)
@@ -195,13 +146,14 @@ def _tops(monkeypatch, top, lat_n=44.5, lon_w=-71.5):
     for r, c in zip(rr, cc):                                                # the composite under each top cell (3 × 3 of 0.01 degree)
         j = int(round((46.0 - (lat_n - r * 0.03)) / 0.01)); i = int(round((lon_w + c * 0.03 + 73.0) / 0.01))
         comp[j - 1:j + 2, i - 1:i + 2] = 40.0
-    return f3.storm_tops(top, lat_n, lon_w, comp, meta)
+    flag = np.full((nj, ni), flag_code, np.float32) if flag_code is not None else None
+    return f3.storm_tops(top, lat_n, lon_w, comp, meta, flag)
 
 
 def test_storm_tops_keep_the_measured_top_and_ease_to_the_ground(monkeypatch):
     top = np.zeros((40, 60), np.float32)
     top[15:25, 20:40] = 6000.0; top[19:21, 29:31] = 12000.0               # steady rain at 6 km round a 12 km core
-    h, c, _ = _tops(monkeypatch, top)
+    h, c = _tops(monkeypatch, top)
     lat_px = lambda lat: int(round((45.0 - lat) / 2.0 * 256))
     lon_px = lambda lon: int(round((lon + 72.0) / 3.0 * 256))
     m = (np.asarray(h).astype(int)[:, :, 0] * 256 + np.asarray(h).astype(int)[:, :, 1]) * 10 - f3.TOPS_UNDER_M   # as radar3d.ts decodes
@@ -221,12 +173,23 @@ def test_storm_tops_light_from_the_west_south_west(monkeypatch):
     top = np.zeros((40, 60), np.float32)
     yy, xx = np.mgrid[:40, :60]
     top[:] = np.clip(9000 - 600 * np.hypot(yy - 20, xx - 30), 0, None)     # a round 9 km dome
-    _, c, _ = _tops(monkeypatch, top)
+    _, c = _tops(monkeypatch, top)
     rgb = np.asarray(c)[:, :, :3].astype(int).sum(-1)
     lat_px = lambda lat: int(round((45.0 - lat) / 2.0 * 256)); lon_px = lambda lon: int(round((lon + 72.0) / 3.0 * 256))
     lat0, lon0, d = 44.5 - 20 * 0.03, -71.5 + 30 * 0.03, 0.15
     wsw, ene = rgb[lat_px(lat0 - d / 3), lon_px(lon0 - d)], rgb[lat_px(lat0 + d / 3), lon_px(lon0 + d)]
     assert wsw > ene + 60                                                  # the slope facing the sun is the bright one
+
+
+def test_a_snowstorm_s_tops_are_the_snow_key_not_cloud_white(monkeypatch):
+    top = np.zeros((40, 60), np.float32)
+    top[5:35, 10:50] = 5000.0                                              # a wide flat 5 km top, 40 dBZ under it
+    centre = (int(round((45.0 - (44.5 - 20 * 0.03)) / 2.0 * 256)), int(round((-71.5 + 30 * 0.03 + 72.0) / 3.0 * 256)))
+    snow = np.asarray(_tops(monkeypatch, top, flag_code=3)[1])[centre][:3].astype(float)     # MRMS: snow
+    rain = np.asarray(_tops(monkeypatch, top, flag_code=1)[1])[centre][:3].astype(float)     # MRMS: rain
+    key = lambda stops: fr.ramp(stops, np.array([40.0]))[0][0]
+    assert np.abs(snow - key(fr.SNOW)).max() < 6                          # a flat top in full sun: the snow key's own colour
+    assert np.abs(rain - key(fr.RAIN)).max() < 6                          # and rain's, as before
 
 
 def _flat(n=200, m=300):
@@ -240,7 +203,7 @@ def test_a_flat_top_in_full_sun_keeps_the_key_colour():
     light, sunny = f3.tops_light(ex, mx, my)
     assert abs(light[100, 150] - 1) < 0.01
     rgb = np.full((1, 1, 3), [19.0, 151.0, 42.0])                         # a green of the key
-    out = f3.shade_tops(rgb, np.array([[22.0]]), light[100:101, 150:151], sunny[100:101, 150:151])
+    out = f3.shade_tops(rgb, f3.tops_glow(np.array([[22.0]])), light[100:101, 150:151], sunny[100:101, 150:151])
     assert np.abs(out - rgb).max() < 2
 
 
@@ -258,21 +221,14 @@ def test_a_tower_casts_its_shadow_away_from_the_sun():
 def test_a_core_keeps_its_colour_in_shadow():
     rgb = np.full((1, 2, 3), [193.0, 34.0, 1.0])                          # the key's red (51 dBZ)
     light, sunny = np.array([[0.5, 0.5]], np.float32), np.array([[0.0, 0.0]], np.float32)   # in a shadow
-    out = f3.shade_tops(rgb, np.array([[51.0, 30.0]]), light, sunny)
+    out = f3.shade_tops(rgb, f3.tops_glow(np.array([[51.0, 30.0]])), light, sunny)
     assert np.abs(out[0, 0] - rgb[0, 0]).max() < 1                         # the core glows: its own colour
     assert out[0, 1].sum() < rgb[0, 1].sum() * 0.7                        # lighter rain in the same shadow is shaded
 
 
-def test_storm_tops_lines_every_10000_feet_on_the_measured_tops(monkeypatch):
-    top = np.zeros((40, 60), np.float32)
-    yy, xx = np.mgrid[:40, :60]
-    top[:] = np.clip(9000 - 600 * np.hypot(yy - 20, xx - 30), 0, None)     # 9 km dome: crosses 6096 m, not 9144
-    _, _, lines = _tops(monkeypatch, top)
-    assert [ft for ft, _ in lines] == [20000]                               # from 20,000 ft: the 10,000 ft line only traced the rain's edge
-    for ft, sg in lines:
-        d = np.hypot((sg[..., 1] - (44.5 - 20 * 0.03)) / 0.03, (sg[..., 0] - (-71.5 + 30 * 0.03)) / 0.03)
-        want = (9000 - ft * 0.3048) / 600                                  # the dome's radius at that height, in cells
-        assert abs(np.median(d) - want) < 0.6
+def test_heavy_snow_glows_where_rain_as_heavy_would_not():
+    g = f3.tops_glow(np.array([[34.0, 34.0, 20.0]]), np.array([[1.0, 0.0, 1.0]]))[0]
+    assert g[0] == 1 and g[1] == 0 and g[2] == 0                           # 34 dBZ: deep in the snow key, still green in rain's
 
 
 def test_soften_tops_smooths_small_differences_and_keeps_towers():
@@ -295,3 +251,80 @@ def test_tops_colour_is_cloud_white_until_the_rain_is_heavy():
     assert np.abs(c[3] - key(40.0)).max() < 1 and np.abs(c[4] - key(55.0)).max() < 1   # heavy rain: the flat radar's own colours
     lum = lambda x: x @ np.array([0.299, 0.587, 0.114])
     assert lum(c[2]) >= lum(key(36.5)) - 1                                 # white into the key's yellow, never through its dark greens
+
+
+def test_tops_colour_takes_the_snow_mix_and_ice_keys_throughout():
+    dz = np.array([[3.0, 12.0, 25.0, 40.0]])
+    one, none = np.ones(dz.shape), np.zeros(dz.shape)
+    for stops, shares in ((fr.SNOW, (one, none, none)), (fr.MIX, (none, one, none)), (fr.ICE, (none, none, one))):
+        c = f3.tops_colour(dz, *shares)[0]
+        want = fr.ramp(stops, np.maximum(dz, stops[0][0]))[0][0]            # under the key's first stop: its lightest colour
+        assert np.abs(c - want).max() < 1e-6
+    half = f3.tops_colour(dz, 0.5 * one, none, none)[0]
+    assert np.abs(half - (f3.tops_colour(dz)[0] + f3.tops_colour(dz, one, none, none)[0]) / 2).max() < 1e-6   # a rain/snow line blends
+
+
+def test_type_shares_put_ice_over_mix_over_snow():
+    lats, lons = np.linspace(44.0, 43.0, 30), np.linspace(-71.0, -70.0, 30)
+    glat, glon = np.arange(42.5, 44.6, fr.PTYPE_RES), np.arange(-71.5, -69.4, fr.PTYPE_RES)
+    m = lambda: np.zeros((len(glat), len(glon)), np.uint8)
+    types = {"lat": glat, "lon": glon, "csnow": m(), "cicep": m(), "cfrzr": m(), "crain": m()}
+    types["csnow"][:] = 1; types["cfrzr"][:, glon > -70.5] = 1              # HRRR: snow everywhere, freezing rain in the east
+    snow, mix, ice = f3.type_shares(None, types, lats, lons)
+    assert snow[:, :5].min() > 0.99 and ice[:, -5:].min() > 0.99 and snow[:, -5:].max() < 0.01
+    assert np.all(snow + mix + ice <= 1 + 1e-6)
+    f = np.full((30, 30), 1.0); f[:, :15] = 3                               # MRMS alone: snow in the west half, rain in the east
+    snow, mix, ice = f3.type_shares(f, None, lats, lons)
+    assert snow[:, :10].min() > 0.99 and snow[:, -10:].max() == 0 and not mix.any() and not ice.any()
+
+
+def _publish_setup(monkeypatch, tmp_path):
+    """publish() over a small map from made-up MRMS grids: rain to 8 km in a disc, 40 dBZ; returns the stamps' setter."""
+    monkeypatch.setattr(fr, "BBOX", (-72.0, 43.0, -69.0, 45.0))
+    monkeypatch.setattr(f3, "TOPS_N", 129); monkeypatch.setattr(f3, "TOPS_TEX", 129)
+    monkeypatch.setattr(f3, "OUT", tmp_path); monkeypatch.setattr(f3, "AT", None); monkeypatch.setattr(f3, "SCRATCH_DIR", tmp_path / "scratch")
+    meta, ni, nj = _meta(-73.0, 42.0, -68.0, 46.0)
+    jj, ii = np.mgrid[:nj, :ni]
+    disc = np.hypot(jj - 200, ii - 250) < 40
+    def read_grid(key):
+        if "Composite" in key: return np.where(disc, 40.0, -99.0), meta
+        km = float(key.split("MergedReflectivityQC_")[1][:5])
+        return np.where(disc & (km <= 8.0), 40.0, -99.0), meta
+    monkeypatch.setattr(f3, "read_grid", read_grid)
+    monkeypatch.setattr(f3, "flag_key", lambda t: None)
+    monkeypatch.setattr(fr, "hrrr_ptype_masks", lambda *a, **k: None)
+    now = {}
+    monkeypatch.setattr(f3, "newest_stamp", lambda at=None: now["t"])
+    return now
+
+
+def test_publish_replaces_the_index_last_and_keeps_the_previous_volume(monkeypatch, tmp_path):
+    now = _publish_setup(monkeypatch, tmp_path)
+    (tmp_path / "README.txt").write_text("not the worker's")
+    t0 = datetime(2026, 10, 15, 14, 16, 42, tzinfo=timezone.utc)
+    files = []
+    for k in range(3):
+        now["t"] = t0 + timedelta(minutes=2 * k)
+        assert f3.publish() == 1
+        doc = json.loads((tmp_path / "index.json").read_text())
+        assert doc["valid_time"] == now["t"].strftime("%Y-%m-%dT%H:%M:%SZ") and doc["rev"] == f3.INDEX_REV
+        files.append(f3.files_of(doc))
+        assert all((tmp_path / f).exists() for f in files[-1]) and len(files[-1]) == 2
+        assert max(t for _, _, t in doc["tallest"]) >= 8000
+    assert all((tmp_path / f).exists() for f in files[1])                  # the volume before stays for maps that just read its index
+    assert not any((tmp_path / f).exists() for f in files[0])               # the one before that goes
+    assert (tmp_path / "README.txt").exists() and not list(tmp_path.glob("*.tmp"))
+    mtime = (tmp_path / "index.json").stat().st_mtime_ns
+    assert f3.publish() == 0 and (tmp_path / "index.json").stat().st_mtime_ns == mtime   # the same scan is not built again
+    h = np.asarray(Image.open(tmp_path / sorted(files[-1])[1])).astype(int)               # *.tops.h.png
+    assert ((h[:, :, 0] * 256 + h[:, :, 1]) * 10 - f3.TOPS_UNDER_M).max() > 7000
+
+
+def test_one_run_at_a_time_per_folder(monkeypatch, tmp_path):
+    _publish_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(f3, "publish", lambda: 1)
+    (tmp_path / "scratch").mkdir()
+    with (tmp_path / "scratch" / f"radar3d-{tmp_path.name}.lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert f3.run_once() == 0                                          # another run holds this folder
+    assert f3.run_once() == 1

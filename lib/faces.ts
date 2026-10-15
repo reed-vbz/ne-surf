@@ -15,10 +15,11 @@ export function faceFromSearch(q: URLSearchParams | null): Face {
   return q?.get("snow") === "1" ? "snow" : "surf";
 }
 
-/** The layers a face starts with: the swell chart for Surf, the mountain snow for Snow, the live radar and the wind for Weather
- *  (temperature is one tap away on the rail: under the radar it would compete with the rain's colours). */
+/** The layers a face starts with: the swell chart for Surf, the mountain snow for Snow, the wind for Weather (temperature is one tap
+ *  away on the rail). No face starts the radar: it comes on only when the viewer turns it on (Reed 2026-10-15: "the radar is always
+ *  on it needs to only be turned on when clicked"), and a change of face turns it off again with the other layers. */
 export function faceLayers(face: Face): { swell: boolean; snow: boolean; radar: boolean; wind: boolean; temp: boolean } {
-  return { swell: face === "surf", snow: face === "snow", radar: face === "weather", wind: face === "weather", temp: false };
+  return { swell: face === "surf", snow: face === "snow", radar: false, wind: face === "weather", temp: false };
 }
 
 /** The forecast side's step on the shared clock: an hour with the snow run on screen (its frames are hourly), else the swell's 3 hours. */

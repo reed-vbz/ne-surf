@@ -195,17 +195,15 @@ Built in a snapshot of the tree (`work/ne-surf-claude`, preview on port 3002) be
    sublayer class from `_subLayerProps.mesh`, so the configuration is captured in a memoised subclass. The snow line is
    a display setting (`?snow=<m>` or `NEXT_PUBLIC_SNOW_LINE_M`, default 2500 m): no forecast freezing level is
    ingested, so September New England stays snow-free unless you ask for a lower line. Opacity ramps in from zoom 7.5.
-5. **Volumetric storm radar (opt-in: the `Radar` button; the snapshot is fetched only while it is on).** `workers/nesurf/fetch_storms.py` pulls the latest NOAA MRMS `EchoTop_18` (18 dBZ
-   echo-top height, km) and `MergedReflectivityQCComposite` (dBZ) from the public `noaa-mrms-pds` bucket, checks the
-   two timestamps agree within 5 min, crops to the overview bbox, block-reduces to 0.05° cells (max) and writes
-   `public/cache/storms/latest.json` for cells ≥ 18 dBZ (`[lon, lat, echo_top_m, dbz]`). `lib/useStorms.ts` reloads it
-   every 5 min and blanks cells older than 2 h (the label stays). `storm-columns` is a `ColumnLayer` of hexagonal
-   prisms extruded to the echo-top height with flat toon colours by reflectivity. MRMS publishes no cell motion, so
-   the cells are a snapshot and the map does not animate drift; column height is the 18 dBZ echo top, not cloud top.
-   The worker is not yet wired into the refresh loop or CI — run it by hand:
-   `cd workers && PYTHONPATH=. .venv/bin/python -m nesurf.fetch_storms`.
+5. **The radar in 3D: storm tops (opt-in: the `Radar` button, then the 3D view).** `workers/nesurf/fetch_radar3d.py` reads
+   NOAA MRMS's 3D mosaic (`MergedReflectivityQC`, 28 levels 0.5-19 km), the composite and `PrecipFlag` from the public
+   `noaa-mrms-pds` bucket, with HRRR's surface type, and publishes each storm's echo top (18 dBZ in rain, 11 in snow and
+   sleet) as a height image and a lit colour picture (rain cloud white until heavy, then the radar key; snow, mix and ice in
+   their keys). `components/map/radar3d.ts` draws them as a `TerrainLayer` over the flat radar while it shows the same
+   scan. The radar watcher (`fetch_radar --watch`) refreshes it every 6 minutes. The old storm cells
+   (`fetch_storms.py` → `storms/latest.json`, drawn as prisms) are retired; `fetch_storms.py` stays as the MRMS reader.
 6. **3D button.** The map keeps its top-down default; the `3D` button tilts to 55° (`maxPitch` 60) so the relief and
-   the storm prisms read as a diorama. Rotation stays disabled.
+   the storm tops read as a diorama. Rotation stays disabled.
 
 The legend gains `Radar · …` and `Terrain · …` lines (`data-line="radar"` / `"terrain"`).
 

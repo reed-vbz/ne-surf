@@ -193,15 +193,17 @@ def ptype_candidates(now: datetime) -> list[tuple[datetime, int]]:
     return [(c, f) for _, _, c, f in out]
 
 
-def hrrr_ptype_masks(session, now: datetime) -> dict | None:
+def hrrr_ptype_masks(session, now: datetime, cache: Path | None = None) -> dict | None:
     """The nearest HRRR hour's surface type as 0/1 masks on the PTYPE_RES grid over BBOX: {key, valid, lat, lon, csnow, cicep,
-    cfrzr, crain}. Read from PTYPE_FILE when it already holds that hour; None when nothing recent can be read."""
+    cfrzr, crain}. Read from `cache` (PTYPE_FILE; a past storm's run keeps its own) when it already holds that hour; None when
+    nothing recent can be read."""
+    cache = cache or PTYPE_FILE
     w, s, e, n = BBOX
     lat = np.arange(s, n + PTYPE_RES / 2, PTYPE_RES); lon = np.arange(w, e + PTYPE_RES / 2, PTYPE_RES)
     cached = None
-    if PTYPE_FILE.exists():
+    if cache.exists():
         try:
-            with np.load(PTYPE_FILE) as z: cached = {k: z[k] for k in z.files}
+            with np.load(cache) as z: cached = {k: z[k] for k in z.files}
         except (OSError, ValueError):
             cached = None
     for cycle, fh in ptype_candidates(now):
@@ -234,7 +236,7 @@ def hrrr_ptype_masks(session, now: datetime) -> dict | None:
             v = np.nan_to_num(np.asarray(m["values"], float), nan=0.0)
             mask = np.zeros(len(ok), np.uint8); mask[ok] = v[idx[ok]] > 0.5
             out[name] = mask.reshape(glat.shape)
-        tmp = PTYPE_FILE.with_suffix(".tmp.npz"); np.savez(tmp, **out); tmp.replace(PTYPE_FILE)
+        tmp = cache.with_suffix(".tmp.npz"); np.savez(tmp, **out); tmp.replace(cache)
         return out
     if cached is not None:
         valid = datetime.strptime(str(cached["valid"]), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)

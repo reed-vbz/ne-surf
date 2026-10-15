@@ -1,35 +1,38 @@
 """
-The 3D radar's data (components/map/radar3d.ts; Reed 2026-10-14: "the 3d view for the radar makes a weird view of the radar. I
-want cool options that are accurate"). Everything here is measured, from NOAA MRMS on the public noaa-mrms-pds bucket:
+The 3D radar's data (components/map/radar3d.ts): the storm tops. Reed picked them from a round of looks on 2026-10-14 ("I like
+the top of rain"), then on 2026-10-15 asked for no lines on them and for snow to show in 3D as the flat radar shows it. Everything
+here is measured, from NOAA MRMS on the public noaa-mrms-pds bucket, at one 2-minute stamp:
 
-* MergedReflectivityQC_{km} — the 3D mosaic of every radar, quality-controlled, on constant-altitude levels above mean sea level
-  (33 of them, 0.5 to 19 km; 0.01 degree; every 2 minutes). LEVELS_KM of them, coloured with the flat radar's own ramps
-  (fetch_radar.colorize) and resampled onto the radar frames' Web Mercator rows at half their resolution: each slice lies over
-  the same BBOX as the flat radar, at its altitude ("volume" option: the slices stacked).
-* The storm tops ("tops" option): each column's 18 dBZ echo top from the same 3D mosaic (top_field: found as NOAA finds echo
+* MergedReflectivityQC_{km}: the 3D mosaic of every radar, quality-controlled, on constant-altitude levels above mean sea level
+  (33 of them, 0.5 to 19 km; 0.01 degree). LEVELS_KM of them are averaged onto the cube's 3 km cells (cube_level), carried down
+  where no beam reached the lowest levels (fill_down), and each column's echo top is read from them (top_field: as NOAA finds echo
   tops, linear between the levels around the threshold, but only for rain that starts within TOP_START_KM of sea level and only
-  where a beam reaches within TRUST_KM), as a height image, a colour picture (cloud white, the flat radar's colours where the
-  composite under it is heavy; sunlit, shadowed and baked in) and height lines every TOPS_LINE_FT feet (storm_tops).
-* EchoTop_18 and MergedReflectivityQCComposite (the column maximum) at the same stamp: the cells (cells.json) the shafts and
-  prisms stand on, the storm tops' colours and the ground picture.
+  where a beam reaches within TRUST_KM). The threshold is 18 dBZ in rain and 11 in snow and sleet (TOP_FROZEN_DB).
+* MergedReflectivityQCComposite (the column maximum) and PrecipFlag (the surface type: the stamp nearest the mosaic's, which posts
+  on the even minute), with HRRR's surface type (fetch_radar.hrrr_ptype_masks): the tops' colours, found as the flat radar finds
+  its own (type_shares, tops_colour).
 
-MRMS covers the US radars and the Canadian ones it ingests, to 60 W: east of that (and beyond every radar's reach) the 3D
-options show nothing above the flat radar, which still draws there (fetch_radar.py: Environment Canada, then a model estimate).
+The tops are a height image and a colour picture with the light baked in (storm_tops); the tallest are labelled (tallest). MRMS
+covers the US radars and the Canadian ones it ingests, to 60 W: east of that (and beyond every radar's reach) the 3D view shows
+nothing above the flat radar, which still draws there (fetch_radar.py: Environment Canada, then a model estimate).
 
     cd workers && python -m nesurf.fetch_radar3d           # the newest complete volume → public/cache/radar3d/
-    # a past storm for comparing the looks (2026-07-28 19:30Z: the summer's largest 50 dBZ area over New England, a 13 km core)
+    # a past storm, with that scan's own flat radar picture (ground.png) for the map to lay under it (2026-07-28 19:30Z: the
+    # summer's largest 50 dBZ area over New England, a 13 km core)
     NESURF_RADAR3D_AT=2026-07-28T19:31:00Z NESURF_RADAR3D_OUT=../public/cache/radar3d-demo python -m nesurf.fetch_radar3d
 
-Also written, from the same scan, so the options and the ground under them agree: cells.json (the 18 dBZ echo top and composite
-reflectivity on 0.05 degree cells, as fetch_storms.py) and ground.png (the composite as the flat radar draws it, for a past scan).
+Publishing (publish): every file but index.json carries the scan's stamp in its name and never changes once written; index.json
+is replaced last, in one step; the previous volume's files stay until the next volume is published (a map that read the old index
+can still load them). One run at a time per folder (a lock in workers/.scratch); a stamp already published is not built again.
 """
 from __future__ import annotations
 
-import gzip
+import fcntl
 import json
 import math
 import os
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -37,14 +40,15 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 from . import fetch_radar as fr
+from .common import CACHE_DIR, SCRATCH_DIR
 from .fetch_storms import BUCKET, SESSION, read_grid, stamp
 
 # every half kilometre to 9 km (where nearly all New England rain lives), then every kilometre to 19 km (thunderstorm tops; MRMS's
 # highest level)
 LEVELS_KM = ("00.50", "01.00", "01.50", "02.00", "02.50", "03.00", "03.50", "04.00", "04.50", "05.00", "05.50", "06.00", "06.50",
              "07.00", "07.50", "08.00", "08.50", "09.00", "10.00", "11.00", "12.00", "13.00", "14.00", "15.00", "16.00", "17.00", "18.00", "19.00")
-STEP = 2                                   # output pixels: every STEP-th of the flat radar's (0.02 degree)
-VOL_DBZ = (12.0, 50.0, 1.6)                # slice opacity: 0 at 12 dBZ rising (power 1.6) to full at 50 dBZ
+COMPOSITE, FLAG = fr.PRODUCTS["dbz"], fr.PRODUCTS["flag"]
+INDEX_REV = 2                              # the index's layout (2: storm tops only, coloured by surface type)
 TOPS_N = 1025                              # the storm tops' height image is TOPS_N square (2^10 + 1: the mesh builder's fast path)
 TOPS_TEX = 2049                            # its colour picture, TOPS_TEX square, with the light baked in
 TOP_START_KM = 3.0                         # a storm column starts with rain at TOP_DBZ at or below this height (km above sea level)
@@ -62,10 +66,10 @@ TOPS_LIGHT = (250.0, 38.0)                 # the sun, baked in: from the west-so
                                            # north, so the towers' shadows fall across the view (lit from the north-west, the cartographic
                                            # convention, every side facing the camera was in shadow; from the south-west, the light came
                                            # from behind the camera and the shadows fell out of sight)
-TOPS_CLOUD = (236.0, 240.0, 244.0)         # the tops' own colour where the rain under them is lighter than heavy: cloud white, which takes
-                                           # the light (in the key's colours the dark greens of 30-35 dBZ shaded to a muddy olive)
-TOPS_HEAVY_DBZ = (33.0, 36.5)              # from cloud white into the key's colours between these: its yellow (36.4 dBZ) and on up, never
-                                           # through its greens (white over dark green made grey)
+TOPS_CLOUD = (236.0, 240.0, 244.0)         # rain's tops where it is lighter than heavy: cloud white, which takes the light (in the key's
+                                           # colours the dark greens of 30-35 dBZ shaded to a muddy olive)
+TOPS_HEAVY_DBZ = (33.0, 36.5)              # rain turns from cloud white to the key's colours between these: its yellow (36.4 dBZ) and on
+                                           # up, never through its greens (white over dark green made grey)
 TOPS_SKY_SUN = (0.85, 0.55)                # the sky's share of the light and the sun's (scaled so a flat top in full sun is the key's colour):
                                            # a bright sky, so a shadow is ~0.7 of the key, not a muddy olive (at 0.6 / 0.7 it was ~0.5)
 TOPS_SHADOW_SOFT_M = 2500.0                # a cast shadow deepens over this much height (metres as drawn) under the sun's line: soft edges
@@ -75,53 +79,73 @@ TOPS_TINT = (0.07, 0.02, -0.10)            # warm where the sun lights a top, co
                                            # share; twice this turned sunlit light greens toward the key's yellow-green, 36 dBZ)
 TOPS_GLOW_DBZ = (38.0, 46.0)               # rain this heavy glows: the shade fades off it between these (the key's yellow to orange), so a
                                            # core keeps its colour in a shadow and never draws darker than the key
+TOPS_GLOW_WINTER_DBZ = (27.0, 32.0)        # snow, mix and ice this heavy glow: the same share of their keys (5-45 dBZ, where rain's is
+                                           # 5-65), where the snow key reaches its deep blues, so a heavy band is never shaded near black
 TOPS_SHADE_LIFT = 2.5                      # the shading's vertical exaggeration: the 3D view's lift with the radar on (radar3d.ts)
-TOPS_LINE_FT = 10_000                      # height lines every this many feet (echo tops are read in thousands of feet), from TOPS_LINE_FROM_FT:
-TOPS_LINE_FROM_FT = 20_000                 # nearly all rain tops out over 10,000 ft, so that line only traced the rain's edge
 TOPS_UNDER_M = 400                         # the height image's zero: no storm top sits this far under sea level, so the empty surface
                                            # never covers the map; a top is stored this much higher (radar3d.ts decodes with -400)
-# The cube the storm shells, contour rings, curtain and rain cloud are cut from: each level cropped to where MRMS reaches inside the
-# map's bounds and averaged over CUBE_K × CUBE_K of its 0.01 degree cells as reflectivity factor Z (so a core is not diluted the
-# way averaging decibels would), then back to dBZ. MRMS marks a cell -999 where no radar beam reaches that altitude and -99 where
-# one does and finds nothing (2026-07-28: -999 is 86% of the 0.5 km level and 26% of the 10 km one, the beam's reach).
+# The cube the tops are read from: each level cropped to where MRMS reaches inside the map's bounds and averaged over CUBE_K × CUBE_K
+# of its 0.01 degree cells as reflectivity factor Z (so a core is not diluted the way averaging decibels would), then back to dBZ.
+# MRMS marks a cell -999 where no radar beam reaches that altitude and -99 where one does and finds nothing (2026-07-28: -999 is
+# 86% of the 0.5 km level and 26% of the 10 km one, the beam's reach).
 CUBE_K = 3                                 # 0.03 degree cells (~3 km)
 CUBE_EAST = -60.0                          # MRMS's last column (60.005 W)
-CUBE_NONE = -30.0                          # no echo, as a value the surfaces can cross
+CUBE_NONE = -30.0                          # no echo, as a value the top can be found across
 NO_BEAM = -999.0
-SHELL_DBZ = (36.0, 45.0, 50.0)             # the storm shells: heavy rain (the key turns yellow), very heavy (orange), intense (red). No
-                                           # 20 dBZ shell: over the July 28 storms it took 1.1 million triangles (18 MB) to say what the
-                                           # flat radar already shows
-RING_DBZ = (20.0, 36.0, 50.0)              # the rings: rain, heavy rain, intense
-RING_KM = tuple(k for k in LEVELS_KM if k.endswith(".00"))   # every kilometre: at the 3D view's 2.5× half-kilometre rings drew as one band
 TOP_DBZ = 18.0                             # a storm's top: where its rain (3 km cells, as the cube) falls below 18 dBZ, the echo-top convention
+TOP_FROZEN_DB = 7.0                        # snow's and sleet's tops are read this much lower (11 dBZ): ice returns about 7 dB less than water
+                                           # of the same mass (dielectric factor |K|² 0.18-0.20 against 0.93), so 11 dBZ of snow is the 18 dBZ
+                                           # of rain. At 18, a third of the snow the flat radar drew on 2026-01-26 03Z got a top, and that
+                                           # third a flat 3 km one (median); at 11, the snow it draws solid nearly all does (99%, median top
+                                           # ~5 km). Freezing rain falls as liquid: 18
 TOP_MIN_M, TOP_N, TOP_SEP_KM = 8000, 6, 60  # labelled: tops of 8 km (26,000 ft) or more, the tallest 6, each the tallest within 60 km
-CUBE_SOFT = 0.8                            # the shells' and rings' softening (gaussian, in cells, within each level)
-CUBE_ATLAS_SCALE = 3.0                     # the cube picture's grey levels per dB (0 = no echo; 1-255 = 1/3 to 85 dBZ)
 TRUST_KM = 3.0                             # the 3D shows a column only where some radar's beam reaches this low (km above sea level, about
                                            # 160 km from a radar): farther out the beam passes over the rain and smears it upward (2026-10-15
                                            # 00:38Z: steady rain off Nova Scotia, first reached at 6 km, read 18 dBZ to 14.9 km); the flat radar
                                            # still shows the rain there
-OUT = Path(os.environ.get("NESURF_RADAR3D_OUT") or Path(__file__).resolve().parents[2] / "public" / "cache" / "radar3d")
+LIST_BACK_MIN = 40                         # the bucket is listed from this long before the wanted time (common_stamp looks at 30 minutes)
+OUT = Path(os.environ.get("NESURF_RADAR3D_OUT") or CACHE_DIR / "radar3d")
 AT = os.environ.get("NESURF_RADAR3D_AT")    # a past time (ISO, UTC) instead of the newest: the demo storm (MRMS keeps its archive)
+STAMPED = re.compile(r"\d{8}T\d{6}Z\.")    # the files a volume writes start with its stamp; nothing else in OUT is touched
 
 
-def latest_keys(product: str, day: str) -> list[str]:
-    import re
-    r = SESSION.get(f"{BUCKET}/?list-type=2&prefix=CONUS/{product}/{day}/", timeout=30)
+def latest_keys(product: str, day: str, since: datetime | None = None) -> list[str]:
+    """The product's keys in one day's folder (YYYYMMDD), oldest first; with `since`, only those stamped after it."""
+    after = f"&start-after=CONUS/{product}/{day}/MRMS_{product}_{since:%Y%m%d-%H%M%S}" if since else ""
+    r = SESSION.get(f"{BUCKET}/?list-type=2&prefix=CONUS/{product}/{day}/{after}", timeout=30)
     r.raise_for_status()
     return re.findall(r"<Key>([^<]+)</Key>", r.text)
 
 
-def common_stamp(day: str, at: datetime | None = None) -> datetime | None:
-    """The newest 2-minute stamp that every wanted product has posted (at or before `at`, when given)."""
+def common_stamp(day: str, at: datetime | None = None, since: datetime | None = None) -> datetime | None:
+    """The newest 2-minute stamp that every level and the composite have posted in that day's folder (at or before `at`, when given)."""
     sets = []
-    for p in [f"MergedReflectivityQC_{k}" for k in LEVELS_KM] + ["EchoTop_18_00.50", "MergedReflectivityQCComposite_00.50"]:
-        ks = latest_keys(p, day)
-        st = [stamp(k) for k in ks]
+    for p in [f"MergedReflectivityQC_{k}" for k in LEVELS_KM] + [COMPOSITE]:
+        st = [stamp(k) for k in latest_keys(p, day, since)]
         if at is not None: st = [t for t in st if t <= at]
         sets.append(set(st[-15:]))
     both = set.intersection(*sets)
     return max(both) if both else None
+
+
+def newest_stamp(at: datetime | None = None) -> datetime | None:
+    """common_stamp for now (or `at`); just after midnight UTC, when the new day's folders hold a scan or two, the day before's."""
+    when = at or datetime.now(timezone.utc)
+    since = when - timedelta(minutes=LIST_BACK_MIN)
+    days = [when] + ([when - timedelta(days=1)] if since.date() != when.date() else [])
+    for d in days:
+        t = common_stamp(f"{d:%Y%m%d}", at, since)
+        if t is not None: return t
+    return None
+
+
+def flag_key(t: datetime) -> str | None:
+    """The PrecipFlag grid to colour the scan at `t` with: the nearest stamp (it posts on the even minute, the mosaic about 40 s
+    later) within fr.PAIR_TOLERANCE_S, as the flat radar pairs them; None when there is none."""
+    lo = t - timedelta(seconds=fr.PAIR_TOLERANCE_S)
+    keys = [k for d in sorted({lo.date(), t.date()}) for k in latest_keys(FLAG, f"{d:%Y%m%d}", lo)]
+    near = min(keys, key=lambda k: abs((stamp(k) - t).total_seconds()), default=None)
+    return near if near and abs((stamp(near) - t).total_seconds()) <= fr.PAIR_TOLERANCE_S else None
 
 
 def key_for(product: str, t: datetime) -> str:
@@ -134,33 +158,6 @@ def in_grid(meta: dict, lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
     if lon0 > 180: lon0 -= 360
     di, dj = meta["iDirectionIncrementInDegrees"], meta["jDirectionIncrementInDegrees"]
     return ((lats <= lat0) & (lats >= lat0 - (meta["Nj"] - 1) * dj))[:, None] & ((lons >= lon0) & (lons <= lon0 + (meta["Ni"] - 1) * di))[None, :]
-
-
-def slice_image(dbz: np.ndarray, meta: dict, volume: bool = False) -> Image.Image:
-    """One level in the flat radar's colours (rain ramp; the level's type is not known), every STEP-th output pixel. As a volume
-    slice its opacity rises with reflectivity (VOL_DBZ: a volume renderer's transfer function), so light rain stacks into a faint
-    haze and the 40-50 dBZ cores into solid towers instead of being buried under every slice's green fringe."""
-    rows, cols, _, _, lats, lons = fr.mercator_sample(meta)
-    rows, cols, lats, lons = rows[::STEP], cols[::STEP], lats[::STEP], lons[::STEP]
-    d = fr.bilinear(np.where(dbz < -30, -10.0, dbz).astype(np.float32), rows, cols)
-    d = fr.blur(np.where(in_grid(meta, lats, lons), d, -10.0))       # nothing beyond the grid (clipped sampling repeats its edge)
-    z = np.zeros(d.shape, np.float32)
-    rgb, a = fr.colorize(d, z, z, z)
-    if volume:
-        lo, hi, g = VOL_DBZ
-        a = np.minimum(a, 255 * np.clip((d - lo) / (hi - lo), 0, 1) ** g)
-    return Image.fromarray(np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8), "RGBA")
-
-
-def storm_cells(top_km: np.ndarray, comp: np.ndarray, meta: dict) -> list[list[float]]:
-    """The echo top and composite on fetch_storms' 0.05 degree cells (block maxima), where the composite reaches 18 dBZ."""
-    from . import fetch_storms as fs
-    top_r, lat_n, lon_w = fs.crop_reduce(np.where(top_km < 0, 0.0, top_km), meta)
-    dbz_r, _, _ = fs.crop_reduce(np.where(comp < -30, -99.0, comp), meta)
-    out = []
-    for j, i in zip(*np.nonzero((dbz_r >= fs.MIN_DBZ) & (top_r > 0))):
-        out.append([round(lon_w + (i + .5) * fs.CELL_DEG, 3), round(lat_n - (j + .5) * fs.CELL_DEG, 3), int(top_r[j, i] * 1000), round(float(dbz_r[j, i]), 1)])
-    return out
 
 
 def cube_level(dbz: np.ndarray, meta: dict) -> tuple[np.ndarray, float, float]:
@@ -198,23 +195,24 @@ def fill_down(cube: np.ndarray) -> np.ndarray:
     return out.astype(np.float32)
 
 
-def top_field(filled: np.ndarray) -> np.ndarray:
-    """Each column's storm top, metres (0: none): the rain at TOP_DBZ or more from where it starts, at or below TOP_START_KM, up
-    without a break, and the height where it falls below TOP_DBZ, linear between the two levels around it (as NOAA finds echo
-    tops). A column has none when no rain starts that low: an echo aloft with nothing under it (an anvil out over dry ground, or
-    the isolated echoes 10-18 km up that read 15-17 km "tops" over steady October rain on 2026-10-15), or a column fill_down left
-    out (no beam within TRUST_KM). A break low down (drier air under the cloud) does not end it: rain that starts again at or
-    below TOP_START_KM carries on. Rain to the top level tops out there."""
+def top_field(filled: np.ndarray, thr: float | np.ndarray = TOP_DBZ) -> np.ndarray:
+    """Each column's storm top, metres (0: none): the rain at `thr` dBZ or more (one value, or one per column: frozen_threshold)
+    from where it starts, at or below TOP_START_KM, up without a break, and the height where it falls below `thr`, linear between
+    the two levels around it (as NOAA finds echo tops). A column has none when no rain starts that low: an echo aloft with nothing
+    under it (an anvil out over dry ground, or the isolated echoes 10-18 km up that read 15-17 km "tops" over steady October rain
+    on 2026-10-15), or a column fill_down left out (no beam within TRUST_KM). A break low down (drier air under the cloud) does not
+    end it: rain that starts again at or below TOP_START_KM carries on. Rain to the top level tops out there."""
     z = np.array([float(k) for k in LEVELS_KM[: filled.shape[0]]]) * 1000
+    thr = np.broadcast_to(np.asarray(thr, np.float32), filled.shape[1:])
     state = np.zeros(filled.shape[1:], np.int8)                                # 0 not started, 1 in the rain, 2 above its top
     top = np.zeros(filled.shape[1:], np.float32)
     for k in range(len(z)):
-        on = filled[k] >= TOP_DBZ
+        on = filled[k] >= thr
         start = (state != 1) & on & (z[k] <= TOP_START_KM * 1000)
         end = (state == 1) & ~on
         if end.any():
             lo, hi = filled[k - 1][end], filled[k][end]
-            f = np.clip((lo - TOP_DBZ) / np.maximum(lo - hi, 1e-6), 0, 1)
+            f = np.clip((lo - thr[end]) / np.maximum(lo - hi, 1e-6), 0, 1)
             top[end] = z[k - 1] + f * (z[k] - z[k - 1])
         state[start] = 1; state[end] = 2
     top[state == 1] = z[-1]
@@ -303,20 +301,69 @@ def tops_light(ex: np.ndarray, mx: np.ndarray, my: float) -> tuple[np.ndarray, n
     return ((sky + sun) / (ksky + ksun * lz)).astype(np.float32), (sun / np.maximum(sky + sun, 1e-6)).astype(np.float32)
 
 
-def tops_colour(dz: np.ndarray) -> np.ndarray:
-    """The storm tops' colour before the light, for the composite under them (dBZ): cloud white (TOPS_CLOUD) where the rain is
-    lighter than heavy, the flat radar's own colours from its yellow up (TOPS_HEAVY_DBZ)."""
+def type_shares(f: np.ndarray | None, types: dict | None, lats: np.ndarray, lons: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The snow, mix and ice shares (0-1; at most 1 together, the rest is rain) at rows of `lats` × columns of `lons`, as the flat
+    radar finds them (fetch_radar.render): snow where MRMS's surface type (`f`, already sampled there) or HRRR's (`types`) says
+    snow, mix where HRRR has sleet or snow with rain, ice where it has freezing rain; the colder or riskier type on top (ice over
+    mix over snow over rain). Either source may be missing: then the other decides (neither: all rain)."""
+    shape = (len(lats), len(lons))
+    snow = fr.blur(np.isin(f, list(fr.SNOW_CODES)).astype(np.float32)) if f is not None else np.zeros(shape, np.float32)
+    mix = ice = np.zeros(shape, np.float32)
+    if types is not None:
+        t = fr.sample_masks(types, lats, lons)
+        ice = t["cfrzr"]; mix = np.maximum(t["cicep"], np.minimum(t["csnow"], t["crain"])); snow = np.maximum(snow, t["csnow"])
+    mix = mix * (1 - ice); snow = snow * (1 - ice) * (1 - mix)
+    return snow, mix, ice
+
+
+def frozen_threshold(shape: tuple[int, int], lat_n: float, lon_w: float, flag: np.ndarray | None, meta_c: dict, types: dict | None) -> np.ndarray:
+    """top_field's threshold for each of the cube's columns (`shape`; first row/column centres at lat_n, lon_w): TOP_DBZ, less
+    TOP_FROZEN_DB by the share of snow and sleet falling there (type_shares at the column's centre; `flag` on the composite's grid,
+    `meta_c`), so the threshold eases across a rain/snow line instead of stepping."""
+    res = CUBE_K * 0.01
+    lats, lons = lat_n - np.arange(shape[0]) * res, lon_w + np.arange(shape[1]) * res
+    f = None
+    if flag is not None:
+        lat0, lon0 = meta_c["latitudeOfFirstGridPointInDegrees"], meta_c["longitudeOfFirstGridPointInDegrees"]
+        if lon0 > 180: lon0 -= 360
+        rows = np.clip(np.round((lat0 - lats) / meta_c["jDirectionIncrementInDegrees"]), 0, meta_c["Nj"] - 1).astype(int)
+        cols = np.clip(np.round((lons - lon0) / meta_c["iDirectionIncrementInDegrees"]), 0, meta_c["Ni"] - 1).astype(int)
+        f = flag[np.ix_(rows, cols)]
+    snow, mix, _ = type_shares(f, types, lats, lons)
+    return (TOP_DBZ - TOP_FROZEN_DB * (snow + mix)).astype(np.float32)
+
+
+def tops_colour(dz: np.ndarray, snow: np.ndarray | None = None, mix: np.ndarray | None = None, ice: np.ndarray | None = None) -> np.ndarray:
+    """The storm tops' colour before the light, for the composite under them (dBZ) and the surface type there (type_shares): rain
+    is cloud white (TOPS_CLOUD) until it is heavy, then the flat radar's own colours from its yellow up (TOPS_HEAVY_DBZ); snow,
+    mix and ice are their own keys' colours throughout, as the flat radar draws them, so a snowstorm's tops read as snow at a
+    glance (cloud white would say rain)."""
     lo, hi = TOPS_HEAVY_DBZ
     w = np.clip((dz - lo) / (hi - lo), 0, 1)[..., None]
     w = w * w * (3 - 2 * w)
     heavy, _ = fr.ramp(fr.RAIN, np.maximum(dz, hi))
-    return np.array(TOPS_CLOUD) * (1 - w) + heavy * w
+    rgb = np.array(TOPS_CLOUD) * (1 - w) + heavy * w
+    for share, stops in ((snow, fr.SNOW), (mix, fr.MIX), (ice, fr.ICE)):
+        if share is None or not share.any(): continue
+        key, _ = fr.ramp(stops, np.maximum(dz, stops[0][0]))
+        rgb = rgb * (1 - share[..., None]) + key * share[..., None]
+    return rgb
 
 
-def shade_tops(rgb: np.ndarray, dz: np.ndarray, light: np.ndarray, sunny: np.ndarray) -> np.ndarray:
-    """The key's colours (`rgb`, for the composite `dz`) under the light (tops_light): darker, a little greyer and cooler in
-    shade, whiter and warmer where the sun strikes a slope square on; a flat top in full sun keeps the key's colour exactly, and
-    rain from TOPS_GLOW_DBZ up keeps it in shade too (it glows)."""
+def tops_glow(dz: np.ndarray, winter: np.ndarray | None = None) -> np.ndarray:
+    """How much each point keeps its colour in shade (0-1; shade_tops): rain from TOPS_GLOW_DBZ, snow, mix and ice (`winter`: their
+    share) from TOPS_GLOW_WINTER_DBZ."""
+    def ease(lo: float, hi: float) -> np.ndarray:
+        g = np.clip((dz - lo) / (hi - lo), 0, 1)
+        return g * g * (3 - 2 * g)
+    g = ease(*TOPS_GLOW_DBZ)
+    return g if winter is None else g * (1 - winter) + ease(*TOPS_GLOW_WINTER_DBZ) * winter
+
+
+def shade_tops(rgb: np.ndarray, glow: np.ndarray, light: np.ndarray, sunny: np.ndarray) -> np.ndarray:
+    """The tops' colours (`rgb`) under the light (tops_light): darker, a little greyer and cooler in shade, whiter and warmer where
+    the sun strikes a slope square on; a flat top in full sun keeps its colour exactly, and heavy rain or snow (`glow`, tops_glow)
+    keeps it in shade too (it glows)."""
     ksky, ksun = TOPS_SKY_SUN
     lz = math.sin(math.radians(TOPS_LIGHT[1]))
     f0 = ksun * lz / (ksky + ksun * lz)                                       # the sun's share on a flat top in full sun: no tint
@@ -324,32 +371,30 @@ def shade_tops(rgb: np.ndarray, dz: np.ndarray, light: np.ndarray, sunny: np.nda
     grey = (rgb @ np.array([0.299, 0.587, 0.114]))[..., None]
     base = rgb + (grey - rgb) * 0.25 * np.clip(1 - L, 0, 1)
     lit = np.where(L <= 1, base * L, base + (255 - base) * np.minimum((L - 1) * 0.6, 0.3)) * (1 + (f - f0) * np.array(TOPS_TINT))
-    lo, hi = TOPS_GLOW_DBZ
-    g = np.clip((dz - lo) / (hi - lo), 0, 1)[..., None]
-    g = g * g * (3 - 2 * g)
+    g = glow[..., None]
     lum = np.array([0.299, 0.587, 0.114])
-    glow = np.where((lit @ lum > rgb @ lum)[..., None], lit, rgb)            # a core: its own colour, or brighter where the sun strikes it
-    return np.clip(lit * (1 - g) + glow * g, 0, 255)
+    kept = np.where((lit @ lum > rgb @ lum)[..., None], lit, rgb)            # a core: its own colour, or brighter where the sun strikes it
+    return np.clip(lit * (1 - g) + kept * g, 0, 255)
 
 
-def storm_tops(top: np.ndarray, lat_n: float, lon_w: float, comp: np.ndarray, meta_c: dict) -> tuple[Image.Image, Image.Image, list]:
-    """The storm-tops surface (radar3d.ts "tops") from the top field (top_field, on the cube's grid; first row/column centres at
-    lat_n, lon_w). Returns its height image (TOPS_N square over fr.BBOX, pixel centres on the bounds' edges as the mesh's
-    vertices; decimetres over -TOPS_UNDER_M in R*256+G, 0 where there is no top), its colour picture (TOPS_TEX square, pixel
-    centres half a pixel in, as a texture is sampled: cloud white, or the flat radar's colours where the composite under it is
-    heavy (tops_colour), with the light baked in by tops_light and shade_tops, so the mesh needs no lighting and shows no
-    facets; alpha 255 over the measured tops, under 250 on the edge) and its height lines (every TOPS_LINE_FT feet from TOPS_LINE_FROM_FT, over the rain only: [(feet, n×2×2
-    [lon, lat] segments)]).
+def storm_tops(top: np.ndarray, lat_n: float, lon_w: float, comp: np.ndarray, meta_c: dict, flag: np.ndarray | None = None,
+               types: dict | None = None) -> tuple[Image.Image, Image.Image]:
+    """The storm-tops surface (radar3d.ts) from the top field (top_field, on the cube's grid; first row/column centres at lat_n,
+    lon_w). Returns its height image (TOPS_N square over fr.BBOX, pixel centres on the bounds' edges as the mesh's vertices;
+    decimetres over -TOPS_UNDER_M in R*256+G, 0 where there is no top) and its colour picture (TOPS_TEX square, pixel centres half
+    a pixel in, as a texture is sampled): the colours of the composite `comp` under it and of the surface type there (tops_colour;
+    `flag` is MRMS's type grid, on the composite's, and `types` HRRR's masks, either of them None when missing), with the light
+    baked in by tops_light and shade_tops, so the mesh needs no lighting and shows no facets; alpha 255 over the measured tops,
+    under 250 on the edge.
 
     Inside the rain the heights are the measured tops softened as TOPS_SOFT says (over the rain only, so its edge keeps its
     height; a tower keeps its top). Outside it the surface eases from the nearest top to the ground over TOPS_SKIRT_KM, fading out
     toward the ground: a soft edge where there is no rain. The picture's light is softened further (a cubic B-spline)."""
     from scipy.ndimage import distance_transform_edt, map_coordinates
     res = CUBE_K * 0.01
-    R, C = top.shape
     w, s, e, n = fr.BBOX
     cy = res * 111.32
-    cx = cy * math.cos(math.radians(lat_n - (R - 1) * res / 2))
+    cx = cy * math.cos(math.radians(lat_n - (top.shape[0] - 1) * res / 2))
     inside = top > 0
     if inside.any():
         soft = soften_tops(top)
@@ -380,249 +425,119 @@ def storm_tops(top: np.ndarray, lat_n: float, lon_w: float, comp: np.ndarray, me
     rows = np.clip((lat0 - lt) / dj, 0, meta_c["Nj"] - 1.001); cols = np.clip((ln - lon0) / di, 0, meta_c["Ni"] - 1.001)
     dz = fr.bilinear(np.where(comp < -30, -10.0, comp).astype(np.float32), rows, cols)
     dz = np.where(in_grid(meta_c, lt, ln), dz, -10.0)
-    rgb = tops_colour(dz)
+    f = flag[np.ix_(np.round(rows).astype(int), np.round(cols).astype(int))] if flag is not None else None
+    snow, mix, ice = type_shares(f, types, lt, ln)
+    rgb = tops_colour(dz, snow, mix, ice)
     # the light, baked (tops_light) on the surface as drawn (TOPS_SHADE_LIFT taller), from its heights softened a little more
     hs = gaussian_filter(at(H, lt, ln, 3), 1.0)
     light, sunny = tops_light(hs * TOPS_SHADE_LIFT, (e - w) / TOPS_TEX * 111_320.0 * np.cos(np.radians(lt)), (n - s) / TOPS_TEX * 111_320.0)
     light = np.where(sk >= 0.999, light, 0.55 * light + 0.45)                 # the glass edge glows a little, as light through cloud
-    rgb = shade_tops(rgb, dz, light, sunny)
+    rgb = shade_tops(rgb, tops_glow(dz, snow + mix + ice), light, sunny)
     # alpha 255 over the measured tops (radar3d.ts draws them solid); under 250 on the eased edge, which it draws as glass, fading
     # to nothing at the foot (the edge is not measured: it shows where the tops end, then gets out of the way of the flat radar)
     ease = sk * sk * (3 - 2 * sk)
     alpha = np.where(sk >= 0.999, 255.0, np.minimum(235 * ease ** 1.5, 249))
     cimg = Image.fromarray(np.dstack([rgb, alpha]).round().clip(0, 255).astype(np.uint8), "RGBA")
-
-    lines = []
-    for ft in range(TOPS_LINE_FROM_FT, 70_001, TOPS_LINE_FT):
-        m = ft * 0.3048
-        if hm.max() < m: break
-        sg = rings(hm, m)
-        lat_s = n - sg[..., 0] / (TOPS_N - 1) * (n - s); lon_s = w + sg[..., 1] / (TOPS_N - 1) * (e - w)
-        r = np.round((lat_n - lat_s.mean(1)) / res).astype(int); c = np.round((lon_s.mean(1) - lon_w) / res).astype(int)
-        ok = (r >= 0) & (r < R) & (c >= 0) & (c < C)
-        ok[ok] = inside[r[ok], c[ok]]                                          # on the measured tops, not the skirt
-        if ok.any(): lines.append((ft, np.stack([lon_s[ok], lat_s[ok]], -1)))
-    return himg, cimg, lines
+    return himg, cimg
 
 
-def soften_cube(cube: np.ndarray) -> np.ndarray:
-    """Each level softened by CUBE_SOFT cells (no echo counts as 0 dBZ there, so edges ease out instead of reaching for -30)."""
-    return np.stack([gaussian_filter(np.maximum(l, 0.0), CUBE_SOFT, mode="nearest") for l in cube]).astype(np.float32)
+def save_png(img: Image.Image, name: str) -> str:
+    """Write OUT/name whole or not at all (a temporary name, then renamed)."""
+    tmp = OUT / f"{name}.tmp"
+    img.save(tmp, format="PNG", optimize=True)
+    os.replace(tmp, OUT / name)
+    return name
 
 
-# a cube's corners as (dz, dy, dx) offsets, corner c = 4·dz + 2·dy + dx; the cube split into six tetrahedra along its 0-7
-# diagonal (Freudenthal), the same way in every cube, so neighbours share faces and the surface has no cracks
-_CORNER = np.array([[(c >> 2) & 1, (c >> 1) & 1, c & 1] for c in range(8)])
-_TETS = np.array([(0, a, a + b, 7) for a, b, _ in __import__("itertools").permutations((4, 2, 1))])
+def files_of(doc: dict | None) -> set[str]:
+    """The files an index points at (none for a missing or unreadable one)."""
+    if not isinstance(doc, dict): return set()
+    tops = doc.get("tops") if isinstance(doc.get("tops"), dict) else {}
+    return {f for f in (tops.get("height"), tops.get("color"), doc.get("ground")) if isinstance(f, str)}
 
 
-def isosurface(v: np.ndarray, z: np.ndarray, y: np.ndarray, x: np.ndarray, level: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Marching tetrahedra: where the gridded field `v` (levels × rows × columns, at coordinates z, y, x in one metric unit, any
-    spacing) crosses `level`, the part at or above it counted inside. Returns vertices as fractional grid indices (n×3: level, row,
-    column), unit normals pointing out (down the field's gradient; components along x, y, z) and triangles (m×3), one vertex per
-    grid edge the surface crosses, each triangle wound counter-clockwise seen from outside in (x, y, z)."""
-    L, R, C = v.shape
-    lo = v[:-1, :-1, :-1].copy(); hi = lo.copy()
-    for dz, dy, dx in _CORNER[1:]:
-        s = v[dz:L - 1 + dz, dy:R - 1 + dy, dx:C - 1 + dx]
-        np.minimum(lo, s, out=lo); np.maximum(hi, s, out=hi)
-    kk, jj, ii = np.nonzero((lo < level) & (hi >= level))
-    if kk.size == 0:
-        return np.zeros((0, 3), np.float32), np.zeros((0, 3), np.float32), np.zeros((0, 3), np.uint32)
-    flat = v.reshape(-1)
-    corners = ((kk[:, None] + _CORNER[None, :, 0]) * R + jj[:, None] + _CORNER[None, :, 1]) * C + ii[:, None] + _CORNER[None, :, 2]
-    ea, eb, out_dir = [], [], []                                                # per triangle: 3 edges (two grid points each), outward hint
-    coords = lambda g: np.stack([z[g // (R * C)], y[(g // C) % R], x[g % C]], -1)
-    for tet in _TETS:
-        g = corners[:, tet]
-        inside = flat[g] >= level
-        cnt = inside.sum(1)
-        go = np.take_along_axis(g, np.argsort(~inside, axis=1, kind="stable"), 1)   # inside corners first
-        for want, tris in ((1, [((0, 1), (0, 2), (0, 3))]), (3, [((3, 0), (3, 1), (3, 2))]), (2, [((0, 2), (0, 3), (1, 3)), ((0, 2), (1, 3), (1, 2))])):
-            m = cnt == want
-            if not m.any(): continue
-            gm = go[m]
-            p = coords(gm)                                                       # (n, 4, 3)
-            ins, outs = p[:, :want].mean(1), p[:, want:].mean(1)
-            for tri in tris:
-                ea.append(np.stack([gm[:, a] for a, _ in tri], 1)); eb.append(np.stack([gm[:, b] for _, b in tri], 1))
-                out_dir.append(outs - ins)
-    ea, eb, out_dir = np.concatenate(ea), np.concatenate(eb), np.concatenate(out_dir)
-    lo_g, hi_g = np.minimum(ea, eb), np.maximum(ea, eb)
-    keys, inv = np.unique((lo_g.astype(np.int64) * flat.size + hi_g).reshape(-1), return_inverse=True)
-    tri = inv.reshape(-1, 3).astype(np.uint32)
-    ga, gb = (keys // flat.size), (keys % flat.size)
-    fa, fb = flat[ga], flat[gb]
-    t = np.clip((level - fa) / np.where(fb != fa, fb - fa, 1), 0, 1)[:, None]
-    idx = lambda g: np.stack([g // (R * C), (g // C) % R, g % C], -1).astype(np.float64)
-    verts = idx(ga) + t * (idx(gb) - idx(ga))
-    # outward normals: minus the gradient (central differences, one-sided at the edges), interpolated along the edge
-    def grad(g):
-        out = []
-        for ax, (cs, n, stride) in enumerate(((z, L, R * C), (y, R, C), (x, C, 1))):
-            i = (g // stride) % n
-            a, b = np.maximum(i - 1, 0), np.minimum(i + 1, n - 1)
-            out.append((flat[g + (b - i) * stride] - flat[g + (a - i) * stride]) / np.where(b > a, cs[b] - cs[a], 1))
-        return np.stack(out, -1)
-    nrm = -(grad(ga) * (1 - t) + grad(gb) * t)
-    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
-    # wind each triangle counter-clockwise seen from outside, in (x, y, z) (a right-handed frame: east, north, up)
-    zz = lambda f: np.interp(f, np.arange(L), z)
-    pos = np.stack([np.interp(verts[:, 2], np.arange(C), x), np.interp(verts[:, 1], np.arange(R), y), zz(verts[:, 0])], -1)
-    a, b, c = pos[tri[:, 0]], pos[tri[:, 1]], pos[tri[:, 2]]
-    flip = (np.cross(b - a, c - a) * out_dir[:, ::-1]).sum(1) < 0               # out_dir is (z, y, x)
-    tri[flip] = tri[flip][:, [0, 2, 1]]
-    return verts.astype(np.float32), nrm[:, ::-1].astype(np.float32), tri
+def read_index() -> dict | None:
+    try:
+        return json.loads((OUT / "index.json").read_text())
+    except (OSError, ValueError):
+        return None
 
 
-# marching squares: corners 0 = (row, col), 1 = (row, col + 1), 2 = (row + 1, col + 1), 3 = (row + 1, col); edges 0 = 0-1, 1 = 1-2,
-# 2 = 2-3, 3 = 3-0; a case is the sum of 2^corner over the corners at or above the level. The two saddles (5, 10) are decided by
-# the cell's mean: above it, the high corners join.
-_SQ_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0))
-_SQ_CASES = {1: [(3, 0)], 2: [(0, 1)], 3: [(3, 1)], 4: [(1, 2)], 6: [(0, 2)], 7: [(3, 2)], 8: [(2, 3)], 9: [(0, 2)], 11: [(1, 2)],
-             12: [(1, 3)], 13: [(0, 1)], 14: [(3, 0)]}
-_SQ_SADDLE = {5: ([(0, 1), (2, 3)], [(3, 0), (1, 2)]), 10: ([(3, 0), (1, 2)], [(0, 1), (2, 3)])}   # (mean above, mean below)
-
-
-def rings(v: np.ndarray, level: float) -> np.ndarray:
-    """The contour of a 2D field at `level` as line segments (n×2×2: [row, column] fractional grid indices of both ends)."""
-    R, C = v.shape
-    q = [v[:-1, :-1], v[:-1, 1:], v[1:, 1:], v[1:, :-1]]
-    case = sum((q[k] >= level).astype(np.int32) << k for k in range(4))
-    rc = [(0, 0), (0, 1), (1, 1), (1, 0)]
-    def point(e, jj, ii):
-        a, b = _SQ_EDGES[e]
-        fa, fb = q[a][jj, ii], q[b][jj, ii]
-        t = np.clip((level - fa) / np.where(fb != fa, fb - fa, 1), 0, 1)
-        (ra, ca), (rb, cb) = rc[a], rc[b]
-        return np.stack([jj + ra + t * (rb - ra), ii + ca + t * (cb - ca)], -1)
-    segs = []
-    for c, pairs in _SQ_CASES.items():
-        jj, ii = np.nonzero(case == c)
-        for e1, e2 in pairs:
-            segs.append(np.stack([point(e1, jj, ii), point(e2, jj, ii)], 1))
-    for c, (above, below) in _SQ_SADDLE.items():
-        jj, ii = np.nonzero(case == c)
-        hi = sum(q[k][jj, ii] for k in range(4)) / 4 >= level
-        for pick, pairs in ((hi, above), (~hi, below)):
-            for e1, e2 in pairs:
-                segs.append(np.stack([point(e1, jj[pick], ii[pick]), point(e2, jj[pick], ii[pick])], 1))
-    return np.concatenate(segs).astype(np.float32) if segs else np.zeros((0, 2, 2), np.float32)
-
-
-def cube_products(cube: np.ndarray, lat_n: float, lon_w: float, tag: str, comp: np.ndarray | None = None, meta_c: dict | None = None) -> dict:
-    """The shells, rings, cube picture and (given the composite at the same stamp) storm tops from the cube (levels LEVELS_KM ×
-    rows × columns; first row/column centres at lat_n, lon_w; CUBE_K × 0.01 degrees apart). Writes {tag}.shell{dBZ}.bin.gz,
-    {tag}.rings.bin.gz, {tag}.cube.png and {tag}.tops.{h,c}.png + {tag}.tops.lines.bin.gz; returns their index entry.
-
-    Positions are quantised to 16 bits over `box` (west, south, east, north, metres from, metres to); a shell file (gzipped) is
-    its vertices (uint16 lon, lat, altitude), its normals (int8 × 127: east, north, up; padded so the triangles start on 4 bytes)
-    and its triangles (uint32); the rings and tops-lines files (gzipped) are segments (uint16 lon, lat, lon, lat), grouped."""
-    res = CUBE_K * 0.01
-    L, R, C = cube.shape
-    filled = fill_down(cube)
-    soft = soften_cube(filled)
-    # closed shells: a ground level (the lowest level's rain carried to sea level) and empty levels under it, over the top and around
-    v = np.pad(np.concatenate([soft[:1], soft]), ((1, 1), (1, 1), (1, 1)), constant_values=0.0)
-    zk = np.array([-0.5, 0.0] + [float(k) for k in LEVELS_KM] + [float(LEVELS_KM[-1]) + 1.0])
-    lat_mid = lat_n - (R - 1) * res / 2
-    yk = -(np.arange(R + 2) - 1) * res * 111.32
-    xk = (np.arange(C + 2) - 1) * res * 111.32 * math.cos(math.radians(lat_mid))
-    box = (lon_w - res, lat_n - R * res, lon_w + C * res, lat_n + res, zk[0] * 1000, zk[-1] * 1000)
-    q = lambda a, lo, hi: np.clip(np.round((a - lo) / (hi - lo) * 65535), 0, 65535).astype(np.uint16)
-    lon_of = lambda col: lon_w + (col - 1) * res
-    lat_of = lambda row: lat_n - (row - 1) * res
-    shells = []
-    for dbz in SHELL_DBZ:
-        verts, nrm, tri = isosurface(v, zk, yk, xk, dbz)
-        alt = np.interp(verts[:, 0], np.arange(len(zk)), zk) * 1000
-        pos = np.stack([q(lon_of(verts[:, 2]), box[0], box[2]), q(lat_of(verts[:, 1]), box[1], box[3]), q(alt, box[4], box[5])], -1)
-        n8 = np.round(nrm * 127).astype(np.int8).reshape(-1)
-        n8 = np.concatenate([n8, np.zeros(-(pos.size * 2 + n8.size) % 4, np.int8)])   # the triangles start on a 4-byte boundary
-        name = f"{tag}.shell{int(dbz)}.bin.gz"
-        (OUT / name).write_bytes(gzip.compress(pos.astype("<u2").tobytes() + n8.tobytes() + tri.astype("<u4").tobytes(), 6, mtime=0))
-        shells.append({"dbz": dbz, "file": name, "vertices": int(len(verts)), "triangles": int(len(tri))})
-    groups, chunks, start = [], [], 0
-    for km in RING_KM:
-        lvl = np.pad(soft[LEVELS_KM.index(km)], 1, constant_values=0.0)
-        for dbz in RING_DBZ:
-            s = rings(lvl, dbz)
-            if not len(s): continue
-            chunks.append(np.stack([q(lon_of(s[:, 0, 1]), box[0], box[2]), q(lat_of(s[:, 0, 0]), box[1], box[3]),
-                                    q(lon_of(s[:, 1, 1]), box[0], box[2]), q(lat_of(s[:, 1, 0]), box[1], box[3])], -1))
-            groups.append({"km": float(km), "dbz": dbz, "start": start, "count": int(len(s))}); start += len(s)
-    (OUT / f"{tag}.rings.bin.gz").write_bytes(gzip.compress(np.concatenate(chunks).astype("<u2").tobytes() if chunks else b"", 6, mtime=0))
-    g = np.clip(np.round(np.where(filled > 0, filled, 0) * CUBE_ATLAS_SCALE), 0, 255).astype(np.uint8)
-    Image.fromarray(g.reshape(L * R, C), "L").save(OUT / f"{tag}.cube.png", optimize=True)
-    top = top_field(filled)
-    tops = None
-    if comp is not None and meta_c is not None:
-        himg, cimg, lines = storm_tops(top, lat_n, lon_w, comp, meta_c)
-        himg.save(OUT / f"{tag}.tops.h.png", optimize=True); cimg.save(OUT / f"{tag}.tops.c.png", optimize=True)
-        tg, tc, start = [], [], 0
-        for ft, sg in lines:
-            tc.append(np.stack([q(sg[:, 0, 0], box[0], box[2]), q(sg[:, 0, 1], box[1], box[3]), q(sg[:, 1, 0], box[0], box[2]), q(sg[:, 1, 1], box[1], box[3])], -1))
-            tg.append({"ft": ft, "m": round(ft * 0.3048, 1), "start": start, "count": int(len(sg))}); start += len(sg)
-        (OUT / f"{tag}.tops.lines.bin.gz").write_bytes(gzip.compress(np.concatenate(tc).astype("<u2").tobytes() if tc else b"", 6, mtime=0))
-        tops = {"height": f"{tag}.tops.h.png", "color": f"{tag}.tops.c.png", "encoding": f"metres = (R*256 + G) * 10 - {TOPS_UNDER_M}", "size": TOPS_N,
-                "texture_size": TOPS_TEX, "light": f"baked into color: from {TOPS_LIGHT[0]:.0f}°, {TOPS_LIGHT[1]:.0f}° up, heights ×{TOPS_SHADE_LIFT}",
-                "lines": {"file": f"{tag}.tops.lines.bin.gz", "groups": tg}}
-    return {
-        **({"tops": tops} if tops else {}),
-        "tallest": tallest(top, lat_n, lon_w), "tallest_columns": "[lon, lat, top m]: where the rain, unbroken from near the ground, falls below 18 dBZ",
-        "box": [round(b, 5) for b in box],
-        "shells": shells,
-        "rings": {"file": f"{tag}.rings.bin.gz", "groups": groups},
-        "cube": {"file": f"{tag}.cube.png", "levels_km": [float(k) for k in LEVELS_KM], "rows": R, "cols": C, "north": round(lat_n, 5),
-                 "west": round(lon_w, 5), "res": res, "per_db": CUBE_ATLAS_SCALE,
-                 "layout": "one grey picture: level by level from the lowest, each `rows` tall (north first) × `cols`; grey = dBZ × per_db, 0 = none"},
-    }
-
-
-def run_once() -> int:
-    now = datetime.now(timezone.utc)
+def publish() -> int:
+    """Build and publish the newest complete volume (or the one at AT): 1 when it published one, 0 when there was nothing new."""
     at = datetime.fromisoformat(AT.replace("Z", "+00:00")) if AT else None
-    t = common_stamp(f"{(at or now):%Y%m%d}", at)
+    t = newest_stamp(at)
     if t is None:
-        print(f"{datetime.now():%H:%M:%S} radar3d: no common stamp yet", flush=True)
+        print(f"{datetime.now():%H:%M:%S} radar3d: no complete scan yet", flush=True)
         return 0
+    valid = t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    old = read_index()
+    if (not AT and old and old.get("valid_time") == valid and old.get("rev") == INDEX_REV
+            and all((OUT / f).exists() for f in files_of(old))):
+        return 0                                                             # this scan is already up
     OUT.mkdir(parents=True, exist_ok=True)
     tag = f"{t:%Y%m%dT%H%M%S}Z"
-    levels, cube = [], []
+    cube = []
     for k in LEVELS_KM:
         dbz, meta = read_grid(key_for(f"MergedReflectivityQC_{k}", t))
-        name = f"{tag}.{k}.png"
-        slice_image(dbz, meta, volume=True).save(OUT / name, optimize=True)
-        levels.append({"km": float(k), "file": name})
         lvl, lat_n, lon_w = cube_level(dbz, meta)
         cube.append(lvl)
         del dbz
-    top, meta = read_grid(key_for("EchoTop_18_00.50", t))
-    comp, meta_c = read_grid(key_for("MergedReflectivityQCComposite_00.50", t))
-    made = cube_products(np.stack(cube), lat_n, lon_w, tag, comp, meta_c)
+    comp, meta_c = read_grid(key_for(COMPOSITE, t))
+    fk = flag_key(t)
+    flag = None
+    if fk:
+        flag, _ = read_grid(fk)
+        if flag.shape != comp.shape: flag = None
+    types = None
+    try:                                                                     # ice and mix are an extra: rain and snow still draw
+        types = fr.hrrr_ptype_masks(SESSION, t, cache=SCRATCH_DIR / "radar3d-ptype.npz" if AT else None)
+    except Exception as ex:
+        print(f"{datetime.now():%H:%M:%S} radar3d: HRRR type unavailable ({ex}); rain and snow from the MRMS flag only", flush=True)
+    filled = fill_down(np.stack(cube))
     del cube
-    cells = storm_cells(top, comp, meta_c)
-    (OUT / f"{tag}.cells.json").write_text(json.dumps(cells, separators=(",", ":")))
-    slice_image(comp, meta_c).save(OUT / f"{tag}.ground.png", optimize=True)
-    keep = ({l["file"] for l in levels} | {s["file"] for s in made["shells"]}
-            | {made["rings"]["file"], made["cube"]["file"], f"{tag}.cells.json", f"{tag}.ground.png"}
-            | ({made["tops"]["height"], made["tops"]["color"], made["tops"]["lines"]["file"]} if "tops" in made else set()))
-    for p in list(OUT.glob("*.png")) + list(OUT.glob("*.cells.json")) + list(OUT.glob("*.bin")) + list(OUT.glob("*.bin.gz")):
-        if p.name not in keep: p.unlink()
+    top = top_field(filled, frozen_threshold(filled.shape[1:], lat_n, lon_w, flag, meta_c, types))
+    del filled
+    himg, cimg = storm_tops(top, lat_n, lon_w, comp, meta_c, flag, types)
     doc = {
-        "valid_time": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source": "NOAA MRMS MergedReflectivityQC (3D mosaic, km above mean sea level), EchoTop_18, MergedReflectivityQCComposite",
-        "bounds": list(fr.BBOX), "projection": "slices: rows evenly spaced in Web Mercator (as the flat radar); tops: plain latitude rows",
-        "levels": levels,
-        "cells": f"{tag}.cells.json", "cells_columns": "[lon, lat, echo_top_m, composite_dbz]",
-        "ground": f"{tag}.ground.png",
-        **made,
-        "note": "MRMS reaches 60 W; nothing above the flat radar beyond it. Shells, rings and the cube carry rain down to the ground "
-                "where no beam reached the lowest levels (cube_products, fill_down)",
+        "valid_time": valid, "rev": INDEX_REV,
+        "source": "NOAA MRMS MergedReflectivityQC (3D mosaic, km above mean sea level), MergedReflectivityQCComposite, PrecipFlag; "
+                  "HRRR surface precipitation type",
+        "bounds": list(fr.BBOX), "projection": "plain latitude rows",
+        "tops": {"height": save_png(himg, f"{tag}.tops.h.png"), "color": save_png(cimg, f"{tag}.tops.c.png"),
+                 "encoding": f"metres = (R*256 + G) * 10 - {TOPS_UNDER_M}", "size": TOPS_N, "texture_size": TOPS_TEX,
+                 "light": f"baked into color: from {TOPS_LIGHT[0]:.0f}°, {TOPS_LIGHT[1]:.0f}° up, heights ×{TOPS_SHADE_LIFT}"},
+        "tallest": tallest(top, lat_n, lon_w), "tallest_columns": "[lon, lat, top m]: where the rain, unbroken from near the ground, falls below 18 dBZ",
+        "types": {"flag": stamp(fk).strftime("%Y-%m-%dT%H:%M:%SZ") if flag is not None else None,
+                  "hrrr": str(types["key"]) if types is not None else None,
+                  "colours": "rain: cloud white, the radar key from its yellow up; snow, mix, ice: their keys (as the flat radar)"},
+        "note": "MRMS reaches 60 W: nothing above the flat radar beyond it",
     }
-    (OUT / "index.json").write_text(json.dumps(doc, indent=1))
-    print(f"{datetime.now():%H:%M:%S} radar3d: volume {t:%H:%M:%S}Z, {len(levels)} levels", flush=True)
+    if AT:
+        # a past scan: the flat radar as it drew this one (without the Canadian composite and the model fill), for the map to lay under it
+        ground = fr.render(comp, flag, meta_c, types).quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        doc["ground"] = save_png(ground, f"{tag}.ground.png")
+    tmp = OUT / "index.json.tmp"
+    tmp.write_text(json.dumps(doc, indent=1))
+    os.replace(tmp, OUT / "index.json")
+    keep = files_of(doc) | files_of(old)                                     # the previous volume stays for maps that just read its index
+    for p in OUT.iterdir():
+        if p.is_file() and STAMPED.match(p.name) and p.name not in keep: p.unlink()
+    print(f"{datetime.now():%H:%M:%S} radar3d: published {t:%H:%M:%S}Z (type: flag {'yes' if flag is not None else 'no'}, "
+          f"HRRR {doc['types']['hrrr'] or 'no'})", flush=True)
     return 1
+
+
+def run_once() -> int:
+    """publish(), unless another run is publishing to the same folder (the radar watcher and a hand run, say): then 0."""
+    SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
+    with (SCRATCH_DIR / f"radar3d-{OUT.name}.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"{datetime.now():%H:%M:%S} radar3d: another run is publishing {OUT.name}; skipping", flush=True)
+            return 0
+        return publish()
 
 
 if __name__ == "__main__":
