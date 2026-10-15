@@ -1,4 +1,4 @@
-# ne-surf — working status (2026-10-12, afternoon)
+# ne-surf — working status (2026-10-15, afternoon)
 
 One page for everything in flight on this app: what exists, what was changed in the last two days, what is verified,
 what is still broken, and what we keep trying to fix. Local only. Nothing here has been pushed, deployed or published.
@@ -24,10 +24,64 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
 - **3D** button: tilts the map and lifts the land relief. The 3D swell surface (striped wave mesh at zoom ≥ 10) was
   REMOVED 2026-09-28 at Reed's request ("does not work properly"); the tilted view shows the same wave-height colour and
   swell arrows as the flat map. Layer archived at workers/.scratch/SwellSurfaceLayer.ts.bak (never tracked in git).
-- **Radar** button (opt-in): NOAA MRMS radar image every 2 minutes with a 2-hour loop (see the 2026-09-29 evening section);
-  in the 3D view the rain's height shows in one of nine looks (radar3d.ts; default Storm tops, see the 2026-10-14 night
-  section). Hidden when the newest frame is older than 30 min.
+- **Radar** button: off until clicked; no face turns it on (2026-10-15). NOAA MRMS radar image every 2 minutes with a
+  2-hour loop (see the 2026-09-29 evening section). In the 3D view: Storm tops only, with snow, mix and ice in the flat
+  radar's colours (the other eight looks were retired 2026-10-15). Hidden when the newest frame is older than 30 min, and
+  the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
+
+## Going live for friends: data host, bucket, app fixes (2026-10-15) — current, nothing deployed
+
+Reed: "the radar is always on it needs to only be turned on when clicked. I do not want topographical lines on the radar in
+3d view. It needs to look the same in 3d view for snow as well. This version needs to ready across the entire app to be good
+to push live for mobile and desktop for friends to use". Picks: Snowstorm colours only · Storm tops only · Cloud job +
+storage · Preview link first. Design and checklist: `docs/go-live.md`; server setup: `deploy/README.md`. Local commits only.
+
+- **ca10ad6, radar:**
+  - The radar is off until clicked.
+  - The 3D radar is Storm tops alone: no option bar and no height lines.
+  - Snow, mix and ice tops take the flat radar's colours. Snow and sleet tops are read at 11 dBZ.
+  - The storm cells are retired.
+- **754ef5a, app ready for friends:**
+  - Error screens, and a map boundary when WebGL 2 is off.
+  - Stale and failure notes for radar, weather and snow, and a late-run flag.
+  - The phone rail wraps into columns: 4 buttons fell off an iPhone SE.
+  - Credits fold away.
+  - Day cards never cut words.
+  - The live-buoy pass is capped at 12 s, with plain timers: in Node 22.11 a garbage-collected `AbortSignal.timeout`
+    inside `AbortSignal.any` never fires.
+  - Touch fixes.
+  - A link preview image, and clean titles.
+  - Test links are off in production.
+- **08131d7, data pipeline:**
+  - `publish_bucket.py` mirrors the data to an S3-compatible bucket: data first, index last, deletes 20 min late, a year's
+    cache only on stamped names.
+  - `deploy/` holds the Docker image, which runs the worker tests at build, the compose file with six services, and the
+    `host.env` template.
+  - The jobs were made safe to leave alone: one bad radar scan is skipped; weather frames get per-cycle names; Linux
+    gets an atomic run swap; buoy and tide failures stay contained; snow caches are pruned.
+  - `forecast-backfill` (manual) replaces the data-branch schedule.
+- **Snow outage:** NOAA's NBM COG bucket has had nothing after 2026-10-13 11Z, which froze the snow forecast at the
+  2026-10-13 06Z cycle. The job now accepts a cycle whose GRIB2 core is complete. A trial build of 2026101512 finished ok.
+- **Verified:**
+  - A production build reading every file from a stand-in bucket on another origin, at phone and desktop sizes: no failed
+    requests and no errors.
+  - tsc and eslint clean.
+  - vitest 310 passed.
+  - pytest 476 passed: 467, plus the 9 geometry tests, run with `contourpy` from a scratch folder because the Mac's
+    `workers/.venv` lacks it.
+- **Not verified:**
+  - The Docker image: there is no Docker on this Mac.
+  - The real bucket and server: Reed's accounts.
+  - A real iPhone.
+  - Bytes per typical visit.
+- **Cost:** about $53 a month (8 GiB droplet $48 + Space $5). The "few dollars" first said in chat was wrong.
+- **Open, needs Reed:**
+  - The accounts and keys (checklist in `docs/go-live.md`).
+  - A push of the branch.
+  - The Vercel Preview variable and its protection exception.
+  - Restarting the local snow and radar watchers. The snow watcher still runs code that waits for COGs; the radar watcher
+    predates the 3D pass.
 
 ## 3D radar lighting: Storm tops as sunlit cloud, shafts and cloud unlit (2026-10-14, late night) — current
 
@@ -83,7 +137,7 @@ labelled on screen; far from a radar the beam is wide (about 1 km at 60 km) and 
 
 Live tonight: tallest tops 11.1 km over West Virginia, 10.2 km off Nova Scotia (33,000 ft label); lines 20k and 30k ft only.
 
-## 3D radar, second round: storm cores, curtain, height scan, contour rings, rain cloud (2026-10-14, late evening) — current
+## 3D radar, second round: storm cores, curtain, height scan, contour rings, rain cloud (2026-10-14, late evening) — retired 2026-10-15 (Storm tops only)
 
 Reed (/design-critique): "review the 3d view of the radar I want other options for this". Comparison sheet:
 `docs/options/radar3d-options-2.png` (same camera; July 28 storms, tonight's live rain, and the first round). Local commit only.
