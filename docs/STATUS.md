@@ -25,9 +25,41 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   REMOVED 2026-09-28 at Reed's request ("does not work properly"); the tilted view shows the same wave-height colour and
   swell arrows as the flat map. Layer archived at workers/.scratch/SwellSurfaceLayer.ts.bak (never tracked in git).
 - **Radar** button (opt-in): NOAA MRMS radar image every 2 minutes with a 2-hour loop (see the 2026-09-29 evening section);
-  in the 3D view the rain's height shows in one of three looks (radar3d.ts; see the 2026-10-14 evening section). Hidden when
-  the newest frame is older than 30 min.
+  in the 3D view the rain's height shows in one of nine looks (radar3d.ts; see the 2026-10-14 late-evening section). Hidden
+  when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
+
+## 3D radar, second round: storm cores, curtain, height scan, contour rings, rain cloud (2026-10-14, late evening) — current
+
+Reed (/design-critique): "review the 3d view of the radar I want other options for this". Comparison sheet:
+`docs/options/radar3d-options-2.png` (same camera; July 28 storms, tonight's live rain, and the first round). Local commit only.
+
+**New looks** (`components/map/radar3d.ts`, switch shows them first, default `cores`; `?r3d=` picks):
+- **Storm cores** — the 36 / 45 / 50 dBZ isosurfaces of the MRMS 3D mosaic, nested; 36 and 45 see-through, 50 solid; the flat
+  radar dimmed to 0.75. Built in the worker by marching tetrahedra (`isosurface`, tested on a ball: closed, round, normals
+  and winding out). No 20 dBZ shell: 1.1 million triangles (18 MB) on July 28.
+- **Curtain** — a vertical cut through the cube across the middle of the open map, facing the camera, on a near-solid dark
+  sheet with 5 / 10 / 15 km lines; follows the camera. At 0.65 sheet opacity the flat radar behind read as part of the cut;
+  light rain laid in place cut holes in the sheet (now composited over it).
+- **Height scan** — one level at a time sweeping from 0.5 km to just over the highest echo and back (10 s), flat radar dimmed
+  to 0.35; the note under the switch shows the height in km and ft. Levels softened a cell so 3 km cells do not draw as squares.
+- **Contour rings** — the outline of 20 / 36 / 50 dBZ at every whole kilometre (`rings`, marching squares; half-kilometre
+  rings drew as one band at 2.5×). The strongest new look on July 28: each storm reads as a tower.
+- **Rain cloud** — a point per 3 km cell of 28+ dBZ (18 drew a speckled carpet), jittered inside its cell. Weakest.
+- **Tallest tops** in feet over every look but the prisms (worker `tallest`).
+
+**Worker** (`fetch_radar3d.py`): levels now to 19 km (28); a cube of 3 km cells (Z-averaged) → `{tag}.shell{36,45,50}.bin.gz`,
+`{tag}.rings.bin.gz`, `{tag}.cube.png` (grey = dBZ × 3, level by level), `tallest`. Two accuracy rules, both from tonight's
+data: (1) a column is in 3D only if some radar beam reaches within 3 km of sea level (`TRUST_KM`): off Nova Scotia the first
+reached level was 6 km and the smeared echo read 18 dBZ to 14.9 km; (2) a storm top needs unbroken rain from the lowest
+level up: two "tops" of 15-17 km over steady October rain (Lake Erie, Montreal) were echoes 10-18 km up with nothing under
+them. MRMS: -999 = no beam at that height, -99 = beam found nothing (86% / 26% of the 0.5 / 10 km levels on July 28).
+
+**Behaviour**: the 3D stands only over the flat radar frame within 10 min of its scan (not over the loop's earlier frames
+or the forecast); the note says so, says when the live 3D is stale ("3D paused…") and when the radar itself is paused.
+`@deck.gl/mesh-layers` is now a declared dependency (it was only transitive). The running radar watcher predates the 3D
+refresh in its loop, so the live volume goes stale 20 minutes after each hand run (`cd workers && python -m
+nesurf.fetch_radar3d`) until the watcher is restarted (Reed's go).
 
 ## Weather face: temperature and wind · 3D radar looks · radar over the whole map (2026-10-14, evening) — current
 
