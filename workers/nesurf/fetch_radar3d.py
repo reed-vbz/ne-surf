@@ -6,9 +6,12 @@ want cool options that are accurate"). Everything here is measured, from NOAA MR
   (33 of them, 0.5 to 19 km; 0.01 degree; every 2 minutes). LEVELS_KM of them, coloured with the flat radar's own ramps
   (fetch_radar.colorize) and resampled onto the radar frames' Web Mercator rows at half their resolution: each slice lies over
   the same BBOX as the flat radar, at its altitude ("volume" option: the slices stacked).
-* EchoTop_18 — the height of the 18 dBZ echo top (km MSL), and MergedReflectivityQCComposite — the column maximum, both at the
-  same 2-minute stamp: the "top of the rain" surface ("tops" option), as a height image (decimetres in R*256+G) and its colour
-  image, TOPS_N square with its pixel centres on the bounds' edges (the mesh maps them linearly between the bounds).
+* The storm tops ("tops" option): each column's 18 dBZ echo top from the same 3D mosaic (top_field: found as NOAA finds echo
+  tops, linear between the levels around the threshold, but only for rain that starts within TOP_START_KM of sea level and only
+  where a beam reaches within TRUST_KM), as a height image, a colour picture (the composite under it in the flat radar's colours,
+  lit from the north-west and baked in) and height lines every TOPS_LINE_FT feet (storm_tops).
+* EchoTop_18 and MergedReflectivityQCComposite (the column maximum) at the same stamp: the cells (cells.json) the shafts and
+  prisms stand on, the storm tops' colours and the ground picture.
 
 MRMS covers the US radars and the Canadian ones it ingests, to 60 W: east of that (and beyond every radar's reach) the 3D
 options show nothing above the flat radar, which still draws there (fetch_radar.py: Environment Canada, then a model estimate).
@@ -42,8 +45,26 @@ LEVELS_KM = ("00.50", "01.00", "01.50", "02.00", "02.50", "03.00", "03.50", "04.
              "07.00", "07.50", "08.00", "08.50", "09.00", "10.00", "11.00", "12.00", "13.00", "14.00", "15.00", "16.00", "17.00", "18.00", "19.00")
 STEP = 2                                   # output pixels: every STEP-th of the flat radar's (0.02 degree)
 VOL_DBZ = (12.0, 50.0, 1.6)                # slice opacity: 0 at 12 dBZ rising (power 1.6) to full at 50 dBZ
-TOPS_N = 1025                              # the echo-top images are TOPS_N square (2^10 + 1: the mesh builder's fast path)
-TOPS_SOFT_KM = 9                           # the echo-top surface's softening, so a 1 km grid does not draw as needles
+TOPS_N = 1025                              # the storm tops' height image is TOPS_N square (2^10 + 1: the mesh builder's fast path)
+TOPS_TEX = 2049                            # its colour picture, TOPS_TEX square, with the light baked in
+TOP_START_KM = 3.0                         # a storm column starts with rain at TOP_DBZ at or below this height (km above sea level)
+TOPS_SOFT = (1.0, 1500.0)                  # the surface's softening inside the rain: neighbours within ~1 cube cell (σ, cells) whose tops
+                                           # agree to ~1.5 km (σ, m) are averaged, so small differences smooth out and a tower standing
+                                           # kilometres over its surroundings keeps its height (an edge-preserving, bilateral filter;
+                                           # over the rain only, so its edge does not sag). Unsoftened, the 3 km tops drew steady rain
+                                           # as a bed of spikes at the 3D view's 2.5× (2026-07-28: neighbouring tops differ by 230 m in
+                                           # half the cells, by 1.1 km in a tenth, by 3.1 km in a hundredth); a plain 3 km gaussian took
+                                           # 3.5 km off a 6 km-wide 12 km core, as the old surface's 9 km softening and taper took a
+                                           # third off a small storm's top. The labels keep the exact tops
+TOPS_SKIRT_KM = 5.0                        # outside the rain the surface eases to the ground over this far, fading out near it (a soft
+                                           # edge instead of a cliff)
+TOPS_LIGHT = (225.0, 45.0)                 # the baked light: from the south-west, 45° up (the 3D view looks north: lit from the north-west,
+                                           # the cartographic convention, every side facing the camera was in shadow)
+TOPS_SHADE_LIFT = 2.5                      # the shading's vertical exaggeration: the 3D view's lift with the radar on (radar3d.ts)
+TOPS_LINE_FT = 10_000                      # height lines every this many feet (echo tops are read in thousands of feet), from TOPS_LINE_FROM_FT:
+TOPS_LINE_FROM_FT = 20_000                 # nearly all rain tops out over 10,000 ft, so that line only traced the rain's edge
+TOPS_UNDER_M = 400                         # the height image's zero: no storm top sits this far under sea level, so the empty surface
+                                           # never covers the map; a top is stored this much higher (radar3d.ts decodes with -400)
 # The cube the storm shells, contour rings, curtain and rain cloud are cut from: each level cropped to where MRMS reaches inside the
 # map's bounds and averaged over CUBE_K × CUBE_K of its 0.01 degree cells as reflectivity factor Z (so a core is not diluted the
 # way averaging decibels would), then back to dBZ. MRMS marks a cell -999 where no radar beam reaches that altitude and -99 where
@@ -116,30 +137,6 @@ def slice_image(dbz: np.ndarray, meta: dict, volume: bool = False) -> Image.Imag
     return Image.fromarray(np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8), "RGBA")
 
 
-def tops_images(top_km: np.ndarray, comp: np.ndarray, meta: dict) -> tuple[Image.Image, Image.Image]:
-    """The echo-top surface: heights (decimetres, R*256+G) and colours, TOPS_N square over fr.BBOX (plain latitude rows). Heights are
-    softened, and tapered to 0 at the rain's edge (a soft coverage mask) so the surface meets the ground instead of a cliff."""
-    w, s, e, n = fr.BBOX
-    lat0, lon0 = meta["latitudeOfFirstGridPointInDegrees"], meta["longitudeOfFirstGridPointInDegrees"]
-    if lon0 > 180: lon0 -= 360
-    di, dj = meta["iDirectionIncrementInDegrees"], meta["jDirectionIncrementInDegrees"]
-    lats = np.linspace(n, s, TOPS_N); lons = np.linspace(w, e, TOPS_N)   # pixel centres on the bounds' edges (the mesh's vertices)
-    rows = np.clip((lat0 - lats) / dj, 0, meta["Nj"] - 1.001); cols = np.clip((lons - lon0) / di, 0, meta["Ni"] - 1.001)
-    inside = in_grid(meta, lats, lons)
-    d = fr.bilinear(np.where(comp < -30, -10.0, comp).astype(np.float32), rows, cols) * inside + (-10.0) * ~inside
-    h = fr.bilinear(np.where(top_km > 0, top_km, 0).astype(np.float32), rows, cols) * inside
-    lit = (d >= 18).astype(np.float32)
-    sy = TOPS_SOFT_KM / ((n - s) / (TOPS_N - 1) * 111.32); sx = TOPS_SOFT_KM / ((e - w) / (TOPS_N - 1) * 111.32 * math.cos(math.radians(43.5)))
-    soft = gaussian_filter(lit, (sy * 0.4, sx * 0.4), mode="constant")
-    hs = gaussian_filter(h * lit, (sy, sx), mode="constant") / np.maximum(gaussian_filter(lit, (sy, sx), mode="constant"), 1e-3)
-    hm = np.clip(hs * np.clip(soft * 1.6, 0, 1), 0, 25.0) * 1000.0          # metres, 0 where no rain
-    dm = np.clip(np.round(hm / 10), 0, 65535).astype(np.uint32)
-    hrgb = np.dstack([(dm >> 8).astype(np.uint8), (dm & 255).astype(np.uint8), np.zeros(dm.shape, np.uint8)])
-    z = np.zeros(d.shape, np.float32)
-    rgb, a = fr.colorize(fr.blur(d), z, z, z)
-    return Image.fromarray(hrgb, "RGB"), Image.fromarray(np.dstack([rgb, a]).round().clip(0, 255).astype(np.uint8), "RGBA")
-
-
 def storm_cells(top_km: np.ndarray, comp: np.ndarray, meta: dict) -> list[list[float]]:
     """The echo top and composite on fetch_storms' 0.05 degree cells (block maxima), where the composite reaches 18 dBZ."""
     from . import fetch_storms as fs
@@ -186,22 +183,33 @@ def fill_down(cube: np.ndarray) -> np.ndarray:
     return out.astype(np.float32)
 
 
-def tallest(filled: np.ndarray, lat_n: float, lon_w: float) -> list[list[float]]:
-    """The tallest storms' tops: in each column of the cube (3 km cells, rain carried down, untrusted columns out: fill_down), the
-    rain at TOP_DBZ or more from the lowest level up without a break, and the height where it falls below (linear between levels).
-    An echo with no rain under it (an anvil, or the high, isolated echoes that read 15-17 km over steady October rain on
-    2026-10-15) is no storm top. Tops of TOP_MIN_M or more, the tallest first, each the tallest within TOP_SEP_KM: at most TOP_N of
-    [lon, lat, top m]."""
-    res, z = CUBE_K * 0.01, np.array([float(k) for k in LEVELS_KM[: filled.shape[0]]]) * 1000
-    run = np.cumprod(filled >= TOP_DBZ, axis=0).sum(axis=0)                    # levels of unbroken rain from the lowest up
-    if not run.any(): return []
-    L = len(z)
-    k = np.maximum(run - 1, 0)                                                 # the top level of the run
-    has = run > 0
-    lo = np.take_along_axis(filled, k[None], 0)[0]
-    hi = np.take_along_axis(filled, np.minimum(k + 1, L - 1)[None], 0)[0]
-    f = np.where((k < L - 1) & (lo > hi), (lo - TOP_DBZ) / np.maximum(lo - hi, 1e-6), 0.0)
-    top = np.where(has, z[k] + np.clip(f, 0, 1) * (z[np.minimum(k + 1, L - 1)] - z[k]), 0.0)
+def top_field(filled: np.ndarray) -> np.ndarray:
+    """Each column's storm top, metres (0: none): the rain at TOP_DBZ or more from where it starts, at or below TOP_START_KM, up
+    without a break, and the height where it falls below TOP_DBZ, linear between the two levels around it (as NOAA finds echo
+    tops). A column has none when no rain starts that low: an echo aloft with nothing under it (an anvil out over dry ground, or
+    the isolated echoes 10-18 km up that read 15-17 km "tops" over steady October rain on 2026-10-15), or a column fill_down left
+    out (no beam within TRUST_KM). A break low down (drier air under the cloud) does not end it: rain that starts again at or
+    below TOP_START_KM carries on. Rain to the top level tops out there."""
+    z = np.array([float(k) for k in LEVELS_KM[: filled.shape[0]]]) * 1000
+    state = np.zeros(filled.shape[1:], np.int8)                                # 0 not started, 1 in the rain, 2 above its top
+    top = np.zeros(filled.shape[1:], np.float32)
+    for k in range(len(z)):
+        on = filled[k] >= TOP_DBZ
+        start = (state != 1) & on & (z[k] <= TOP_START_KM * 1000)
+        end = (state == 1) & ~on
+        if end.any():
+            lo, hi = filled[k - 1][end], filled[k][end]
+            f = np.clip((lo - TOP_DBZ) / np.maximum(lo - hi, 1e-6), 0, 1)
+            top[end] = z[k - 1] + f * (z[k] - z[k - 1])
+        state[start] = 1; state[end] = 2
+    top[state == 1] = z[-1]
+    return top
+
+
+def tallest(top: np.ndarray, lat_n: float, lon_w: float) -> list[list[float]]:
+    """The tallest storms in the top field (top_field, on the cube's grid): tops of TOP_MIN_M or more, the tallest first, each the
+    tallest within TOP_SEP_KM, at most TOP_N of [lon, lat, top m]."""
+    res = CUBE_K * 0.01
     out: list[list[float]] = []
     kx = 111.32 * math.cos(math.radians(lat_n - top.shape[0] * res / 2))
     for idx in np.argsort(top, axis=None)[::-1]:
@@ -211,6 +219,104 @@ def tallest(filled: np.ndarray, lat_n: float, lon_w: float) -> list[list[float]]
         if all(math.hypot((lon - o[0]) * kx, (lat - o[1]) * 111.32) > TOP_SEP_KM for o in out):
             out.append([round(lon, 3), round(lat, 3), int(round(float(top[r, c]), -2))])
     return out
+
+
+def soften_tops(top: np.ndarray) -> np.ndarray:
+    """The top field (metres, 0 = none) softened as TOPS_SOFT says: a bilateral filter over the tops only (0 where there are none)."""
+    ss, sr = TOPS_SOFT
+    k = int(math.ceil(2 * ss))
+    inside = top > 0
+    t = np.pad(top.astype(np.float64), k); m = np.pad(inside, k)
+    num = np.zeros(top.shape); den = np.zeros(top.shape)
+    R, C = top.shape
+    for dy in range(-k, k + 1):
+        for dx in range(-k, k + 1):
+            ws = math.exp(-(dy * dy + dx * dx) / (2 * ss * ss))
+            tv = t[k + dy:k + dy + R, k + dx:k + dx + C]
+            w = ws * m[k + dy:k + dy + R, k + dx:k + dx + C] * np.exp(-((tv - top) ** 2) / (2 * sr * sr))
+            num += w * tv; den += w
+    return np.where(inside, num / np.maximum(den, 1e-12), 0.0).astype(np.float32)
+
+
+def storm_tops(top: np.ndarray, lat_n: float, lon_w: float, comp: np.ndarray, meta_c: dict) -> tuple[Image.Image, Image.Image, list]:
+    """The storm-tops surface (radar3d.ts "tops") from the top field (top_field, on the cube's grid; first row/column centres at
+    lat_n, lon_w). Returns its height image (TOPS_N square over fr.BBOX, pixel centres on the bounds' edges as the mesh's
+    vertices; decimetres over -TOPS_UNDER_M in R*256+G, 0 where there is no top), its colour picture (TOPS_TEX square, pixel
+    centres half a pixel in, as a texture is sampled: the composite under it in the flat radar's colours, lit from TOPS_LIGHT and
+    baked in, so the mesh needs no lighting and shows no facets; alpha 255 over the measured tops, under 250 on the edge) and its
+    height lines (every TOPS_LINE_FT feet from TOPS_LINE_FROM_FT, over the rain only: [(feet, n×2×2 [lon, lat] segments)]).
+
+    Inside the rain the heights are the measured tops softened as TOPS_SOFT says (over the rain only, so its edge keeps its
+    height; a tower keeps its top). Outside it the surface eases from the nearest top to the ground over TOPS_SKIRT_KM, fading out
+    toward the ground: a soft edge where there is no rain. The picture's light is softened further (a cubic B-spline)."""
+    from scipy.ndimage import distance_transform_edt, map_coordinates
+    res = CUBE_K * 0.01
+    R, C = top.shape
+    w, s, e, n = fr.BBOX
+    cy = res * 111.32
+    cx = cy * math.cos(math.radians(lat_n - (R - 1) * res / 2))
+    inside = top > 0
+    if inside.any():
+        soft = soften_tops(top)
+        d, (ri, ci) = distance_transform_edt(~inside, sampling=(cy, cx), return_indices=True)
+        t = np.clip((d - 0.5 * min(cy, cx)) / TOPS_SKIRT_KM, 0, 1)
+        ease = 1 - t * t * (3 - 2 * t)
+        H = np.where(inside, soft, soft[ri, ci] * ease).astype(np.float32)
+        skirt = np.where(inside, 1.0, ease).astype(np.float32)
+    else:
+        H = np.zeros(top.shape, np.float32); skirt = np.zeros(top.shape, np.float32)
+
+    def at(field: np.ndarray, lats: np.ndarray, lons: np.ndarray, order: int) -> np.ndarray:
+        rr, cc = np.meshgrid((lat_n - lats) / res, (lons - lon_w) / res, indexing="ij")
+        # order 3 without the prefilter: a B-spline's smoothing, which never overshoots a cliff the way interpolation rings
+        return map_coordinates(field, [rr, cc], order=order, mode="constant", cval=0.0, prefilter=False)
+
+    lats, lons = np.linspace(n, s, TOPS_N), np.linspace(w, e, TOPS_N)
+    hm = np.clip(at(H, lats, lons, 1), 0, 25_000)
+    dm = np.where(hm > 0, np.round((hm + TOPS_UNDER_M) / 10), 0).astype(np.uint32)
+    himg = Image.fromarray(np.dstack([(dm >> 8).astype(np.uint8), (dm & 255).astype(np.uint8), np.zeros(dm.shape, np.uint8)]), "RGB")
+
+    lt = n - (np.arange(TOPS_TEX) + 0.5) / TOPS_TEX * (n - s)
+    ln = w + (np.arange(TOPS_TEX) + 0.5) / TOPS_TEX * (e - w)
+    sk = np.clip(at(skirt, lt, ln, 1), 0, 1)
+    lat0, lon0 = meta_c["latitudeOfFirstGridPointInDegrees"], meta_c["longitudeOfFirstGridPointInDegrees"]
+    if lon0 > 180: lon0 -= 360
+    di, dj = meta_c["iDirectionIncrementInDegrees"], meta_c["jDirectionIncrementInDegrees"]
+    rows = np.clip((lat0 - lt) / dj, 0, meta_c["Nj"] - 1.001); cols = np.clip((ln - lon0) / di, 0, meta_c["Ni"] - 1.001)
+    dz = fr.bilinear(np.where(comp < -30, -10.0, comp).astype(np.float32), rows, cols)
+    dz = np.where(in_grid(meta_c, lt, ln), dz, -10.0)
+    z0 = np.zeros(dz.shape, np.float32)
+    rgb, a = fr.colorize(dz, z0, z0, z0)
+    # where the 1 km composite is near empty (inside a 3 km cell that qualifies, or out on the skirt), the key's colour just over 18 dBZ
+    edge = fr.ramp(fr.RAIN, np.array([TOP_DBZ + 2.0]))[0][0]
+    rgb = np.where((a > 40)[..., None], rgb, edge)
+    # the light, baked: a NW sun on the surface as drawn (TOPS_SHADE_LIFT taller); flat tops keep the key's own colour
+    hs = gaussian_filter(at(H, lt, ln, 3), 1.0)
+    gy, gx = np.gradient(hs)                                                   # per pixel; rows run north → south
+    sx = gx / ((e - w) / TOPS_TEX * 111_320.0 * np.cos(np.radians(lt))[:, None]) * TOPS_SHADE_LIFT
+    sy = -gy / ((n - s) / TOPS_TEX * 111_320.0) * TOPS_SHADE_LIFT
+    az, alt = map(math.radians, TOPS_LIGHT)
+    lx, ly, lz = math.cos(alt) * math.sin(az), math.cos(alt) * math.cos(az), math.sin(alt)
+    lam = (-sx * lx - sy * ly + lz) / np.sqrt(sx * sx + sy * sy + 1)
+    sh = (np.clip(lam, 0, None) / lz)[..., None]                               # 1 = flat
+    rgb = np.where(sh < 1, rgb * (0.55 + 0.45 * sh), rgb + (255 - rgb) * np.minimum((sh - 1) * 0.45, 0.3))  # shadow darkens, light whitens
+    # alpha 255 over the measured tops (radar3d.ts draws them solid); under 250 on the eased edge, which it draws as glass, fading
+    # to nothing at the foot (the edge is not measured: it shows where the tops end, then gets out of the way of the flat radar)
+    ease = sk * sk * (3 - 2 * sk)
+    alpha = np.where(sk >= 0.999, 255.0, np.minimum(235 * ease ** 1.5, 249))
+    cimg = Image.fromarray(np.dstack([rgb, alpha]).round().clip(0, 255).astype(np.uint8), "RGBA")
+
+    lines = []
+    for ft in range(TOPS_LINE_FROM_FT, 70_001, TOPS_LINE_FT):
+        m = ft * 0.3048
+        if hm.max() < m: break
+        sg = rings(hm, m)
+        lat_s = n - sg[..., 0] / (TOPS_N - 1) * (n - s); lon_s = w + sg[..., 1] / (TOPS_N - 1) * (e - w)
+        r = np.round((lat_n - lat_s.mean(1)) / res).astype(int); c = np.round((lon_s.mean(1) - lon_w) / res).astype(int)
+        ok = (r >= 0) & (r < R) & (c >= 0) & (c < C)
+        ok[ok] = inside[r[ok], c[ok]]                                          # on the measured tops, not the skirt
+        if ok.any(): lines.append((ft, np.stack([lon_s[ok], lat_s[ok]], -1)))
+    return himg, cimg, lines
 
 
 def soften_cube(cube: np.ndarray) -> np.ndarray:
@@ -318,14 +424,14 @@ def rings(v: np.ndarray, level: float) -> np.ndarray:
     return np.concatenate(segs).astype(np.float32) if segs else np.zeros((0, 2, 2), np.float32)
 
 
-def cube_products(cube: np.ndarray, lat_n: float, lon_w: float, tag: str) -> dict:
-    """The shells, rings and cube picture from the cube (levels LEVELS_KM × rows × columns; first row/column centres at lat_n,
-    lon_w; CUBE_K × 0.01 degrees apart). Writes {tag}.shell{dBZ}.bin.gz, {tag}.rings.bin.gz and {tag}.cube.png;
-    returns their index entry.
+def cube_products(cube: np.ndarray, lat_n: float, lon_w: float, tag: str, comp: np.ndarray | None = None, meta_c: dict | None = None) -> dict:
+    """The shells, rings, cube picture and (given the composite at the same stamp) storm tops from the cube (levels LEVELS_KM ×
+    rows × columns; first row/column centres at lat_n, lon_w; CUBE_K × 0.01 degrees apart). Writes {tag}.shell{dBZ}.bin.gz,
+    {tag}.rings.bin.gz, {tag}.cube.png and {tag}.tops.{h,c}.png + {tag}.tops.lines.bin.gz; returns their index entry.
 
     Positions are quantised to 16 bits over `box` (west, south, east, north, metres from, metres to); a shell file (gzipped) is
     its vertices (uint16 lon, lat, altitude), its normals (int8 × 127: east, north, up; padded so the triangles start on 4 bytes)
-    and its triangles (uint32); the rings file (gzipped) is segments (uint16 lon, lat, lon, lat), grouped by level, then threshold."""
+    and its triangles (uint32); the rings and tops-lines files (gzipped) are segments (uint16 lon, lat, lon, lat), grouped."""
     res = CUBE_K * 0.01
     L, R, C = cube.shape
     filled = fill_down(cube)
@@ -362,8 +468,22 @@ def cube_products(cube: np.ndarray, lat_n: float, lon_w: float, tag: str) -> dic
     (OUT / f"{tag}.rings.bin.gz").write_bytes(gzip.compress(np.concatenate(chunks).astype("<u2").tobytes() if chunks else b"", 6, mtime=0))
     g = np.clip(np.round(np.where(filled > 0, filled, 0) * CUBE_ATLAS_SCALE), 0, 255).astype(np.uint8)
     Image.fromarray(g.reshape(L * R, C), "L").save(OUT / f"{tag}.cube.png", optimize=True)
+    top = top_field(filled)
+    tops = None
+    if comp is not None and meta_c is not None:
+        himg, cimg, lines = storm_tops(top, lat_n, lon_w, comp, meta_c)
+        himg.save(OUT / f"{tag}.tops.h.png", optimize=True); cimg.save(OUT / f"{tag}.tops.c.png", optimize=True)
+        tg, tc, start = [], [], 0
+        for ft, sg in lines:
+            tc.append(np.stack([q(sg[:, 0, 0], box[0], box[2]), q(sg[:, 0, 1], box[1], box[3]), q(sg[:, 1, 0], box[0], box[2]), q(sg[:, 1, 1], box[1], box[3])], -1))
+            tg.append({"ft": ft, "m": round(ft * 0.3048, 1), "start": start, "count": int(len(sg))}); start += len(sg)
+        (OUT / f"{tag}.tops.lines.bin.gz").write_bytes(gzip.compress(np.concatenate(tc).astype("<u2").tobytes() if tc else b"", 6, mtime=0))
+        tops = {"height": f"{tag}.tops.h.png", "color": f"{tag}.tops.c.png", "encoding": f"metres = (R*256 + G) * 10 - {TOPS_UNDER_M}", "size": TOPS_N,
+                "texture_size": TOPS_TEX, "light": f"baked into color: from {TOPS_LIGHT[0]:.0f}°, {TOPS_LIGHT[1]:.0f}° up, heights ×{TOPS_SHADE_LIFT}",
+                "lines": {"file": f"{tag}.tops.lines.bin.gz", "groups": tg}}
     return {
-        "tallest": tallest(filled, lat_n, lon_w), "tallest_columns": "[lon, lat, top m]: the height the rain falls below 18 dBZ",
+        **({"tops": tops} if tops else {}),
+        "tallest": tallest(top, lat_n, lon_w), "tallest_columns": "[lon, lat, top m]: where the rain, unbroken from near the ground, falls below 18 dBZ",
         "box": [round(b, 5) for b in box],
         "shells": shells,
         "rings": {"file": f"{tag}.rings.bin.gz", "groups": groups},
@@ -391,17 +511,16 @@ def run_once() -> int:
         lvl, lat_n, lon_w = cube_level(dbz, meta)
         cube.append(lvl)
         del dbz
-    made = cube_products(np.stack(cube), lat_n, lon_w, tag)
-    del cube
     top, meta = read_grid(key_for("EchoTop_18_00.50", t))
     comp, meta_c = read_grid(key_for("MergedReflectivityQCComposite_00.50", t))
-    himg, cimg = tops_images(top, comp, meta_c)
-    himg.save(OUT / f"{tag}.tops.h.png", optimize=True); cimg.save(OUT / f"{tag}.tops.c.png", optimize=True)
+    made = cube_products(np.stack(cube), lat_n, lon_w, tag, comp, meta_c)
+    del cube
     cells = storm_cells(top, comp, meta_c)
     (OUT / f"{tag}.cells.json").write_text(json.dumps(cells, separators=(",", ":")))
     slice_image(comp, meta_c).save(OUT / f"{tag}.ground.png", optimize=True)
     keep = ({l["file"] for l in levels} | {s["file"] for s in made["shells"]}
-            | {made["rings"]["file"], made["cube"]["file"], f"{tag}.tops.h.png", f"{tag}.tops.c.png", f"{tag}.cells.json", f"{tag}.ground.png"})
+            | {made["rings"]["file"], made["cube"]["file"], f"{tag}.cells.json", f"{tag}.ground.png"}
+            | ({made["tops"]["height"], made["tops"]["color"], made["tops"]["lines"]["file"]} if "tops" in made else set()))
     for p in list(OUT.glob("*.png")) + list(OUT.glob("*.cells.json")) + list(OUT.glob("*.bin")) + list(OUT.glob("*.bin.gz")):
         if p.name not in keep: p.unlink()
     doc = {
@@ -409,7 +528,6 @@ def run_once() -> int:
         "source": "NOAA MRMS MergedReflectivityQC (3D mosaic, km above mean sea level), EchoTop_18, MergedReflectivityQCComposite",
         "bounds": list(fr.BBOX), "projection": "slices: rows evenly spaced in Web Mercator (as the flat radar); tops: plain latitude rows",
         "levels": levels,
-        "tops": {"height": f"{tag}.tops.h.png", "color": f"{tag}.tops.c.png", "encoding": "decimetres = R*256 + G", "size": TOPS_N},
         "cells": f"{tag}.cells.json", "cells_columns": "[lon, lat, echo_top_m, composite_dbz]",
         "ground": f"{tag}.ground.png",
         **made,

@@ -15,7 +15,10 @@
  *              as a see-through contour model
  *   cloud    — one point for each 3 km × 3 km × 0.5 km cell of the mosaic holding rain, at its height, coloured by its reflectivity
  *   shafts   — rain shafts: a soft column at each 5 km storm cell from the ground to its 18 dBZ echo top
- *   tops     — the top of the rain: one smooth lit surface at the 18 dBZ echo top
+ *   tops     — storm tops: one surface at each storm's 18 dBZ echo top (as the worker reads it from the 3D mosaic: only rain that
+ *              rises unbroken from near the ground, only where a beam reaches low enough to measure it), coloured by the heaviest
+ *              rain under it in the key's colours, lit from the south-west, with a line every 10,000 ft from 20,000. Solid over the
+ *              measured tops; its edge, which is not measured, is glass fading to the ground
  *   volume   — the storm volume: the mosaic's levels stacked, light rain faded so the cores show
  *   prisms   — what the 3D view drew first (hex prisms at each cell's echo top, four flat colours); kept to compare
  *
@@ -32,17 +35,18 @@ import { useEffect, useState } from "react";
 import { BitmapLayer, ColumnLayer, LineLayer, PathLayer, PointCloudLayer, TextLayer } from "@deck.gl/layers";
 import { TerrainLayer } from "@deck.gl/geo-layers";
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
-import type { Layer } from "@deck.gl/core";
+import { LayerExtension, type Layer } from "@deck.gl/core";
 import { CACHE_BASE } from "@/lib/cache";
 import type { StormCell } from "@/lib/useStorms";
 
 export type Radar3dMode = "cores" | "curtain" | "scan" | "rings" | "cloud" | "shafts" | "tops" | "volume" | "prisms";
-export const RADAR3D_MODES: readonly Radar3dMode[] = ["cores", "curtain", "scan", "rings", "cloud", "shafts", "tops", "volume", "prisms"];
-/** the looks of 2026-10-14's second round; the switch shows them first, then a divider, then the first round */
-export const RADAR3D_NEW: ReadonlySet<Radar3dMode> = new Set<Radar3dMode>(["cores", "curtain", "scan", "rings", "cloud"]);
+export const RADAR3D_MODES: readonly Radar3dMode[] = ["tops", "cores", "curtain", "scan", "rings", "cloud", "shafts", "volume", "prisms"];
+/** the current looks (2026-10-14's second round, and the storm tops rebuilt after Reed picked the first round's "top of the rain");
+ *  the switch shows them first, then a divider, then the rest of the first round */
+export const RADAR3D_NEW: ReadonlySet<Radar3dMode> = new Set<Radar3dMode>(["tops", "cores", "curtain", "scan", "rings", "cloud"]);
 export const RADAR3D_WORD: Record<Radar3dMode, string> = {
-  cores: "Storm cores", curtain: "Curtain", scan: "Height scan", rings: "Contour rings", cloud: "Rain cloud",
-  shafts: "Rain shafts", tops: "Top of the rain", volume: "Storm volume", prisms: "Prisms (before)",
+  tops: "Storm tops", cores: "Storm cores", curtain: "Curtain", scan: "Height scan", rings: "Contour rings", cloud: "Rain cloud",
+  shafts: "Rain shafts", volume: "Storm volume", prisms: "Prisms (before)",
 };
 /** one line under the switch: what the look shows (the scan writes its height there instead, as it moves) */
 export const RADAR3D_HINT: Record<Radar3dMode, string> = {
@@ -52,7 +56,7 @@ export const RADAR3D_HINT: Record<Radar3dMode, string> = {
   rings: "The rain's outline at every kilometre of height",
   cloud: "One point for each 3 km cell of rain, at its height",
   shafts: "Each storm cell from the ground to the top of its echo",
-  tops: "One surface at the top of the rain",
+  tops: "The top of each storm the radar sees (18 dBZ), coloured by its heaviest rain · lines at 20,000, 30,000, 40,000 ft…",
   volume: "Every measured height stacked, light rain faded",
   prisms: "The first 3D look, kept to compare",
 };
@@ -66,7 +70,8 @@ export interface Radar3dData {
   validTime: number;
   bounds: [number, number, number, number];
   levels: Array<{ km: number; url: string }>;
-  tops: { height: string; color: string } | null;
+  /** the storm tops (fetch_radar3d.storm_tops): height image, lit colour picture, and the 10,000 ft lines (segments over `box`) */
+  tops: { height: string; color: string; lines: { url: string; groups: Array<{ ft: number; m: number; start: number; count: number }> } | null } | null;
   /** the same scan's 0.05 degree cells: [lon, lat, 18 dBZ echo top m, composite dBZ] */
   cells: StormCell[];
   /** the same scan's composite as the flat radar draws it (Web Mercator rows over bounds) */
@@ -113,7 +118,8 @@ export function useRadar3d(enabled: boolean, folder = "radar3d", base: string = 
         const cube = j.cube && Array.isArray(j.cube.levels_km) ? { url: `${dir}/${j.cube.file}`, levelsKm: j.cube.levels_km as number[], rows: j.cube.rows, cols: j.cube.cols,
           north: j.cube.north, west: j.cube.west, res: j.cube.res, perDb: j.cube.per_db } : null;
         const vol: Radar3dData = { validTime: t, bounds: j.bounds, levels: j.levels.map((l: { km: number; file: string }) => ({ km: l.km, url: `${dir}/${l.file}` })),
-          tops: j.tops ? { height: `${dir}/${j.tops.height}`, color: `${dir}/${j.tops.color}` } : null, cells, ground: j.ground ? `${dir}/${j.ground}` : null,
+          tops: j.tops ? { height: `${dir}/${j.tops.height}`, color: `${dir}/${j.tops.color}`,
+            lines: j.tops.lines?.file ? { url: `${dir}/${j.tops.lines.file}`, groups: j.tops.lines.groups } : null } : null, cells, ground: j.ground ? `${dir}/${j.ground}` : null,
           box: Array.isArray(j.box) && j.box.length === 6 ? (j.box as Box6) : null,
           shells: Array.isArray(j.shells) ? j.shells.map((s: { dbz: number; file: string; vertices: number; triangles: number }) => ({ dbz: s.dbz, url: `${dir}/${s.file}`, vertices: s.vertices, triangles: s.triangles })) : [],
           rings: j.rings?.file ? { url: `${dir}/${j.rings.file}`, groups: j.rings.groups } : null, cube,
@@ -143,7 +149,11 @@ export interface Radar3dCube {
   /** the highest level holding 15 dBZ or more (-1: none), and the rows and columns any level's rain spans */
   topLevel: number; span: { r0: number; r1: number; c0: number; c1: number } | null;
 }
-export interface Radar3dParts { shells: Array<{ dbz: number; mesh: Radar3dMesh }> | null; rings: Radar3dRings[] | null; cube: Radar3dCube | null }
+export interface Radar3dParts {
+  shells: Array<{ dbz: number; mesh: Radar3dMesh }> | null; rings: Radar3dRings[] | null; cube: Radar3dCube | null;
+  /** the storm tops' height lines, all of them (drawn when they arrive: the surface does not wait for them) */
+  topLines: Radar3dRings | null;
+}
 
 async function gunzipped(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url);
@@ -245,6 +255,13 @@ const loadRings = async (spec: string) => {
   return decodeRings(await gunzipped(rings.url), rings.groups, box);
 };
 const loadCubeSpec = (spec: string) => loadCube(JSON.parse(spec));
+/** the height lines sit this far over their height, so the surface under them never covers them (m, before the lift) */
+const TOP_LINE_LIFT_M = 150;
+const loadTopLines = async (spec: string) => {
+  const { lines, box } = JSON.parse(spec) as { lines: NonNullable<NonNullable<Radar3dData["tops"]>["lines"]>; box: Box6 };
+  // the rings' file layout: one set, each group at its height
+  return decodeRings(await gunzipped(lines.url), lines.groups.map((g) => ({ km: (g.m + TOP_LINE_LIFT_M) / 1000, dbz: 0, start: g.start, count: g.count })), box)[0] ?? null;
+};
 
 /** true while `mode` waits for a part it draws from */
 export function radar3dNeedsParts(mode: Radar3dMode, parts: Radar3dParts): boolean {
@@ -258,7 +275,8 @@ export function useRadar3dParts(vol: Radar3dData | null, mode: Radar3dMode): Rad
   const shells = usePart(need === "shells" && vol?.box ? JSON.stringify({ shells: vol.shells, box: vol.box }) : null, loadShells);
   const rings = usePart(need === "rings" && vol?.box && vol.rings ? JSON.stringify({ rings: vol.rings, box: vol.box }) : null, loadRings);
   const cube = usePart(need === "cube" && vol?.cube ? JSON.stringify(vol.cube) : null, loadCubeSpec);
-  return { shells, rings, cube };
+  const topLines = usePart(mode === "tops" && vol?.box && vol.tops?.lines ? JSON.stringify({ lines: vol.tops.lines, box: vol.box }) : null, loadTopLines);
+  return { shells, rings, cube, topLines };
 }
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------------
@@ -316,6 +334,20 @@ const GLOW = { ...SEE_THROUGH, blend: true, blendColorSrcFactor: "src-alpha", bl
 const SHAFT_SEGMENTS = [0.55, 0.38, 0.25, 0.15, 0.08];   // alpha per fifth of the shaft, ground → echo top
 const ONE = [0];
 const LINEAR = { minFilter: "linear", magFilter: "linear" } as const;
+/** a material that leaves a picture's colours as they are (deck's default light: white ambient at 1): `material: false` does not
+ *  turn deck 9's lighting off (luma's phong module falls back to its default material) */
+const UNLIT = { ambient: 1, diffuse: 0, shininess: 1, specularColor: [0, 0, 0] as [number, number, number] };
+
+/** Draws only a picture's solid texels (alpha 255: the storm tops' measured surface) or only the rest (its edge), so one surface
+ *  can be drawn twice: solid and writing depth, then as glass that does not (a see-through edge drawn with depth writes hides
+ *  whatever of the surface is drawn after it, behind it). */
+class AlphaSplit extends LayerExtension<{ solid: boolean }> {
+  static extensionName = "AlphaSplit";
+  getShaders(this: Layer, ext: AlphaSplit) {
+    return { inject: { "fs:DECKGL_FILTER_COLOR": ext.opts.solid ? "if (color.a < 0.99) discard;" : "if (color.a >= 0.99 || color.a < 0.004) discard;" } };
+  }
+}
+const TOPS_SOLID = [new AlphaSplit({ solid: true })], TOPS_GLASS = [new AlphaSplit({ solid: false })];
 
 /** What a map keeps between frames for these layers (MarineMap holds one in a ref). */
 export interface Radar3dCache {
@@ -380,10 +412,20 @@ function lookLayers({ mode, exag, storms, vol, parts, ramp, t, view, cache, onSc
   if (mode === "tops") {
     if (!vol.tops) return [];
     const [w, s, e, n] = vol.bounds;
-    return [new TerrainLayer({ id: "radar3d-tops", elevationData: vol.tops.height, texture: vol.tops.color, bounds: [w, s, e, n],
-      // decimetres in R*256 + G; empty ground sits 400 m under sea level so it never covers the map
-      elevationDecoder: { rScaler: 2560, gScaler: 10, bScaler: 0, offset: -400 }, meshMaxError: 60, modelMatrix: zScale(exag),
-      material: { ambient: 0.62, diffuse: 0.55, shininess: 24, specularColor: [70, 70, 70] }, opacity: 0.9, pickable: false })];
+    const surface = (id: string, extensions: AlphaSplit[], parameters: object) => new TerrainLayer({ id, elevationData: vol.tops!.height, texture: vol.tops!.color,
+      bounds: [w, s, e, n],
+      // metres = decimetres (R*256 + G) - 400: tops are stored 400 m up, so where there is none the surface sits under the map
+      elevationDecoder: { rScaler: 2560, gScaler: 10, bScaler: 0, offset: -400 }, meshMaxError: 25, modelMatrix: zScale(exag),
+      // the light is in the picture (fetch_radar3d.storm_tops: smooth, from the south-west); deck's would light each triangle flat
+      material: UNLIT, pickable: false, extensions, parameters });
+    // the measured tops solid, then the lines on them, then the edge as glass over both
+    const out: Layer[] = [surface("radar3d-tops", TOPS_SOLID, { depthCompare: "less-equal" })];
+    const tl = parts.topLines;
+    if (tl?.length) out.push(new LineLayer({ id: "radar3d-tops-lines",
+      data: { length: tl.length, attributes: { getSourcePosition: { value: tl.src, size: 3 }, getTargetPosition: { value: tl.tgt, size: 3 } } } as never,
+      getColor: [255, 255, 255, 150], getWidth: 1.2, widthUnits: "pixels", modelMatrix: zScale(exag), pickable: false, parameters: { depthCompare: "less-equal" } }));
+    out.push(surface("radar3d-tops-edge", TOPS_GLASS, SEE_THROUGH));
+    return out;
   }
   if (mode === "volume") {
     // bottom slice first, each laid flat at its altitude over the radar's own bounds

@@ -423,13 +423,13 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const [snowPick, setSnowPick] = useState<number | null>(null);
   const [mtnsOpen, setMtnsOpen] = useState(false);
   const storms = useStorms(radarOn);   // root cache, not the per-run directory: storms are an independent 2-minute product
-  // the radar's height in the 3D view (radar3d.ts): storm cores, a curtain, a height scan, contour rings, a rain cloud, or the first
-  // round's shafts, tops and volume; ?r3d= picks, remembered per viewer
+  // the radar's height in the 3D view (radar3d.ts): storm tops, storm cores, a curtain, a height scan, contour rings, a rain cloud, or
+  // the first round's shafts and volume; ?r3d= picks, remembered per viewer
   const [r3d, setR3d] = useState<Radar3dMode>(() => {
     const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("r3d") : null;
     if (q && (RADAR3D_MODES as readonly string[]).includes(q)) return q as Radar3dMode;
     try { const v = localStorage.getItem("ne-surf-r3d"); if (v && (RADAR3D_MODES as readonly string[]).includes(v)) return v as Radar3dMode; } catch { /* per-viewer convenience only */ }
-    return "cores";
+    return "tops";
   });
   const pickR3d = (m: Radar3dMode) => { setR3d(m); try { localStorage.setItem("ne-surf-r3d", m); } catch { /* per-viewer convenience only */ } };
   // Radar overlay: NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).

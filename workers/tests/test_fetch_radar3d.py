@@ -1,4 +1,5 @@
-"""The 3D radar's data (nesurf/fetch_radar3d.py): slices on the flat radar's rows, the volume's opacity rule, the echo-top images."""
+"""The 3D radar's data (nesurf/fetch_radar3d.py): slices on the flat radar's rows, the volume's opacity rule, the cube and what is
+cut from it (shells, rings, storm tops)."""
 from datetime import datetime, timezone
 
 import numpy as np
@@ -36,21 +37,6 @@ def test_volume_opacity_rises_with_reflectivity(monkeypatch):
     assert alpha[15.0] < 10 and alpha[55.0] >= 250                      # light rain a haze, the cores solid
     assert alpha[15.0] < alpha[25.0] < alpha[35.0] < alpha[45.0] <= alpha[55.0]
     assert int(np.median(flat)) > alpha[25.0]                           # the ground slice keeps the flat radar's own alpha
-
-
-def test_tops_images_encode_decimetres_and_meet_the_ground(monkeypatch):
-    monkeypatch.setattr(fr, "BBOX", (-72.0, 42.0, -68.0, 46.0))
-    monkeypatch.setattr(f3, "TOPS_N", 129)
-    meta, ni, nj = _meta(-73.0, 41.0, -67.0, 47.0)
-    top = np.full((nj, ni), -1.0, np.float32); comp = np.full((nj, ni), -99.0, np.float32)
-    top[200:400, 200:400] = 8.0; comp[200:400, 200:400] = 40.0          # one 8 km storm in the middle (rows run north → south)
-    h, c = f3.tops_images(top, comp, meta)
-    hh = np.asarray(h).astype(int); m = (hh[:, :, 0] * 256 + hh[:, :, 1]) * 10
-    assert h.size == (129, 129) and c.size == (129, 129)
-    assert abs(m.max() - 8000) <= 300                                  # metres, within the softening
-    assert m[0, 0] == 0 and m[-1, -1] == 0                             # no rain: on the ground
-    ca = np.asarray(c)[:, :, 3]
-    assert ca[64, 64] > 200 and ca[0, 0] == 0
 
 
 def test_common_stamp_is_the_newest_scan_every_level_has(monkeypatch):
@@ -169,6 +155,99 @@ def test_tallest_reads_where_the_rain_falls_below_18_dbz():
     c[:, 30, 50] = np.where(z <= 10.0, 25.0, f3.CUBE_NONE)                 # another storm far away
     c[:, 35, 5] = np.where(z <= 6.0, 30.0, f3.CUBE_NONE)                   # steady rain: under 8 km, not labelled
     c[:, 5, 40] = np.where((z >= 10.0) & (z <= 15.0), 24.0, f3.CUBE_NONE)  # an echo 10-15 km up with nothing under it: no storm top
-    t = f3.tallest(c, 45.0, -72.0)
+    t = f3.tallest(f3.top_field(c), 45.0, -72.0)
     assert [x[:2] for x in t] == [[-71.7, 44.7], [-70.5, 44.1]]
     assert t[0][2] == round(12000 + (40 - 18) / 40 * 1000, -2) and t[1][2] >= 10000
+
+
+def _column(z, spans):
+    """One column's dBZ at the levels z (km): `spans` of (from km, to km, dBZ), no echo elsewhere."""
+    v = np.full(len(z), f3.CUBE_NONE, np.float32)
+    for lo, hi, dbz in spans: v[(z >= lo) & (z <= hi)] = dbz
+    return v
+
+
+def test_top_field_follows_the_rain_up_from_near_the_ground():
+    z = np.array([float(k) for k in f3.LEVELS_KM])
+    c = np.full((len(z), 1, 6), f3.CUBE_NONE, np.float32)
+    c[:, 0, 0] = _column(z, [(0.5, 7.0, 30.0)])                             # rain to 7 km, none at 7.5
+    c[:, 0, 1] = _column(z, [(0.5, 4.0, 30.0), (9.0, 14.0, 30.0)])         # an anvil apart from it, higher up: not its top
+    c[:, 0, 2] = _column(z, [(6.0, 12.0, 40.0)])                           # an echo aloft with nothing under it
+    c[:, 0, 3] = _column(z, [(0.5, 0.5, 25.0), (2.0, 8.0, 35.0)])          # dry air under the cloud: the rain starts again low down
+    c[:, 0, 4] = _column(z, [(0.5, 19.0, 45.0)])                           # to the top level
+    c[:, 0, 5] = _column(z, [(0.5, 9.0, 10.0)])                            # light rain under 18 dBZ: no top
+    t = f3.top_field(c)[0]
+    across = lambda dbz: (dbz - 18) / (dbz - f3.CUBE_NONE) * 500           # linear from the last level with rain to the next (no echo)
+    assert abs(t[0] - (7000 + across(30))) < 1
+    assert abs(t[1] - (4000 + across(30))) < 1
+    assert t[2] == 0 and t[5] == 0
+    assert abs(t[3] - (8000 + across(35))) < 1
+    assert t[4] == 19000
+
+
+def _tops(monkeypatch, top, lat_n=44.5, lon_w=-71.5):
+    """storm_tops over a small map with the composite at 40 dBZ wherever the top field has a top."""
+    monkeypatch.setattr(fr, "BBOX", (-72.0, 43.0, -69.0, 45.0))
+    monkeypatch.setattr(f3, "TOPS_N", 257); monkeypatch.setattr(f3, "TOPS_TEX", 257)
+    meta, ni, nj = _meta(-73.0, 42.0, -68.0, 46.0)
+    comp = np.full((nj, ni), -99.0, np.float32)
+    rr, cc = np.nonzero(top > 0)
+    for r, c in zip(rr, cc):                                                # the composite under each top cell (3 × 3 of 0.01 degree)
+        j = int(round((46.0 - (lat_n - r * 0.03)) / 0.01)); i = int(round((lon_w + c * 0.03 + 73.0) / 0.01))
+        comp[j - 1:j + 2, i - 1:i + 2] = 40.0
+    return f3.storm_tops(top, lat_n, lon_w, comp, meta)
+
+
+def test_storm_tops_keep_the_measured_top_and_ease_to_the_ground(monkeypatch):
+    top = np.zeros((40, 60), np.float32)
+    top[15:25, 20:40] = 6000.0; top[19:21, 29:31] = 12000.0               # steady rain at 6 km round a 12 km core
+    h, c, _ = _tops(monkeypatch, top)
+    lat_px = lambda lat: int(round((45.0 - lat) / 2.0 * 256))
+    lon_px = lambda lon: int(round((lon + 72.0) / 3.0 * 256))
+    m = (np.asarray(h).astype(int)[:, :, 0] * 256 + np.asarray(h).astype(int)[:, :, 1]) * 10 - f3.TOPS_UNDER_M   # as radar3d.ts decodes
+    assert h.size == (257, 257) and c.size == (257, 257)
+    assert abs(m.max() - 12000) <= 0.05 * 12000                            # the core's top, not softened away
+    assert abs(m[lat_px(44.5 - 16 * 0.03), lon_px(-71.5 + 25 * 0.03)] - 6000) <= 10   # the steady rain's top, as measured
+    assert m[0, 0] == -f3.TOPS_UNDER_M and m[-1, -1] == -f3.TOPS_UNDER_M     # no rain: under the map
+    a = np.asarray(c)[:, :, 3]
+    assert a[128, 96:141].min() == 255 and a[0, 0] == 0                    # solid over the storm (x 94-142), nothing far from it
+    # the edge eases down: a few kilometres out the surface is lower than at the rain's edge and reaches the ground
+    row = lat_px(44.5 - 20 * 0.03)
+    edge, out1, out2 = (m[row, lon_px(-71.5 + 19.5 * 0.03 - d)] for d in (0.0, 0.03, 0.12))
+    assert edge > out1 > 0 > out2
+
+
+def test_storm_tops_light_from_the_south_west(monkeypatch):
+    top = np.zeros((40, 60), np.float32)
+    yy, xx = np.mgrid[:40, :60]
+    top[:] = np.clip(9000 - 600 * np.hypot(yy - 20, xx - 30), 0, None)     # a round 9 km dome
+    _, c, _ = _tops(monkeypatch, top)
+    rgb = np.asarray(c)[:, :, :3].astype(int).sum(-1)
+    lat_px = lambda lat: int(round((45.0 - lat) / 2.0 * 256)); lon_px = lambda lon: int(round((lon + 72.0) / 3.0 * 256))
+    lat0, lon0, d = 44.5 - 20 * 0.03, -71.5 + 30 * 0.03, 0.15
+    sw, ne = rgb[lat_px(lat0 - d), lon_px(lon0 - d)], rgb[lat_px(lat0 + d), lon_px(lon0 + d)]
+    assert sw > ne + 60                                                    # the slope facing the light (and the camera) is the bright one
+
+
+def test_storm_tops_lines_every_10000_feet_on_the_measured_tops(monkeypatch):
+    top = np.zeros((40, 60), np.float32)
+    yy, xx = np.mgrid[:40, :60]
+    top[:] = np.clip(9000 - 600 * np.hypot(yy - 20, xx - 30), 0, None)     # 9 km dome: crosses 6096 m, not 9144
+    _, _, lines = _tops(monkeypatch, top)
+    assert [ft for ft, _ in lines] == [20000]                               # from 20,000 ft: the 10,000 ft line only traced the rain's edge
+    for ft, sg in lines:
+        d = np.hypot((sg[..., 1] - (44.5 - 20 * 0.03)) / 0.03, (sg[..., 0] - (-71.5 + 30 * 0.03)) / 0.03)
+        want = (9000 - ft * 0.3048) / 600                                  # the dome's radius at that height, in cells
+        assert abs(np.median(d) - want) < 0.6
+
+
+def test_soften_tops_smooths_small_differences_and_keeps_towers():
+    rng = np.random.default_rng(1)
+    top = (6000 + rng.normal(0, 400, (40, 60))).astype(np.float32)        # steady rain: tops 6 km, each cell a little different
+    top[19:21, 29:31] = 12000.0                                            # a 12 km core, 6 km wide
+    top[:, :5] = 0                                                         # no rain along the west
+    soft = f3.soften_tops(top)
+    calm = (slice(5, 15), slice(10, 50))
+    assert soft[calm].std() < top[calm].std() / 2                          # the small differences smooth out
+    assert soft[19:21, 29:31].min() > 11_900                              # the tower keeps its top
+    assert (soft[:, :5] == 0).all() and abs(soft[:, 5:8].mean() - 6000) < 200   # nothing where there is no rain; the edge does not sag

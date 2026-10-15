@@ -25,16 +25,50 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   REMOVED 2026-09-28 at Reed's request ("does not work properly"); the tilted view shows the same wave-height colour and
   swell arrows as the flat map. Layer archived at workers/.scratch/SwellSurfaceLayer.ts.bak (never tracked in git).
 - **Radar** button (opt-in): NOAA MRMS radar image every 2 minutes with a 2-hour loop (see the 2026-09-29 evening section);
-  in the 3D view the rain's height shows in one of nine looks (radar3d.ts; see the 2026-10-14 late-evening section). Hidden
-  when the newest frame is older than 30 min.
+  in the 3D view the rain's height shows in one of nine looks (radar3d.ts; default Storm tops, see the 2026-10-14 night
+  section). Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
+
+## 3D radar: Storm tops rebuilt from "Top of the rain" (2026-10-14, night) — current, the default look
+
+Reed: "I like the top of rain can we make it look even better and would a meteorologist approve?" Before/after sheet:
+`docs/options/radar3d-storm-tops.png` (July 28 overview and close-up, tonight's live rain off Nova Scotia). Local commit only.
+
+**What a meteorologist would have flagged in the old surface, and what changed** (`fetch_radar3d.top_field`,
+`soften_tops`, `storm_tops`; `radar3d.ts` "tops"):
+- Heights came straight from NOAA's EchoTop_18 grid with no check on how low a beam reached → now read from the same QC'd 3D
+  cube as the other looks (`top_field`): the 18 dBZ top found as NOAA finds it (linear between the levels around 18 dBZ), but
+  only for rain that rises unbroken from at or below 3 km (`TOP_START_KM`), only where a beam reaches within 3 km
+  (`TRUST_KM`). A low break (drier air under the cloud) does not end a column if the rain starts again below 3 km.
+- 9 km softening + a coverage taper took about a third off a small storm's top → an edge-preserving (bilateral) softening:
+  neighbours within ~1 cell whose tops agree to ~1.5 km are averaged, towers keep their height (test: a 6 km-wide 12 km core
+  keeps > 11.9 km; a plain 3 km gaussian took 3.5 km off it). Unsoftened, the 3 km tops drew a bed of spikes at 2.5×
+  (July 28: neighbouring tops differ by 230 m in half the cells, 1.1 km in a tenth, 3.1 km in a hundredth).
+- Every top was drawn 400 m low (heights stored as is, decoded with -400) → stored 400 m up (`TOPS_UNDER_M`), decoded exact.
+- Lit per triangle by deck (facets) → no mesh lighting (`UNLIT`; note `material: false` does NOT turn deck 9 lighting off,
+  luma's phong module falls back to its default material); the light is baked into a 2049² colour picture from a cubic
+  B-spline of the heights, from the south-west 45° up (a north-west light left every side facing the north-looking camera in
+  shadow).
+- Height lines every 10,000 ft from 20,000 (`TOPS_LINE_FROM_FT`; the 10,000 ft line only traced the rain's edge), over measured
+  tops only, 150 m over their height.
+- The edge outside the measured tops (eased to the ground over 5 km) is not data: drawn as glass fading to the flat radar, in
+  a second pass that does not write depth (`AlphaSplit` extension: the solid pass discards texels under alpha 255, the glass
+  pass the rest).
+- Name "Top of the rain" → "Storm tops" (above the freezing level the radar sees snow and ice, not rain); first in the switch,
+  the default. Hint: what it is, the 18 dBZ definition, colour = heaviest rain in the column, the lines.
+
+**Still true and said in the answer to Reed**: an echo top is not the cloud top (cloud tops can be thousands of feet higher);
+the colour is the column's maximum (composite), not the reflectivity at the top; heights ×2.5 (the 3D view's lift) are not
+labelled on screen; far from a radar the beam is wide (about 1 km at 60 km) and the top less certain.
+
+Live tonight: tallest tops 11.1 km over West Virginia, 10.2 km off Nova Scotia (33,000 ft label); lines 20k and 30k ft only.
 
 ## 3D radar, second round: storm cores, curtain, height scan, contour rings, rain cloud (2026-10-14, late evening) — current
 
 Reed (/design-critique): "review the 3d view of the radar I want other options for this". Comparison sheet:
 `docs/options/radar3d-options-2.png` (same camera; July 28 storms, tonight's live rain, and the first round). Local commit only.
 
-**New looks** (`components/map/radar3d.ts`, switch shows them first, default `cores`; `?r3d=` picks):
+**New looks** (`components/map/radar3d.ts`, switch shows them first, default `cores` until Storm tops above; `?r3d=` picks):
 - **Storm cores** — the 36 / 45 / 50 dBZ isosurfaces of the MRMS 3D mosaic, nested; 36 and 45 see-through, 50 solid; the flat
   radar dimmed to 0.75. Built in the worker by marching tetrahedra (`isosurface`, tested on a ball: closed, round, normals
   and winding out). No 20 dBZ shell: 1.1 million triangles (18 MB) on July 28.
