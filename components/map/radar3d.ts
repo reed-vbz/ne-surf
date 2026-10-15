@@ -16,9 +16,10 @@
  *   cloud    — one point for each 3 km × 3 km × 0.5 km cell of the mosaic holding rain, at its height, coloured by its reflectivity
  *   shafts   — rain shafts: a soft column at each 5 km storm cell from the ground to its 18 dBZ echo top
  *   tops     — storm tops: one surface at each storm's 18 dBZ echo top (as the worker reads it from the 3D mosaic: only rain that
- *              rises unbroken from near the ground, only where a beam reaches low enough to measure it), coloured by the heaviest
- *              rain under it in the key's colours, lit from the south-west, with a line every 10,000 ft from 20,000. Solid over the
- *              measured tops; its edge, which is not measured, is glass fading to the ground
+ *              rises unbroken from near the ground, only where a beam reaches low enough to measure it), cloud white, in the key's
+ *              colours where the rain under it is heavy (its yellow and up), lit by a west-south-west sun (the towers cast soft
+ *              shadows; the cores keep their colour in them, so they glow), with a line every 10,000 ft from 20,000. Solid over
+ *              the measured tops; its edge, which is not measured, is glass fading to the ground
  *   volume   — the storm volume: the mosaic's levels stacked, light rain faded so the cores show
  *   prisms   — what the 3D view drew first (hex prisms at each cell's echo top, four flat colours); kept to compare
  *
@@ -56,7 +57,7 @@ export const RADAR3D_HINT: Record<Radar3dMode, string> = {
   rings: "The rain's outline at every kilometre of height",
   cloud: "One point for each 3 km cell of rain, at its height",
   shafts: "Each storm cell from the ground to the top of its echo",
-  tops: "The top of each storm the radar sees (18 dBZ), coloured by its heaviest rain · lines at 20,000, 30,000, 40,000 ft…",
+  tops: "The top of each storm the radar sees (18 dBZ), coloured where the rain under it is heavy · lines at 20,000, 30,000, 40,000 ft…",
   volume: "Every measured height stacked, light rain faded",
   prisms: "The first 3D look, kept to compare",
 };
@@ -348,6 +349,10 @@ class AlphaSplit extends LayerExtension<{ solid: boolean }> {
   }
 }
 const TOPS_SOLID = [new AlphaSplit({ solid: true })], TOPS_GLASS = [new AlphaSplit({ solid: false })];
+/** metres = decimetres (R*256 + G) - 400: tops are stored 400 m up, so where there is none the surface sits under the map. One
+ *  object for good: TerrainLayer reloads its heights whenever the decoder (or bounds) is a new object, and the map rebuilds its
+ *  layers every frame (a new literal here re-fetched and re-meshed the height picture each frame) */
+const TOPS_DECODER = { rScaler: 2560, gScaler: 10, bScaler: 0, offset: -400 };
 
 /** What a map keeps between frames for these layers (MarineMap holds one in a ref). */
 export interface Radar3dCache {
@@ -407,23 +412,22 @@ function lookLayers({ mode, exag, storms, vol, parts, ramp, t, view, cache, onSc
       SHAFT_SEGMENTS.forEach((al, j) => segs.push({ p: [s.position[0], s.position[1], (top * j) / n], h: top / n, c: [r, g, b, Math.round(255 * al * k)] }));
     }
     return [new ColumnLayer<Seg>({ id: "radar3d-shafts", data: segs, getPosition: (d) => d.p, getElevation: (d) => d.h, elevationScale: 1, radius: 2700, diskResolution: 14,
-      extruded: true, getFillColor: (d) => d.c, stroked: false, material: false, pickable: false, parameters: SEE_THROUGH })];
+      extruded: true, getFillColor: (d) => d.c, stroked: false, material: UNLIT, pickable: false, parameters: SEE_THROUGH })];
   }
   if (mode === "tops") {
     if (!vol.tops) return [];
-    const [w, s, e, n] = vol.bounds;
+    // the volume's own bounds array (the same object while the scan is: see TOPS_DECODER)
     const surface = (id: string, extensions: AlphaSplit[], parameters: object) => new TerrainLayer({ id, elevationData: vol.tops!.height, texture: vol.tops!.color,
-      bounds: [w, s, e, n],
-      // metres = decimetres (R*256 + G) - 400: tops are stored 400 m up, so where there is none the surface sits under the map
-      elevationDecoder: { rScaler: 2560, gScaler: 10, bScaler: 0, offset: -400 }, meshMaxError: 25, modelMatrix: zScale(exag),
-      // the light is in the picture (fetch_radar3d.storm_tops: smooth, from the south-west); deck's would light each triangle flat
+      bounds: vol.bounds, elevationDecoder: TOPS_DECODER, meshMaxError: 25, modelMatrix: zScale(exag),
+      // the light is in the picture (fetch_radar3d.tops_light: sun, sky, shadows); deck's would light each triangle flat
       material: UNLIT, pickable: false, extensions, parameters });
     // the measured tops solid, then the lines on them, then the edge as glass over both
     const out: Layer[] = [surface("radar3d-tops", TOPS_SOLID, { depthCompare: "less-equal" })];
     const tl = parts.topLines;
     if (tl?.length) out.push(new LineLayer({ id: "radar3d-tops-lines",
       data: { length: tl.length, attributes: { getSourcePosition: { value: tl.src, size: 3 }, getTargetPosition: { value: tl.tgt, size: 3 } } } as never,
-      getColor: [255, 255, 255, 150], getWidth: 1.2, widthUnits: "pixels", modelMatrix: zScale(exag), pickable: false, parameters: { depthCompare: "less-equal" } }));
+      // slate, as a map's contours: white lines vanished on the white tops
+      getColor: [36, 58, 78, 160], getWidth: 1.2, widthUnits: "pixels", modelMatrix: zScale(exag), pickable: false, parameters: { depthCompare: "less-equal" } }));
     out.push(surface("radar3d-tops-edge", TOPS_GLASS, SEE_THROUGH));
     return out;
   }
@@ -501,7 +505,7 @@ function lookLayers({ mode, exag, storms, vol, parts, ramp, t, view, cache, onSc
   const p = cloudPoints(cube, ramp, cache);
   if (!p.length) return [];
   return [new PointCloudLayer({ id: "radar3d-cloud", data: { length: p.length, attributes: { getPosition: { value: p.positions, size: 3 }, getColor: { value: p.colors, size: 4 } } } as never,
-    pointSize: 2.2, sizeUnits: "pixels", material: false, modelMatrix: zScale(exag), pickable: false, parameters: GLOW })];
+    pointSize: 2.2, sizeUnits: "pixels", material: UNLIT, modelMatrix: zScale(exag), pickable: false, parameters: GLOW })];
 }
 
 /** the scan pictures' corners: the cube's rain span, edge to edge (its rows evenly spaced in Web Mercator, as levelPicture draws them) */

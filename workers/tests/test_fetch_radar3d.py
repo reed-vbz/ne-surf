@@ -217,7 +217,7 @@ def test_storm_tops_keep_the_measured_top_and_ease_to_the_ground(monkeypatch):
     assert edge > out1 > 0 > out2
 
 
-def test_storm_tops_light_from_the_south_west(monkeypatch):
+def test_storm_tops_light_from_the_west_south_west(monkeypatch):
     top = np.zeros((40, 60), np.float32)
     yy, xx = np.mgrid[:40, :60]
     top[:] = np.clip(9000 - 600 * np.hypot(yy - 20, xx - 30), 0, None)     # a round 9 km dome
@@ -225,8 +225,42 @@ def test_storm_tops_light_from_the_south_west(monkeypatch):
     rgb = np.asarray(c)[:, :, :3].astype(int).sum(-1)
     lat_px = lambda lat: int(round((45.0 - lat) / 2.0 * 256)); lon_px = lambda lon: int(round((lon + 72.0) / 3.0 * 256))
     lat0, lon0, d = 44.5 - 20 * 0.03, -71.5 + 30 * 0.03, 0.15
-    sw, ne = rgb[lat_px(lat0 - d), lon_px(lon0 - d)], rgb[lat_px(lat0 + d), lon_px(lon0 + d)]
-    assert sw > ne + 60                                                    # the slope facing the light (and the camera) is the bright one
+    wsw, ene = rgb[lat_px(lat0 - d / 3), lon_px(lon0 - d)], rgb[lat_px(lat0 + d / 3), lon_px(lon0 + d)]
+    assert wsw > ene + 60                                                  # the slope facing the sun is the bright one
+
+
+def _flat(n=200, m=300):
+    """metres per column (each row) and per row for a texture-like grid about 1 km a point"""
+    return np.full(n, 1000.0), 1000.0
+
+
+def test_a_flat_top_in_full_sun_keeps_the_key_colour():
+    ex = np.full((200, 300), 15000.0, np.float32)                         # a wide flat top (as drawn)
+    mx, my = _flat()
+    light, sunny = f3.tops_light(ex, mx, my)
+    assert abs(light[100, 150] - 1) < 0.01
+    rgb = np.full((1, 1, 3), [19.0, 151.0, 42.0])                         # a green of the key
+    out = f3.shade_tops(rgb, np.array([[22.0]]), light[100:101, 150:151], sunny[100:101, 150:151])
+    assert np.abs(out - rgb).max() < 2
+
+
+def test_a_tower_casts_its_shadow_away_from_the_sun():
+    ex = np.full((200, 300), 15000.0, np.float32)                         # a flat top (as drawn) …
+    ex[95:105, 145:155] = 40000.0                                          # … with a tower 25 km over it
+    mx, my = _flat()
+    light, _ = f3.tops_light(ex, mx, my)
+    az = np.radians(f3.TOPS_LIGHT[0])
+    at = lambda km: (int(round(100 - km * np.cos(az))), int(round(150 + km * np.sin(az))))   # km toward the sun: rows north → south
+    away, toward = at(-14), at(14)                                         # 14 km from the tower's edge, away from the sun and toward it
+    assert light[away] < 0.75 and light[toward] > 0.97
+
+
+def test_a_core_keeps_its_colour_in_shadow():
+    rgb = np.full((1, 2, 3), [193.0, 34.0, 1.0])                          # the key's red (51 dBZ)
+    light, sunny = np.array([[0.5, 0.5]], np.float32), np.array([[0.0, 0.0]], np.float32)   # in a shadow
+    out = f3.shade_tops(rgb, np.array([[51.0, 30.0]]), light, sunny)
+    assert np.abs(out[0, 0] - rgb[0, 0]).max() < 1                         # the core glows: its own colour
+    assert out[0, 1].sum() < rgb[0, 1].sum() * 0.7                        # lighter rain in the same shadow is shaded
 
 
 def test_storm_tops_lines_every_10000_feet_on_the_measured_tops(monkeypatch):
@@ -251,3 +285,13 @@ def test_soften_tops_smooths_small_differences_and_keeps_towers():
     assert soft[calm].std() < top[calm].std() / 2                          # the small differences smooth out
     assert soft[19:21, 29:31].min() > 11_900                              # the tower keeps its top
     assert (soft[:, :5] == 0).all() and abs(soft[:, 5:8].mean() - 6000) < 200   # nothing where there is no rain; the edge does not sag
+
+
+def test_tops_colour_is_cloud_white_until_the_rain_is_heavy():
+    dz = np.array([[10.0, 25.0, 34.5, 40.0, 55.0]])
+    c = f3.tops_colour(dz)[0]
+    key = lambda d: fr.ramp(fr.RAIN, np.array([d]))[0][0]
+    assert np.abs(c[0] - np.array(f3.TOPS_CLOUD)).max() < 1 and np.abs(c[1] - np.array(f3.TOPS_CLOUD)).max() < 1
+    assert np.abs(c[3] - key(40.0)).max() < 1 and np.abs(c[4] - key(55.0)).max() < 1   # heavy rain: the flat radar's own colours
+    lum = lambda x: x @ np.array([0.299, 0.587, 0.114])
+    assert lum(c[2]) >= lum(key(36.5)) - 1                                 # white into the key's yellow, never through its dark greens

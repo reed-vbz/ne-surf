@@ -29,6 +29,26 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   section). Hidden when the newest frame is older than 30 min.
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## 3D radar lighting: Storm tops as sunlit cloud, shafts and cloud unlit (2026-10-14, late night) — current
+
+Reed: "fix the lighting. I want this to visually pleasing and fun to look at". Sheet: `docs/options/radar3d-lighting.png`
+(before / new light in the key's colours / new light as cloud tops, July 28 close and wide; live; shafts and cloud). Local only.
+
+- **Storm tops** (`fetch_radar3d.tops_light`, `sun_visibility`, `tops_colour`, `shade_tops`): a sun from the west-south-west
+  38° up (a side light for the north-looking camera, `TOPS_LIGHT`), a sky fill (`TOPS_SKY_SUN` 0.85 / 0.55: shade ~0.7 of the
+  key), soft cast shadows ray-marched over the drawn heights on every other texel (`TOPS_SHADOW_SOFT_M`), ambient occlusion at
+  4 and 15 km (`TOPS_AO`), warm sun / cool shade (`TOPS_TINT`, small: twice it turned sunlit light greens toward the key's
+  yellow-green). Heavy rain glows: from 38 to 46 dBZ the shade fades off, so a core keeps the key's colour in a shadow.
+- **Cloud tops** (`tops_colour`): the surface is cloud white (`TOPS_CLOUD`) and takes the key's colours where the composite is
+  heavy, from its yellow (36.5 dBZ) up (`TOPS_HEAVY_DBZ`, never through the greens: white over dark green made grey). In the
+  key's colours the 30-35 dBZ dark greens shaded to a muddy olive whatever the light (a brighter sky only lifted the darkest
+  tenth from 52 to 56 of 255). Hint: "coloured where the rain under it is heavy". Lines now slate (white vanished on white).
+- **Rain shafts and Rain cloud** now `material: UNLIT`: `material: false` left them lit by luma's default material (darker,
+  duller than the key) — the same trap as the tops.
+- **Performance bug, since the first round**: the tops' TerrainLayer got a new `elevationDecoder` literal and `bounds` array every
+  frame, and TerrainLayer reloads on either by reference → the height picture was re-fetched and re-meshed every frame (hundreds
+  of requests). Now `TOPS_DECODER` (module constant) and `vol.bounds` (stable per scan): 2 fetches per load, one per layer.
+
 ## 3D radar: Storm tops rebuilt from "Top of the rain" (2026-10-14, night) — current, the default look
 
 Reed: "I like the top of rain can we make it look even better and would a meteorologist approve?" Before/after sheet:
@@ -47,8 +67,8 @@ Reed: "I like the top of rain can we make it look even better and would a meteor
 - Every top was drawn 400 m low (heights stored as is, decoded with -400) → stored 400 m up (`TOPS_UNDER_M`), decoded exact.
 - Lit per triangle by deck (facets) → no mesh lighting (`UNLIT`; note `material: false` does NOT turn deck 9 lighting off,
   luma's phong module falls back to its default material); the light is baked into a 2049² colour picture from a cubic
-  B-spline of the heights, from the south-west 45° up (a north-west light left every side facing the north-looking camera in
-  shadow).
+  B-spline of the heights (from the south-west 45° up that night; a north-west light left every side facing the north-looking
+  camera in shadow; superseded by the lighting section above).
 - Height lines every 10,000 ft from 20,000 (`TOPS_LINE_FROM_FT`; the 10,000 ft line only traced the rain's edge), over measured
   tops only, 150 m over their height.
 - The edge outside the measured tops (eased to the ground over 5 km) is not data: drawn as glass fading to the flat radar, in

@@ -8,8 +8,8 @@ want cool options that are accurate"). Everything here is measured, from NOAA MR
   the same BBOX as the flat radar, at its altitude ("volume" option: the slices stacked).
 * The storm tops ("tops" option): each column's 18 dBZ echo top from the same 3D mosaic (top_field: found as NOAA finds echo
   tops, linear between the levels around the threshold, but only for rain that starts within TOP_START_KM of sea level and only
-  where a beam reaches within TRUST_KM), as a height image, a colour picture (the composite under it in the flat radar's colours,
-  lit from the north-west and baked in) and height lines every TOPS_LINE_FT feet (storm_tops).
+  where a beam reaches within TRUST_KM), as a height image, a colour picture (cloud white, the flat radar's colours where the
+  composite under it is heavy; sunlit, shadowed and baked in) and height lines every TOPS_LINE_FT feet (storm_tops).
 * EchoTop_18 and MergedReflectivityQCComposite (the column maximum) at the same stamp: the cells (cells.json) the shafts and
   prisms stand on, the storm tops' colours and the ground picture.
 
@@ -58,8 +58,23 @@ TOPS_SOFT = (1.0, 1500.0)                  # the surface's softening inside the 
                                            # third off a small storm's top. The labels keep the exact tops
 TOPS_SKIRT_KM = 5.0                        # outside the rain the surface eases to the ground over this far, fading out near it (a soft
                                            # edge instead of a cliff)
-TOPS_LIGHT = (225.0, 45.0)                 # the baked light: from the south-west, 45° up (the 3D view looks north: lit from the north-west,
-                                           # the cartographic convention, every side facing the camera was in shadow)
+TOPS_LIGHT = (250.0, 38.0)                 # the sun, baked in: from the west-south-west, 38° up — a side light for the 3D view, which looks
+                                           # north, so the towers' shadows fall across the view (lit from the north-west, the cartographic
+                                           # convention, every side facing the camera was in shadow; from the south-west, the light came
+                                           # from behind the camera and the shadows fell out of sight)
+TOPS_CLOUD = (236.0, 240.0, 244.0)         # the tops' own colour where the rain under them is lighter than heavy: cloud white, which takes
+                                           # the light (in the key's colours the dark greens of 30-35 dBZ shaded to a muddy olive)
+TOPS_HEAVY_DBZ = (33.0, 36.5)              # from cloud white into the key's colours between these: its yellow (36.4 dBZ) and on up, never
+                                           # through its greens (white over dark green made grey)
+TOPS_SKY_SUN = (0.85, 0.55)                # the sky's share of the light and the sun's (scaled so a flat top in full sun is the key's colour):
+                                           # a bright sky, so a shadow is ~0.7 of the key, not a muddy olive (at 0.6 / 0.7 it was ~0.5)
+TOPS_SHADOW_SOFT_M = 2500.0                # a cast shadow deepens over this much height (metres as drawn) under the sun's line: soft edges
+TOPS_AO = 0.6                              # how much less sky reaches a spot below its surroundings (ambient occlusion: the gaps between
+                                           # towers darker than the open tops)
+TOPS_TINT = (0.07, 0.02, -0.10)            # warm where the sun lights a top, cool where only the sky does (red, green, blue per unit of sun
+                                           # share; twice this turned sunlit light greens toward the key's yellow-green, 36 dBZ)
+TOPS_GLOW_DBZ = (38.0, 46.0)               # rain this heavy glows: the shade fades off it between these (the key's yellow to orange), so a
+                                           # core keeps its colour in a shadow and never draws darker than the key
 TOPS_SHADE_LIFT = 2.5                      # the shading's vertical exaggeration: the 3D view's lift with the radar on (radar3d.ts)
 TOPS_LINE_FT = 10_000                      # height lines every this many feet (echo tops are read in thousands of feet), from TOPS_LINE_FROM_FT:
 TOPS_LINE_FROM_FT = 20_000                 # nearly all rain tops out over 10,000 ft, so that line only traced the rain's edge
@@ -238,13 +253,93 @@ def soften_tops(top: np.ndarray) -> np.ndarray:
     return np.where(inside, num / np.maximum(den, 1e-12), 0.0).astype(np.float32)
 
 
+def sun_visibility(ex: np.ndarray, mx: np.ndarray, my: float) -> np.ndarray:
+    """How much of the sun (TOPS_LIGHT) each point of a height field sees, 0-1: the line toward the sun marched over the heights
+    `ex` (metres as drawn; rows north → south, `mx` metres per column for each row, `my` per row), a point in shadow by as much as
+    the heights stand over that line, fading in over TOPS_SHADOW_SOFT_M. Worked on every other point (shadows are soft)."""
+    from scipy.ndimage import map_coordinates
+    az, alt = map(math.radians, TOPS_LIGHT)
+    k = 2
+    e2, mx2, my2 = ex[::k, ::k].astype(np.float32), mx[::k] * k, my * k
+    out = np.ones(e2.shape, np.float32)
+    rr, cc = np.nonzero(e2 > 0)
+    if len(rr):
+        step = float(min(mx2.min(), my2))
+        n = int(math.ceil(float(e2.max()) / math.tan(alt) / step)) + 1
+        # only where a shadow can fall: the heights' box, widened by the longest shadow
+        pr, pc = int(math.ceil(n * step / my2)) + 1, int(math.ceil(n * step / mx2.min())) + 1
+        r0, r1 = max(rr.min() - pr, 0), min(rr.max() + pr + 1, e2.shape[0]); c0, c1 = max(cc.min() - pc, 0), min(cc.max() + pc + 1, e2.shape[1])
+        sub = e2[r0:r1, c0:c1]
+        ux, uy = math.sin(az), math.cos(az)                                   # toward the sun: east, north
+        gr = np.arange(r0, r1, dtype=np.float64)[:, None] * np.ones((1, c1 - c0))
+        gc = np.arange(c0, c1, dtype=np.float64)[None, :] * np.ones((r1 - r0, 1))
+        worst = np.full(sub.shape, -np.inf, np.float32)
+        for i in range(1, n + 1):
+            h = map_coordinates(e2, [gr - i * step * uy / my2, gc + i * step * ux / mx2[r0:r1, None]], order=1, mode="constant", cval=0.0)
+            np.maximum(worst, h - sub - i * step * math.tan(alt), out=worst)
+        out[r0:r1, c0:c1] = np.clip(1 - worst / TOPS_SHADOW_SOFT_M, 0, 1)
+    full = np.repeat(np.repeat(out, k, 0), k, 1)[: ex.shape[0], : ex.shape[1]]
+    return gaussian_filter(full, 1.0)
+
+
+def tops_light(ex: np.ndarray, mx: np.ndarray, my: float) -> tuple[np.ndarray, np.ndarray]:
+    """The storm tops' light from their heights as drawn (`ex`, metres; rows north → south; `mx` metres per column for each row,
+    `my` per row): 1 where a flat top stands in full sun (the key's own colour), and the sun's share of it (for the tint). The
+    sun (TOPS_LIGHT) lights what faces it and casts soft shadows (sun_visibility); the sky lights what faces up, less of it into
+    the gaps between towers (TOPS_AO, from how far a point lies under its surroundings at two scales)."""
+    gy, gx = np.gradient(ex)                                                   # per point; rows run north → south
+    sx, sy = gx / mx[:, None], -gy / my
+    nz = 1 / np.sqrt(sx * sx + sy * sy + 1)
+    az, alt = map(math.radians, TOPS_LIGHT)
+    lx, ly, lz = math.cos(alt) * math.sin(az), math.cos(alt) * math.cos(az), math.sin(alt)
+    facing = np.clip((-sx * lx - sy * ly + lz) * nz, 0, None)
+    mxm = float(np.median(mx))
+    occ = np.zeros(ex.shape, np.float32)
+    for sig_m in (4000.0, 15000.0):
+        occ += 0.5 * np.clip((gaussian_filter(ex, (sig_m / my, sig_m / mxm)) - ex) / (2 * sig_m), 0, 1)
+    ksky, ksun = TOPS_SKY_SUN
+    sky = ksky * (0.5 + 0.5 * nz) * (1 - TOPS_AO * occ)
+    sun = ksun * facing * sun_visibility(ex, mx, my)
+    return ((sky + sun) / (ksky + ksun * lz)).astype(np.float32), (sun / np.maximum(sky + sun, 1e-6)).astype(np.float32)
+
+
+def tops_colour(dz: np.ndarray) -> np.ndarray:
+    """The storm tops' colour before the light, for the composite under them (dBZ): cloud white (TOPS_CLOUD) where the rain is
+    lighter than heavy, the flat radar's own colours from its yellow up (TOPS_HEAVY_DBZ)."""
+    lo, hi = TOPS_HEAVY_DBZ
+    w = np.clip((dz - lo) / (hi - lo), 0, 1)[..., None]
+    w = w * w * (3 - 2 * w)
+    heavy, _ = fr.ramp(fr.RAIN, np.maximum(dz, hi))
+    return np.array(TOPS_CLOUD) * (1 - w) + heavy * w
+
+
+def shade_tops(rgb: np.ndarray, dz: np.ndarray, light: np.ndarray, sunny: np.ndarray) -> np.ndarray:
+    """The key's colours (`rgb`, for the composite `dz`) under the light (tops_light): darker, a little greyer and cooler in
+    shade, whiter and warmer where the sun strikes a slope square on; a flat top in full sun keeps the key's colour exactly, and
+    rain from TOPS_GLOW_DBZ up keeps it in shade too (it glows)."""
+    ksky, ksun = TOPS_SKY_SUN
+    lz = math.sin(math.radians(TOPS_LIGHT[1]))
+    f0 = ksun * lz / (ksky + ksun * lz)                                       # the sun's share on a flat top in full sun: no tint
+    L, f = light[..., None], sunny[..., None]
+    grey = (rgb @ np.array([0.299, 0.587, 0.114]))[..., None]
+    base = rgb + (grey - rgb) * 0.25 * np.clip(1 - L, 0, 1)
+    lit = np.where(L <= 1, base * L, base + (255 - base) * np.minimum((L - 1) * 0.6, 0.3)) * (1 + (f - f0) * np.array(TOPS_TINT))
+    lo, hi = TOPS_GLOW_DBZ
+    g = np.clip((dz - lo) / (hi - lo), 0, 1)[..., None]
+    g = g * g * (3 - 2 * g)
+    lum = np.array([0.299, 0.587, 0.114])
+    glow = np.where((lit @ lum > rgb @ lum)[..., None], lit, rgb)            # a core: its own colour, or brighter where the sun strikes it
+    return np.clip(lit * (1 - g) + glow * g, 0, 255)
+
+
 def storm_tops(top: np.ndarray, lat_n: float, lon_w: float, comp: np.ndarray, meta_c: dict) -> tuple[Image.Image, Image.Image, list]:
     """The storm-tops surface (radar3d.ts "tops") from the top field (top_field, on the cube's grid; first row/column centres at
     lat_n, lon_w). Returns its height image (TOPS_N square over fr.BBOX, pixel centres on the bounds' edges as the mesh's
     vertices; decimetres over -TOPS_UNDER_M in R*256+G, 0 where there is no top), its colour picture (TOPS_TEX square, pixel
-    centres half a pixel in, as a texture is sampled: the composite under it in the flat radar's colours, lit from TOPS_LIGHT and
-    baked in, so the mesh needs no lighting and shows no facets; alpha 255 over the measured tops, under 250 on the edge) and its
-    height lines (every TOPS_LINE_FT feet from TOPS_LINE_FROM_FT, over the rain only: [(feet, n×2×2 [lon, lat] segments)]).
+    centres half a pixel in, as a texture is sampled: cloud white, or the flat radar's colours where the composite under it is
+    heavy (tops_colour), with the light baked in by tops_light and shade_tops, so the mesh needs no lighting and shows no
+    facets; alpha 255 over the measured tops, under 250 on the edge) and its height lines (every TOPS_LINE_FT feet from TOPS_LINE_FROM_FT, over the rain only: [(feet, n×2×2
+    [lon, lat] segments)]).
 
     Inside the rain the heights are the measured tops softened as TOPS_SOFT says (over the rain only, so its edge keeps its
     height; a tower keeps its top). Outside it the surface eases from the nearest top to the ground over TOPS_SKIRT_KM, fading out
@@ -285,21 +380,12 @@ def storm_tops(top: np.ndarray, lat_n: float, lon_w: float, comp: np.ndarray, me
     rows = np.clip((lat0 - lt) / dj, 0, meta_c["Nj"] - 1.001); cols = np.clip((ln - lon0) / di, 0, meta_c["Ni"] - 1.001)
     dz = fr.bilinear(np.where(comp < -30, -10.0, comp).astype(np.float32), rows, cols)
     dz = np.where(in_grid(meta_c, lt, ln), dz, -10.0)
-    z0 = np.zeros(dz.shape, np.float32)
-    rgb, a = fr.colorize(dz, z0, z0, z0)
-    # where the 1 km composite is near empty (inside a 3 km cell that qualifies, or out on the skirt), the key's colour just over 18 dBZ
-    edge = fr.ramp(fr.RAIN, np.array([TOP_DBZ + 2.0]))[0][0]
-    rgb = np.where((a > 40)[..., None], rgb, edge)
-    # the light, baked: a NW sun on the surface as drawn (TOPS_SHADE_LIFT taller); flat tops keep the key's own colour
+    rgb = tops_colour(dz)
+    # the light, baked (tops_light) on the surface as drawn (TOPS_SHADE_LIFT taller), from its heights softened a little more
     hs = gaussian_filter(at(H, lt, ln, 3), 1.0)
-    gy, gx = np.gradient(hs)                                                   # per pixel; rows run north → south
-    sx = gx / ((e - w) / TOPS_TEX * 111_320.0 * np.cos(np.radians(lt))[:, None]) * TOPS_SHADE_LIFT
-    sy = -gy / ((n - s) / TOPS_TEX * 111_320.0) * TOPS_SHADE_LIFT
-    az, alt = map(math.radians, TOPS_LIGHT)
-    lx, ly, lz = math.cos(alt) * math.sin(az), math.cos(alt) * math.cos(az), math.sin(alt)
-    lam = (-sx * lx - sy * ly + lz) / np.sqrt(sx * sx + sy * sy + 1)
-    sh = (np.clip(lam, 0, None) / lz)[..., None]                               # 1 = flat
-    rgb = np.where(sh < 1, rgb * (0.55 + 0.45 * sh), rgb + (255 - rgb) * np.minimum((sh - 1) * 0.45, 0.3))  # shadow darkens, light whitens
+    light, sunny = tops_light(hs * TOPS_SHADE_LIFT, (e - w) / TOPS_TEX * 111_320.0 * np.cos(np.radians(lt)), (n - s) / TOPS_TEX * 111_320.0)
+    light = np.where(sk >= 0.999, light, 0.55 * light + 0.45)                 # the glass edge glows a little, as light through cloud
+    rgb = shade_tops(rgb, dz, light, sunny)
     # alpha 255 over the measured tops (radar3d.ts draws them solid); under 250 on the eased edge, which it draws as glass, fading
     # to nothing at the foot (the edge is not measured: it shows where the tops end, then gets out of the way of the flat radar)
     ease = sk * sk * (3 - 2 * sk)
