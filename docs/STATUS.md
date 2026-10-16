@@ -80,8 +80,8 @@ storage · Preview link first. Design and checklist: `docs/go-live.md`; server s
   - The accounts and keys (checklist in `docs/go-live.md`).
   - A push of the branch.
   - The Vercel Preview variable and its protection exception.
-  - Restarting the local snow and radar watchers. The snow watcher still runs code that waits for COGs; the radar watcher
-    predates the 3D pass.
+  - Done 2026-10-15 22:16-22:20: the local radar and snow watchers were restarted onto this code. By then NOAA's NBM COGs
+    were back: the 2026-10-16 00Z snow run built from COGs before the restart.
 
 ## 3D radar lighting: Storm tops as sunlit cloud, shafts and cloud unlit (2026-10-14, late night) — current
 
