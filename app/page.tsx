@@ -25,7 +25,7 @@ import { M_TO_FT, timelineDays, timelineHours } from "@/lib/timeline";
 import { kmBetween, useLiveBuoys } from "@/lib/useLiveBuoys";
 import { loadWavefieldImage, loadWavefieldIndex, stepTimeScale, type Wavefield, type WavefieldIndex } from "@/lib/wavefield";
 import { TIER, TIER_WORD, tierFor, WIND_ALIGN } from "@/lib/colors";
-import { bilinearField, windVectorField } from "@/lib/overlays";
+import { bilinearField, windVectorField } from "@/lib/fields";
 import { faceLabel, forecastTime, heightLabel, heightNumber, tempLabel } from "@/lib/display";
 import { setUnit, useUnit } from "@/lib/units";
 import { toggleStar, useStars } from "@/lib/stars";
@@ -38,12 +38,14 @@ import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 import type { BeachPlace } from "@/components/map/BeachPanel";
 import { nyDayKey, type SnowSummary } from "@/lib/snowSummary";
+import { dateFmt } from "@/lib/fmt";
 
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
 const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"]; // "Tue, Sept 22" as in ui-reference
 const NY = "America/New_York";
-const parts = (iso: string) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "short", month: "numeric", day: "numeric" }).formatToParts(new Date(iso)); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return { wd: g("weekday"), mo: Number(g("month")), day: Number(g("day")) }; };
+const partsFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "short", month: "numeric", day: "numeric" });
+const parts = (iso: string) => { const p = partsFmt.formatToParts(new Date(iso)); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return { wd: g("weekday"), mo: Number(g("month")), day: Number(g("day")) }; };
 const spotTitle = (n: string) => n.split(" (")[0].replace(/ Beach$/i, "");   // "Plaice Cove (NH)" -> "Plaice Cove"
 const shortName = (n: string) => spotTitle(n).toUpperCase();
 /** Layer 4 spot set: Reed's consolidated regional dataset (2026-09-22), by id in data/spots.json */
@@ -184,7 +186,9 @@ function PageInner() {
   const hoverIso = activeTime !== null ? hours.find((h) => h.t === activeTime)?.iso ?? new Date(activeTime).toISOString() : null;
   const mapTime = hoverIso ?? daily[0]?.rep?.valid_time ?? null;
   const gridKey = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|${mapTime}`;
-  const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|${mapTime}`;
+  // the field's step for this hour (3-hourly): its images load per step, not per hour, so a scrub through a step reads them once
+  const wfStep = wfIndex && mapTime && wfIndex.cycle === data.ww3?.index.cycle ? atTime(wfIndex.steps, mapTime, 90) : null;
+  const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|${wfStep?.file ?? ""}`;
   // While the next hour loads, keep drawing the last loaded one from the SAME run (its own valid time labels it), so
   // scrubbing the hourly graph never blanks the map; a different run or grid shows nothing until its step arrives.
   const runPrefix = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|`, fieldPrefix = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|`;
@@ -200,8 +204,8 @@ function PageInner() {
   }, [data.base, data.ww3, data.hrrr, mapTime, hoverIso, gridKey]);
   // Layer 1 wave field (backend eikonal / PINN texture) for the map's active time
   useEffect(() => {
-    if (!wfIndex || !mapTime || wfIndex.cycle !== data.ww3?.index.cycle) return; let live = true;
-    const st = atTime(wfIndex.steps, mapTime, 90); if (!st) return;
+    if (!wfIndex || !wfStep) return; let live = true;
+    const st = wfStep;
     Promise.all([
       loadWavefieldImage(st.file, data.base, wfIndex.cycle, wfIndex.source_hash),
       wfIndex.encoding.geometry ? loadWavefieldImage(wfIndex.encoding.geometry.file, data.base, wfIndex.cycle, wfIndex.source_hash) : Promise.resolve(null),
@@ -214,7 +218,7 @@ function PageInner() {
       setWavefieldFor(fieldKey);
     });
     return () => { live = false; };
-  }, [wfIndex, mapTime, data.base, data.ww3?.index.cycle, fieldKey, refMode]);
+  }, [wfIndex, wfStep, data.base, fieldKey, refMode]);
   // These bitmaps belong to this page, not the compressed-blob request cache.
   useEffect(() => () => { wavefieldData?.image.close(); wavefieldData?.geometry?.close(); }, [wavefieldData]);
   const stepLoading = !!mapTime && loadedFor !== gridKey;
@@ -254,7 +258,7 @@ function PageInner() {
   // a break's camera mark: the sheet on that camera, the map left where it is
   const openPlace = (id: string, camId: string | null) => { if (!REGION_SPOTS.some((x) => x.id === id)) return; setSelected(id); setPlaceStage("panel"); setPlaceCam(camId); setDrawerPref(false); };
 
-  const hourWord = (t: number) => { const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", hour12: false }).format(new Date(t))) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
+  const hourWord = (t: number) => { const h = Number(dateFmt({ timeZone: NY, hour: "numeric", hour12: false }).format(new Date(t))) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
   const radarPoint = focus && mapTime ? atTime(focus.points, mapTime, 1) : null;
   const nearestBuoy = useMemo(() => { if (!focus || !data.ww3) return null; const cands = (data.ww3.spots.buoys ?? []).filter((b) => focus.spot.buoys.includes(b.id));
     const b = (cands.length ? cands : data.ww3.spots.buoys ?? []).map((b) => ({ b, d: Math.hypot(b.position.lat - focus.spot.location.lat, (b.position.lon - focus.spot.location.lon) * 0.73) })).sort((a, c) => a.d - c.d)[0]?.b;
@@ -345,7 +349,7 @@ function PageInner() {
     if (tAt != null && tide.series.length) {
       const near = tide.series.reduce((b, s) => (Math.abs(s.t - tAt) < Math.abs(b.t - tAt) ? s : b));
       const next = tide.hilo.find((x) => x.t > tAt);
-      out.push({ k: "Tide", v: `${heightLabel(near.v * M_TO_FT, unit)}${next ? ` · ${next.type === "H" ? "high" : "low"} at ${new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" }).format(new Date(next.t))}` : ""}`, c: "#9fcbe0" });
+      out.push({ k: "Tide", v: `${heightLabel(near.v * M_TO_FT, unit)}${next ? ` · ${next.type === "H" ? "high" : "low"} at ${dateFmt({ timeZone: NY, hour: "numeric", minute: "2-digit" }).format(new Date(next.t))}` : ""}`, c: "#9fcbe0" });
     }
     return out;
   }, [focus, water, curHour, activeTime, mapTime, tide, unit]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -368,7 +372,7 @@ function PageInner() {
       const near = tide.series[i], after = tide.series[i + 1] ?? null;
       const dir = after ? (after.v > near.v ? "rising" : after.v < near.v ? "falling" : "slack") : "";
       const next = tide.hilo.find((x) => x.t > tAt);
-      tideLine = { line: `${heightLabel(near.v * M_TO_FT, unit)}${dir ? ` · ${dir}` : ""}`, next: next ? `${next.type === "H" ? "high" : "low"} at ${new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" }).format(new Date(next.t))}` : null };
+      tideLine = { line: `${heightLabel(near.v * M_TO_FT, unit)}${dir ? ` · ${dir}` : ""}`, next: next ? `${next.type === "H" ? "high" : "low"} at ${dateFmt({ timeZone: NY, hour: "numeric", minute: "2-digit" }).format(new Date(next.t))}` : null };
     }
     const best = focus.best, bw = best?.cond.wind ? assessWind(s, best.cond.wind) : null;
     const buoyId = s.buoys.find((id) => buoys.some((b) => b.id === id)) ?? null;

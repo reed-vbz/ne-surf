@@ -22,6 +22,7 @@ import {
   type SnowDecodeRequest, type SnowDecodeResponse, type SnowFrame, type SnowImageKind, type SnowImageSpec, type SnowIndex,
   type SnowPoints, type SnowTex, type SnowView,
 } from "./snow";
+import { timeoutSignal } from "./abort";
 
 /** What `useSnowField` returns (C12). */
 export interface SnowFieldResult { index: SnowIndex | null; frame: SnowFrame | null; points: SnowPoints | null; error: string | null }
@@ -175,7 +176,7 @@ export class SnowFieldClient {
   }
 
   private async json(url: string, noCache: boolean): Promise<unknown> {
-    const signal = AbortSignal.any([this.ac.signal, AbortSignal.timeout(JSON_TIMEOUT_MS)]);
+    const signal = timeoutSignal(JSON_TIMEOUT_MS, this.ac.signal);
     const r = await this.deps.fetch(url, { signal, cache: noCache ? "no-cache" : "default" });
     if (!r.ok) throw new SnowDataError(`Snow forecast unavailable (${r.status})`);
     return r.json();
@@ -247,7 +248,7 @@ export class SnowFieldClient {
 
   private blob(url: string): Promise<Blob> {
     return (this.deps.blobs ?? SNOW_BLOBS).get(url, async () => {
-      const r = await this.deps.fetch(url, { signal: AbortSignal.timeout(BLOB_TIMEOUT_MS) });
+      const r = await this.deps.fetch(url, { signal: timeoutSignal(BLOB_TIMEOUT_MS) });
       if (!r.ok) throw new SnowDataError(`Snow forecast image unavailable (${r.status})`);
       return r.blob();
     });

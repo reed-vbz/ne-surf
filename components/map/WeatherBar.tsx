@@ -12,13 +12,16 @@ import type { Radar } from "@/lib/useRadar";
 import type { SnowIndex, SnowView } from "@/lib/snow";
 import type { Unit } from "@/lib/units";
 import { timeline, timelineStep, timelineTicks, tToX, xToT } from "@/lib/weatherTimeline";
-import { SNOW_RAMP_BREAKS, snowChipColor, type SnowDryLine } from "./snowChips";
+import { SNOW_RAMP_BREAKS, snowChipColor } from "./snowColors";
+import type { SnowDryLine } from "./snowChips";
 import { isEmptySnowRun, snowClock, snowOriginLabel, snowRunRange } from "./snowMode";
 import { hsCss, type PaletteId } from "./swellChartLook";
 import Glyph from "@/components/ui/Glyph";
 
-const clock = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(t));
-const dayLabel = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" }).format(new Date(t));
+const clockFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+const clock = (t: number) => clockFmt.format(new Date(t));
+const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
+const dayLabel = (t: number) => dayFmt.format(new Date(t));
 const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
 /** a tap this close to the Now mark, in pixels, snaps to Now */
 const NOW_SNAP_PX = 12;
@@ -63,15 +66,22 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
   onScrub: (t: number) => void; onPlay: () => void; onView: (patch: Partial<SnowView>) => void; onMountains: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
-  // the bar's top edge as --nesurf-wx-top, so the map rail on a phone stops above it (map.css) whatever the bar's height
+  // the bar's top edge as --nesurf-wx-top, so the map rail on a phone stops above it (map.css) whatever the bar's height, and the
+  // spot list ends above it where the bar stands under the list. The bar also moves without resizing when a side panel or the list
+  // opens (map.css), so those switches measure it again once their styles apply. Only a moved edge is news: it restyles the page
   const edgeOff = useRef<(() => void) | null>(null);
   const barRef = useCallback((el: HTMLDivElement | null) => {
     edgeOff.current?.(); edgeOff.current = null;
     const root = document.documentElement;
     if (!el) { root.style.removeProperty("--nesurf-wx-top"); return; }
-    const set = () => root.style.setProperty("--nesurf-wx-top", `${Math.round(el.getBoundingClientRect().top)}px`);
-    const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener("resize", set); set();
-    edgeOff.current = () => { ro.disconnect(); window.removeEventListener("resize", set); };
+    let last = NaN, raf = 0;
+    const set = () => { raf = 0; const v = Math.round(el.getBoundingClientRect().top); if (v === last) return; last = v; root.style.setProperty("--nesurf-wx-top", `${v}px`); };
+    const soon = () => { if (!raf) raf = requestAnimationFrame(set); };
+    const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener("resize", set);
+    const mo = new MutationObserver(soon);
+    for (let a = el.parentElement; a; a = a.parentElement) if (a.matches(".nesurf-map, .nesurf-overview")) mo.observe(a, { attributes: true, attributeFilter: ["data-sheet", "data-drawer", "data-places"] });
+    set();
+    edgeOff.current = () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); window.removeEventListener("resize", set); };
   }, []);
   // a short track (a phone, or a sheet holding the right side) spaces the day ticks wider, whatever the viewport says
   const [trackW, setTrackW] = useState(0);
@@ -82,6 +92,10 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
     return () => ro.disconnect();
   }, []);
   const tight = narrow || (trackW > 0 && trackW < 430);
+  // a drag reports the pointer at the screen's rate or faster (120 Hz on a ProMotion iPhone, more from a mouse); each seek can
+  // move the whole app's clock, so a drag seeks once per frame, at the pointer's latest position
+  const dragX = useRef<number | null>(null), dragRaf = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(dragRaf.current), []);
   const n = radar?.frames.length ?? 0;
   const tl = timeline({ radar: radar && n > 1 ? { start: radar.frames[0].t, end: radar.frames[n - 1].t } : null, snow: forecast, now });
   if (!tl) {
@@ -121,7 +135,11 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
     onScrub(tl.split !== null && Math.abs(u - tl.split) * r.width <= NOW_SNAP_PX ? tl.now : xToT(tl, u));
   };
   const down = (e: PointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e.clientX); };
-  const move = (e: PointerEvent<HTMLDivElement>) => { if (e.buttons & 1) seek(e.clientX); };
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    if (!(e.buttons & 1)) return;
+    dragX.current = e.clientX;
+    if (!dragRaf.current) dragRaf.current = requestAnimationFrame(() => { dragRaf.current = 0; const x = dragX.current; dragX.current = null; if (x !== null) seek(x); });
+  };
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = timelineStep(tl, t, stepMs);
     if (e.key === "ArrowLeft") onScrub(Math.max(tl.tMin, t - step));
@@ -131,7 +149,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
     else return;
     e.preventDefault();
   };
-  const ticks = timelineTicks(tl, "America/New_York", tight ? 0.11 : 0.06);
+  const ticks = timelineTicks(tl, "America/New_York", tight ? 0.11 : 0.06, trackW);
   const sw = (on: boolean, label: string, onClick: () => void, titleText?: string) => (
     <button type="button" className="nesurf-snow-chip" aria-pressed={on} title={titleText} onClick={onClick}>{label}</button>
   );
@@ -142,7 +160,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
         {radar.legend.order.map((k) => radar.legend.ramps[k] && <span key={k}>
           <i style={{ background: `linear-gradient(90deg, ${radar.legend.ramps[k].map(([, c]) => c).join(", ")})` }} />{radar.legend.words[k] ?? k}
         </span>)}
-        {radar.legend.note && <small className="nesurf-radar-note" title={radar.legend.note}>{radar.legend.note.replace(/^Beyond radar range: /i, "Offshore: ").replace(/^NOAA /, "")}</small>}
+        {radar.legend.note && <small className="nesurf-radar-note" title={radar.legend.note}>{radar.legend.note.replace(/^Beyond radar range: (NOAA )?/i, "Offshore: ")}</small>}
       </div>
     : snowRun
     ? <div className="nesurf-snow-key" aria-label="Inches of new snow">
@@ -178,7 +196,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
           </div>
           <div className="nesurf-wx-ticks" aria-hidden="true">
             {ticks.map((k) => <span key={`${k.label}@${k.x.toFixed(3)}`} className={k.strong ? "on" : undefined}
-              style={{ left: `${k.x * 100}%`, transform: k.x < 0.02 ? "none" : k.x > 0.98 ? "translateX(-100%)" : undefined }}>{k.label}</span>)}
+              style={{ left: `${k.x * 100}%`, transform: k.align === "start" ? "none" : k.align === "end" ? "translateX(-100%)" : undefined }}>{k.label}</span>)}
           </div>
         </div>
         {key}

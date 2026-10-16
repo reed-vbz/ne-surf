@@ -1,6 +1,7 @@
 import { atTime, fresh, type BathySpot, type Calibration, type CalibrationTaper, type EcmwfSpotRecord, type HrrrSpotRecord, type TideStation, type Ww3SpotRecord } from "./cache";
 import { tideStateFromFraction } from "./quality/tideWindow";
 import type { Conditions, Spot, SwellTrain, TidePhase } from "./quality/types";
+import { byValidTime, firstAtOrAfter, firstAtOrAfterInOrder, rowTimes } from "./seriesTimes";
 
 const MS_TO_KTS = 1.943844;
 
@@ -29,21 +30,33 @@ export function windFrom(hrrr: HrrrSpotRecord | null, ww3: Ww3SpotRecord | null)
   return null;
 }
 
+/** A station's highs and lows in time order with their times, once per list (tideAt runs for every spot at every hour). */
+const hiloSorted = new WeakMap<readonly object[], { list: Array<{ t: string; v: number; type: string; ms: number }>; ms: Float64Array }>();
+function byTime<E extends { t: string; v: number; type: string }>(hilo: readonly E[]): { list: Array<E & { ms: number }>; ms: Float64Array } {
+  let o = hiloSorted.get(hilo);
+  if (!o) {
+    const list = hilo.map((e) => ({ ...e, ms: Date.parse(e.t) })).sort((a, b) => a.ms - b.ms);
+    o = { list, ms: Float64Array.from(list, (e) => e.ms) };
+    hiloSorted.set(hilo, o);
+  }
+  return o as { list: Array<E & { ms: number }>; ms: Float64Array };
+}
+
 /** Interpolate the predicted height at `iso` and classify it against the surrounding high/low pair. */
 export function tideAt(station: TideStation | null, iso: string): Conditions["tide"] {
   if (!station?.hilo?.length) return null;
   const t = Date.parse(iso);
-  const events = station.hilo.map((e) => ({ ...e, ms: Date.parse(e.t) })).sort((a, b) => a.ms - b.ms);
-  const nextIdx = events.findIndex((e) => e.ms >= t);
+  const events = byTime(station.hilo);
+  const nextIdx = firstAtOrAfter(events.ms, t);
   if (nextIdx <= 0) return null;
-  const prev = events[nextIdx - 1], next = events[nextIdx];
+  const prev = events.list[nextIdx - 1], next = events.list[nextIdx];
   // cosine interpolation between successive extremes is a good match for a tidal curve
   const f = (t - prev.ms) / (next.ms - prev.ms);
-  const rows = station.series ?? [];
-  const j = rows.findIndex((r) => Date.parse(r.t) >= t), r1 = rows[j], r0 = rows[Math.max(0, j - 1)];
-  const span = r0 && r1 ? Date.parse(r1.t) - Date.parse(r0.t) : Infinity;
-  const height_m = r0 && r1 && t >= Date.parse(r0.t) && span <= 2 * 3_600_000
-    ? span === 0 ? r1.v : r0.v + (r1.v - r0.v) * (t - Date.parse(r0.t)) / span
+  const rows = station.series ?? [], rms = rowTimes(rows, "t");
+  const j = firstAtOrAfterInOrder(rms, t), i0 = Math.max(0, j - 1), r1 = rows[j], r0 = rows[i0];
+  const span = r0 && r1 ? rms[j] - rms[i0] : Infinity;
+  const height_m = r0 && r1 && t >= rms[i0] && span <= 2 * 3_600_000
+    ? span === 0 ? r1.v : r0.v + (r1.v - r0.v) * (t - rms[i0]) / span
     : prev.v + (next.v - prev.v) * (1 - Math.cos(Math.PI * f)) / 2;
   const lo = Math.min(prev.v, next.v), hi = Math.max(prev.v, next.v);
   const range_fraction = hi > lo ? (height_m - lo) / (hi - lo) : 0.5;
@@ -98,14 +111,14 @@ export const basisServed = (basis: CalibrationTaper["basis"] | undefined, blende
 /** Interpolate the forcing, never a score. Reject gaps and extrapolation. */
 export function waveAt(series: Ww3SpotRecord[] | undefined, iso: string): Ww3SpotRecord | null {
   if (!series?.length) return null;
-  const t = Date.parse(iso), pts = [...series].sort((a, b) => Date.parse(a.valid_time) - Date.parse(b.valid_time));
-  const i = pts.findIndex((p) => Date.parse(p.valid_time) >= t);
+  const t = Date.parse(iso), { rows: pts, ms } = byValidTime(series);
+  const i = firstAtOrAfter(ms, t);
   if (i < 0) return null;
-  const b = pts[i]; if (Date.parse(b.valid_time) === t) return b;
+  const b = pts[i]; if (ms[i] === t) return b;
   if (!i) return null;
-  const a = pts[i - 1], dt = Date.parse(b.valid_time) - Date.parse(a.valid_time);
+  const a = pts[i - 1], dt = ms[i] - ms[i - 1];
   if (dt > 3 * 3_600_000 || dt <= 0) return null;
-  const f = (t - Date.parse(a.valid_time)) / dt;
+  const f = (t - ms[i - 1]) / dt;
   const out: Ww3SpotRecord = { hour: a.hour + (b.hour - a.hour) * f, valid_time: iso };
   const lerp = (x: number, y: number) => x + (y - x) * f;
   const dir = (x: number, y: number) => (x + (((y - x + 540) % 360) - 180) * f + 360) % 360;

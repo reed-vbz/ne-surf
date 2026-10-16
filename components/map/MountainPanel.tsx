@@ -26,6 +26,7 @@ import ResortReportBlock, { useResortStatus } from "@/components/mountains/Resor
 import { snowChipColor } from "./snowChips";
 import { snowEndWord } from "@/lib/snowSummary";
 import "./mountain-panel.css";
+import { dateFmt } from "@/lib/fmt";
 
 const WEEKDAY = ["S", "M", "T", "W", "T", "F", "S"];
 /** "W7": weekday initial and day of month of a local day key */
@@ -190,7 +191,7 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
   const topIn = Math.max(0.1, ...rows.map((r) => (r.newIn && r.newIn[0] !== null ? r.newIn[0] : 0)));
   const nowCol = rows.findIndex((r) => r.date >= todayKey);
   const near = group ? nearbyGroups(group, groups) : [];
-  const built = h.series && snow.run.state === "ok" ? new Intl.DateTimeFormat("en-US", { timeZone: mountain.tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(snow.run.data.index.built_at)) : null;
+  const built = h.series && snow.run.state === "ok" ? dateFmt({ timeZone: mountain.tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(snow.run.data.index.built_at)) : null;
   const cols = { gridTemplateColumns: `repeat(${Math.max(1, rows.length)}, minmax(0, 1fr))` };
   return (
     <section ref={panel} tabIndex={-1} className="nesurf-mpanel" role="dialog" aria-label={mountain.name}>

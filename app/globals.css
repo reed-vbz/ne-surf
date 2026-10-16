@@ -7,6 +7,7 @@ a{color:#4798b7}a:hover{color:#6bb8d6}
 button{font-family:inherit}
 .nesurf-drawer-body > * { flex-shrink: 0; }
 .nesurf-drawer[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+.nesurf-drawer[aria-hidden="true"] .nesurf-wave-foam { animation-play-state: paused; }   /* the closed drawer stays mounted: no foam ticking unseen */
 @media (prefers-reduced-motion: reduce) {
   .nesurf-drawer { transition: none !important; }
 }
@@ -44,7 +45,8 @@ button{font-family:inherit}
 .nesurf-expand::after { content: ""; position: absolute; inset: -6px; }
 .nesurf-chart-card > div { padding-top: 30px; }
 .nesurf-chart-dialog { position: fixed; inset: 0; margin: auto; width: min(760px, 94vw); height: min(560px, 86dvh); padding: 46px 24px 24px; background: #0d2234; border: 1px solid #6b9db5; border-radius: 16px; color: white; }
-.nesurf-chart-dialog::backdrop { background: #020a12b8; backdrop-filter: blur(8px); }
+/* a solid scrim, no backdrop blur: a blur over the always-animating map is recomputed over the whole screen every frame */
+.nesurf-chart-dialog::backdrop { background: #020a12e6; }
 [data-theme="contrast"] .nesurf-drawer, [data-theme="contrast"] .nesurf-dock > *, [data-theme="contrast"] .nesurf-status-pop, [data-theme="contrast"] [data-theme="contrast"] .nesurf-dock * { text-shadow: 0 1px 1px #000; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; } }
 
@@ -87,7 +89,9 @@ button{font-family:inherit}
 .nesurf-status[data-alert] > summary { color:#f3c79e } .nesurf-status[data-alert] > summary::before { background:#f3c79e; box-shadow:0 0 0 3px rgba(243,199,158,.16) }
 .nesurf-status > summary:hover { background:rgba(255,255,255,.08) }
 .nesurf-status-pop { position:absolute; top:calc(100% + 12px); left:50%; transform:translateX(-50%); width:min(380px, calc(100vw - 32px)); z-index:20; padding:12px 14px; border-radius:16px;
-  display:flex; flex-direction:column; gap:6px; font-size:12px; line-height:1.45; color:#cfe0ea }
+  display:flex; flex-direction:column; gap:6px; font-size:12px; line-height:1.45; color:#cfe0ea;
+  /* with "About this model" open it outgrows a short phone: it scrolls (the header around it takes no touch scrolling) */
+  max-height:calc(100dvh - 96px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y }
 .nesurf-status-title { font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#8ea2ad }
 .nesurf-status-grid { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0 }
 .nesurf-status-grid dt { font:700 10px/17px 'Barlow',system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:#8fa3ae }

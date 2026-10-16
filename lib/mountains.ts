@@ -2,6 +2,7 @@
  * Mountain catalogue (CONTRACTS C8, C12; F-B, used by F-C, F-D and F-E): `public/data/mountains.json`, ODbL
  * ("© OpenStreetMap contributors, OpenSkiMap"). Regions and time zones come from the catalogue (DESIGN F9), not from client code.
  */
+import { timeoutSignal } from "./abort";
 
 export interface Mountain { id: string; name: string; kind: "ski" | "peak"; region: string; lon: number; lat: number;
   summit: [number, number, number]; mid: [number, number, number]; base: [number, number, number];
@@ -95,7 +96,7 @@ export function loadMountains(url: string = MOUNTAINS_URL): Promise<Mountain[]> 
   let p = loads.get(url);
   if (!p) {
     p = (async () => {
-      const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      const r = await fetch(url, { signal: timeoutSignal(20_000) });
       if (!r.ok) throw new MountainDataError(`Mountain catalogue unavailable (${r.status})`);
       return parseMountains(await r.json(), (id, why) => console.warn(`Mountain ${id} skipped: invalid ${why}`));
     })();

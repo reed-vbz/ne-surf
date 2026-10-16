@@ -23,8 +23,9 @@ export function localHourUtc(dayKey: string, h: number): number {
 }
 
 /** The forecast engine already scores each UTC hour using that hour's forcing. */
+const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
 export function hourlySeries(points: ForecastPoint[], dayKey: string): HourPoint[] {
-  const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
+  const dayFmt = dayKeyFmt;
   return points.filter((p) => dayFmt.format(new Date(p.valid_time)) === dayKey && p.result.available !== false).map((p) => ({
     iso: p.valid_time, t: Date.parse(p.valid_time), hour: Number(partsFmt.formatToParts(new Date(p.valid_time)).find((x) => x.type === "hour")?.value) % 24,
     faceFt: p.result.face_ft, tp: p.result.dominant?.tp ?? null, dp: p.result.dominant?.dp ?? null, nearshore: p.result.nearshore,

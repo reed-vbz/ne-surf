@@ -11,6 +11,7 @@ import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import { faceLabel } from "@/lib/display";
 import type { Unit } from "@/lib/units";
 import "./spot-list.css";
+import { usNumber } from "@/lib/fmt";
 
 export interface SpotRow { id: string; name: string; state: string; tier: Tier; score: number; faceFt: number; cams: number; starred: boolean; km: number | null }
 type Mode = "all" | "near" | "starred" | "best" | "cams";
@@ -105,7 +106,7 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
               aria-label={`${m.name}, ${m.kind === "ski" ? "ski area" : "peak"}, ${m.region}`}>
               <i className="sl-dot" aria-hidden="true" style={{ background: m.kind === "ski" ? "#91edff" : "#8ea2ad", boxShadow: "none" }} />
               <span className="sl-name">{m.name}<small className="sl-state">{m.kind === "ski" ? "SKI" : "PEAK"}</small></span>
-              <span className="sl-size">{Math.round(m.summit_m * 3.28084).toLocaleString("en-US")} ft</span>
+              <span className="sl-size">{usNumber.format(Math.round(m.summit_m * 3.28084))} ft</span>
               <span className="sl-rate" style={{ color: "#8ea2ad" }}>{m.region.split(" / ")[0]}</span>
             </button>
           </div>)}

@@ -2,6 +2,8 @@
  * Typed readers for the static JSON the Python workers write into public/cache/.
  * Runs in the browser (fetches /cache/...). Optional layers (HRRR, tides, NDBC) resolve to null when absent.
  */
+import { timeoutSignal } from "./abort";
+import { rowTimes } from "./seriesTimes";
 
 export type Flat = Array<number | null>;
 
@@ -80,12 +82,29 @@ const memo = new Map<string, { expires: number; promise: Promise<unknown> }>();
  */
 export const CACHE_BASE = (process.env.NEXT_PUBLIC_CACHE_BASE ?? "/cache").replace(/\/$/, "");
 
-export function loadJson<T>(path: string): Promise<T | null> {
+/**
+ * The last parsed body of each file and the validator (ETag, else Last-Modified) it came with. The minute poll re-reads every
+ * file; the browser revalidates (304) and still hands the whole body to JSON.parse: 2.6 MB of unchanged spot forecasts once a
+ * minute, a 60-150 ms stall on a phone. A response with the same validator returns the object parsed last time instead (the
+ * same object, so everything keyed on it stays cached too).
+ */
+const parsed = new Map<string, { tag: string; value: unknown }>();
+
+/** `remember` false for the per-hour step files: read once per scrub, too many and too large to keep parsed */
+export function loadJson<T>(path: string, remember = true): Promise<T | null> {
   const url = path.startsWith("/cache/") ? CACHE_BASE + path.slice("/cache".length) : path;
   const cached = memo.get(url);
   if (cached && cached.expires > Date.now()) return cached.promise as Promise<T | null>;
-  const promise = fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(15000) })
-    .then((r) => r.ok ? r.json() as Promise<T> : null).catch(() => null)
+  const promise = fetch(url, { cache: "no-cache", signal: timeoutSignal(15000) })
+    .then(async (r) => {
+      if (!r.ok) return null;
+      const tag = r.headers?.get("etag") ?? r.headers?.get("last-modified"), last = parsed.get(url);
+      if (tag && last && last.tag === tag) { void r.body?.cancel().catch(() => {}); parsed.delete(url); parsed.set(url, last); return last.value as T; }
+      const value = await (r.json() as Promise<T>);
+      parsed.delete(url);
+      if (tag && remember) { parsed.set(url, { tag, value }); if (parsed.size > 16) parsed.delete(parsed.keys().next().value!); }
+      return value;
+    }).catch(() => null)
     .then((value) => { if (value === null) memo.delete(url); return value; });
   memo.set(url, { expires: Date.now() + 60_000, promise });
   if (memo.size > 256) memo.delete(memo.keys().next().value!);
@@ -113,7 +132,7 @@ export async function resolveDataSource(): Promise<{ base: string; revision: str
   return { base: CACHE_BASE, revision: "unversioned", published: null };
 }
 export const loadWw3Index = (base = CACHE_BASE) => loadJson<Ww3Index>(`${base}/ww3/index.json`);
-export const loadWw3Step = (file: string, base = CACHE_BASE) => loadJson<Ww3Step>(`${base}/ww3/${file}`);
+export const loadWw3Step = (file: string, base = CACHE_BASE) => loadJson<Ww3Step>(`${base}/ww3/${file}`, false);
 export const loadWw3Spots = (base = CACHE_BASE) => loadJson<Ww3Spots>(`${base}/ww3/spots.json`);
 export const loadEcmwfSpots = (base = CACHE_BASE) => loadJson<EcmwfSpots>(`${base}/ecmwf/spots.json`);
 /** The ECMWF companion is used only when well formed and from a run within 12 h of the GFS cycle it is blended with; else null (GFS-Wave only). */
@@ -122,7 +141,7 @@ export function acceptEcmwf(es: EcmwfSpots | null | undefined, gfsCycle: string)
   return es && Array.isArray(es.spots) && Number.isFinite(dt) && Math.abs(dt) <= 12 * 3_600_000 ? es : null;
 }
 export const loadHrrrIndex = (base = CACHE_BASE) => loadJson<HrrrIndex>(`${base}/hrrr/index.json`);
-export const loadHrrrStep = (file: string, base = CACHE_BASE) => loadJson<HrrrStep>(`${base}/hrrr/${file}`);
+export const loadHrrrStep = (file: string, base = CACHE_BASE) => loadJson<HrrrStep>(`${base}/hrrr/${file}`, false);
 export const loadHrrrSpots = (base = CACHE_BASE) => loadJson<HrrrSpots>(`${base}/hrrr/spots.json`);
 export const loadTidesIndex = (base = CACHE_BASE) => loadJson<TidesIndex>(`${base}/tides/index.json`);
 export const loadTideStation = (id: string, base = CACHE_BASE) => loadJson<TideStation>(`${base}/tides/${id}.json`);
@@ -152,11 +171,11 @@ export function validStep(index: GridIndex, step: Ww3Step | HrrrStep | null, tim
 /** Nearest-in-time record lookup by valid_time (cycles differ between models, so never match on hour). */
 export function atTime<T extends { valid_time: string }>(series: T[] | undefined, iso: string, maxMinutes = 90): T | null {
   if (!series?.length) return null;
-  const t = Date.parse(iso);
+  const t = Date.parse(iso), ms = rowTimes(series, "valid_time");
   let best: T | null = null, bestDt = Infinity;
-  for (const r of series) {
-    const dt = Math.abs(Date.parse(r.valid_time) - t);
-    if (dt < bestDt) { best = r; bestDt = dt; }
+  for (let k = 0; k < series.length; k++) {
+    const dt = Math.abs(ms[k] - t);
+    if (dt < bestDt) { best = series[k]; bestDt = dt; }
   }
   return bestDt <= maxMinutes * 60_000 ? best : null;
 }

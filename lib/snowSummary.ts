@@ -5,6 +5,7 @@
  * peek never disagree. Pure.
  */
 import { snowPointValue, type SnowPoints } from "./snow";
+import { dateFmt } from "./fmt";
 
 export interface SnowSummaryDay {
   /** local date, YYYY-MM-DD (America/New_York) */
@@ -53,7 +54,7 @@ function dayBounds(t: number): [number, number] {
 export function snowEndWord(end: number, from: number, tz: string = NY): string {
   const far = end - from >= 6 * 24 * HOUR;
   const opts: Intl.DateTimeFormatOptions = far ? { timeZone: tz, weekday: "short", month: "short", day: "numeric" } : { timeZone: tz, weekday: "short", hour: "numeric" };
-  return new Intl.DateTimeFormat("en-US", opts).format(new Date(end)).replace(/,/g, "");
+  return dateFmt(opts).format(new Date(end)).replace(/,/g, "");
 }
 
 /** Below this a day reads as dry (the chips' own threshold). */

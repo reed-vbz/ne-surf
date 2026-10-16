@@ -4,6 +4,7 @@
  * colour conversion OFF so the data channels reach the GPU byte-exact.
  */
 import { CACHE_BASE, loadJson } from "./cache";
+import { timeoutSignal } from "./abort";
 
 /** t_scale_s: this step's seconds per 16-bit unit when its travel outgrows the index-wide scale (short-period wind sea) */
 export interface WavefieldStep { hour: number; valid_time: string; file: string; hs0_m: number; tp_s: number; dir_from_deg: number; omega: number; t_max_s: number; t_scale_s?: number }
@@ -42,7 +43,7 @@ export async function loadWavefieldImage(file: string, base = CACHE_BASE, cycle?
   const url = `${fieldBase(base)}/${file}${query.size ? `?${query}` : ""}`;
   let request = images.get(url);
   if (!request) {
-    request = fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(20000) })
+    request = fetch(url, { cache: "no-cache", signal: timeoutSignal(20000) })
       .then((r) => r.ok ? r.blob() : null).catch(() => null)
       .then((blob) => { if (!blob) images.delete(url); return blob; });
     images.set(url, request);

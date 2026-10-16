@@ -12,6 +12,7 @@ import type { Spot } from "./quality/types";
 import { sunTimes } from "./sun";
 
 export const M_TO_FT = 3.28084;
+const dayNameFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 export type WindLabel = ReturnType<typeof assessWind>["label"];
 
 export interface TimelineHour {
@@ -72,7 +73,7 @@ export function timelineDays(hours: TimelineHour[], dayKeys: string[], loc?: { l
     const s = (h: TimelineHour) => held.get(h) ?? h.score;
     const best = pool.reduce((b, h) => (s(h) > s(b) || (s(h) === s(b) && h.faceFt > b.faceFt) ? h : b), pool[0]);
     const d = new Date(`${key}T12:00:00Z`);
-    out.push({ key, name: d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }).toUpperCase(), date: String(d.getUTCDate()),
+    out.push({ key, name: dayNameFmt.format(d).toUpperCase(), date: String(d.getUTCDate()),
       start: hs[0].t, end: hs[hs.length - 1].t + 3_600_000, size: faceLabel(best.faceFt), tier: best.tier, bestT: best.t,
       sun: loc ? sunTimes(key, loc.lat, loc.lon) : null });
   }

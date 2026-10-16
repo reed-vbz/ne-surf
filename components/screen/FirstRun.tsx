@@ -30,7 +30,7 @@ export default function FirstRun({ phone }: { phone: boolean }) {
   ];
   const s = steps[step];
   return (
-    <div role="dialog" aria-label="Getting started" className="nesurf-glass" style={{ position: "absolute", left: "50%", bottom: "calc(22px + env(safe-area-inset-bottom))", transform: "translateX(-50%)", zIndex: 9, width: "min(380px, calc(100vw - 24px))", padding: "12px 14px 12px", borderRadius: 16, fontFamily: "'Barlow', system-ui, sans-serif", color: "#eef5f9" }}>
+    <div role="dialog" aria-label="Getting started" className="nesurf-glass" style={{ position: "absolute", left: "50%", bottom: "max(calc(66px + env(safe-area-inset-bottom)), calc(100% - var(--nesurf-wx-top, 100%) + 10px))" /* above the Places/Charts pills and the time bar */, transform: "translateX(-50%)", zIndex: 9, width: "min(380px, calc(100vw - 24px))", padding: "12px 14px 12px", borderRadius: 16, fontFamily: "'Barlow', system-ui, sans-serif", color: "#eef5f9" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
         <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".12em", textTransform: "uppercase", color: "#8ea2ad" }}>Getting started · {step + 1} of {steps.length}</span>
         <span style={{ flex: 1 }} />

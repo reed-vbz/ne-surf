@@ -84,8 +84,10 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
 }) {
   const phone = usePhone();
   // the day cards can fold back to the compact card; remembered per viewer. Phones and short windows start folded (the cards
-  // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card.
-  const [graphOpen, setGraphOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-graph"); return v ? v !== "closed" : window.innerWidth >= 900 && window.innerHeight >= 600; } catch { return true; } });
+  // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card. Under 1100 px
+  // the cards wrap under the summary and the card is 502 px tall (65 % of a 1024 x 768 window), so there they start open only
+  // on a tall screen
+  const [graphOpen, setGraphOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-graph"); if (v) return v !== "closed"; } catch { /* per-viewer convenience only */ } if (typeof window === "undefined") return true; const w = window.innerWidth, h = window.innerHeight; return (w >= 1100 && h >= 640) || (w >= 900 && h >= 1250); });
   const [weekOpen, setWeekOpen] = useState(false);
   // the spot list: open by default on a wide, tall screen (the coast is the hero); remembered per viewer on wide screens, a sheet on phones
   const [spotsOpen, setSpotsOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-spots"); if (v) return v === "open"; } catch { /* per-viewer convenience only */ } return typeof window !== "undefined" && window.innerWidth >= 1100 && window.innerHeight >= 640; });
@@ -114,12 +116,21 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
   useEffect(() => { if (weekOpen || forecastOpen || chartsOpen || (phone && spotsOpen)) dismissFirstRun(); }, [weekOpen, forecastOpen, chartsOpen, phone, spotsOpen]);
   // Everything under the top chrome (map rail, webcam viewer, drawer, map fit padding) is placed from --nesurf-top = the bottom edge
   // of the element the layout hands to topRef, so it follows the graph opening, closing and wrapping.
-  const observer = useRef<ResizeObserver | null>(null);
+  // The map rail stands at the right edge: under the card where the card reaches it, else from the top of the screen
+  // (--nesurf-rail-top), as on a phone on its side, where under the card it had 13 px and wrapped into a 552 px strip.
+  const topOff = useRef<(() => void) | null>(null);
   const topRef = useCallback((el: HTMLElement | null) => {
-    observer.current?.disconnect(); observer.current = null;
+    topOff.current?.(); topOff.current = null;
     if (!el) return;
-    const set = () => { document.documentElement.style.setProperty("--nesurf-top", `${Math.round(el.getBoundingClientRect().bottom)}px`); window.dispatchEvent(new Event("nesurf-top")); };
-    observer.current = new ResizeObserver(set); observer.current.observe(el); set();
+    // only a moved edge is news: the variable restyles the whole page and the event re-fits the map and its labels
+    let last = NaN, lastRail = NaN;
+    const set = () => {
+      const r = el.getBoundingClientRect(), v = Math.round(r.bottom), rail = r.right > window.innerWidth - 112 ? v : 0;
+      if (rail !== lastRail) { lastRail = rail; document.documentElement.style.setProperty("--nesurf-rail-top", `${rail}px`); }
+      if (v === last) return; last = v; document.documentElement.style.setProperty("--nesurf-top", `${v}px`); window.dispatchEvent(new Event("nesurf-top"));
+    };
+    const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener("resize", set); set();
+    topOff.current = () => { ro.disconnect(); window.removeEventListener("resize", set); };
   }, []);
   const dockVisible = !collapsibleDock;
   // --nesurf-dock-h = what the bottom of the screen holds (the reference dock: 192 px cards + 8 px padding, then a 16 px gap)
@@ -127,7 +138,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     document.documentElement.style.setProperty("--nesurf-dock-h", `calc(${dockVisible ? 216 : 16}px + env(safe-area-inset-bottom))`);
   }, [dockVisible]);
   return (
-    <div style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
+    <div className="nesurf-overview" data-places={!phone && spotList && spotsOpen ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
       {/* MAP LAYER */}
       {map}
@@ -192,10 +203,17 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
 .nesurf-dock-toggle[aria-pressed=true]{color:#91edff}
 .nesurf-spots{position:absolute;left:12px;top:calc(var(--nesurf-top,107px) + 12px);bottom:calc(68px + env(safe-area-inset-bottom));width:304px;z-index:5;border-radius:18px;padding:12px 10px 10px 12px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
 .nesurf-spots[hidden]{display:none}
-.nesurf-toast{position:absolute;left:50%;bottom:calc(68px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;padding:9px 16px;border-radius:999px;font:600 12.5px 'Barlow',system-ui,sans-serif;color:#eef5f9;white-space:nowrap;animation:nesurf-toast 2.6s ease both;pointer-events:none}
+/* the list's width and gap as --nesurf-places-w: the time bar stands right of it (map.css). A side panel on the right puts the bar
+   under the list below 1400 px, so the list ends above the bar (--nesurf-wx-top, WeatherBar); under 901 px a place panel is a
+   bottom sheet and the list steps aside until it closes (its pill is under the sheet too) */
+.nesurf-overview[data-places]{--nesurf-places-w:316px}
+@media(min-width:744px) and (max-width:1399px){.nesurf-map[data-drawer]:not([data-sheet]) ~ .nesurf-spots{bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 12px))}}
+@media(min-width:901px) and (max-width:1399px){.nesurf-map[data-sheet] ~ .nesurf-spots{bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 12px))}}
+@media(max-width:900px){.nesurf-map[data-sheet] ~ .nesurf-spots{display:none}}
+.nesurf-toast{position:absolute;left:50%;bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 10px));transform:translateX(-50%);z-index:40;padding:9px 16px;border-radius:999px;font:600 12.5px 'Barlow',system-ui,sans-serif;color:#eef5f9;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;text-align:center;animation:nesurf-toast 2.6s ease both;pointer-events:none}
 @keyframes nesurf-toast{0%{opacity:0;transform:translate(-50%,6px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}`}</style>
 
-      {/* a short confirmation, read out politely */}
+      {/* a short confirmation, read out politely; over the place panels (z 30), where "Link copied" from a panel's Share landed under the panel */}
       <div aria-live="polite" aria-atomic="true">{toast && <div key={toast.id} className="nesurf-toast nesurf-glass">{toast.text}</div>}</div>
       {hints && <FirstRun phone={phone} />}
 

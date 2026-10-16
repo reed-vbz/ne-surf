@@ -1,7 +1,7 @@
 // One timeline for radar + snow (lib/weatherTimeline.ts): the two sides keep their own scales, Now sits between them,
 // positions round-trip, and the ticks name the radar hours and the forecast days.
 import { describe, expect, it } from "vitest";
-import { RADAR_SHARE, timeline, timelineStep, timelineTicks, tToX, xToT } from "../weatherTimeline";
+import { RADAR_SHARE, tickLabelWidth, timeline, timelineStep, timelineTicks, tToX, xToT } from "../weatherTimeline";
 
 const H = 3_600_000;
 const NOW = Date.parse("2026-10-14T02:46:00Z");   // Tue 10:46 PM in New York
@@ -45,5 +45,18 @@ describe("timeline", () => {
     // keeps every other one, starting from the first that clears the Now mark
     expect(timelineTicks(tl, "America/New_York", 0.2).map((t) => t.label)).toEqual(["−2 h", "now", "Fri", "Sun"]);   // and no "−1 h"
     for (let i = 1; i < ticks.length; i++) expect(ticks[i].x).toBeGreaterThan(ticks[i - 1].x);
+  });
+  it("never lets two labels touch on a track of known width, and keeps Now when the bar is squeezed", () => {
+    const tl = timeline({ radar: { start: NOW - 118 * 60_000, end: NOW }, snow, now: NOW })!;
+    const only = timeline({ radar: null, snow, now: NOW })!;
+    for (const t of [tl, only]) for (const w of [24, 60, 120, 234, 300, 520]) for (const gap of [0.06, 0.11]) {
+      const ticks = timelineTicks(t, "America/New_York", gap, w);
+      const boxes = ticks.map((k) => { const c = k.x * w, lw = tickLabelWidth(k.label), a = k.align === "start" ? c : k.align === "end" ? c - lw : c - lw / 2; return [a, a + lw]; });
+      for (const [a, b] of boxes) { expect(a).toBeGreaterThanOrEqual(0); expect(b).toBeLessThanOrEqual(w); }
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i][0]).toBeGreaterThanOrEqual(boxes[i - 1][1] + 6);
+      if (w >= 60) expect(ticks.some((k) => k.label === "now")).toBe(true);
+    }
+    // a 234 px phone track: the forecast-only bar's Now sits 7 % in; the first day clears it instead of starting under it
+    expect(timelineTicks(only, "America/New_York", 0.11, 234).map((k) => k.label)[0]).toBe("now");
   });
 });

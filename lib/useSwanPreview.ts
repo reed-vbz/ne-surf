@@ -7,10 +7,12 @@ export interface SwanSnapshot {child:SwellGrid;parent:SwellGrid|null;cycle:strin
 
 const asGrid=(raw:{shape:[number,number];lon0:number;lat0:number;resolution:number;cells:SwellGrid['cells']}):SwellGrid=>({shape:raw.shape,lon0:raw.lon0,lat0:raw.lat0,resolution:raw.resolution,cells:raw.cells});
 
-export function useSwanPreview():SwanSnapshot|null{
+/** `enabled` false: nothing is fetched (the coastal solve that reads it is off). */
+export function useSwanPreview(enabled=true):SwanSnapshot|null{
   const [value,setValue]=useState<SwanSnapshot|null>(null);
   const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
+    if(!enabled)return;
     let live=true;let retry:ReturnType<typeof setTimeout>|undefined;
     (async()=>{try{
       const r=await fetch('/data/swan-current.json',{cache:'no-cache'});if(!r.ok)throw Error('SWAN snapshot unavailable');
@@ -24,8 +26,8 @@ export function useSwanPreview():SwanSnapshot|null{
       if(live){setValue(null);if(attempt<5)retry=setTimeout(()=>setAttempt(a=>a+1),20000*(attempt+1));}
     }})();
     return()=>{live=false;if(retry)clearTimeout(retry);};
-  },[attempt]);
-  return value;
+  },[attempt,enabled]);
+  return enabled?value:null;
 }
 /** A stationary snapshot is usable only for its own model run and valid time. */
 export function swanStatus(s:SwanSnapshot|null,time:string|null,cycle:string|null):{usable:boolean;exact:boolean;sameRun:boolean;dtHours:number}{

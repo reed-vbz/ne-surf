@@ -2,9 +2,10 @@
    Black glass, Barlow, 12 px floor, 44 px targets; cyan for actions, amber for cameras, the chip ramp for snow numbers. */
 
 /* ---- the peek card: lives in a MapLibre marker above the mountain's point ---- */
-.nesurf-mpeek{width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:16px;background:rgba(9,16,22,.92);border:1px solid rgba(145,237,255,.16);
+/* solid, like every glass widget: at 90 % the map's labels, the time bar and the Places/Charts pills showed through the card's text */
+.nesurf-mpeek{width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:16px;background:#091016;border:1px solid rgba(145,237,255,.16);
   box-shadow:0 18px 44px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;position:relative;cursor:auto}
-.nesurf-mpeek::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:16px;transform:translateX(-50%) rotate(45deg);background:rgba(9,16,22,.92);
+.nesurf-mpeek::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:16px;transform:translateX(-50%) rotate(45deg);background:#091016;
   border-right:1px solid rgba(145,237,255,.16);border-bottom:1px solid rgba(145,237,255,.16)}
 .nesurf-mpeek[data-flip]::after{bottom:auto;top:-9px;transform:translateX(-50%) rotate(225deg)}
 /* phones: a card at the foot of the screen, above the Breaks/Charts row, or above the snow bar when it is out */
@@ -12,6 +13,14 @@
 .nesurf-mpeek[data-sheet][data-lift]{bottom:calc(186px + env(safe-area-inset-bottom))}      /* above the weather bar */
 .nesurf-mpeek[data-sheet][data-lift="snow"]{bottom:calc(232px + env(safe-area-inset-bottom))}   /* …with its snow switches row */
 .nesurf-mpeek[data-sheet]::after{display:none}
+/* never up under the top widget: on a short phone the card scrolls within the room between the widget and its foot */
+.nesurf-mpeek[data-sheet]{max-height:calc(100dvh - var(--nesurf-top,107px) - 74px - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.nesurf-mpeek[data-sheet][data-lift]{max-height:calc(100dvh - var(--nesurf-top,107px) - 194px - env(safe-area-inset-bottom))}
+.nesurf-mpeek[data-sheet][data-lift="snow"]{max-height:calc(100dvh - var(--nesurf-top,107px) - 240px - env(safe-area-inset-bottom))}
+.nesurf-mpeek>*{flex-shrink:0}
+/* on the map, a card taller than the open map (a phone on its side) is held to it and scrolls (MarineMap sets data-tight) */
+[data-tight]>.nesurf-mpeek{max-height:var(--peek-max);overflow-y:auto;overscroll-behavior:contain}
+[data-tight]>.nesurf-mpeek .nesurf-mpeek-cams{display:none}
 .nesurf-mpeek-head{display:flex;align-items:flex-start;gap:12px}
 .nesurf-mpeek-head>div:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .nesurf-mkick{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#9fb3bf}
@@ -40,9 +49,12 @@
 .nesurf-mpeek .nesurf-mx{width:36px;height:36px;margin:-4px -6px 0 0;border-radius:10px}
 .nesurf-mpeek button:focus-visible,.nesurf-mpanel button:focus-visible,.nesurf-mpanel a:focus-visible,.nesurf-mpeek a:focus-visible{outline:2px solid #91edff;outline-offset:2px}
 
-/* ---- the full panel: a right panel on wide screens, a bottom sheet on phones ---- */
-.nesurf-mpanel{position:fixed;top:14px;right:76px;bottom:14px;z-index:30;width:min(520px,calc(100vw - 100px));box-sizing:border-box;padding:18px 22px 16px;border-radius:18px;
-  background:rgba(9,16,22,.9);border:1px solid rgba(145,237,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;
+/* ---- the full panel: a right panel on wide screens, a bottom sheet up to 900 px ----
+   The right panel stands under the top widget and left of the map rail, like the forecast drawer: over the widget it hid half its
+   week, with scraps of it ("Share", a rating, a tide time) showing between the panel and the rail; the rail's width comes from
+   --nesurf-rail-w (MarineMap), since a short window wraps it into two columns */
+.nesurf-mpanel{position:fixed;top:calc(var(--nesurf-top,107px) + 12px);right:calc(var(--nesurf-rail-w,46px) + 24px);bottom:14px;z-index:30;width:min(520px,calc(100vw - var(--nesurf-rail-w,46px) - 48px));box-sizing:border-box;padding:18px 22px 16px;border-radius:18px;
+  background:#091016;border:1px solid rgba(145,237,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;
   display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;outline:none}
 .nesurf-mpanel>*{flex-shrink:0}   /* the panel scrolls; nothing (the hero's aspect box above all) squashes to fit */
 .nesurf-mpanel::-webkit-scrollbar{display:none}
@@ -113,9 +125,15 @@
 .nesurf-mweek-days span[data-active]{color:#fff}
 .nesurf-mlines{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:#dbe7ee}
 .nesurf-mlines b{display:inline-block;width:52px;color:#9fb3bf;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px}
-@media(max-width:700px){
-  .nesurf-mpanel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:calc(100dvh - 80px);border-radius:22px 22px 0 0;padding:8px 16px calc(16px + env(safe-area-inset-bottom));border-left:0;border-right:0;border-bottom:0;background:rgba(9,16,22,.96)}
+/* the sheet: solid (at 96 % the time bar, the pills and the map's names showed through its text) and under the top widget, never
+   over it; from 701 px a centred card no wider than 640 px. Below 901 px a right panel left the map too narrow and squeezed the
+   time bar beside it to nothing */
+@media(max-width:900px){
+  .nesurf-mpanel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:max(calc(100dvh - var(--nesurf-top,107px) - 8px),min(calc(100dvh - 8px),320px));border-radius:22px 22px 0 0;padding:8px 16px calc(16px + env(safe-area-inset-bottom));border-left:0;border-right:0;border-bottom:0}
   .nesurf-mpanel::before{content:"";align-self:center;width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.28);flex:0 0 auto}
+}
+@media(min-width:701px) and (max-width:900px){.nesurf-mpanel{left:50%;right:auto;width:min(640px,100%);transform:translateX(-50%);padding-inline:22px;border-left:1px solid rgba(145,237,255,.16);border-right:1px solid rgba(145,237,255,.16)}}
+@media(max-width:700px){
   .nesurf-mpanel-name{font-size:24px}
   .nesurf-mtile .nesurf-mbig b{font-size:26px}
   .nesurf-mpanel-foot{flex-direction:column;align-items:stretch}

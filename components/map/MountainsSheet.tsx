@@ -4,15 +4,35 @@
  * name, summit in feet and the new snow at the displayed time (summit level, the same number as its chip), searchable. A row flies
  * the map to the mountain; the page link opens its forecast page where one exists. The Breaks list's own look (spot-list.css).
  */
-import { useId, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MOUNTAIN_REGIONS, type Mountain } from "@/lib/mountains";
 import { mountainIdOf } from "@/lib/mountainCams";
 import type { CamGroup } from "@/lib/webcams";
 import CamMark from "../screen/CamMark";
 import { snowPointValue, type SnowPoints } from "@/lib/snow";
-import { formatSnowInches, snowChipColor, snowChipInk } from "./snowChips";
+import { formatSnowInches, snowChipColor, snowChipInk } from "./snowColors";
 import { feet } from "./snowMode";
 import "../screen/spot-list.css";
+import { usNumber } from "@/lib/fmt";
+
+/** One mountain's row: memoised, so a new time re-renders only the rows whose number changed (the list holds 1,295 mountains) */
+const MountainRow = memo(function MountainRow({ m, v, dark, cam, onPick, onCam }: { m: Mountain; v: number | null; dark: boolean; cam: CamGroup | undefined; onPick: (m: Mountain) => void; onCam: (g: CamGroup) => void }) {
+  const bg = v !== null ? snowChipColor(v, dark) : null, ink = bg ? snowChipInk(bg) : null;
+  return (
+    <div className="sl-item">
+      <button type="button" className="sl-row" onClick={() => onPick(m)} aria-label={`${m.name}, ${feet(m.summit_m)} ft${v !== null ? `, ${formatSnowInches(v)} of new snow` : ""}`}>
+        <i className="sl-dot" aria-hidden="true" style={{ background: m.kind === "ski" ? "#91edff" : "#8ea2ad", boxShadow: "none" }} />
+        <span className="sl-name">{m.name}<small className="sl-state">{m.kind === "ski" ? "SKI" : "PEAK"}</small></span>
+        <span className="sl-size">{usNumber.format(feet(m.summit_m))} ft</span>
+        <span className="sl-rate" style={bg && ink ? { background: `rgba(${bg[0]},${bg[1]},${bg[2]},${bg[3] / 255})`, color: `rgb(${ink[0]},${ink[1]},${ink[2]})`, borderRadius: 4, padding: "1px 5px" } : undefined}>{v !== null ? formatSnowInches(v) : "—"}</span>
+      </button>
+      {cam && <CamMark count={cam.cams.length} name={m.name} className="sl-star hit44 sl-cam" onClick={() => onCam(cam)} />}
+      {m.page && <a className="sl-star hit44" href={`/mountains/${m.id}`} aria-label={`${m.name} forecast page`} title="Forecast page">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+      </a>}
+    </div>
+  );
+});
 
 export default function MountainsSheet({ mountains, points, t, dark, cams = [], beaches = [], onPick, onCam, onBeach, onClose }: {
   mountains: Mountain[]; points: SnowPoints | null; t: number; dark: boolean;
@@ -26,10 +46,17 @@ export default function MountainsSheet({ mountains, points, t, dark, cams = [], 
   const camsAt = useMemo(() => new Map(cams.map((g) => [mountainIdOf(g), g] as const)), [cams]);
   const inputId = useId();
   const q = query.trim().toLowerCase();
-  const total = (m: Mountain) => (points ? snowPointValue(points, m.id, 0, t) : null);
-  const list = q ? mountains.filter((m) => m.name.toLowerCase().includes(q) || m.region.toLowerCase().includes(q)) : mountains;
+  // each mountain's new snow once per time (the sort read it twice per comparison: ~17,000 lookups a render)
+  const totals = useMemo(() => { const out = new Map<string, number | null>(); for (const m of mountains) out.set(m.id, points ? snowPointValue(points, m.id, 0, t) : null); return out; }, [mountains, points, t]);
+  const list = useMemo(() => (q ? mountains.filter((m) => m.name.toLowerCase().includes(q) || m.region.toLowerCase().includes(q)) : mountains), [mountains, q]);
   const shore = q.length >= 2 ? beaches.filter((b) => b.name.toLowerCase().includes(q) || b.state.toLowerCase() === q).slice(0, 6) : [];
-  const groups = MOUNTAIN_REGIONS.map((r) => [r, list.filter((m) => m.region === r).sort((a, b) => (total(b) ?? -1) - (total(a) ?? -1) || b.summit_m - a.summit_m)] as const).filter((g) => g[1].length);
+  const groups = useMemo(() => MOUNTAIN_REGIONS.map((r) => [r, list.filter((m) => m.region === r).sort((a, b) => (totals.get(b.id) ?? -1) - (totals.get(a.id) ?? -1) || b.summit_m - a.summit_m)] as const).filter((g) => g[1].length), [list, totals]);
+  const camCount = useMemo(() => mountains.filter((m) => camsAt.has(m.id)).length, [mountains, camsAt]);
+  // the rows get callbacks that never change (the map passes new ones on every render), so a memoised row stays put
+  const acts = useRef({ onPick, onCam });
+  useEffect(() => { acts.current = { onPick, onCam }; });
+  const pick = useCallback((m: Mountain) => acts.current.onPick(m), []);
+  const openCam = useCallback((g: CamGroup) => acts.current.onCam?.(g), []);
   return (
     <div className="nesurf-mtns nesurf-glass" role="dialog" aria-label="Mountains">
       <div className="sl">
@@ -47,27 +74,11 @@ export default function MountainsSheet({ mountains, points, t, dark, cams = [], 
         </div>
         <div className="sl-body">
           {groups.length === 0 && !shore.length && <p className="sl-hint">No mountain or break matches.</p>}
-          {groups.length > 0 && camsAt.size > 0 && <p className="sl-hint">{mountains.filter((m) => camsAt.has(m.id)).length} mountains have live webcams: the camera mark opens them.</p>}
+          {groups.length > 0 && camsAt.size > 0 && <p className="sl-hint">{camCount} mountains have live webcams: the camera mark opens them.</p>}
           {groups.map(([region, items]) => (
             <section key={region} className="sl-group" aria-label={region}>
               <h3 className="sl-head">{region}</h3>
-              {items.map((m) => {
-                const v = total(m), bg = v !== null ? snowChipColor(v, dark) : null, ink = bg ? snowChipInk(bg) : null;
-                return (
-                  <div key={m.id} className="sl-item">
-                    <button type="button" className="sl-row" onClick={() => onPick(m)} aria-label={`${m.name}, ${feet(m.summit_m)} ft${v !== null ? `, ${formatSnowInches(v)} of new snow` : ""}`}>
-                      <i className="sl-dot" aria-hidden="true" style={{ background: m.kind === "ski" ? "#91edff" : "#8ea2ad", boxShadow: "none" }} />
-                      <span className="sl-name">{m.name}<small className="sl-state">{m.kind === "ski" ? "SKI" : "PEAK"}</small></span>
-                      <span className="sl-size">{feet(m.summit_m).toLocaleString("en-US")} ft</span>
-                      <span className="sl-rate" style={bg && ink ? { background: `rgba(${bg[0]},${bg[1]},${bg[2]},${bg[3] / 255})`, color: `rgb(${ink[0]},${ink[1]},${ink[2]})`, borderRadius: 4, padding: "1px 5px" } : undefined}>{v !== null ? formatSnowInches(v) : "—"}</span>
-                    </button>
-                    {camsAt.get(m.id) && <CamMark count={camsAt.get(m.id)!.cams.length} name={m.name} className="sl-star hit44 sl-cam" onClick={() => onCam?.(camsAt.get(m.id)!)} />}
-                    {m.page && <a className="sl-star hit44" href={`/mountains/${m.id}`} aria-label={`${m.name} forecast page`} title="Forecast page">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-                    </a>}
-                  </div>
-                );
-              })}
+              {items.map((m) => <MountainRow key={m.id} m={m} v={totals.get(m.id) ?? null} dark={dark} cam={camsAt.get(m.id)} onPick={pick} onCam={openCam} />)}
             </section>
           ))}
           {shore.length > 0 && <section className="sl-group" aria-label="Breaks">

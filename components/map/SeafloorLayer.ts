@@ -35,7 +35,7 @@ const LIGHT_AZ = 320, LIGHT_ALT = 45;
 /** base = the floor itself (tint × shade + isobaths); relief = only the shade and the isobaths, transparent elsewhere, for
  *  drawing OVER the swell colour so the forecast keeps its hue and the floor keeps its topography (the GIS hillshade overlay) */
 export type SeafloorMode = "base" | "relief";
-interface SeafloorProps { mpt: number; zoom: number; mode: SeafloorMode }
+interface SeafloorProps { mpt: number; mode: SeafloorMode }
 const block = `layout(std140) uniform seafloorUniforms {
   float mpt;
   float zoom;
@@ -138,13 +138,14 @@ void main(void) {
 
 class SeafloorTile extends BitmapLayer<SeafloorProps> {
   static layerName = "SeafloorTile";
-  static defaultProps = { ...BitmapLayer.defaultProps, mpt: 100, zoom: 8, mode: "base" };
+  static defaultProps = { ...BitmapLayer.defaultProps, mpt: 100, mode: "base" };
   getShaders() {
     const s = super.getShaders();
     return { ...s, fs: FS, modules: [...s.modules, seafloorUniforms] };
   }
   draw(opts: Parameters<BitmapLayer["draw"]>[0]) {
-    const { mpt, zoom, mode } = this.props as unknown as SeafloorProps;
+    // the zoom (isobath set, relief ease-off) comes from the camera at draw time: as a tile prop it re-rendered every cached tile
+    const { mpt, mode } = this.props as unknown as SeafloorProps, zoom = (this.context.viewport as unknown as { zoom: number }).zoom;
     (this.state as { model?: { shaderInputs: { setProps: (p: Record<string, unknown>) => void } } }).model?.shaderInputs.setProps({
       seafloor: { mpt, zoom, relief: RELIEF, lightAz: LIGHT_AZ, lightAlt: LIGHT_ALT, overlay: mode === "relief" ? 1 : 0 } });
     super.draw(opts);
@@ -152,27 +153,28 @@ class SeafloorTile extends BitmapLayer<SeafloorProps> {
 }
 
 const mask = new MaskExtension();
+const coarsePointer = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 /** how the floor is clipped to the water: the whole-extent land mask, inverted (MarineMap's TERRAIN_CLIP), never the regional
  *  ocean mask, which ends at the region box */
 export interface SeafloorClip { maskId: string; maskInverted?: boolean }
 /** metres per texel of a tile at its centre latitude (Web Mercator, 512-px tiles) */
 const metresPerTexel = (z: number, latDeg: number) => (40075016.686 * Math.cos((latDeg * Math.PI) / 180)) / (TILE_PX * 2 ** z);
 
-/** The seafloor over the whole map, clipped to the ocean by `maskId`; `zoom` picks the isobath set (quantised to ¼ so the
- *  tiles are not re-rendered on every frame of a zoom). `mode` "base" draws the floor; "relief" draws only its shade and
- *  isobaths, for the layer that sits over the swell colour. */
-export function seafloorLayer(clip: SeafloorClip, zoom: number, mode: SeafloorMode = "base") {
+/** The seafloor over the whole map, clipped to the ocean by `maskId`. `mode` "base" draws the floor; "relief" draws only its
+ *  shade and isobaths, for the layer that sits over the swell colour. */
+export function seafloorLayer(clip: SeafloorClip, mode: SeafloorMode = "base") {
   const { maskId, maskInverted = false } = clip;
-  const zq = Math.round(zoom * 4) / 4;
   return new TileLayer<ImageBitmap>({
     id: mode === "relief" ? "seafloor-relief" : "seafloor", data: SEAFLOOR_TILES, tileSize: TILE_PX, minZoom: MIN_Z, maxZoom: MAX_Z, extent: SEAFLOOR_EXTENT,
-    maxRequests: 12, maxCacheSize: 300, refinementStrategy: "no-overlap", debounceTime: 120, pickable: false,
-    updateTriggers: { renderSubLayers: [maskId, maskInverted, zq, mode] },
+    // a phone keeps fewer tiles on the GPU (each is a 512² texture with its mips): Safari drops the whole WebGL context when a
+    // page holds too much
+    maxRequests: 12, maxCacheSize: coarsePointer() ? 128 : 300, refinementStrategy: "no-overlap", debounceTime: 120, pickable: false,
+    updateTriggers: { renderSubLayers: [maskId, maskInverted, mode] },
     renderSubLayers: (props) => {
       const b = props.tile.bbox;
       if (!("west" in b) || !props.data) return null;
       return new SeafloorTile({ ...(props as unknown as BitmapLayerProps), data: undefined, image: props.data, bounds: [b.west, b.south, b.east, b.north],
-        mpt: metresPerTexel(props.tile.index.z, (b.north + b.south) / 2), zoom: zq, mode,
+        mpt: metresPerTexel(props.tile.index.z, (b.north + b.south) / 2), mode,
         textureParameters: { minFilter: "nearest", magFilter: "nearest" }, extensions: [mask], maskId, maskInverted, maskByInstance: false, pickable: false } as never);
     },
   });

@@ -1,4 +1,4 @@
-# ne-surf — working status (2026-10-15, afternoon)
+# ne-surf — working status (2026-10-16)
 
 One page for everything in flight on this app: what exists, what was changed in the last two days, what is verified,
 what is still broken, and what we keep trying to fix. Local only. Nothing here has been pushed, deployed or published.
@@ -30,7 +30,89 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## Going live for friends: data host, bucket, app fixes (2026-10-15) — current, nothing deployed
+## Speed and layout pass (2026-10-16) — local commit, nothing deployed
+
+Reed: "make the entire software for both mobile and desktop extremely fast and fluid no lags. No overlapping words on screens
+... Go through the entire software and search for issues causing lags." Measured with headless Chrome (desktop 1440x900; phone
+390x844, DPR 3, CPU slowed 4x), checked for overlaps at 11 window sizes x 7 states (scratchpad `pw/layout.mjs`).
+
+**Speed** (what each frame and each step no longer does)
+- Drawing: deck's canvas at most 2x the screen (was 3x on phones), MapLibre's basemap at 1x, no preserved drawing buffer.
+  Zooming no longer rebuilds every terrain and seafloor tile (zoom-only values moved into draw, zRange memoised).
+- Parsing: date formatters built once (`lib/fmt.ts`), series times parsed once per array (`lib/seriesTimes.ts`), tide extremes
+  once per list; a poll whose file has the same ETag reuses the parsed object (`lib/cache.ts`); swell-chart frames cached by
+  content name, their pictures for the last 8 frames, blur in running sums, contours visit only crossed cells.
+- Work skipped: the coastal solve and SWAN preview only when a mode needs them; the wavefield per step, not per run.
+- Interaction: the time-bar drag seeks once per frame and the clock message is throttled; the header re-fits only when its
+  edge moves; pin labels measure the panels once per gesture; pin markup is diffed; the Mountains list rows are memoised
+  and `content-visibility: auto`; backdrop blur gone; the near-me pulse runs on the compositor; hidden foam paused.
+- Text layers: the town and lake layout keys on where the pins stand, not on the hour's numbers, and reuses its result while
+  unchanged: a new data array re-lays every glyph (it cost 900 ms of blocking per weather Play on a phone in the first try).
+- iOS before 17.4: `AbortSignal.any` / `AbortSignal.timeout` threw there, so the swell chart or snow never loaded (`lib/abort.ts`).
+
+**No overlapping words** (layout audit: 0 text overlaps in 77 screens. The first run flagged 208 pairs in 66, many of them
+text merely hidden under a solid panel, which that first checker counted; the real ones are fixed below)
+- Place panels stand under the top widget and left of the rail (`--nesurf-rail-w`, MarineMap); up to 900 px a solid bottom
+  sheet (was 96 % opaque, and a side panel squeezed the time bar to nothing). One right-side panel at a time.
+- Time bar: clear of the spot list (`--nesurf-places-w`, OverviewScreen), beside it from 1400 px, else under it at its width
+  with the list ending above it; its top edge re-measured when a panel opens (it moves without resizing). Its insides follow
+  its own width (a size container). Day labels are laid out in pixels: one that would touch another is left out.
+- Peek card: flips only to a side where it fits, the map moves to bring all of it into view (the app's own moves only), and
+  on a phone on its side it drops its camera row to fit. Rail hidden under phone cards and sheets.
+- Phone on its side (844x390): the card starts folded, the rail starts at the top when the card does not reach it
+  (`--nesurf-rail-top`), the bar comes down to the bottom row; the rail never collapses under one button (it was a 552 px strip).
+- Small fixes: "10+ ft" no longer ran back over the "6"; the rail and the credits step 444 px beside the drawer (404 overlapped
+  it by 28 px); the week chart's top number stays inside its column; long Places names wrap to two lines instead of "...";
+  "Link copied" shows above the panels; the open credits are solid; under 1100 px the week cards start folded (the card was
+  502 px of a 768 px window).
+- Map names (`components/map/labelDeclutter.ts`): towns by rank, then lakes, each only where its whole box clears every name
+  kept before it, the beach pins and their tags, and on the Snow face the mountains' labels (deck's collision pass tests one
+  point per label, so Norfolk and Virginia Beach, Manchester and McIntyre overlapped). The text layers wait for Barlow
+  (deck builds a font's glyph atlas once and never rebuilds it), the fonts' hosts are preconnected.
+
+**Speed, before and after.** The last commit (9dc22a5) and this one, both production builds on the same live data, run back to
+back, two rounds each (mean); phone = 390x844, DPR 3, CPU 4x slower. fps / visible hitches (> 50 ms) / main-thread blocking (ms):
+
+| Phone | 9dc22a5 | this pass |
+|---|---|---|
+| Radar on | 36 fps · 51 · 3 795 | 78 fps · 43 · 990 |
+| Weather Play | 37 fps · 13 · 2 040 | 72 fps · 12 · 697 |
+| Swell Play | 29 fps · 38 · 2 088 | 41 fps · 29 · 1 076 |
+| Snow Play | 68 fps · 13 · 285 | 89 fps · 3 · 3 |
+| Pan and zoom | 60 fps · 16 · 212 | 71 fps · 5 · 49 |
+| Snow pan and zoom | 55 fps · 30 · 878 | 67 fps · 18 · 263 |
+| Weather pan and zoom | 70 fps · 7 · 260 | 77 fps · 2 · 16 |
+| 3D radar | 39 fps · 96 · 2 114 | 41 fps · 79 · 1 431 |
+| Load, first 15 s blocking (Surf / Snow / Weather) | 3 978 / 4 105 / 3 668 | 3 191 / 3 772 / 2 954 |
+
+| Desktop (1440x900, one round) | 9dc22a5 | this pass |
+|---|---|---|
+| Swell Play | 110 fps · 5 · 178 | 118 fps · 0 · 0 |
+| Weather Play | 106 fps · 8 · 345 | 115 fps · 1 · 22 |
+| Radar on | 102 fps · 5 · 86 | 112 fps · 2 · 3 |
+| Day cards (tap three days) | 95 fps · 3 · 163 | 109 fps · 1 · 16 |
+| 3D radar | 115 fps · 0 · 0 | 114 fps · 1 · 11 |
+| Load, first 15 s blocking (Surf / Snow / Weather) | 546 / 609 / 493 | 427 / 381 / 365 |
+| Largest paint, Surf / Snow | 672 / 792 ms | 492 / 552 ms |
+| JavaScript on first load | 1 047 KB | 969 KB |
+
+(The "day cards" run is background work on a phone, where the cards are in a closed sheet: 0 and 59 ms before, 327 and
+19 ms after, i.e. noise. The first baseline, taken the night before, had loaded half the Snow and Weather data in its
+window, so its numbers for those faces were not comparable; this table replaces it.)
+
+**Not done** (measured, left for later): MapboxOverlay draws deck twice per frame while the map moves (deck redraws on the
+map's render and again in its own loop); radar frames are uploaded as full textures (26 MB); the 18 MB of GeoJSON is parsed
+on the main thread at load (most of the phone's load-time blocking).
+
+**Traps found**
+- deck.gl's font atlas is keyed on the family string alone: built before the web font arrives, it stays in the fallback.
+- A new `data` array on a TextLayer regenerates every glyph; keep the array identical when the content is.
+- towns.json was fetched into state only with the temperature on; the name layout needs it always.
+- `window` in a `useState` initializer outside a try broke the server render ("Switched to client rendering").
+- The React Compiler lint treats a DOM node held in state as immutable: write through the marker's `getElement()`.
+- A ResizeObserver does not fire when an element only moves: the bar's edge needed a MutationObserver on the panel switches.
+
+## Going live for friends: data host, bucket, app fixes (2026-10-15) — nothing deployed
 
 Reed: "the radar is always on it needs to only be turned on when clicked. I do not want topographical lines on the radar in
 3d view. It needs to look the same in 3d view for snow as well. This version needs to ready across the entire app to be good

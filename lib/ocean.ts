@@ -1,5 +1,6 @@
 /** Native NOAA global grid. No extrapolation across land, temporal morphing,
  * fabricated storm tracks, or assumption that swell partition IDs track a storm. */
+import { timeoutSignal } from "./abort";
 export const OCEAN_FIELDS = ["hs", "wind_speed", "wind_dir", "wind_hs", "wind_tp", "wind_dp", ...[1, 2, 3].flatMap(p => [`swell${p}_hs`, `swell${p}_tp`, `swell${p}_dp`])];
 export interface OceanStep { hour: number; valid_time: string; file: string; sha256: string; bytes: number }
 export interface OceanIndex { version: number; model: string; grid: string; cycle: string; generated_at: string; shape: [number, number]; lat0: number; lon0: number; resolution: number; fields: string[]; scales: number[]; missing: number; steps: OceanStep[] }
@@ -30,7 +31,7 @@ export function decodeOceanFrame(buffer: ArrayBuffer, index: OceanIndex, step: O
   return {index,step,fields:Object.fromEntries(index.fields.map((name,n)=>[name,new Uint16Array(buffer,32+n*count*2,count)]))};
 }
 export async function fetchOceanFrame(base: string, index: OceanIndex, step: OceanStep, signal: AbortSignal): Promise<OceanFrame> {
-  const response=await fetch(`${base}/ocean/${step.file}`,{signal:AbortSignal.any([signal,AbortSignal.timeout(60000)])});
+  const response=await fetch(`${base}/ocean/${step.file}`,{signal:timeoutSignal(60000,signal)});
   if(!response.ok) throw Error(`Ocean forecast unavailable (${response.status})`);
   const compressed=await response.arrayBuffer();
   if(compressed.byteLength!==step.bytes) throw Error("Incomplete ocean forecast download");

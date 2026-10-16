@@ -10,6 +10,7 @@ import { FRESH_H, loadResortStatus, reportAgeH, type ResortStatus } from "@/lib/
 import { inches } from "./mountainData";
 import { LOADING, errMsg, type Load } from "./mountainLoad";
 import "./resort-report.css";
+import { dateFmt } from "@/lib/fmt";
 
 export function useResortStatus(id: string | null): Load<ResortStatus> {
   const [st, setSt] = useState<Load<ResortStatus>>(LOADING);
@@ -37,7 +38,7 @@ export default function ResortReportBlock({ mountain, st, now }: { mountain: Mou
   if (st.state !== "ok") return null;
   const { entry, report } = st.data;
   if (!entry) return null;
-  const when = (iso: string, long = false) => new Intl.DateTimeFormat("en-US", { timeZone: mountain.tz, ...(long ? { month: "short", day: "numeric" } : { weekday: "short", hour: "numeric", minute: "2-digit" }) }).format(new Date(iso));
+  const when = (iso: string, long = false) => dateFmt({ timeZone: mountain.tz, ...(long ? { month: "short", day: "numeric" } : { weekday: "short", hour: "numeric", minute: "2-digit" }) }).format(new Date(iso));
   const link = <a href={entry.page} target="_blank" rel="noopener noreferrer">{report ? "Report page ↗" : "Resort's snow report ↗"}</a>;
   if (!report) {
     return <div className="nesurf-rr"><p className="nesurf-rr-note">{entry.noAdapter?.startsWith("terms") ? "The resort's terms do not allow us to read its report automatically." : "The resort's report is on its own page."} {link}</p></div>;

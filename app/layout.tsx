@@ -14,7 +14,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="h-full">
       <head>
-        {/* design/ne-surf-handoff/ui-reference.html loads exactly these faces from Google Fonts */}
+        {/* design/ne-surf-handoff/ui-reference.html loads exactly these faces from Google Fonts. Both hosts are opened while the HTML
+            is still parsing: the font files' host is otherwise found only once the stylesheet has arrived, a second round trip */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" />
       </head>
       <body className="h-full">{children}</body>

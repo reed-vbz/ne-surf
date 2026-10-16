@@ -27,13 +27,22 @@ const subscribeSheet = (cb: () => void) => { const q = window.matchMedia(SHEET_M
 const sheetLayout = () => window.matchMedia(SHEET_MQ).matches;
 /**
  * The card folds to its header row: tap the card (anywhere but a control) or swipe it up; tap or swipe down to open it again.
- * Remembered per viewer (localStorage, with an in-memory fallback when storage is blocked).
+ * Remembered per viewer (localStorage, with an in-memory fallback when storage is blocked). Until the viewer chooses, it starts
+ * folded on a short window (a phone on its side), where the open card took 249 of 390 px and the time bar ran under it.
  */
 const FOLD_KEY = "ne-surf-top";
+const SHORT_MQ = "(max-height: 500px)";
 let foldMem: boolean | null = null;
 const foldSubs = new Set<() => void>();
-const readFold = () => { if (foldMem !== null) return foldMem; try { return localStorage.getItem(FOLD_KEY) === "folded"; } catch { return false; } };
-const subscribeFold = (f: () => void) => { foldSubs.add(f); return () => { foldSubs.delete(f); }; };
+const readFold = () => {
+  if (foldMem !== null) return foldMem;
+  try { const v = localStorage.getItem(FOLD_KEY); if (v) return v === "folded"; } catch { /* per-viewer convenience only */ }
+  return typeof window !== "undefined" && window.matchMedia(SHORT_MQ).matches;
+};
+const subscribeFold = (f: () => void) => {
+  foldSubs.add(f); const q = window.matchMedia(SHORT_MQ); q.addEventListener("change", f);
+  return () => { foldSubs.delete(f); q.removeEventListener("change", f); };
+};
 const setFold = (v: boolean) => { foldMem = v; try { localStorage.setItem(FOLD_KEY, v ? "folded" : "open"); } catch { /* per-viewer convenience only */ } foldSubs.forEach((f) => f()); };
 /** what a tap on the card must leave alone: its controls, the popovers and the hourly graph */
 const CONTROLS = "button, summary, a, input, select, textarea, [role=radio], .nesurf-status-pop, .d-colors-pop, .d-graph";

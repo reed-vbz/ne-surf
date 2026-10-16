@@ -1,4 +1,5 @@
 import type { Unit } from "./units";
+import { usNumber } from "./fmt";
 
 const FT_PER_M = 3.28084;
 /** Half a foot, or a tenth of a metre: the rounding every surf height on the site prints at. */
@@ -9,7 +10,7 @@ export function roundHeight(feet: number, unit: Unit = "ft"): number {
 export function faceLabel(feet: number | null | undefined, unit: Unit = "ft"): string {
   if (feet == null || !Number.isFinite(feet) || feet < 0) return "Unavailable";
   if (feet < 0.5) return "Flat";
-  return `~${roundHeight(feet, unit).toLocaleString("en-US")} ${unit}`;
+  return `~${usNumber.format(roundHeight(feet, unit))} ${unit}`;
 }
 /** A height with one decimal in the viewer's unit, no tilde: swell heights, tide heights ("4.8 ft", "1.5 m"). */
 export function heightLabel(feet: number | null | undefined, unit: Unit = "ft", digits = 1): string {
@@ -23,6 +24,7 @@ export const heightNumber = (feet: number, unit: Unit = "ft") => String(roundHei
 export function tempLabel(f: number, unit: Unit = "ft"): string {
   return unit === "m" ? `${Math.round(((f - 32) * 5) / 9)}°C` : `${Math.round(f)}°F`;
 }
+const forecastFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
 export function forecastTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" }).format(new Date(iso));
+  return forecastFmt.format(new Date(iso));
 }

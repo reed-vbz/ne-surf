@@ -60,8 +60,12 @@ export type LandPaletteId = keyof typeof LAND_PALETTES;
 const hex = (h: string): [number, number, number, number] => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255, 1];
 export const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
-/** The map overlay's pixel density: the screen's own, up to 3× (MarineMap's MapboxOverlay useDevicePixels). */
-export const overlayPixelRatio = () => (typeof window === "undefined" ? 1 : Math.min(window.devicePixelRatio || 1, 3));
+/**
+ * The map overlay's pixel density: the screen's own, up to 2× (MarineMap's MapboxOverlay useDevicePixels). A 3× phone at 3×
+ * shaded 2.25 times the pixels of 2× in this fragment shader, 30 times a second, for a difference the eye cannot find at
+ * arm's length; the lines below keep their on-screen width either way.
+ */
+export const overlayPixelRatio = () => (typeof window === "undefined" ? 1 : Math.min(window.devicePixelRatio || 1, 2));
 /** Line widths in the terrain shader were tuned on a 1.5× overlay: scale them so lines keep that on-screen width. */
 const linePxScale = () => Math.max(1, overlayPixelRatio() / 1.5);
 
@@ -298,7 +302,8 @@ const VS_SIZE = /* glsl */ `{
   vec4 tb = relief.tileBounds;
   float u = size.x, v = size.y, skirt = size.z;
   float lat = degrees(2.0 * atan(exp(mix(reliefMercY(tb.w), reliefMercY(tb.y), v))) - 1.5707963268);
-  float h = max(terrainHeight(elevTex, vec2(u, v)), 0.0);
+  // top-down nothing is lifted: skip the 16-tap height read for every vertex (a uniform, so every vertex takes one branch)
+  float h = relief.lift > 0.0 ? max(terrainHeight(elevTex, vec2(u, v)), 0.0) : 0.0;
   // +1 m keeps sea-level land just above the flat layers it is drawn over, so the two never z-fight when tilted
   size = vec3(u * (tb.z - tb.x), lat - tb.y, skirt > 0.5 ? 0.0 : (h + 1.0) * relief.lift);
 }`;
@@ -332,7 +337,7 @@ function paletteUniforms(pal: LandPalette) {
 }
 
 /** One elevation tile rendered through the stylized shader, lifted by its own elevation as the map tilts. */
-type TileProps = { elevation?: ImageBitmap | null; water?: Uint8Array | null; waterSize?: number; depth?: Uint8Array | null; depthSize?: number; depthXform?: [number, number, number]; isoAlpha?: number; interval?: number; tileM?: number; exag?: number; lineAlpha?: number; palette?: LandPalette; tileBounds?: [number, number, number, number]; lift?: number; snow?: boolean };
+type TileProps = { elevation?: ImageBitmap | null; water?: Uint8Array | null; waterSize?: number; depth?: Uint8Array | null; depthSize?: number; depthXform?: [number, number, number]; tileM?: number; lineAlpha?: number; palette?: LandPalette; tileBounds?: [number, number, number, number]; maxLift?: number; snow?: boolean };
 /** Per-tile state shared by every instance deck matches to this tile (deck moves `state` to the new instance). */
 type TileState = { model?: { shaderInputs: { setProps: (p: Record<string, unknown>) => void }; setBindings: (b: Record<string, unknown>) => void; terrainKey?: string; snowKey?: string };
   elevTex?: Texture | null; waterTex?: Texture | null; depthTex?: Texture | null; texModel?: unknown;
@@ -340,7 +345,7 @@ type TileState = { model?: { shaderInputs: { setProps: (p: Record<string, unknow
   snowLayer?: { setNeedsRedraw: () => void }; snowUnsub?: (() => void) | null };
 export class StylizedTerrainTile extends SimpleMeshLayer<unknown, TileProps> {
   static layerName = "StylizedTerrainTile";
-  static defaultProps = { ...SimpleMeshLayer.defaultProps, elevation: null, water: null, waterSize: 0, depth: null, depthSize: 0, depthXform: [0, 0, 1], isoAlpha: 0, interval: 100, tileM: 1e5, exag: 2, lineAlpha: 1, palette: LAND_PALETTES.sage, tileBounds: [0, 0, 1, 1], lift: 0, snow: false } as unknown as typeof SimpleMeshLayer.defaultProps;
+  static defaultProps = { ...SimpleMeshLayer.defaultProps, elevation: null, water: null, waterSize: 0, depth: null, depthSize: 0, depthXform: [0, 0, 1], tileM: 1e5, lineAlpha: 1, palette: LAND_PALETTES.sage, tileBounds: [0, 0, 1, 1], maxLift: Infinity, snow: false } as unknown as typeof SimpleMeshLayer.defaultProps;
   getShaders() {
     const s = super.getShaders();
     return { ...s, modules: [...s.modules, terrainUniforms, reliefUniforms, snowUniforms], inject: { ...(s.inject ?? {}), "vs:#decl": VS_DECL, "vs:DECKGL_FILTER_SIZE": VS_SIZE, "fs:#decl": ELEV_GLSL + LAKE_GLSL + SNOW_FS_DECL, "fs:DECKGL_FILTER_COLOR": FS_FILTER } };
@@ -399,18 +404,23 @@ export class StylizedTerrainTile extends SimpleMeshLayer<unknown, TileProps> {
     if (p.snow) { attachSnowDevice(this.context.device); snow = getSnowTextures(); }
     // White look: the palette's near-white top band takes the band below it, so high ground never reads as snow
     const white = !!snow && snow.paint && snow.look === 1;
-    // the lift follows the live pitch, so the relief rises and settles with the tilt animation without rebuilding layers
-    const tilt = Math.max(0, Math.min(1, ((this.context.viewport as unknown as { pitch?: number }).pitch ?? 0) / FULL_TILT));
-    const lift = (p.lift ?? 0) * tilt, b = p.tileBounds ?? [0, 0, 1, 1];
+    // Everything that follows the zoom or the pitch is read from the camera here, at draw time. As tile props they changed
+    // on most frames of a zoom, and any change makes deck re-render the sub-layer of every cached tile (up to 256). The lift
+    // follows the live pitch, so the relief rises and settles with the tilt animation without rebuilding layers.
+    const vp = this.context.viewport as unknown as { pitch?: number; zoom: number }, zoom = vp.zoom;
+    const tilt = Math.max(0, Math.min(1, (vp.pitch ?? 0) / FULL_TILT));
+    const lift = Math.min(reliefExaggeration(zoom), p.maxLift ?? Infinity) * tilt, b = p.tileBounds ?? [0, 0, 1, 1];
+    const interval = contourInterval(zoom), exag = Math.round(terrainExaggeration(zoom) * 100) / 100;
+    const isoAlpha = Math.round(Math.max(0, Math.min(1, (zoom - 10) / 2)) * 20) / 20;   // lake isobaths fade in like the ocean's (zoom 10-12)
     // a tilted view draws ~80 of these every frame while the map moves: re-send the uniforms only when they change
     const dx = p.depthXform ?? [0, 0, 1];
     const pxScale = linePxScale();
-    const key = `${p.interval}|${p.tileM}|${p.exag}|${p.lineAlpha}|${p.isoAlpha}|${pxScale}|${dx.join(",")}|${pal.label}|${b.join(",")}|${lift.toFixed(4)}|${white ? 1 : 0}`;
+    const key = `${interval}|${p.tileM}|${exag}|${p.lineAlpha}|${isoAlpha}|${pxScale}|${dx.join(",")}|${pal.label}|${b.join(",")}|${lift.toFixed(4)}|${white ? 1 : 0}`;
     if (model && model.terrainKey !== key) {
       model.terrainKey = key;
       const pu = paletteUniforms(pal);
       model.shaderInputs.setProps({
-        terrain: { interval: p.interval ?? 100, tileM: p.tileM ?? 1e5, exag: p.exag ?? 2, lineAlpha: p.lineAlpha ?? 1, isoAlpha: p.isoAlpha ?? 0, pxScale, ...pu, ...(white ? { c9: pu.c8 } : {}), depthXform: [dx[0], dx[1], dx[2], 0] },
+        terrain: { interval, tileM: p.tileM ?? 1e5, exag, lineAlpha: p.lineAlpha ?? 1, isoAlpha, pxScale, ...pu, ...(white ? { c9: pu.c8 } : {}), depthXform: [dx[0], dx[1], dx[2], 0] },
         relief: { tileBounds: b, lift },
       });
     }
@@ -516,6 +526,14 @@ function addLakeLabels(ls: LakeLabel[] | undefined) {
 }
 
 const mask = new MaskExtension();
+/** The tile layer's z range for a lift, rounded up to the next of a few steps so a zoom gesture crosses at most one or two. */
+const Z_STEPS = [1.6, 2, 2.5, 3, 4, 5, 6.01];
+const zRanges = new Map<number, [number, number]>();
+function zRangeFor(lift: number): [number, number] {
+  const k = Z_STEPS.find((s) => s >= lift) ?? lift;
+  let z = zRanges.get(k); if (!z) { z = [0, 1920 * k]; zRanges.set(k, z); }
+  return z;
+}
 /**
  * Elevation tiles one level finer on high-density screens (phones, tablets and laptops at 2-3×). A 256-px tile is picked at
  * about one texel per CSS pixel, which on those screens is one texel per 2-3 screen pixels: fully zoomed out the relief
@@ -527,27 +545,30 @@ const tileOffset = () => (typeof window !== "undefined" && window.devicePixelRat
  * uniforms come from snowGpu, see the file header); it is the only snow input that is a layer prop. `maxLift` caps the 3D
  * relief's vertical exaggeration (the radar's 3D view shares it with the storms).
  */
-export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalette = LAND_PALETTES.sage, snow = false, maxLift = Infinity) {
-  // maxLift: the 3D radar caps the relief's exaggeration so storms and mountains share one vertical scale (radar3d.ts)
-  const interval = contourInterval(zoom), exag = terrainExaggeration(zoom), lift = Math.min(reliefExaggeration(zoom), maxLift);
-  const isoAlpha = Math.round(Math.max(0, Math.min(1, (zoom - 10) / 2)) * 20) / 20;   // lake isobaths fade in like the ocean's (zoom 10-12)
+export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalette = LAND_PALETTES.sage, snow = false, maxLift = Infinity, tilted = false) {
+  // maxLift: the 3D radar caps the relief's exaggeration so storms and mountains share one vertical scale (radar3d.ts). The
+  // contour spacing, exaggeration, lake isobaths and lift follow the camera inside StylizedTerrainTile.draw.
   const zoomOffset = tileOffset();
   return new TileLayer<TerrainTileData>({
     // a lake label's `z` is the tile zoom it first appeared at: take the finer tiles' extra level off, so names show at the same zoom everywhere
     id: "land-stylized", data: TERRAIN_TILES, tileSize: 256, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15, extent: [-78, 35, -55, 50],
-    maxRequests: 12, maxCacheSize: 256 /* a laptop overview holds ~140 tiles, over half of them empty sea */, refinementStrategy: "no-overlap", pickable: false,
+    // a laptop overview holds ~140 tiles, over half of them empty sea; a phone keeps fewer on the GPU (Safari drops the whole
+    // WebGL context when a page holds too much)
+    maxRequests: 12, maxCacheSize: typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? 128 : 256, refinementStrategy: "no-overlap", pickable: false,
     // while a zoom gesture is still moving, wait for it to rest before requesting: otherwise every zoom level passed
     // through queues its own tiles (~130 KB each) ahead of the ones that end up on screen
     debounceTime: 120,
-    zRange: [0, 1920 * lift],   // tallest summit lifted: tiles whose peaks poke into a tilted view are still loaded
-    updateTriggers: { renderSubLayers: [maskId, isoAlpha, interval, Math.round(exag * 100), Math.round(lift * 100), palette.label, snow] },
+    // tallest summit lifted: tiles whose peaks poke into a tilted view are still loaded. One array per step (deck compares this
+    // prop by identity, and a new array re-rendered every tile); top-down nothing is lifted
+    zRange: tilted ? zRangeFor(Math.min(reliefExaggeration(zoom), maxLift)) : null,
+    updateTriggers: { renderSubLayers: [maskId, palette.label, snow, maxLift] },
     renderSubLayers: (props) => {
       const b = props.tile.bbox;
       if (!("west" in b) || !props.data?.elev) return null;
       const tileM = (b.east - b.west) * 111320 * Math.cos(((b.north + b.south) / 2) * Math.PI / 180);
-      return new StylizedTerrainTile({ ...props, data: [0], elevation: props.data.elev, water: props.data.water, waterSize: props.data.size, depth: props.data.depth, depthSize: props.data.depthSize, depthXform: props.data.depthXform, isoAlpha, mesh: reliefMesh(), _instanced: false,
+      return new StylizedTerrainTile({ ...props, data: [0], elevation: props.data.elev, water: props.data.water, waterSize: props.data.size, depth: props.data.depth, depthSize: props.data.depthSize, depthXform: props.data.depthXform, mesh: reliefMesh(), _instanced: false,
         getPosition: () => [b.west, b.south, 0], getColor: [255, 255, 255, 255], material: PASS_THROUGH,
-        tileBounds: [b.west, b.south, b.east, b.north], interval, tileM, exag, lift, palette, snow,
+        tileBounds: [b.west, b.south, b.east, b.north], tileM, maxLift, palette, snow,
         extensions: [mask], maskId, maskByInstance: false, pickable: false,
         // lifted land hides what lies behind it; everything else in the overlay stacks by draw order
         parameters: { depthCompare: "less-equal" } } as never);

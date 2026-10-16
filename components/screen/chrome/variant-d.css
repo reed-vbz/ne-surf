@@ -141,7 +141,8 @@
   background: var(--c); box-shadow: 0 0 0 2px #05070a, 0 0 10px color-mix(in srgb, var(--c) 70%, transparent);
   transition: bottom 240ms var(--d-ease), width 150ms ease, height 150ms ease, margin 150ms ease }
 .nesurf-ui-d .d-col[aria-pressed=true] .d-dot { width: 13px; height: 13px; margin: 0 0 -6.5px -6.5px; box-shadow: 0 0 0 2px #ffffff, 0 0 14px color-mix(in srgb, var(--c) 80%, transparent) }
-.nesurf-ui-d .d-dot-num { position: absolute; left: 0; right: 0; bottom: calc(9% + var(--hl) * 82% + 9px); text-align: center; white-space: nowrap;
+/* the number rides above its dot, but never out of the top of its column (a short track's best day put it 4 px past the fold's clip) */
+.nesurf-ui-d .d-dot-num { position: absolute; left: 0; right: 0; bottom: min(calc(9% + var(--hl) * 82% + 9px), calc(100% + 1px)); text-align: center; white-space: nowrap;
   font-size: 12px; line-height: 13px; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.9); transition: bottom 240ms var(--d-ease) }
 .nesurf-ui-d .d-col[data-none] .d-dot, .nesurf-ui-d .d-col[data-none] .d-dot-num { display: none }
 .nesurf-ui-d .d-col-name { margin-top: 10px; font-size: 10.5px; line-height: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8ea2ad; transition: color 150ms ease }
@@ -217,7 +218,7 @@
   .nesurf-ui-d .d-line { top: 14px }
   .nesurf-ui-d .d-dot { width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px }
   .nesurf-ui-d .d-col[aria-pressed=true] .d-dot { width: 12px; height: 12px; margin: 0 0 -6px -6px }
-  .nesurf-ui-d .d-dot-num { font-size: 11px; line-height: 12px; bottom: calc(9% + var(--hl) * 82% + 7px) }
+  .nesurf-ui-d .d-dot-num { font-size: 11px; line-height: 12px; bottom: min(calc(9% + var(--hl) * 82% + 7px), calc(100% + 1px)) }
   .nesurf-ui-d .d-col-name { margin-top: 8px; font-size: 9px; letter-spacing: .04em }
   .nesurf-ui-d .d-col-swell { gap: 2px; margin-top: 1px; font-size: 9.5px; line-height: 12px; min-height: 12px }
   .nesurf-ui-d .d-rule { top: calc(14px + var(--d-track) + 3px) }

@@ -8,7 +8,7 @@
 import type { CSSProperties } from "react";
 import type { SnowSummary } from "@/lib/snowSummary";
 import { SNOW_MIN_IN, snowEndWord } from "@/lib/snowSummary";
-import { formatSnowInches, snowChipColor } from "@/components/map/snowChips";
+import { formatSnowInches, snowChipColor } from "@/components/map/snowColors";   // not snowChips: that one brings deck.gl into the first load
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 const ink = (inches: number) => { if (!(inches >= SNOW_MIN_IN)) return "rgba(255,255,255,.22)"; const c = snowChipColor(inches, true); return `rgb(${c[0]},${c[1]},${c[2]})`; };

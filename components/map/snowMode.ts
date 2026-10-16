@@ -4,6 +4,7 @@
  */
 import type { Mountain } from "@/lib/mountains";
 import type { SnowIndex } from "@/lib/snow";
+import { dateFmt } from "@/lib/fmt";
 
 export const HOUR_MS = 3_600_000;
 /** Play advances this many forecast hours per tick (12 h/s at 4 ticks/s, DESIGN 5.4). */
@@ -35,11 +36,11 @@ export function isEmptySnowRun(index: SnowIndex): boolean {
 }
 /** "Sat 7 AM" in the viewer's region. */
 export function snowClock(t: number, tz = "America/New_York"): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric" }).format(new Date(t)).replace(",", "");
+  return dateFmt({ timeZone: tz, weekday: "short", hour: "numeric" }).format(new Date(t)).replace(",", "");
 }
 /** "Thu, Oct 2, 7 PM" for the origin ("new snow since …"). */
 export function snowOriginLabel(t: number, tz = "America/New_York"): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric" }).format(new Date(t));
+  return dateFmt({ timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric" }).format(new Date(t));
 }
 /** Fly-to frame of a mountain: ±0.08 × 0.06° about its point (DESIGN 5.5), west/south then east/north. */
 export function mountainBounds(m: Pick<Mountain, "lon" | "lat">): [[number, number], [number, number]] {

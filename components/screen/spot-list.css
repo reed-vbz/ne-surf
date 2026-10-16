@@ -21,7 +21,8 @@
 .sl-row{flex:1;min-width:0;display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;align-items:center;gap:8px;min-height:34px;padding:0 4px 0 8px;border:0;border-radius:10px;background:none;color:#dbe7ee;font:600 12.5px 'Barlow',system-ui,sans-serif;text-align:left;cursor:pointer}
 .sl-row:hover{background:rgba(255,255,255,.06)}
 .sl-dot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 7px var(--c)}
-.sl-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#eef5f9}
+/* a long name takes a second line (two fit the row's 34 px) instead of ending in "…" beside a camera chip */
+.sl-name{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15;overflow-wrap:break-word;color:#eef5f9}
 .sl-state{margin-left:6px;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#8ea2ad}
 .sl-cam{display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 5px;border-radius:5px;background:rgba(255,196,64,.14);color:#ffc440;font-size:10.5px;font-weight:800}
 .sl-size{color:#fff;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -80,40 +80,91 @@ function filledHs(g: ChartGrid, passes = 4): Float32Array {
 
 export interface Contour { path: [number, number][]; major: boolean }
 export interface HeightImage { image: HTMLCanvasElement; bounds: [number, number, number, number]; contours: Contour[] }
+
+/** Two separable box passes of radius `rad` over a w×h field, NaN-aware: each output is the mean of the valid samples in
+ * its window, NaN where the input is NaN. Running sums, so the cost does not grow with the radius. */
+export function boxBlur(a: Float32Array, w: number, h: number, rad: number): Float32Array {
+  const tmp = new Float32Array(a.length), out = new Float32Array(a.length);
+  for (let py = 0; py < h; py++) {                     // horizontal: a → tmp
+    const row = py * w; let s = 0, n = 0;
+    for (let x = 0; x <= rad && x < w; x++) { const q = a[row + x]; if (q === q) { s += q; n++; } }
+    for (let px = 0; px < w; px++) {
+      const c = a[row + px]; tmp[row + px] = c === c ? s / n : NaN;
+      const xo = px - rad, xi = px + rad + 1;
+      if (xo >= 0) { const q = a[row + xo]; if (q === q) { s -= q; n--; } }
+      if (xi < w) { const q = a[row + xi]; if (q === q) { s += q; n++; } }
+    }
+  }
+  for (let px = 0; px < w; px++) {                     // vertical: tmp → out
+    let s = 0, n = 0;
+    for (let y = 0; y <= rad && y < h; y++) { const q = tmp[y * w + px]; if (q === q) { s += q; n++; } }
+    for (let py = 0; py < h; py++) {
+      const c = tmp[py * w + px]; out[py * w + px] = c === c ? s / n : NaN;
+      const yo = py - rad, yi = py + rad + 1;
+      if (yo >= 0) { const q = tmp[yo * w + px]; if (q === q) { s -= q; n--; } }
+      if (yi < h) { const q = tmp[yi * w + px]; if (q === q) { s += q; n++; } }
+    }
+  }
+  return out;
+}
+
+/** hsColor without an array per call: the first ramp segment a value can fall in, per 1/20 ft (a lower bound; the lookup
+ * steps forward from it), so a whole picture is coloured in one pass. Same colours as hsColor. */
+const SEG_STEP = 20;
+const segTables = new WeakMap<Stops, Uint16Array>();
+function segTable(stops: Stops): Uint16Array {
+  let t = segTables.get(stops); if (t) return t;
+  const top = stops[stops.length - 1][0], size = Math.ceil(Math.max(0, top) * SEG_STEP) + 2;
+  t = new Uint16Array(size);
+  for (let k = 0, n = 1; k < size; k++) { const ft = k / SEG_STEP; while (n < stops.length && ft > stops[n][0]) n++; t[k] = n; }
+  segTables.set(stops, t);
+  return t;
+}
+
+/** RGBA pixels of a field of heights in feet (NaN stays transparent): the ramp colour, and calm water a little see-through. */
+export function paintHeights(sm: Float32Array, stops: Stops, d: Uint8ClampedArray): void {
+  const seg = segTable(stops), last = stops.length - 1, f0 = stops[0][0];
+  for (let k = 0; k < sm.length; k++) {
+    const f = sm[k]; if (f !== f) continue;
+    let r: number, g: number, b: number;
+    if (f <= f0) [r, g, b] = stops[0][1];
+    else {
+      let n = seg[Math.min(seg.length - 1, Math.floor(f * SEG_STEP))];
+      while (n <= last && f > stops[n][0]) n++;
+      if (n > last) [r, g, b] = stops[last][1];
+      else {
+        const [fa, ca] = stops[n - 1], [fb, cb] = stops[n], u = (f - fa) / (fb - fa);
+        r = ca[0] + u * (cb[0] - ca[0]); g = ca[1] + u * (cb[1] - ca[1]); b = ca[2] + u * (cb[2] - ca[2]);
+      }
+    }
+    d[k * 4] = r; d[k * 4 + 1] = g; d[k * 4 + 2] = b;
+    d[k * 4 + 3] = Math.round(255 * Math.min(0.94, 0.7 + 0.24 * Math.min(1, f / 3)));   // calm water lets the seabed through a little
+  }
+}
+
 /** The Hs colour field as a canvas, `scale` pixels per 0.25° cell, smoothed to half a cell so no grid shows. Row 0 = north. */
 export function heightImage(g: ChartGrid, stops: Stops = HS_STOPS, scale = 8): HeightImage {
   const [H, W] = g.shape, r = g.resolution, v = filledHs(g);
   const w = W * scale, h = H * scale, ft = new Float32Array(w * h);
-  const at = (i: number, j: number) => v[Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
-  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+  const ci = (i: number) => (i < 0 ? 0 : i > W - 1 ? W - 1 : i), cj = (j: number) => (j < 0 ? 0 : j > H - 1 ? H - 1 : j);
+  for (let py = 0; py < h; py++) {
     // pixel centre in cell units; cell centres sit at integer i, j (image spans half a cell beyond them)
-    const x = (px + 0.5) / scale - 0.5, y = (H - 1) - ((py + 0.5) / scale - 0.5), i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
-    const q = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)], wts = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
-    let s = 0, n = 0; for (let k = 0; k < 4; k++) if (!Number.isNaN(q[k])) { s += q[k] * wts[k]; n += wts[k]; }
-    ft[py * w + px] = n > 0.25 ? (s / n) * FT : NaN;
+    const y = (H - 1) - ((py + 0.5) / scale - 0.5), j = Math.floor(y), fy = y - j, r0 = cj(j) * W, r1 = cj(j + 1) * W;
+    for (let px = 0; px < w; px++) {
+      const x = (px + 0.5) / scale - 0.5, i = Math.floor(x), fx = x - i, i0 = ci(i), i1 = ci(i + 1);
+      const q0 = v[r0 + i0], q1 = v[r0 + i1], q2 = v[r1 + i0], q3 = v[r1 + i1];
+      const w0 = (1 - fx) * (1 - fy), w1 = fx * (1 - fy), w2 = (1 - fx) * fy, w3 = fx * fy;
+      let s = 0, n = 0;
+      if (q0 === q0) { s += q0 * w0; n += w0; } if (q1 === q1) { s += q1 * w1; n += w1; }
+      if (q2 === q2) { s += q2 * w2; n += w2; } if (q3 === q3) { s += q3 * w3; n += w3; }
+      ft[py * w + px] = n > 0.25 ? (s / n) * FT : NaN;
+    }
   }
   // two separable box passes of half a cell: bilinear diamonds disappear, peaks stay put
-  const blur = (a: Float32Array, rad: number) => {
-    const out = new Float32Array(a.length);
-    for (const horiz of [true, false]) {
-      const src = horiz ? a : out.slice(), dst = out;
-      for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-        let s = 0, n = 0;
-        for (let d = -rad; d <= rad; d++) { const x = horiz ? px + d : px, y = horiz ? py : py + d; if (x < 0 || y < 0 || x >= w || y >= h) continue; const q = src[y * w + x]; if (!Number.isNaN(q)) { s += q; n++; } }
-        dst[py * w + px] = Number.isNaN(src[py * w + px]) ? NaN : s / n;
-      }
-    }
-    return out;
-  };
-  const sm = blur(blur(ft, scale >> 1), scale >> 1);
+  const sm = boxBlur(boxBlur(ft, w, h, scale >> 1), w, h, scale >> 1);
   const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext("2d")!, img = ctx.createImageData(w, h), d = img.data;
-  for (let k = 0; k < w * h; k++) {
-    const f = sm[k]; if (Number.isNaN(f)) continue;
-    const c = hsColor(f, stops), shade = 1;   // contours are vector lines (below): crisp at every zoom, never pixel stairs
-    d[k * 4] = c[0] * shade; d[k * 4 + 1] = c[1] * shade; d[k * 4 + 2] = c[2] * shade;
-    d[k * 4 + 3] = Math.round(255 * Math.min(0.94, 0.7 + 0.24 * Math.min(1, f / 3)));   // calm water lets the seabed through a little
-  }
+  const ctx = canvas.getContext("2d")!, img = ctx.createImageData(w, h);
+  paintHeights(sm, stops, img.data);   // contours are vector lines (below): crisp at every zoom, never pixel stairs
   ctx.putImageData(img, 0, 0);
   const bounds: [number, number, number, number] = [g.lon0 - r / 2, g.lat0 - r / 2, g.lon0 + (W - 0.5) * r, g.lat0 + (H - 0.5) * r];
   // one contour per colour edge (a banded palette lists each edge twice, 0.001 ft apart)
@@ -121,19 +172,40 @@ export function heightImage(g: ChartGrid, stops: Stops = HS_STOPS, scale = 8): H
   return { image: canvas, bounds, contours: contourLines(sm, w, h, bounds, levels, 2) };
 }
 
+/** heightImage, kept for the last 8 frames by `key` (the frame file and the palette): replaying the timeline or going back
+ * to a day reuses the picture instead of drawing it again (each is ~2 MB of canvas). */
+const HEIGHTS = new Map<string, HeightImage>();
+export function cachedHeightImage(key: string, g: ChartGrid, stops: Stops): HeightImage {
+  let hit = HEIGHTS.get(key);
+  if (hit) HEIGHTS.delete(key);
+  else hit = heightImage(g, stops);
+  HEIGHTS.set(key, hit);
+  if (HEIGHTS.size > 8) HEIGHTS.delete(HEIGHTS.keys().next().value!);
+  return hit;
+}
+
 /**
  * Marching squares over the smoothed field (image space, row 0 = north), sampled every `step` pixels, one segment per
  * crossing, joined into polylines. Majors every 5 ft. Linear interpolation of the crossing points keeps them smooth.
+ * The samples and each cell's range are read once; a level only visits the cells it crosses.
  */
-function contourLines(v: Float32Array, w: number, h: number, b: [number, number, number, number], levels: number[], step: number): Contour[] {
+export function contourLines(v: Float32Array, w: number, h: number, b: [number, number, number, number], levels: number[], step: number): Contour[] {
   const cw = Math.floor((w - 1) / step), ch = Math.floor((h - 1) / step), out: Contour[] = [];
-  const val = (i: number, j: number) => v[Math.min(h - 1, j * step) * w + Math.min(w - 1, i * step)];
+  const sw = cw + 1, g = new Float32Array(sw * (ch + 1));
+  for (let j = 0; j <= ch; j++) for (let i = 0; i <= cw; i++) g[j * sw + i] = v[Math.min(h - 1, j * step) * w + Math.min(w - 1, i * step)];
+  const lo = new Float32Array(cw * ch), hi = new Float32Array(cw * ch);
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+    const a = g[j * sw + i], bb = g[j * sw + i + 1], c = g[(j + 1) * sw + i + 1], d = g[(j + 1) * sw + i];
+    const k = j * cw + i;
+    if (Number.isNaN(a + bb + c + d)) { lo[k] = Infinity; hi[k] = -Infinity; continue; }   // never crossed
+    lo[k] = Math.min(a, bb, c, d); hi[k] = Math.max(a, bb, c, d);
+  }
   const geo = (x: number, y: number): [number, number] => [b[0] + ((x * step + 0.5) / w) * (b[2] - b[0]), b[3] - ((y * step + 0.5) / h) * (b[3] - b[1])];
   for (const L of levels) {
     const segs: [number, number, number, number][] = [];
     for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-      const a = val(i, j), bb = val(i + 1, j), c = val(i + 1, j + 1), d = val(i, j + 1);
-      if (Number.isNaN(a + bb + c + d)) continue;
+      const k = j * cw + i; if (hi[k] < L || lo[k] >= L) continue;   // all below or all at/above: no crossing (cases 0 and 15)
+      const a = g[j * sw + i], bb = g[j * sw + i + 1], c = g[(j + 1) * sw + i + 1], d = g[(j + 1) * sw + i];
       const idx = (a >= L ? 8 : 0) | (bb >= L ? 4 : 0) | (c >= L ? 2 : 0) | (d >= L ? 1 : 0);
       if (idx === 0 || idx === 15) continue;
       const T = [i + (L - a) / (bb - a), j], R = [i + 1, j + (L - bb) / (c - bb)], B = [i + (L - d) / (c - d), j + 1], Lf = [i, j + (L - a) / (d - a)];
@@ -149,9 +221,9 @@ function contourLines(v: Float32Array, w: number, h: number, b: [number, number,
         case 10: add(T, R); add(Lf, B); break;
       }
     }
-    // join segments that share endpoints into polylines
-    const key = (x: number, y: number) => `${Math.round(x * 1000)},${Math.round(y * 1000)}`;
-    const ends = new Map<string, number[]>(); segs.forEach((sg, k) => { for (const e of [key(sg[0], sg[1]), key(sg[2], sg[3])]) { const l = ends.get(e); if (l) l.push(k); else ends.set(e, [k]); } });
+    // join segments that share endpoints into polylines (endpoints keyed to 1/1000 of a sample, as one number)
+    const key = (x: number, y: number) => Math.round(x * 1000) * 4194304 + Math.round(y * 1000);
+    const ends = new Map<number, number[]>(); segs.forEach((sg, k) => { for (const e of [key(sg[0], sg[1]), key(sg[2], sg[3])]) { const l = ends.get(e); if (l) l.push(k); else ends.set(e, [k]); } });
     const used = new Uint8Array(segs.length);
     for (let k0 = 0; k0 < segs.length; k0++) {
       if (used[k0]) continue; used[k0] = 1;
