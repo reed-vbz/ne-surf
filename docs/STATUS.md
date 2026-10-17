@@ -30,7 +30,17 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## Nor’east: the new name, and a Sign up placeholder (2026-10-17, afternoon) — on the preview; production still says NE Surf
+## Nor’east: the new name, and a Sign up placeholder (2026-10-17, afternoon) — name LIVE in production; Sign up preview-only
+
+**Production (2026-10-17, 3:40 PM)**, Reed: "push to live". ne-surf.vercel.app → ne-surf-hyfdkus3c (build 807793e-mvcsw1c8,
+snow run 2026101718), the production steps of the 2:40 PM release; `NEXT_PUBLIC_ACCOUNTS` set nowhere in that build (env
+file, script, shell). Checked on production: no Sign up button anywhere (installed phone, 320 px, desktop; Install in Safari),
+titles and manifest say Nor’east, e2e 36/36, 11 screens with 1,841 requests none failed, the notice on the new build.
+Rollback: ne-surf-ibgcw0vtl (3d7b452). Seen in the real-update watch on production: the page's own 1-minute check ran 3 s
+before it was brought back, while the deploy was landing, and got the old build; the wake reused that answer (the 10 s "one
+question per flick" window in AppShell) and the page reloaded only at the next switch-back, ~20 s later. It needs a check
+in the 10 s before the return (on a phone a page in the background has its timers suspended); the update arrives one
+switch later. Not changed; the watch script now waits past the window.
 
 Reed: "rename the app - Nor’east", and a placeholder for a free account he can look at on his phone (he picked "Free sign-up
 screen in NE Surf" over a native iPhone app; Xcode isn't on this Mac anyway, only the Command Line Tools). Commit 699971a.
