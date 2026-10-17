@@ -33,6 +33,9 @@ export function installWay({ ua, touchPoints, prompt }: Browser): InstallWay | n
   return null;
 }
 
+/** the ways that open a sheet of steps (every way but Chromium's own dialog) */
+export const STEP_WAYS = ["ios-safari", "ios-browser", "ios-inapp", "android", "android-inapp", "mac-safari"] as const satisfies readonly InstallWay[];
+
 /** Already running as an installed app (home screen, dock, own window): no button. */
 export const standaloneQuery = "(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)";
 

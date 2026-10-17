@@ -5,7 +5,7 @@
  * React does), and the viewer's "Not now". Only per-viewer conveniences live in localStorage; blocked storage just means the
  * button may come back sooner.
  */
-import { installWay, PROMPT_EVENT, SNOOZE_MS, standaloneQuery, type InstallWay } from "@/lib/install";
+import { installWay, PROMPT_EVENT, SNOOZE_MS, standaloneQuery, STEP_WAYS, type InstallWay } from "@/lib/install";
 
 /** Chromium's `beforeinstallprompt` event (not in TypeScript's DOM types) */
 export interface InstallPromptEvent extends Event {
@@ -39,8 +39,19 @@ export function standalone(): boolean {
   catch { return false; }
 }
 
+/** `next dev` only: ?install=ios-safari (or any of STEP_WAYS) shows the button and that browser's steps anywhere, "Not now"
+ *  included, so each sheet can be looked at in the preview pane (a desktop browser that never offers an install). Never in a
+ *  production build. */
+function previewWay(): InstallWay | null {
+  if (process.env.NODE_ENV === "production") return null;
+  const w = new URLSearchParams(location.search).get("install");
+  return (STEP_WAYS as readonly string[]).includes(w ?? "") ? (w as InstallWay) : null;
+}
+
 /** What the button offers now, or null for no button (installed, running installed, "Not now", or no way in). */
 export function currentWay(): InstallWay | null {
+  const preview = previewWay();
+  if (preview) return preview;
   if (standalone()) return null;
   const v = read(), prompt = !!window.__nesurfInstall;
   if (v?.startsWith("snooze:") && Date.now() < Number(v.slice(7))) return null;

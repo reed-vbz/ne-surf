@@ -46,7 +46,8 @@ Chrome/Firefox/Edge on iOS, a link opened inside Instagram/Facebook/the Google a
 browsers without the dialog, Android in-app browsers, Safari on a Mac (File, Add to Dock). Gone when running installed
 (`display-mode` or iOS `navigator.standalone`), after an install on this device, for 30 days after "Not now" or "Done", and
 while the drawer or a place panel is open (beside a phone's notch the drawer reached it). Desktop Firefox and a desktop Chrome
-that hasn't offered its dialog get no button. iOS 26 steps checked against two current guides (sources in the session); not
+that hasn't offered its dialog get no button. Preview in `next dev` only: `?install=ios-safari` (or ios-browser, ios-inapp,
+android, android-inapp, mac-safari) shows the button and that sheet in any browser, the preview pane included. iOS 26 steps checked against two current guides (sources in the session); not
 tried on a real iPhone.
 
 **Auto-update** (`components/app/AppShell.tsx` in the root layout, rules in `lib/appUpdate.ts`, endpoint `app/api/version`):
