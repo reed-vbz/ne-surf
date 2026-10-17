@@ -30,7 +30,7 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## Installable app + auto-update (2026-10-17) — local commit, nothing deployed
+## Installable app + auto-update (2026-10-17) — local commits; on a Vercel preview for phone tests, production untouched
 
 Reed: "prepare to turn this into an application that forms to your phone or can be turned into an app. Make a button that is
 easy to click on that help you add to home screen. I also want an auto update mode on so when I push updates it gets updated
@@ -90,8 +90,23 @@ card doesn't reach it (an iPad's status bar). The bar's room beside the pills fo
   synthetic install dialog so the button is there). Bottom-row boxes clear at 320, 359, 360, 375 px and on sides/desktops.
 - tsc, eslint (one old font warning), vitest 331/331 (new: `install.test.ts`, `appUpdate.test.ts`), production pages without
   console errors.
-- Not verified: a real iPhone or Android phone (the install steps, the status bar, the offline screen in the installed app),
-  Vercel's own headers for `/sw.js` and `/api/version`.
+- Not verified: a real iPhone or Android phone (the install steps, the status bar, the offline screen in the installed app).
+
+**Phone-test preview (2026-10-17, 2 PM).** https://ne-surf-preview.vercel.app, an alias on a Vercel *preview* deployment of the
+`ne-surf` project (team vbz-s-projects; first one ne-surf-f245yblt4, build e636962-mvcotjzg). Production (ne-surf.vercel.app)
+untouched. Built here, not by Vercel: the project's preview env points `NEXT_PUBLIC_CACHE_BASE` at the private repo's raw files
+(404), so `.vercel/.env.preview.local` says `/cache` and the build bundles a frozen copy of `public/cache`, trimmed to what the
+app reads (157 MB: the newest swell and snow runs; no ocean, snow replay, older runs or the legacy top-level folders; list from
+a crawl of every face). Being frozen, its radar reads "paused" half an hour after the deploy and the forecast pill turns amber
+("late") 12 h after the run was published. Vercel Authentication was switched OFF on the project with Reed's OK (ssoProtection
+was `{"deploymentType":"all_except_custom_domains"}`, now null): an app on an iPhone's home screen keeps cookies apart from
+Safari's, so it could never get past Vercel's login. Every ne-surf preview link is public now. To lock them again, PATCH
+`/v9/projects/ne-surf?teamId=team_0LQU8zBnj1S9hh0ezFQcpJ86` (`vercel api … -X PATCH --input -`) with that object back.
+Checked on the live preview: e2e 36/36 (installable, worker, offline screen, every update rule); 11 screens at phone and desktop
+size, 1,836 requests, none failed, no console errors, pages under 1 s; `/sw.js` no-cache as JavaScript, `/api/version`
+no-store and never served from Vercel's cache. A new build for the update test: `vercel build` (as above), the same trim in
+`.vercel/output/static/cache` (hard links to `public/`: the real data stays), `vercel deploy --prebuilt`, then
+`vercel alias set <new url> ne-surf-preview.vercel.app` (all `--scope vbz-s-projects`).
 
 Open, not done: the peek card can sit 11 px over the time bar on an iPhone on its side (the card's 140 px floor is more than
 the 131 px between the card and the bar there; older than this work). App-store packages (Play Store via a Trusted Web
