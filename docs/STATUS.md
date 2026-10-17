@@ -30,6 +30,36 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
+## Nor’east: the new name, and a Sign up placeholder (2026-10-17, afternoon) — on the preview; production still says NE Surf
+
+Reed: "rename the app - Nor’east", and a placeholder for a free account he can look at on his phone (he picked "Free sign-up
+screen in NE Surf" over a native iPhone app; Xcode isn't on this Mac anyway, only the Command Line Tools). Commit 699971a.
+
+**The name** is in every place the app shows one: the titles and their template, the manifest (name, short_name) and Apple's
+home-screen title, the install steps, the "updated" and "installed" notices, the offline and error screens, the About page,
+the spot/mountain page headers and share text, the Ocean explorer's eyebrow, the brand lockup SVG and the link-preview
+picture. Written "Nor’east" (U+2019); the wordmark styles upper-case it to NOR’EAST. Storage keys (`ne-surf-*`), class names
+(`nesurf-*`), file names and the web address stay, so nobody's settings reset. The link picture was re-rendered with the
+2026-10-16 recipe (map at 1200x630 @2x from `next dev`, which alone exposes `window.__map`, the gradient, mark and lines);
+the longer word at 46 px ran into the map's own "Concord" label (part of the basemap imagery, not a layer we can filter), so
+it is 42 px at .1em and ends clear of it as the old word did. An iPhone keeps the home-screen label it was given at install:
+the icon still says NE Surf until it is removed and added again.
+
+**Sign up** (`components/app/AccountButton.tsx`): "Sign up free" takes the Install button's place in the bottom row once that
+is gone (installed, "Not now", or no install offered), so the row stays three on a phone ("Sign up" under 375 px, the icon
+under 360). The sheet (the Install sheet's dialog and card): COMING SOON, "Your free Nor’east account", two promises (starred
+spots and mountains on every device; a heads-up for good surf or new snow), then Continue with Apple, Google (their marks and
+Google's dark button colours) and email; each only answers "Sign-up isn't open yet. Nothing was sent." Nothing is sent or
+kept. Compiled in only when `NEXT_PUBLIC_ACCOUNTS=preview` at build time (and in `next dev`): the preview's
+`.vercel/.env.preview.local` and the preview redeploy set it; production builds must not.
+
+**Checked:** tsc, eslint, vitest 331/331; 0 covered words in 72 screens with Sign up showing (phones 320-430 wide, tablets,
+desktops, a notched iPhone upright and sideways; overlap.mjs `ACCOUNT=1` = running installed); on the live preview
+(ne-surf-govg0rofq, build 699971a-mvcrxmbu, snow run 2026101718): the button on an installed phone, at 320 px and on a
+desktop, Install instead of it in Safari, the sheet and its answer, no errors; 11 screens, 1,865 requests, none failed; and
+a real update: a phone-size page on the old build reloaded itself onto the new one, kept its place and said "Nor’east
+updated to the latest version". Production (3d7b452) untouched: its manifest still says NE Surf.
+
 ## Installable app + auto-update (2026-10-17) — LIVE in production (ne-surf.vercel.app), frozen data; code in local commits
 
 Reed: "prepare to turn this into an application that forms to your phone or can be turned into an app. Make a button that is
