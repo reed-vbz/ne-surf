@@ -108,6 +108,15 @@ no-store and never served from Vercel's cache. A new build for the update test: 
 `.vercel/output/static/cache` (hard links to `public/`: the real data stays), `vercel deploy --prebuilt`, then
 `vercel alias set <new url> ne-surf-preview.vercel.app` (all `--scope vbz-s-projects`).
 
+**Update pushed for real (2026-10-17, 2:13 PM)**, Reed: "push the update". ne-surf-fpgwi1v3o (build ddbcf4d-mvcprwrg, same
+swell run 2026101712, radar to 2:10 PM); build + trim + deploy + alias took 52 s, and the alias served the new build within
+seconds. Nothing simulated: a phone-size page that had loaded the old build (e636962-mvcotjzg) stayed open in the background
+through the deploy; on coming back it reloaded itself onto ddbcf4d-mvcprwrg, kept its place (`?spot=…`), no page errors, and a
+later wake reloaded nothing. The notice, recorded on the real new build in the state that reload leaves: shown 1.3 s after the
+page starts, on screen 3.5 s, once (a reload by hand shows nothing). (A first test run looked for it 8 s after the wake, after
+it had gone.) Skew protection doesn't pin `/api/version` to the old deployment, so an open copy sees a new deploy at once.
+Recheck of the new deployment: 11 screens, 1,825 requests, none failed, no console errors.
+
 Open, not done: the peek card can sit 11 px over the time bar on an iPhone on its side (the card's 140 px floor is more than
 the 131 px between the card and the bar there; older than this work). App-store packages (Play Store via a Trusted Web
 Activity, App Store via a wrapper) start from this manifest (e.g. PWABuilder); not started.
