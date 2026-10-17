@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const m = byId(id);
   return {
-    title: m ? `${m.name} snow forecast` : { absolute: "NE Surf" },
+    title: m ? `${m.name} snow forecast` : { absolute: "Nor’east" },
     description: m ? `${kindWord(m.kind)} in the ${m.region}: past 7 days and the week ahead of new snow at the summit, mid and base, from NOAA NBM adjusted by ne-surf for terrain.` : undefined,
   };
 }

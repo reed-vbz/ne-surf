@@ -1,4 +1,4 @@
-// The Install button's browser rules (lib/install.ts): which way each browser adds NE Surf to a home screen.
+// The Install button's browser rules (lib/install.ts): which way each browser adds Nor’east to a home screen.
 import { describe, expect, it } from "vitest";
 import { installWay } from "../install";
 

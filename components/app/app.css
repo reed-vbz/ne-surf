@@ -1,11 +1,12 @@
 /* The app shell (components/app): the Install button's steps, the app's short notices, and the installed app's status bar. */
 
 /* "Install app" in the bottom row, after Places and Charts and clear of the map credits' (i) at the right: "Install" under 375 px,
-   the icon alone under 360 px (a 320 px phone has 72 px left for it) */
-@media (max-width: 374px) { .nesurf-install-app { display: none } }
-@media (max-width: 359px) { .nesurf-install-pill { width: 40px; padding: 0; justify-content: center } .nesurf-install-pill > span { display: none } }
+   the icon alone under 360 px (a 320 px phone has 72 px left for it). "Sign up free" (AccountButton.tsx, preview builds) takes
+   the same place once Install is gone, with the same steps: "Sign up", then the icon alone */
+@media (max-width: 374px) { .nesurf-install-app, .nesurf-account-free { display: none } }
+@media (max-width: 359px) { :is(.nesurf-install-pill, .nesurf-account-pill) { width: 40px; padding: 0; justify-content: center } :is(.nesurf-install-pill, .nesurf-account-pill) > span { display: none } }
 /* the forecast drawer or a place panel is up: Install steps aside (beside a phone's notch the drawer's edge reached it) */
-.nesurf-map:is([data-drawer], [data-sheet]) ~ .nesurf-pills .nesurf-install-pill { display: none }
+.nesurf-map:is([data-drawer], [data-sheet]) ~ .nesurf-pills :is(.nesurf-install-pill, .nesurf-account-pill) { display: none }
 
 /* the steps: a native modal <dialog> at the bottom of the screen like the app's other sheets; it scrolls inside a short window */
 .nesurf-install { position: fixed; inset: auto 0 0 0; margin: 0 auto calc(10px + env(safe-area-inset-bottom)); padding: 0; border: 0; background: transparent; color: #eef5f9; max-width: none;
@@ -39,7 +40,26 @@
 .nesurf-install-quiet:hover { background: rgba(255,255,255,.11) }
 .nesurf-install-main { color: #06202b; border: 0; background: linear-gradient(180deg, #e9f6fb 0%, #bfe3f1 100%); box-shadow: inset 0 1px 0 #fff, 0 2px 10px rgba(127,211,239,.25) }
 
-/* the app's short notices (AppShell.tsx): "NE Surf updated…", "NE Surf is installed"; where the map's own toast sits, above the bar */
+/* Sign up (AccountButton.tsx): the Install sheet's card, then what an account will do and the three ways in. The ways are
+   drawn as Apple's and Google's sign-in guidelines give them (system type, their marks and colours: Google's dark button) */
+.nesurf-account-soon { display: block; margin: 1px 0 2px; font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #91edff }
+.nesurf-account-perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px }
+.nesurf-account-perks li { display: flex; gap: 11px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: #b9c9d3 }
+.nesurf-account-perks li > span:first-child { flex: none; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  background: rgba(145,237,255,.12); color: #91edff }
+.nesurf-account-perks b { display: block; font-size: 14px; font-weight: 700; color: #f2f7fa }
+.nesurf-account-ways { display: flex; flex-direction: column; gap: 8px; margin-top: 2px }
+.nesurf-account-ways button { height: 46px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 9px; cursor: pointer;
+  font: 600 15px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: 0 }
+.nesurf-account-ways button:focus-visible { outline: 2px solid #7ff6ff; outline-offset: 2px }
+.nesurf-account-ways button:active { transform: scale(.985) }
+.nesurf-account-apple { color: #000; background: #fff; border: 0 }
+.nesurf-account-google { color: #e3e3e3; background: #131314; border: 1px solid #8e918f }
+.nesurf-account-email { color: #eef5f9; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14) }
+.nesurf-account-email svg { color: #91edff }
+.nesurf-account .nesurf-install-note { text-align: center }
+
+/* the app's short notices (AppShell.tsx): "Nor’east updated…", "Nor’east is installed"; where the map's own toast sits, above the bar */
 .nesurf-app-note { position: fixed; left: 50%; bottom: max(calc(68px + env(safe-area-inset-bottom)), calc(100% - var(--nesurf-wx-top, 100%) + 10px)); transform: translateX(-50%);
   z-index: 45; padding: 9px 16px; border-radius: 999px; font: 600 12.5px 'Barlow', system-ui, sans-serif; color: #eef5f9; width: max-content; max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   box-sizing: border-box; text-align: center; pointer-events: none; animation: nesurf-app-note 3.4s ease both }

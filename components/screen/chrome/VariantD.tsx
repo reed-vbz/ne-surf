@@ -176,7 +176,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
           <div className="d-bar">
             <div className="nesurf-brand">
               <span className="nesurf-brand-mark" aria-hidden="true"><LogoMark size={26} /></span>
-              <span className="nesurf-brand-name">NE Surf</span>
+              <span className="nesurf-brand-name">Nor’east</span>
             </div>
             <div className="d-status">{status ?? <span className="nesurf-status-pill">{m.dateLabel}</span>}</div>
             <div className="d-actions">

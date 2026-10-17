@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** The web app manifest: NE Surf installs to a phone's home screen as a standalone app (2026-10-12 critique: app shell). */
+/** The web app manifest: Nor’east installs to a phone's home screen as a standalone app (2026-10-12 critique: app shell). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "NE Surf",
-    short_name: "NE Surf",
+    name: "Nor’east",
+    short_name: "Nor’east",
     description: "Free surf, snow and weather for New England: every break from Rhode Island to Maine, the mountains' snow, and live radar.",
     id: "/",
     start_url: "/",

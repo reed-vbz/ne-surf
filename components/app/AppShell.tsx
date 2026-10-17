@@ -2,9 +2,9 @@
 /**
  * The app shell, on every page (app/layout.tsx), in production builds:
  *  - the service worker (public/sw.js): an offline screen, and the fetch handler Chromium's install dialog asks for;
- *  - auto-update: open copies of NE Surf move themselves onto a new deploy at a moment nobody is using them (lib/appUpdate.ts),
+ *  - auto-update: open copies of Nor’east move themselves onto a new deploy at a moment nobody is using them (lib/appUpdate.ts),
  *    so a push reaches every phone and tab without anyone reinstalling or refreshing;
- *  - the app's short notices: "NE Surf updated…" after such a reload, "NE Surf is installed".
+ *  - the app's short notices: "Nor’east updated…" after such a reload, "Nor’east is installed".
  * In `next dev` it does nothing: Fast Refresh does the updating, and a worker would sit between the dev server and the page.
  */
 import { useEffect, useState } from "react";
@@ -39,7 +39,7 @@ export default function AppShell() {
     const from = sget(FROM);
     let owed = from !== null && from !== BUILD;
     if (from !== null) sdel(FROM);
-    const pay = () => { if (owed && document.visibilityState === "visible") { owed = false; later(700, () => say("NE Surf updated to the latest version")); } };
+    const pay = () => { if (owed && document.visibilityState === "visible") { owed = false; later(700, () => say("Nor’east updated to the latest version")); } };
     pay();
 
     // the worker, once the page has loaded: it never competes with the map's first load
@@ -74,7 +74,7 @@ export default function AppShell() {
     const onError = (e: ErrorEvent) => { if (isChunkError(e.error ?? e.message)) void check("chunk"); };
     const onRejection = (e: PromiseRejectionEvent) => { if (isChunkError(e.reason)) void check("chunk"); };
     const onStale = () => void check("chunk");
-    const onInstalled = () => say("NE Surf is installed");
+    const onInstalled = () => say("Nor’east is installed");
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pageshow", onShow);
     window.addEventListener("online", onOnline);

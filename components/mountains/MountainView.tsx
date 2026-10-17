@@ -230,7 +230,7 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
       <footer className="sp-card nesurf-glass mp-credits">
         <p><strong>{PAGE_FOOTER}</strong> {PAGE_FOOTER_ENDORSE}</p>
         <Credits pastFile={pastFile} lowConfidence={lowConfidence} fill={index?.inputs.fill.source} />
-        <p><Link href="/about#sources">All sources and licences</Link> · <Link href="/about">How NE Surf works</Link></p>
+        <p><Link href="/about#sources">All sources and licences</Link> · <Link href="/about">How Nor’east works</Link></p>
       </footer>
     </main>
   );
@@ -244,7 +244,7 @@ function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: numb
   const say = (msg: string) => { setToast(msg); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setToast(""), 2200); };
   const mapHref = `/?snow=1&m=${encodeURIComponent(id)}`;
   const share = async () => {
-    const url = window.location.href, title = name ? `${name} snow forecast — NE Surf` : document.title;
+    const url = window.location.href, title = name ? `${name} snow forecast — Nor’east` : document.title;
     try {
       if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
       await navigator.clipboard.writeText(url); say("Link copied");
@@ -256,8 +256,8 @@ function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: numb
         <span aria-hidden="true" style={{ display: "inline" }}>←</span><span>Map</span>
       </Link>
       <span className="nesurf-brand">
-        <span className="nesurf-brand-mark"><LogoMark size={22} title="NE Surf" /></span>
-        <span className="nesurf-brand-name">NE Surf</span>
+        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’east" /></span>
+        <span className="nesurf-brand-name">Nor’east</span>
       </span>
       <div className="sp-actions">
         {cams > 0 && <CamMark count={cams} name={name ?? "this mountain"} href={`${mapHref}&cams=1`} className="sp-cam" />}

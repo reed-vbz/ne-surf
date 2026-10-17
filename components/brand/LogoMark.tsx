@@ -1,5 +1,5 @@
 /**
- * The NE Surf mark, "Ridge Crest": a surf-club shield whose top edge is the mountain ridge, cut by two swell lines into
+ * The Nor’east mark, "Ridge Crest": a surf-club shield whose top edge is the mountain ridge, cut by two swell lines into
  * summit, swell and deep water. One colour (currentColor): the logo is black and white; the app icon is app/icon.svg (also public/brand/).
  */
 export default function LogoMark({ size = 16, title }: { size?: number; title?: string }) {

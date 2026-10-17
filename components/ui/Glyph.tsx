@@ -6,7 +6,8 @@
  */
 export type GlyphName =
   | "frame" | "coast" | "near" | "plus" | "minus" | "cube" | "swell" | "radar" | "snow" | "depth" | "pause" | "play"
-  | "colours" | "cards" | "panel" | "breaks" | "charts" | "wind" | "temp" | "install" | "share" | "addbox" | "more" | "kebab";
+  | "colours" | "cards" | "panel" | "breaks" | "charts" | "wind" | "temp" | "install" | "share" | "addbox" | "more" | "kebab"
+  | "account" | "star" | "bell" | "mail";
 
 const PATHS: Record<GlyphName, string> = {
   frame: "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -34,6 +35,11 @@ const PATHS: Record<GlyphName, string> = {
   addbox: "M7 3.5h10A3.5 3.5 0 0 1 20.5 7v10a3.5 3.5 0 0 1-3.5 3.5H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.5zM12 8v8M8 12h8",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   kebab: "M12 5h.01M12 12h.01M12 19h.01",
+  // Sign up (components/app/AccountButton.tsx): a person, and the sheet's two promises and its email way
+  account: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4.5 20.5c.9-3.6 4-5.8 7.5-5.8s6.6 2.2 7.5 5.8",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
+  bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  mail: "M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM3.5 6.5l8.5 6.5 8.5-6.5",
 };
 /** the two transport glyphs are solid */
 const FILLED: ReadonlySet<GlyphName> = new Set(["play", "pause"]);

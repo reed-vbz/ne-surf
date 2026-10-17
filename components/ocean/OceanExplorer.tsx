@@ -219,7 +219,7 @@ export default function OceanExplorer({onRegion}:{onRegion:(validTime:string|nul
     <div className="ocean-map" ref={container} aria-label="New England ocean forecast map" />
     <canvas className="ocean-glyphs" style={{visibility:showWaves?"visible":"hidden"}} ref={canvas} aria-hidden="true" />
     <header className="ocean-header">
-      <div><span className="ocean-eyebrow">NE SURF</span><h1>New England</h1></div>
+      <div><span className="ocean-eyebrow">NOR’EAST</span><h1>New England</h1></div>
       <nav aria-label="Regional forecast"><button className="ocean-primary" onClick={()=>onRegion(selectedTime??null)}>New England</button></nav>
     </header>
     <div className="ocean-tools">

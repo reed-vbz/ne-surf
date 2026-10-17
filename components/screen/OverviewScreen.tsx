@@ -13,6 +13,7 @@ import type { Face } from "@/lib/faces";
 import { SnowWeekList, type SnowCard } from "./chrome/SnowCardBody";
 import Glyph from "@/components/ui/Glyph";
 import InstallButton from "@/components/app/InstallButton";
+import AccountButton from "@/components/app/AccountButton";
 
 export interface ScreenModel {
   dateLabel: string;
@@ -186,8 +187,10 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
           <Glyph name="charts" size={13} />
           Charts
         </button>}
-        {/* Install: puts NE Surf on the home screen (components/app/InstallButton.tsx); absent once installed */}
+        {/* Install: puts Nor’east on the home screen (components/app/InstallButton.tsx); absent once installed */}
         <InstallButton />
+        {/* Sign up: the free-account placeholder, preview builds only; in Install's place once that is gone (AccountButton.tsx) */}
+        <AccountButton />
       </div>}
 
       {/* REFERENCE DOCK (pixel-diff fixture only): the legacy row of panels */}

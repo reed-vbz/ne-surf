@@ -472,7 +472,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // the forecast side's own clock (epoch ms) while this bar is scrubbing or playing ahead of the page; null = the page's clock
   const [snowPick, setSnowPick] = useState<number | null>(null);
   const [mtnsOpen, setMtnsOpen] = useState(false);
-  // Radar overlay: NOAA MRMS in NE Surf's colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
+  // Radar overlay: NOAA MRMS in Nor’east’s colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
   // Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
   const { radar, failed: radarFailed } = useRadar(radarOn);
   const radarLive = radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN ? radar : null;   // fresh frames, or null

@@ -1,5 +1,5 @@
 /**
- * How this browser puts NE Surf on a home screen, for the Install button (components/app/InstallButton.tsx). Chromium hands the
+ * How this browser puts Nor’east on a home screen, for the Install button (components/app/InstallButton.tsx). Chromium hands the
  * page its own install dialog (`beforeinstallprompt`, once the visitor has tapped and stayed about 30 s); Safari and the rest
  * have none, so the button opens that browser's steps instead. Pure: the user-agent rules are tested (lib/__tests__/install.test.ts).
  */

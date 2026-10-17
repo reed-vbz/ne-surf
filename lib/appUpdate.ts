@@ -1,5 +1,5 @@
 /**
- * Auto-update: every open copy of NE Surf (a tab, or the app on a home screen) moves itself onto a new deploy, at a moment
+ * Auto-update: every open copy of Nor’east (a tab, or the app on a home screen) moves itself onto a new deploy, at a moment
  * nobody is using it. components/app/AppShell.tsx asks /api/version which build the server runs and compares it with the
  * build compiled into this page (next.config.ts, NEXT_PUBLIC_BUILD_ID); this file decides what to do with the answer. Pure, so
  * the rules are tested (lib/__tests__/appUpdate.test.ts).

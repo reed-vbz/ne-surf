@@ -309,7 +309,7 @@ function PageInner() {
     return () => window.clearTimeout(id);
   }, [focusId, selected, day, activeTime, refMode, days.length]);
   const share = async () => {
-    const url = window.location.href, title = focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "NE Surf";
+    const url = window.location.href, title = focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "Nor’east";
     try {
       if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
     } catch (e) { if ((e as Error)?.name === "AbortError") return; }

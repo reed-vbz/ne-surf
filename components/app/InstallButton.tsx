@@ -1,6 +1,6 @@
 "use client";
 /**
- * Install: the button in the map's bottom row (OverviewScreen, after Places and Charts) that puts NE Surf on a home screen.
+ * Install: the button in the map's bottom row (OverviewScreen, after Places and Charts) that puts Nor’east on a home screen.
  * Where Chromium offers its own install dialog the button opens it in one tap; everywhere else it opens this browser's steps
  * (lib/install.ts) in a sheet, which stays open while the viewer follows them in the browser's own toolbar. Gone once installed,
  * while running installed, and for 30 days after "Not now" (installState.ts).
@@ -21,7 +21,7 @@ interface Steps { title: string; lead?: string; steps: ReactNode[]; note?: React
 function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
   switch (way) {
     case "ios-safari": return {
-      title: "Add NE Surf to your Home Screen",
+      title: "Add Nor’east to your Home Screen",
       steps: [
         <>Tap <Key g="more" /> beside the address bar, then <Key g="share">Share</Key>.</>,
         <>Scroll down and tap <Key g="addbox">Add to Home Screen</Key>.</>,
@@ -30,7 +30,7 @@ function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
       note: <>No <Key g="more" /> beside the address bar? Tap <Key g="share" /> in Safari&rsquo;s toolbar instead.</>,
     };
     case "ios-browser": return {
-      title: "Add NE Surf to your Home Screen",
+      title: "Add Nor’east to your Home Screen",
       steps: [
         <>Tap <Key g="share">Share</Key> in the address bar or the browser&rsquo;s menu.</>,
         <>Tap <Key g="addbox">Add to Home Screen</Key>. Scroll down, or tap <b>More</b>, if it isn&rsquo;t listed.</>,
@@ -38,7 +38,7 @@ function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
       ],
     };
     case "ios-inapp": return {
-      title: "Add NE Surf to your Home Screen",
+      title: "Add Nor’east to your Home Screen",
       lead: "This page is open inside another app, and only Safari can add it to the Home Screen.",
       steps: [
         <>Tap <Key g="more" /> or <Key g="share" /> and choose <b>Open in Safari</b> (some apps say <b>Open in browser</b>).</>,
@@ -48,7 +48,7 @@ function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
       open: "Safari",
     };
     case "android": return {
-      title: "Install NE Surf",
+      title: "Install Nor’east",
       steps: [
         <>Tap <Key g="kebab" /> at the top right of the browser.</>,
         <>Tap <b>Install app</b> or <Key g="addbox">Add to Home screen</Key>.</>,
@@ -56,7 +56,7 @@ function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
       ],
     };
     case "android-inapp": return {
-      title: "Install NE Surf",
+      title: "Install Nor’east",
       lead: "This page is open inside another app, which can't install it.",
       steps: [
         <>Tap <Key g="kebab" /> and choose <b>Open in Chrome</b> (some apps say <b>Open in browser</b>).</>,
@@ -66,10 +66,10 @@ function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
       open: "Chrome",
     };
     case "mac-safari": return {
-      title: "Add NE Surf to your Dock",
+      title: "Add Nor’east to your Dock",
       steps: [
         <>In Safari&rsquo;s menu bar choose <b>File</b>, then <b>Add to Dock</b>.</>,
-        <>Click <b>Add</b>. NE Surf then opens in its own window.</>,
+        <>Click <b>Add</b>. Nor’east then opens in its own window.</>,
       ],
     };
   }

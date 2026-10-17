@@ -8,13 +8,13 @@ import "./globals.css";
 const KEEP_INSTALL_PROMPT = `addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__nesurfInstall=e;dispatchEvent(new Event("${PROMPT_EVENT}"))})`;
 
 export const metadata: Metadata = {
-  title: { default: "NE Surf · Surf, snow and weather for New England", template: "%s · NE Surf" },
+  title: { default: "Nor’east · Surf, snow and weather for New England", template: "%s · Nor’east" },
   description: "Free, open-source surf, snow and weather for New England: swell, wind, tide and live buoys for every break from Rhode Island to Maine, snow forecasts for the mountains, and radar, built on NOAA data.",
-  applicationName: "NE Surf",
-  appleWebApp: { capable: true, title: "NE Surf", statusBarStyle: "black-translucent" },
+  applicationName: "Nor’east",
+  appleWebApp: { capable: true, title: "Nor’east", statusBarStyle: "black-translucent" },
   // Next writes only the unprefixed mobile-web-app-capable; iOS reads the status bar style above only with Apple's own tag
   other: { "apple-mobile-web-app-capable": "yes" },
-  openGraph: { title: "NE Surf", description: "Free surf, snow and weather for New England: every break from Rhode Island to Maine, the mountains' snow, and live radar.", type: "website", siteName: "NE Surf" },
+  openGraph: { title: "Nor’east", description: "Free surf, snow and weather for New England: every break from Rhode Island to Maine, the mountains' snow, and live radar.", type: "website", siteName: "Nor’east" },
 };
 export const viewport: Viewport = { themeColor: "#0e2029", viewportFit: "cover", width: "device-width", initialScale: 1 };
 
