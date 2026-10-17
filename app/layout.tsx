@@ -1,11 +1,19 @@
 import type { Metadata, Viewport } from "next";
+import AppShell from "@/components/app/AppShell";
+import { PROMPT_EVENT } from "@/lib/install";
 import "./globals.css";
+
+/** Chromium's install dialog can arrive before React runs: keep it for the Install button (components/app/installState.ts), and
+ *  keep Chrome's own mini-bar away, since the map has its button */
+const KEEP_INSTALL_PROMPT = `addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__nesurfInstall=e;dispatchEvent(new Event("${PROMPT_EVENT}"))})`;
 
 export const metadata: Metadata = {
   title: { default: "NE Surf · Surf, snow and weather for New England", template: "%s · NE Surf" },
   description: "Free, open-source surf, snow and weather for New England: swell, wind, tide and live buoys for every break from Rhode Island to Maine, snow forecasts for the mountains, and radar, built on NOAA data.",
   applicationName: "NE Surf",
   appleWebApp: { capable: true, title: "NE Surf", statusBarStyle: "black-translucent" },
+  // Next writes only the unprefixed mobile-web-app-capable; iOS reads the status bar style above only with Apple's own tag
+  other: { "apple-mobile-web-app-capable": "yes" },
   openGraph: { title: "NE Surf", description: "Free surf, snow and weather for New England: every break from Rhode Island to Maine, the mountains' snow, and live radar.", type: "website", siteName: "NE Surf" },
 };
 export const viewport: Viewport = { themeColor: "#0e2029", viewportFit: "cover", width: "device-width", initialScale: 1 };
@@ -19,8 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" />
+        <script dangerouslySetInnerHTML={{ __html: KEEP_INSTALL_PROMPT }} />
       </head>
-      <body className="h-full">{children}</body>
+      <body className="h-full">{children}<AppShell /></body>
     </html>
   );
 }

@@ -31,7 +31,7 @@ export default function WeekSheet({ open, title, onClose, children }: { open: bo
     <>
       {/* one stylesheet for every sheet on the page (the week and Places both mount one): nothing in it may depend on this
           sheet's own state, or the last sheet's state wins for all of them; open is the data-open attribute */}
-      <style>{`.nesurf-week{position:absolute;left:6px;right:6px;bottom:6px;z-index:8;display:flex;flex-direction:column;border-radius:20px 20px 18px 18px;overflow:hidden;
+      <style>{`.nesurf-week{position:absolute;left:calc(6px + env(safe-area-inset-left));right:calc(6px + env(safe-area-inset-right));bottom:6px;z-index:8;display:flex;flex-direction:column;border-radius:20px 20px 18px 18px;overflow:hidden;
           max-height:var(--week-h);transform:translateY(calc(100% + 12px));transition:transform 260ms cubic-bezier(.2,.8,.2,1),max-height 260ms cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom)}
         .nesurf-week[data-open]{transform:translateY(0)}
         .nesurf-week[aria-hidden=true]{visibility:hidden;pointer-events:none}

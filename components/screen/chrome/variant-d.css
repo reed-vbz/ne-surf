@@ -5,12 +5,12 @@
 
 .nesurf-ui-d {
   --d-card-w: 448px;                                  /* the widget (wide enough for the bigger logo + the full time) */
-  --d-open-w: min(calc(100vw - 24px), 1480px);        /* the panel it grows into */
+  --d-open-w: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 1480px);   /* the panel it grows into (inside the notch's safe area) */
   --d-w: var(--d-card-w);
   --d-track: 50px;                                    /* bar chart height */
   --d-ease: cubic-bezier(.2, .8, .2, 1);
-  position: absolute; z-index: 7; top: calc(10px + env(safe-area-inset-top)); left: 12px;
-  width: var(--d-w); max-width: calc(100vw - 24px);
+  position: absolute; z-index: 7; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
+  width: var(--d-w); max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   pointer-events: none; color: #eef5f9; font-family: 'Barlow', system-ui, sans-serif;
   transition: width 260ms var(--d-ease);
 }
@@ -189,7 +189,7 @@
 
 /* phones: a compact card. Header row, the readout on one line, then the swell line across the card (about 200 px in all). */
 @media (max-width: 599px) {
-  .nesurf-ui-d { left: 6px; right: 6px; width: auto; max-width: none; top: calc(6px + env(safe-area-inset-top)); transition: none; --d-track: 46px }
+  .nesurf-ui-d { left: calc(6px + env(safe-area-inset-left)); right: calc(6px + env(safe-area-inset-right)); width: auto; max-width: none; top: calc(6px + env(safe-area-inset-top)); transition: none; --d-track: 46px }
   .nesurf-ui-d .d-card { border-radius: 20px }
   .nesurf-ui-d .d-main { width: auto; padding: 7px 9px 15px 10px }
   .nesurf-ui-d .nesurf-brand-name { display: none }

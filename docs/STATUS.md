@@ -1,4 +1,4 @@
-# ne-surf — working status (2026-10-16)
+# ne-surf — working status (2026-10-17)
 
 One page for everything in flight on this app: what exists, what was changed in the last two days, what is verified,
 what is still broken, and what we keep trying to fix. Local only. Nothing here has been pushed, deployed or published.
@@ -29,6 +29,72 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   radar's colours (the other eight looks were retired 2026-10-15). Hidden when the newest frame is older than 30 min, and
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
+
+## Installable app + auto-update (2026-10-17) — local commit, nothing deployed
+
+Reed: "prepare to turn this into an application that forms to your phone or can be turned into an app. Make a button that is
+easy to click on that help you add to home screen. I also want an auto update mode on so when I push updates it gets updated
+for all users." The manifest, icons and iPhone tags were already there (2026-10-12 app shell); this adds the rest.
+
+**Install button** (`components/app/InstallButton.tsx`, `installState.ts`, `lib/install.ts`): third pill in the map's bottom
+row, "Install app" ("Install" under 375 px, the icon alone under 360 px, where the map credits' (i) leaves 72 px). Where
+Chromium offers its install dialog (Android Chrome, Samsung Internet, desktop Chrome/Edge, after ~30 s and a tap) one tap opens
+it; the dialog can arrive before React runs, so a one-line head script in `app/layout.tsx` keeps it (and keeps Chrome's own
+mini-bar away). Everywhere else the button opens that browser's steps in a sheet (a native modal `<dialog>`): iPhone Safari
+(••• beside the address bar, Share, Add to Home Screen, keep Open as Web App on; or Share in the toolbar on older layouts),
+Chrome/Firefox/Edge on iOS, a link opened inside Instagram/Facebook/the Google app (open it in Safari first, Copy link), Android
+browsers without the dialog, Android in-app browsers, Safari on a Mac (File, Add to Dock). Gone when running installed
+(`display-mode` or iOS `navigator.standalone`), after an install on this device, for 30 days after "Not now" or "Done", and
+while the drawer or a place panel is open (beside a phone's notch the drawer reached it). Desktop Firefox and a desktop Chrome
+that hasn't offered its dialog get no button. iOS 26 steps checked against two current guides (sources in the session); not
+tried on a real iPhone.
+
+**Auto-update** (`components/app/AppShell.tsx` in the root layout, rules in `lib/appUpdate.ts`, endpoint `app/api/version`):
+every build gets an id (commit + build time, `next.config.ts` NEXT_PUBLIC_BUILD_ID, the same in every build worker); open
+copies ask `/api/version` (dynamic, no-store) when the app is brought back to the screen, every 5 minutes while open, when back
+online, a minute after loading, and when a part of the page fails to load (the old build's files are gone after a deploy; also
+from `app/error.tsx`). On a new build: reload at once on a wake or a failed chunk; while in use, never under the viewer's
+hands: when the app goes into the background (unseen), or after 10 minutes untouched. One reload per new build per 10 minutes
+(sessionStorage guard; no storage, no auto reload), so a cache that still serves the old page can't loop it. The view survives
+(URL state), and "NE Surf updated to the latest version" shows when the viewer next looks. The build is printed in the data
+details ("About this model": App …) to check a friend's phone. Production builds only; `next dev` keeps Fast Refresh.
+
+**Service worker** (`public/sw.js`, served no-cache via next.config `headers()`): navigations network-first with navigation
+preload (no wait added), `public/offline.html` (self-contained, reloads itself when back online) when there is no network;
+nothing else is touched or cached, so data and deploys are never stale. Installs at once (skipWaiting + claim). Kill switch:
+ship a version whose activate calls `self.registration.unregister()`. Chrome's install prompt needs this fetch handler
+(Chrome blog "Revisiting Chrome's installability criteria"; the menu install doesn't).
+
+**Fits the phone.** Installed on an iPhone the status bar is see-through over the map (black-translucent): the top card and
+everything else already cleared it; a soft shade under the clock keeps it readable over bright water. Next writes only
+`mobile-web-app-capable`; `apple-mobile-web-app-capable` is now added too (iOS reads the status-bar style with Apple's own tag).
+Phone on its side: the notch's side insets were ignored, so the top card, the rail, the Places panel, the drawer, the Mountains
+list, the cam viewer, the place panels, the time bar beside a panel, the credits beside the drawer and the spot/mountain pages
+ran under the camera cutout; all now step in by `env(safe-area-inset-left/right)`; the rail also clears a top inset when the
+card doesn't reach it (an iPad's status bar). The bar's room beside the pills follows the row's measured edge
+(`--nesurf-pills-r`, OverviewScreen) now that the row is longer.
+
+**Verified** (headless Chrome 151 against a production build on port 3007; scratchpad `pwa/`):
+- e2e 36/36: worker active and controlling; manifest parses; Chrome reports no installability errors (normal profile:
+  Playwright's contexts are incognito, where Chrome never installs); offline navigation shows the offline screen and coming back
+  online loads the map by itself; same build + wake = no reload; new build + wake = reload, view kept, notice shown; a reload
+  that still brings the old page doesn't loop; new build while in use = no reload until the page is hidden, notice when back;
+  a ChunkLoadError reloads onto the new build; desktop: no button until Chrome's dialog, one tap opens it, "no" = snoozed,
+  install = gone + "NE Surf is installed", both remembered over a reload; installed on an iPhone (navigator.standalone): no
+  button, the shade fills the 59 px inset. A deploy is simulated by answering /api/version with another build.
+- Safe areas (CDP `Emulation.setSafeAreaInsetsOverride`): iPhone landscape 852x393 (59/59/21), portrait 393x852 (59/34) and an
+  iPad 834x1194 (24/20), 13 states each: no text or control inside a notch or home-indicator band (scrolling sheets and pages
+  scroll under it by design).
+- No covered words: 0 in 96 screens (16 sizes x 6 states incl. the first-run card, with the button shown; desktop sizes get a
+  synthetic install dialog so the button is there). Bottom-row boxes clear at 320, 359, 360, 375 px and on sides/desktops.
+- tsc, eslint (one old font warning), vitest 331/331 (new: `install.test.ts`, `appUpdate.test.ts`), production pages without
+  console errors.
+- Not verified: a real iPhone or Android phone (the install steps, the status bar, the offline screen in the installed app),
+  Vercel's own headers for `/sw.js` and `/api/version`.
+
+Open, not done: the peek card can sit 11 px over the time bar on an iPhone on its side (the card's 140 px floor is more than
+the 131 px between the card and the bar there; older than this work). App-store packages (Play Store via a Trusted Web
+Activity, App Store via a wrapper) start from this manifest (e.g. PWABuilder); not started.
 
 ## Speed and layout pass (2026-10-16) — local commit, nothing deployed
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e2029">
+<title>Offline · NE Surf</title>
+<!-- The service worker (sw.js) shows this when a page can't load. Self-contained: no request leaves it until the viewer retries. -->
+<style>
+  html, body { height: 100%; margin: 0 }
+  body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: #0e2029; color: #d6e8f1;
+    font-family: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased;
+    padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)) }
+  .card { max-width: 400px; padding: 22px 22px 20px; border-radius: 20px; display: flex; flex-direction: column; gap: 10px;
+    background: linear-gradient(180deg, rgba(255,255,255,.085) 0%, rgba(255,255,255,.025) 34%, rgba(255,255,255,0) 60%), linear-gradient(180deg, #0c0f13 0%, #030406 100%);
+    border: 1px solid rgba(255,255,255,.10); box-shadow: inset 0 1px 0 rgba(255,255,255,.17), 0 16px 40px rgba(0,0,0,.5) }
+  .mark { width: 44px; height: 44px; border-radius: 12px; background: #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); display: flex; align-items: center; justify-content: center }
+  h1 { margin: 4px 0 0; font-size: 19px; font-weight: 800; color: #f2f7fa }
+  p { margin: 0; font-size: 14.5px; line-height: 1.5; color: #b9c9d3 }
+  button { align-self: flex-start; margin-top: 6px; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700;
+    color: #06202b; background: linear-gradient(180deg, #e9f6fb 0%, #bfe3f1 100%); box-shadow: inset 0 1px 0 #fff }
+  button:focus-visible { outline: 2px solid #7ff6ff; outline-offset: 3px }
+</style>
+</head>
+<body>
+  <main class="card" role="alert">
+    <span class="mark" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M3.5 9 L10.6 2.3 Q11 1.95 11.4 2.3 L14.1 5.3 L15.6 4.3 Q15.95 4.05 16.3 4.3 L20.5 8.6 V10.4 q-2.125 1.6 -4.25 0 t-4.25 0 t-4.25 0 t-4.25 0 Z"/><path d="M3.5 12.3 q2.125 -1.6 4.25 0 t4.25 0 t4.25 0 t4.25 0 V14.7 q-2.125 1.6 -4.25 0 t-4.25 0 t-4.25 0 t-4.25 0 Z"/><path d="M3.5 16.6 q2.125 -1.6 4.25 0 t4.25 0 t4.25 0 t4.25 0 V17 C20.5 19.9 16.9 21.6 12 22.6 C7.1 21.6 3.5 19.9 3.5 17 Z"/></svg>
+    </span>
+    <h1>You&rsquo;re offline</h1>
+    <p>NE Surf needs a connection for the live surf, snow and radar. It opens again by itself as soon as you&rsquo;re back online.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </main>
+  <script>addEventListener("online", function () { location.reload(); });</script>
+</body>
+</html>

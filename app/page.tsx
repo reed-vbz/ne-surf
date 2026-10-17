@@ -449,7 +449,8 @@ function PageInner() {
         <p>Every rating and height is an estimate from the models, not checked against the beach by a forecaster. A regional nearshore approximation driven by one uniform offshore swell, not a full spectral coastal model. Offshore depths come from the coarser regional Coastal Relief Model. Crest width and colour show the modelled swell height, not surf face height.</p>
         <p>The day bars and the hotspot card show each day&apos;s best window; the pins, radar and forecast drawer follow the selected hour.</p>
         <p>Spot wave heights average NOAA GFS-Wave and ECMWF WAM 9 km (Open-Meteo, CC BY 4.0; modified: blended 50/50) wherever ECMWF has a value; periods, directions and the map stay GFS-Wave. Where a spot&apos;s first-listed buoy passed a held-out test on the same kind of heights (blended, or GFS-Wave alone), that buoy&apos;s recent error corrects the spot&apos;s heights of that kind at full strength to 12 h, fading to none by 48 h.</p>
-        <p>Publication {data.revision.slice(0, 12)}</p>
+        {/* which build this phone runs (next.config.ts): it moves itself onto a new one (components/app/AppShell.tsx) */}
+        <p>Publication {data.revision.slice(0, 12)} · App {process.env.NEXT_PUBLIC_BUILD_ID}</p>
       </details>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         <span role="group" aria-label="Height unit" style={{ display: "inline-flex", gap: 4 }}>

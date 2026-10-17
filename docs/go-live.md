@@ -111,6 +111,18 @@ Verified against a local stand-in bucket on another origin, with a production bu
 - All views load: forecast, radar, 3D radar, weather, snow, seafloor, and the spot, mountain and About pages.
 - No failed requests and no errors (the last check was 2026-10-15 after the final fix).
 
+### On the home screen, and updates on every push (2026-10-17)
+- **Install:** an "Install app" button in the map's bottom row. Android and desktop Chrome open their own install dialog
+  in one tap; iPhones and the rest get their browser's steps (iOS 26: ••• beside the address bar, Share, Add to Home
+  Screen). Installed, it opens full screen with its own icon, below the status bar, clear of the notch on its side.
+- **Updates:** nothing to do after a push. Every open copy asks `/api/version` which build the server runs and reloads
+  itself onto a new one: at once when it's brought back to the screen, otherwise when it goes into the background, or
+  after 10 untouched minutes; never under someone's thumb. It says "NE Surf updated to the latest version" afterwards.
+  Nobody reinstalls; the home-screen app is the website.
+- **Offline:** a small service worker shows NE Surf's own offline screen and reopens the map when the network is back.
+  It caches nothing else, so no one ever sees an old forecast or an old build from it. If it ever misbehaves, deploy a
+  `public/sw.js` whose activate step unregisters it.
+
 ## 4. Scale and reliability
 
 **Load** (measured 2026-10-15 on the Mac):
@@ -205,6 +217,13 @@ Claude cannot create accounts, enter keys or deploy without Reed's go. Each step
    - The rail fits.
    - The snow panel.
    - The link preview in Messages.
+   - Install: on the iPhone, Install app → follow the steps → open NE Surf from the Home Screen (full screen, status bar
+     over the map, nothing under the notch, also on its side; it opens on today's map: forum reports say iOS starts an
+     added site at the manifest's start_url, not at the page it was added from, and a past `?day=` falls back to today
+     anyway); on an Android phone, Install app → Chrome's dialog.
+   - Offline: airplane mode, open the installed app → NE Surf's offline screen; airplane mode off → the map comes back.
+   - Updates: leave the installed app open, deploy again, switch back to it → it reloads and says "NE Surf updated to
+     the latest version"; the data details' "About this model" shows the new App build.
 8. **Reed decides: production.** Set the same variable for Production, then promote, on Reed's go. ne-surf.vercel.app
    changes only then.
 

@@ -12,6 +12,7 @@ import { TIER, TIER_WORD, WIND_ALIGN, type Tier } from "@/lib/colors";
 import type { Face } from "@/lib/faces";
 import { SnowWeekList, type SnowCard } from "./chrome/SnowCardBody";
 import Glyph from "@/components/ui/Glyph";
+import InstallButton from "@/components/app/InstallButton";
 
 export interface ScreenModel {
   dateLabel: string;
@@ -132,6 +133,17 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener("resize", set); set();
     topOff.current = () => { ro.disconnect(); window.removeEventListener("resize", set); };
   }, []);
+  // --nesurf-pills-r = the bottom row's right edge: on a short window the time bar stands beside the row (map.css), and the row
+  // grows while the Install button is in it. A resize also moves the row (the safe area beside a notch), which no ResizeObserver sees
+  const pillsOff = useRef<(() => void) | null>(null);
+  const pillsRef = useCallback((el: HTMLElement | null) => {
+    pillsOff.current?.(); pillsOff.current = null;
+    if (!el) return;
+    let last = NaN;
+    const set = () => { const v = Math.round(el.getBoundingClientRect().right); if (v !== last) { last = v; document.documentElement.style.setProperty("--nesurf-pills-r", `${v}px`); } };
+    const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener("resize", set); set();
+    pillsOff.current = () => { ro.disconnect(); window.removeEventListener("resize", set); };
+  }, []);
   const dockVisible = !collapsibleDock;
   // --nesurf-dock-h = what the bottom of the screen holds (the reference dock: 192 px cards + 8 px padding, then a 16 px gap)
   useEffect(() => {
@@ -164,8 +176,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
         </div>
       ))}
 
-      {/* BOTTOM-LEFT PILLS: Places (the breaks; on the Snow face the mountains) and Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) */}
-      {collapsibleDock && (spotList || h.onCharts) && <div className="nesurf-pills" style={{ position: "absolute", left: 12, bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
+      {/* BOTTOM-LEFT PILLS: Places (the breaks; on the Snow face the mountains), Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) and Install */}
+      {collapsibleDock && (spotList || h.onCharts) && <div ref={pillsRef} className="nesurf-pills" style={{ position: "absolute", left: "calc(12px + env(safe-area-inset-left))", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
         {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={face === "snow" ? undefined : spotsOpen} aria-expanded={face === "snow" ? undefined : spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
           <Glyph name={face === "snow" ? "snow" : "breaks"} size={13} />
           Places
@@ -174,6 +186,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
           <Glyph name="charts" size={13} />
           Charts
         </button>}
+        {/* Install: puts NE Surf on the home screen (components/app/InstallButton.tsx); absent once installed */}
+        <InstallButton />
       </div>}
 
       {/* REFERENCE DOCK (pixel-diff fixture only): the legacy row of panels */}
@@ -201,16 +215,16 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
 @media(min-width:760px){.nesurf-dock{padding-inline:12px;max-width:1504px}.nesurf-dock>:not(dialog){flex:1 1 0;min-width:0;width:auto}}
 .nesurf-dock-toggle{position:absolute;left:12px;z-index:6;display:flex;align-items:center;gap:7px;padding:0 16px;min-height:40px;color:#e8eef2;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.03em;cursor:pointer}.nesurf-dock-toggle:hover{filter:brightness(1.25)}.nesurf-dock-toggle:focus-visible{outline:2px solid #91edff;outline-offset:2px}
 .nesurf-dock-toggle[aria-pressed=true]{color:#91edff}
-.nesurf-spots{position:absolute;left:12px;top:calc(var(--nesurf-top,107px) + 12px);bottom:calc(68px + env(safe-area-inset-bottom));width:304px;z-index:5;border-radius:18px;padding:12px 10px 10px 12px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
+.nesurf-spots{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(var(--nesurf-top,107px) + 12px);bottom:calc(68px + env(safe-area-inset-bottom));width:304px;z-index:5;border-radius:18px;padding:12px 10px 10px 12px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
 .nesurf-spots[hidden]{display:none}
 /* the list's width and gap as --nesurf-places-w: the time bar stands right of it (map.css). A side panel on the right puts the bar
    under the list below 1400 px, so the list ends above the bar (--nesurf-wx-top, WeatherBar); under 901 px a place panel is a
    bottom sheet and the list steps aside until it closes (its pill is under the sheet too) */
-.nesurf-overview[data-places]{--nesurf-places-w:316px}
+.nesurf-overview[data-places]{--nesurf-places-w:calc(316px + env(safe-area-inset-left))}
 @media(min-width:744px) and (max-width:1399px){.nesurf-map[data-drawer]:not([data-sheet]) ~ .nesurf-spots{bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 12px))}}
 @media(min-width:901px) and (max-width:1399px){.nesurf-map[data-sheet] ~ .nesurf-spots{bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 12px))}}
 @media(max-width:900px){.nesurf-map[data-sheet] ~ .nesurf-spots{display:none}}
-.nesurf-toast{position:absolute;left:50%;bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 10px));transform:translateX(-50%);z-index:40;padding:9px 16px;border-radius:999px;font:600 12.5px 'Barlow',system-ui,sans-serif;color:#eef5f9;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;text-align:center;animation:nesurf-toast 2.6s ease both;pointer-events:none}
+.nesurf-toast{position:absolute;left:50%;bottom:max(calc(68px + env(safe-area-inset-bottom)),calc(100% - var(--nesurf-wx-top,100%) + 10px));transform:translateX(-50%);z-index:40;padding:9px 16px;border-radius:999px;font:600 12.5px 'Barlow',system-ui,sans-serif;color:#eef5f9;width:max-content;max-width:calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));box-sizing:border-box;text-align:center;animation:nesurf-toast 2.6s ease both;pointer-events:none}
 @keyframes nesurf-toast{0%{opacity:0;transform:translate(-50%,6px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}`}</style>
 
       {/* a short confirmation, read out politely; over the place panels (z 30), where "Link copied" from a panel's Share landed under the panel */}

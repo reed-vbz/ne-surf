@@ -1,0 +1,55 @@
+/* The app shell (components/app): the Install button's steps, the app's short notices, and the installed app's status bar. */
+
+/* "Install app" in the bottom row, after Places and Charts and clear of the map credits' (i) at the right: "Install" under 375 px,
+   the icon alone under 360 px (a 320 px phone has 72 px left for it) */
+@media (max-width: 374px) { .nesurf-install-app { display: none } }
+@media (max-width: 359px) { .nesurf-install-pill { width: 40px; padding: 0; justify-content: center } .nesurf-install-pill > span { display: none } }
+/* the forecast drawer or a place panel is up: Install steps aside (beside a phone's notch the drawer's edge reached it) */
+.nesurf-map:is([data-drawer], [data-sheet]) ~ .nesurf-pills .nesurf-install-pill { display: none }
+
+/* the steps: a native modal <dialog> at the bottom of the screen like the app's other sheets; it scrolls inside a short window */
+.nesurf-install { position: fixed; inset: auto 0 0 0; margin: 0 auto calc(10px + env(safe-area-inset-bottom)); padding: 0; border: 0; background: transparent; color: #eef5f9; max-width: none;
+  width: min(420px, calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: visible }
+.nesurf-install[open] { display: flex; flex-direction: column }
+.nesurf-install::backdrop { background: #020a12b8 }   /* a solid scrim, no blur: a blur over the always-animating map is redrawn every frame */
+.nesurf-install-card { min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; border-radius: 20px; padding: 16px 16px 14px;
+  display: flex; flex-direction: column; gap: 12px; font-family: 'Barlow', system-ui, sans-serif }
+.nesurf-install-head { display: flex; align-items: flex-start; gap: 12px }
+.nesurf-install-head .nesurf-brand-mark { flex: none; width: 44px; height: 44px; border-radius: 12px }
+.nesurf-install-head h2 { margin: 1px 0 0; font-size: 16px; font-weight: 800; line-height: 1.25; letter-spacing: .01em; color: #f2f7fa }
+.nesurf-install-head p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; color: #b9c9d3 }
+.nesurf-install-x { flex: none; margin: -4px -6px 0 auto; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #9fb1bc;
+  display: flex; align-items: center; justify-content: center; cursor: pointer }
+.nesurf-install-x:hover { color: #eef5f9; background: rgba(255,255,255,.07) }
+.nesurf-install-lead { margin: 0; font-size: 13px; line-height: 1.45; color: #ffd166 }
+.nesurf-install-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px }
+.nesurf-install-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: #dfeaf0 }
+.nesurf-install-steps li > b { flex: none; width: 22px; height: 22px; margin-top: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: rgba(145,237,255,.14); color: #91edff; font-size: 12px; font-weight: 800 }
+.nesurf-install-steps b, .nesurf-install-note b { font-weight: 700; color: #f2f7fa }
+.nesurf-install-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: #9fb1bc }
+/* a browser button named in a step: its icon in a small key, the way the browser draws it */
+.nesurf-key { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; height: 21px; vertical-align: -5px; border-radius: 7px; white-space: nowrap;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.13); font-weight: 700; color: #f2f7fa }
+.nesurf-key svg { color: #91edff }
+.nesurf-install-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 2px }
+.nesurf-install-foot button { height: 40px; padding: 0 18px; border-radius: 999px; cursor: pointer; font: 700 13px 'Barlow', system-ui, sans-serif; letter-spacing: .02em }
+.nesurf-install-quiet { color: #d6e8f1; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12) }
+.nesurf-install-quiet:hover { background: rgba(255,255,255,.11) }
+.nesurf-install-main { color: #06202b; border: 0; background: linear-gradient(180deg, #e9f6fb 0%, #bfe3f1 100%); box-shadow: inset 0 1px 0 #fff, 0 2px 10px rgba(127,211,239,.25) }
+
+/* the app's short notices (AppShell.tsx): "NE Surf updated…", "NE Surf is installed"; where the map's own toast sits, above the bar */
+.nesurf-app-note { position: fixed; left: 50%; bottom: max(calc(68px + env(safe-area-inset-bottom)), calc(100% - var(--nesurf-wx-top, 100%) + 10px)); transform: translateX(-50%);
+  z-index: 45; padding: 9px 16px; border-radius: 999px; font: 600 12.5px 'Barlow', system-ui, sans-serif; color: #eef5f9; width: max-content; max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  box-sizing: border-box; text-align: center; pointer-events: none; animation: nesurf-app-note 3.4s ease both }
+@keyframes nesurf-app-note { 0% { opacity: 0; transform: translate(-50%, 6px) } 9%, 86% { opacity: 1; transform: translate(-50%, 0) } 100% { opacity: 0; transform: translate(-50%, 0) } }
+
+/* Installed on an iPhone, the status bar is see-through (appleWebApp black-translucent, app/layout.tsx) and lies over the map:
+   a soft shade keeps its clock readable over bright water. Only the inset band; the top card starts below it */
+@media (display-mode: standalone) {
+  .nesurf-overview::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); z-index: 8; pointer-events: none;
+    background: linear-gradient(180deg, rgba(3,4,6,.62), rgba(3,4,6,0)) }
+}
+:root[data-standalone] .nesurf-overview::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); z-index: 8; pointer-events: none;
+  background: linear-gradient(180deg, rgba(3,4,6,.62), rgba(3,4,6,0)) }

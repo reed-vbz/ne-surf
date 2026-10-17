@@ -2,7 +2,7 @@
 /* Map credits: open on load, then folded behind a small black-glass (i) after 5 s or the viewer's first pan or tap (MarineMap; OSMF
    attribution guidelines); every source is also on /about#sources */
 .nesurf-map .maplibregl-ctrl-bottom-right { right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); transition: right 260ms cubic-bezier(.2,.8,.2,1); }
-@media (min-width: 744px) { .nesurf-map[data-drawer] .maplibregl-ctrl-bottom-right { right: 444px; } }   /* beside the side drawer (12 px in, 420 px wide), which reaches the bottom */
+@media (min-width: 744px) { .nesurf-map[data-drawer] .maplibregl-ctrl-bottom-right { right: calc(444px + env(safe-area-inset-right)); } }   /* beside the side drawer (12 px in, 420 px wide), which reaches the bottom */
 .nesurf-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0; }
 .nesurf-map .maplibregl-ctrl-attrib { box-sizing: border-box; min-height: 28px; padding: 0 28px 0 0; border-radius: 14px; background: transparent; color: #9fb1bc; font: 500 10px/14px 'Barlow', system-ui, sans-serif; }
 .nesurf-map .maplibregl-ctrl-attrib.maplibregl-compact { background: transparent; }
@@ -28,12 +28,12 @@
    a short laptop window), wraps into a second column instead of squashing its buttons or scrolling them out of sight: a grid
    of quarter-button rows filled column by column, each button spanning four rows and the separator one (--rail-b = button,
    --rail-gap = the space between two buttons, --rail-pad = the rail's padding). */
-.nesurf-rail{--rail-b:36px;--rail-gap:2px;--rail-pad:5px;--rail-top:var(--nesurf-rail-top, var(--nesurf-top, 107px));position:absolute;right:12px;top:calc(var(--rail-top) + 12px);z-index:6;
+.nesurf-rail{--rail-b:36px;--rail-gap:2px;--rail-pad:5px;--rail-top:max(var(--nesurf-rail-top, var(--nesurf-top, 107px)), env(safe-area-inset-top));position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(var(--rail-top) + 12px);z-index:6;
   display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fit, calc((var(--rail-b) + var(--rail-gap)) / 4));column-gap:4px;justify-items:start;
   max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--rail-top) - 24px);min-height:calc(var(--rail-b) + var(--rail-gap) + 2 * var(--rail-pad));padding:var(--rail-pad);border-radius:16px;
   transition:right 260ms cubic-bezier(.2,.8,.2,1),opacity 200ms ease,visibility 200ms}
 /* beside the drawer (12 px in, 420 px wide) and, being then under the card's full width, below the card */
-@media(min-width:744px){.nesurf-rail[data-shift]{right:444px;--rail-top:var(--nesurf-top, 107px)}}
+@media(min-width:744px){.nesurf-rail[data-shift]{right:calc(444px + env(safe-area-inset-right));--rail-top:var(--nesurf-top, 107px)}}
 @media(max-width:743px){.nesurf-rail[data-shift]{opacity:0;visibility:hidden}}
 @media(max-width:600px){.nesurf-rail[data-cam]{opacity:0;visibility:hidden}}
 .nesurf-rail button{grid-row:span 4;align-self:center;position:relative;width:var(--rail-b);height:var(--rail-b);display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:transparent;color:#cfe0ea;cursor:pointer;
@@ -53,7 +53,7 @@
 @media(max-width:700px){.nesurf-map:is([data-mtn],[data-peek],[data-sheet]) .nesurf-rail{opacity:0;visibility:hidden}}   /* a peek card or a sheet covers it on a phone (the beach card ran over its lower half) */
 @media(max-width:900px){.nesurf-map[data-sheet] .nesurf-rail{opacity:0;visibility:hidden}}   /* and the bottom sheet a place panel is up to 900 px */
 @media(max-height:500px){.nesurf-rail[data-shift]{opacity:0;visibility:hidden}}   /* a short window has no height beside the drawer (it wrapped into a 528 px row) */
-@media(max-width:600px){.nesurf-rail{--rail-b:34px;--rail-pad:4px;right:8px;top:calc(var(--rail-top) + 8px);
+@media(max-width:600px){.nesurf-rail{--rail-b:34px;--rail-pad:4px;right:calc(8px + env(safe-area-inset-right));top:calc(var(--rail-top) + 8px);
   max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--rail-top) - 20px);border-radius:14px}}
 /* touch: 44 px targets; the tiles keep their look and spread apart, each target reaching halfway into the gaps */
 @media(pointer:coarse){.nesurf-rail{--rail-b:36px;--rail-gap:8px}.nesurf-rail button::before{content:'';position:absolute;inset:-4px}}
@@ -63,7 +63,7 @@
 .nesurf-basemap-picker{position:absolute;right:10px;top:166px;z-index:6;font:12px Barlow,system-ui,sans-serif}
 
 /* Webcam viewer: the same black glass as the top widget (class nesurf-glass), under it on the left */
-.nesurf-cam{position:fixed;left:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(420px,calc(100vw - 20px));max-height:calc(100dvh - var(--nesurf-top, 107px) - 24px);overflow-y:auto;scrollbar-width:none;
+.nesurf-cam{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(420px,calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));max-height:calc(100dvh - var(--nesurf-top, 107px) - 24px);overflow-y:auto;scrollbar-width:none;
   padding:12px;border-radius:20px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif}
 .nesurf-cam::-webkit-scrollbar{display:none}
 .nesurf-cam-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 2px 8px}
@@ -98,7 +98,7 @@
 .nesurf-cam-near button:hover{background:rgba(255,255,255,.09)}
 .nesurf-cam-near button span{color:#8fa3ae;margin-left:3px}
 /* phones: a bottom sheet with a grabber */
-@media(max-width:600px){.nesurf-cam{left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:72%}
+@media(max-width:600px){.nesurf-cam{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:72%}
   .nesurf-cam::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.28);margin:-4px auto 10px}}
 /* touch: 44 px close, 40 px camera tabs and nearby beaches */
 @media(pointer:coarse){.nesurf-cam-close{width:44px;height:44px;margin:-10px -10px -10px 0}
@@ -157,20 +157,21 @@
 .nesurf-cam-tip span{display:block;font-weight:500;font-size:10px;color:#8fa3ae}
 
 /* Weather bar (WeatherBar.tsx): bottom centre while the radar or snow is on. One timeline (the radar's last 2 hours | Now | the
-   forecast days), Play, the clock, the key for the side the thumb is on, and the snow switches. Clear of the bottom-left pills:
-   narrower on laptops; under 1200 px above them, centred in the room right of the spot list (--nesurf-places-w, OverviewScreen),
+   forecast days), Play, the clock, the key for the side the thumb is on, and the snow switches. Clear of the bottom-left pills
+   (their right edge is --nesurf-pills-r, OverviewScreen; the row grows with the Install button): narrower on laptops; under
+   1200 px above them, centred in the room right of the spot list (--nesurf-places-w, OverviewScreen),
    which it ran under by up to 124 px. A size container: its insides follow the bar's own width (a phone, or a bar beside a panel) */
 .nesurf-radar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;
-  width:min(640px,calc(100% - 680px));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box;container-type:inline-size}
+  width:min(640px,calc(100% - 2 * max(340px,var(--nesurf-pills-r,203px) + 16px)));padding:8px 14px 8px 8px;border-radius:18px;color:#e8eef2;font:12px 'Barlow',system-ui,sans-serif;box-sizing:border-box;container-type:inline-size}
 @media(max-width:1200px){.nesurf-radar{--pw:var(--nesurf-places-w,0px);left:calc(var(--pw) + 12px + max(0px,(100% - var(--pw) - 664px) / 2));transform:none;
   width:min(640px,calc(100% - var(--pw) - 24px));bottom:calc(66px + env(safe-area-inset-bottom))}}
 /* a side panel holds the right of the screen (a place panel from 901 px, below that a bottom sheet over the bar; the forecast
    drawer from 744 px): the bar moves to the left, above the pills, clear of the panel and the rail (--nesurf-rail-w, MarineMap).
    With the spot list open it stands beside the list where there is room (1400 px), else under it at the list's width (the list
    then ends above it, OverviewScreen); beside the panel with the list open it had 0 to 300 px and ran under the list */
-@media(min-width:901px){.nesurf-map[data-sheet] .nesurf-radar{left:12px;transform:none;width:min(640px,calc(100% - var(--nesurf-rail-w,46px) - 568px));bottom:calc(66px + env(safe-area-inset-bottom))}
+@media(min-width:901px){.nesurf-map[data-sheet] .nesurf-radar{left:calc(12px + env(safe-area-inset-left));transform:none;width:min(640px,calc(100% - var(--nesurf-rail-w,46px) - 568px));bottom:calc(66px + env(safe-area-inset-bottom))}
   [data-places] .nesurf-map[data-sheet] .nesurf-radar{width:304px}}
-@media(min-width:744px){.nesurf-map[data-drawer]:not([data-sheet]) .nesurf-radar{left:12px;transform:none;width:min(640px,calc(100% - 468px));bottom:calc(66px + env(safe-area-inset-bottom))}
+@media(min-width:744px){.nesurf-map[data-drawer]:not([data-sheet]) .nesurf-radar{left:calc(12px + env(safe-area-inset-left));transform:none;width:min(640px,calc(100% - 468px));bottom:calc(66px + env(safe-area-inset-bottom))}
   [data-places] .nesurf-map[data-drawer]:not([data-sheet]) .nesurf-radar{width:304px}}
 @media(min-width:1400px){[data-places] .nesurf-map[data-sheet] .nesurf-radar{left:328px;width:min(640px,calc(100% - var(--nesurf-rail-w,46px) - 884px))}
   [data-places] .nesurf-map[data-drawer]:not([data-sheet]) .nesurf-radar{left:328px;width:min(640px,calc(100% - 784px))}}
@@ -178,7 +179,7 @@
    so the cards and the rail keep their height; a side panel or the drawer there leaves no room beside it, so the bar steps out
    (hidden, not removed: its edge still places the rail) until it closes */
 @media(max-height:500px) and (min-width:601px){
-  .nesurf-map .nesurf-radar{left:max(216px,calc(var(--nesurf-places-w,0px) + 12px));right:calc(48px + env(safe-area-inset-right));width:auto;transform:none;bottom:calc(14px + env(safe-area-inset-bottom))}
+  .nesurf-map .nesurf-radar{left:max(calc(var(--nesurf-pills-r,203px) + 13px),calc(var(--nesurf-places-w,0px) + 12px));right:calc(48px + env(safe-area-inset-right));width:auto;transform:none;bottom:calc(14px + env(safe-area-inset-bottom))}
   .nesurf-map:is([data-sheet],[data-drawer]) .nesurf-radar{visibility:hidden}}
 .nesurf-radar-play{flex-shrink:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;cursor:pointer;color:#06202b;
   background:#91edff;transition:filter 150ms ease}   /* the cyan disc (C) */
@@ -207,7 +208,7 @@
 .nesurf-radar-key i{display:block;width:34px;height:6px;border-radius:3px}
 .nesurf-radar-key span{text-transform:uppercase;letter-spacing:.08em;font-size:10px}
 .nesurf-radar-note{font-size:9.5px;font-weight:600;color:#8ea2ad;letter-spacing:.02em;white-space:nowrap}
-@media(max-width:600px){.nesurf-radar{left:8px;right:8px;width:auto;transform:none;bottom:calc(66px + env(safe-area-inset-bottom));padding:6px 10px 6px 6px;gap:10px}}
+@media(max-width:600px){.nesurf-radar{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));width:auto;transform:none;bottom:calc(66px + env(safe-area-inset-bottom));padding:6px 10px 6px 6px;gap:10px}}
 /* a narrow bar (a phone, or one under the spot list): the key goes on its own row under the track (beside it, it squeezes the
    track to nothing at 320 px) */
 @container (max-width:480px){
@@ -239,12 +240,12 @@
 .nesurf-snow-chip:hover{color:#d6e8f1}
 .nesurf-snow-chip[aria-pressed=true]{color:#91edff;box-shadow:inset 0 -2px 0 #91edff}
 .nesurf-snow-chip:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-mtns{position:fixed;left:12px;top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(380px,calc(100vw - 20px));height:calc(100dvh - var(--nesurf-top, 107px) - 24px);padding:12px;box-sizing:border-box;display:flex;flex-direction:column}
+.nesurf-mtns{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(var(--nesurf-top, 107px) + 12px);z-index:30;width:min(380px,calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));height:calc(100dvh - var(--nesurf-top, 107px) - 24px - env(safe-area-inset-bottom));padding:12px;box-sizing:border-box;display:flex;flex-direction:column}
 .nesurf-mtns .sl{flex:1;min-height:0}
 /* 1,295 rows: the browser lays out and paints only those near the view (each row is 34 px, 44 px on touch) */
 .nesurf-mtns .sl-item{content-visibility:auto;contain-intrinsic-size:auto 34px}
 @media(pointer:coarse){.nesurf-mtns .sl-item{contain-intrinsic-size:auto 44px}}
-@media(max-width:600px){.nesurf-wx{width:auto}.nesurf-mtns{left:8px;right:8px;width:auto;height:min(60dvh,calc(100dvh - var(--nesurf-top, 107px) - 90px))}}
+@media(max-width:600px){.nesurf-wx{width:auto}.nesurf-mtns{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));width:auto;height:min(60dvh,calc(100dvh - var(--nesurf-top, 107px) - 90px))}}
 @media(pointer:coarse){.nesurf-snow-chip{height:32px}}
 /* the Mountains list's camera mark (CamMark on a row): amber like the beach cameras, in the row's 32/44 px slot */
 .nesurf-mtns .sl-cam{color:#ffc440;gap:2px;font:800 10px 'Barlow',system-ui,sans-serif}

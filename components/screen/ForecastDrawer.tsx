@@ -123,10 +123,10 @@ export default function ForecastDrawer({ open, onClose, spotName, tier, score, d
 
   return (
     <>
-      <style>{`.nesurf-drawer{position:absolute;left:8px;right:8px;bottom:8px;top:max(42%, calc(var(--nesurf-top, 107px) + 8px));z-index:8;display:flex;flex-direction:column;overflow:hidden;transform:translateY(${open ? 0 : "calc(100% + 16px)"});transition:transform 260ms cubic-bezier(.2,.8,.2,1)}
-        @media (min-width:744px){.nesurf-drawer{left:auto;top:calc(var(--nesurf-top, 107px) + 12px);right:12px;bottom:auto;width:min(420px, calc(100vw - 24px));
+      <style>{`.nesurf-drawer{position:absolute;left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));top:max(42%, calc(var(--nesurf-top, 107px) + 8px));z-index:8;display:flex;flex-direction:column;overflow:hidden;transform:translateY(${open ? 0 : "calc(100% + 16px + env(safe-area-inset-bottom))"});transition:transform 260ms cubic-bezier(.2,.8,.2,1)}
+        @media (min-width:744px){.nesurf-drawer{left:auto;top:calc(var(--nesurf-top, 107px) + 12px);right:calc(12px + env(safe-area-inset-right));bottom:auto;width:min(420px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
           max-height:calc(100% - var(--nesurf-top, 107px) - 12px - var(--nesurf-dock-h, 16px));   /* as tall as its content, never past the bottom edge */
-          transform:translateX(${open ? 0 : "calc(100% + 24px)"})}}
+          transform:translateX(${open ? 0 : "calc(100% + 24px + env(safe-area-inset-right))"})}}
         .nesurf-drawer-body{overflow-y:auto;scrollbar-width:thin;flex:1;min-height:0}
         .nesurf-drawer .nesurf-drawer-tab{position:relative;width:auto;padding:0 11px;height:30px;font-size:11.5px}
         .nesurf-drawer-tab::after{content:"";position:absolute;inset:-7px 0}

@@ -2,7 +2,7 @@
    the long pages. Cards are .nesurf-glass (gradient, hairline, inset light; never backdrop-filter). The day cards and the hour
    strip follow components/screen/day-cards.css in spirit but keep their own rules, so the two trees can move independently.
    Type: Barlow; Barlow Condensed 700 for the big figures. Text #eef5f9 / #b9c9d3 / #9fb1bc / dim labels #8ea2ad. */
-.sp { --ease: cubic-bezier(.2, .8, .2, 1); --cyan: #7fd3ef; max-width: 1320px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 12px calc(28px + env(safe-area-inset-bottom));
+.sp { --ease: cubic-bezier(.2, .8, .2, 1); --cyan: #7fd3ef; max-width: 1320px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: 12px; color: #eef5f9; font-family: 'Barlow', system-ui, sans-serif; font-variant-numeric: tabular-nums }
 .sp a { color: #9fd3e6 }
 .sp a:hover { color: #c6e9f5 }

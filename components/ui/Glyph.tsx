@@ -6,7 +6,7 @@
  */
 export type GlyphName =
   | "frame" | "coast" | "near" | "plus" | "minus" | "cube" | "swell" | "radar" | "snow" | "depth" | "pause" | "play"
-  | "colours" | "cards" | "panel" | "breaks" | "charts" | "wind" | "temp";
+  | "colours" | "cards" | "panel" | "breaks" | "charts" | "wind" | "temp" | "install" | "share" | "addbox" | "more" | "kebab";
 
 const PATHS: Record<GlyphName, string> = {
   frame: "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -28,17 +28,25 @@ const PATHS: Record<GlyphName, string> = {
   charts: "M3 3v18h18M7 14l4-5 4 3 5-7",
   wind: "M3 8.5h10.5a3 3 0 1 0-3-3M3 12.5h15a3 3 0 1 1-3 3M3 16.5h7",
   temp: "M14 14.76V4.5a2 2 0 0 0-4 0v10.26a4 4 0 1 0 4 0zM12 10.5v7",
+  // the Install button (components/app/InstallButton.tsx): a phone taking the app in; then the browsers' own buttons its steps name
+  install: "M8.5 2h7A2.5 2.5 0 0 1 18 4.5v15a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19.5v-15A2.5 2.5 0 0 1 8.5 2zM12 6v8.2M8.9 11.2l3.1 3.1 3.1-3.1M10.5 18.5h3",
+  share: "M12 14.5V2.5M8.5 6 12 2.5 15.5 6M8 9.5H6.5A1.5 1.5 0 0 0 5 11v8.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H16",
+  addbox: "M7 3.5h10A3.5 3.5 0 0 1 20.5 7v10a3.5 3.5 0 0 1-3.5 3.5H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.5zM12 8v8M8 12h8",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  kebab: "M12 5h.01M12 12h.01M12 19h.01",
 };
 /** the two transport glyphs are solid */
 const FILLED: ReadonlySet<GlyphName> = new Set(["play", "pause"]);
 /** the palette's paint dots are drawn as zero-length strokes with round caps: a touch wider so they read */
 const DOTTED: ReadonlySet<GlyphName> = new Set(["colours"]);
+/** the menu buttons' dots (••• and ⋮) are nothing but dots: wider still */
+const DOTS: ReadonlySet<GlyphName> = new Set(["more", "kebab"]);
 
 export default function Glyph({ name, size = 18, stroke = 1.6, className }: { name: GlyphName; size?: number; stroke?: number; className?: string }) {
   const filled = FILLED.has(name);
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke={filled ? "none" : "currentColor"}
-      strokeWidth={DOTTED.has(name) ? stroke + 0.6 : stroke} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" focusable="false">
+      strokeWidth={DOTS.has(name) ? stroke + 2 : DOTTED.has(name) ? stroke + 0.6 : stroke} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" focusable="false">
       <path d={PATHS[name]} />
     </svg>
   );
