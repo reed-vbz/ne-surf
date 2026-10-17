@@ -30,7 +30,7 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## Installable app + auto-update (2026-10-17) — local commits; on a Vercel preview for phone tests, production untouched
+## Installable app + auto-update (2026-10-17) — LIVE in production (ne-surf.vercel.app), frozen data; code in local commits
 
 Reed: "prepare to turn this into an application that forms to your phone or can be turned into an app. Make a button that is
 easy to click on that help you add to home screen. I also want an auto update mode on so when I push updates it gets updated
@@ -116,6 +116,18 @@ later wake reloaded nothing. The notice, recorded on the real new build in the s
 page starts, on screen 3.5 s, once (a reload by hand shows nothing). (A first test run looked for it 8 s after the wake, after
 it had gone.) Skew protection doesn't pin `/api/version` to the old deployment, so an open copy sees a new deploy at once.
 Recheck of the new deployment: 11 screens, 1,825 requests, none failed, no console errors.
+
+**Production (2026-10-17, 2:40 PM)**, Reed: "it is updated push to live production" (his installed preview app had updated
+itself). https://ne-surf.vercel.app → ne-surf-ibgcw0vtl (build 3d7b452-mvcqr517: the approved code plus doc commits), built
+here with `vercel build --prod` and `deploy --prebuilt --prod`, the same trimmed frozen data (swell + snow runs 2026101712).
+Only `.vercel/.env.production.local` (local, git-ignored) says `/cache`; the project's stored Production variable still points
+at the private repo. It replaced ne-surf-r1xz5k02e (dpl_H8Mt2P3Tqyw8P31jyLXytiAf3tsk, built by Git from 318c9a6 on
+2026-09-22), which showed no data (`/cache` 404). Checked on production: e2e 36/36; 11 screens, 1,876 requests, none failed.
+Traps: (1) the data is frozen: the radar pauses half an hour after a deploy and the forecast pill turns amber ~1:20 AM
+2026-10-18 unless it is deployed again (or the data host of docs/go-live.md takes over); (2) the project's Git integration
+still builds production from reed-vbz/ne-surf `main`: a push there replaces this with a build that has no data; until the data
+host exists, production goes out from here (scratchpad `pwa/deploy-prod.sh` this session: the preview steps with `--prod`);
+(3) Reed's home-screen app is the preview (ne-surf-preview.vercel.app); production is a separate install.
 
 Open, not done: the peek card can sit 11 px over the time bar on an iPhone on its side (the card's 140 px floor is more than
 the 131 px between the card and the bar there; older than this work). App-store packages (Play Store via a Trusted Web

@@ -7,6 +7,10 @@ for friends to use." Decisions taken that day: data from a **cloud job + storage
 State: the app and the data pipeline are built, tested and committed locally (ca10ad6, 754ef5a, 08131d7). Nothing is pushed,
 deployed or published. What remains needs accounts and keys that only Reed can create (the checklist at the end).
 
+Interim, 2026-10-17 on Reed's go: production (ne-surf.vercel.app) serves the installable-app build with a FROZEN copy of the
+data bundled into the deployment, built and deployed from this Mac (no bucket, no data host yet); details and traps in
+docs/STATUS.md, "Production". The data host and bucket below are still what keeps the data live.
+
 ## 1. Requirements
 
 **What friends get** from one link, on a phone or a computer:
