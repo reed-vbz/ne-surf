@@ -36,6 +36,16 @@ describe("snowSummary", () => {
     expect(s.days[0].name).toBe("WED");
     expect(s.days.every((d) => d.top === null && d.inches === 0)).toBe(true);
   });
+  it("gives each range its most new snow and where, and none when it is dry", () => {
+    const s = snowSummary(points({ loon: cum([[30, 2]]), sugarloaf: cum([[30, 1], [55, 4]]) }),
+      [{ id: "loon", name: "Loon Mountain", region: "White Mtns" }, { id: "sugarloaf", name: "Sugarloaf", region: "W Maine" }], origin)!;
+    expect(s.ranges).toEqual([{ region: "White Mtns", inches: 2, top: "Loon Mountain" }, { region: "W Maine", inches: 5, top: "Sugarloaf" }]);
+    const dry = snowSummary(points({ loon: cum([]) }), [{ id: "loon", name: "Loon Mountain", region: "White Mtns" }], origin)!;
+    expect(dry.ranges).toEqual([{ region: "White Mtns", inches: 0, top: null }]);
+    // each day per range: Thursday's 4 in is Sugarloaf's (western Maine); the White Mountains are dry that day
+    expect(s.days[2].regions["W Maine"]).toEqual({ inches: 4, top: "Sugarloaf" });
+    expect(s.days[2].regions["White Mtns"].top).toBeNull();
+  });
   it("is null without listed mountains", () => {
     expect(snowSummary(points({ loon: cum([]) }), [{ id: "nowhere", name: "X" }], origin)).toBeNull();
   });

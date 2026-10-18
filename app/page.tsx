@@ -37,7 +37,10 @@ import { useForecastData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 import type { BeachPlace } from "@/components/map/BeachPanel";
-import { nyDayKey, type SnowSummary } from "@/lib/snowSummary";
+import { nyDayKey, snowEndWord, type SnowSummary } from "@/lib/snowSummary";
+import { usePhone } from "@/lib/useMedia";
+import { coastWindWords, NE_RANGES, RANGE_WORD, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
+import { stripBar, type DBreak, type DModel, type DSnow, type DStripDay, type DSurf } from "@/components/d/DPhone";
 import { dateFmt } from "@/lib/fmt";
 
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
@@ -292,7 +295,16 @@ function PageInner() {
   // the swell run's span, for the bar's forecast side when the snow run is not on screen
   const swellRange = useMemo(() => { const s = data.ww3?.index.steps ?? []; if (!s.length) return null; const a = Date.parse(s[0].valid_time), b = Date.parse(s[s.length - 1].valid_time); return Number.isFinite(a) && Number.isFinite(b) && b > a ? { start: a, end: b } : null; }, [data.ww3]);
   // Weather opens on the weather now, so the app's clock goes to this hour with it; Surf and Snow keep the time where it is
-  const pickFace = (f: Face) => { setFace(f); if (f === "weather") pickTime(roundHour(Date.now())); try { const u = new URL(window.location.href); u.searchParams.set("face", f); u.searchParams.delete("snow"); window.history.replaceState(null, "", u); } catch { /* convenience only */ } };
+  // on a phone (the D layout) Surf keeps its own time across a visit to another face, and Snow opens on the end of its run: the
+  // sentence and the chip say "by Wed Oct 28", so the map paints the snow through then
+  const surfClock = useRef<number | null>(null);
+  const pickFace = (f: Face) => {
+    if (phoneRef.current && face === "surf") surfClock.current = activeTime;
+    setFace(f);
+    if (f === "weather") pickTime(roundHour(Date.now()));
+    else if (phoneRef.current && f === "snow" && snowSum) pickTime(snowSum.runEnd);
+    else if (phoneRef.current && f === "surf" && surfClock.current != null) pickTime(surfClock.current);
+    try { const u = new URL(window.location.href); u.searchParams.set("face", f); u.searchParams.delete("snow"); window.history.replaceState(null, "", u); } catch { /* convenience only */ } };
   // the address carries the break, the day and the hour, so any view can be shared or bookmarked
   const focusId = focus?.spot.id ?? null;
   useEffect(() => {
@@ -394,13 +406,133 @@ function PageInner() {
       run: data.ww3 ? `GFS-Wave run ${forecastTime(data.ww3.index.cycle)}` : null,
     };
   }, [placeStage, placeCam, selected, focus, days, dayIdx, activeTime, mapTime, curHour, tide, buoys, water, focusDays, unit, todayKey, data.ww3]);   // eslint-disable-line react-hooks/exhaustive-deps -- windAt and hourWord are stable helpers of this render
+  // on a phone (the D layout) the full place panel closes back to the break's sheet, not to the week
+  const phoneRef = useRef(false);
   const onPlace = useMemo(() => ({
-    close: () => setPlaceStage(null),
+    close: () => setPlaceStage((st) => (phoneRef.current && st === "panel" ? "peek" : null)),
     open: () => setPlaceStage("panel"),
     hours: () => { setPlaceStage(null); setDrawerTab(lastForecastTab.current); setDrawerPref(true); },
     charts: () => { setPlaceStage(null); setDrawerTab("charts"); setDrawerPref(true); },
     pickDay: (key: string) => { const i = days.findIndex((d) => d.key === key); if (i >= 0) { setDayPick(i); setActiveTime(null); } },
   }), [days]);
+  // ---- the phone layout (components/d/DPhone.tsx; D · "A + C", Reed 2026-10-18): each face's answer in words, from the same
+  // points as the pins, the place sheet and the drawer (lib/answers.ts), so the sheet never disagrees with the map ----
+  const phone = usePhone() && !refMode;
+  useEffect(() => { phoneRef.current = phone; }, [phone]);
+  const nowMs = data.checkedAt || openedAt;
+  const dayKeys = useMemo(() => days.map((d) => d.key), [days]);
+  const breaks = useMemo<BreakForecast[]>(() => (!phone ? [] : forecasts.map(({ spot, points, grouped }) => ({
+    id: spot.id, name: spotTitle(spot.name), state: spot.state,
+    hours: points.map((p): BreakHour => { const t = Date.parse(p.valid_time), w = p.cond.wind, d = p.result.dominant;
+      return { t, ft: p.result.face_ft, tier: tierFor(p.result.score), score: p.result.score, windKts: w?.speed_kts ?? null, windLabel: w ? assessWind(spot, w).label : null,
+        swellFt: d ? d.hs * M_TO_FT : null, tp: d?.tp ?? null, daylight: isDaylight(t, spot.location) }; }),
+    bestOf: Object.fromEntries(grouped.map((g) => [g.day, Date.parse(g.best.valid_time)])),
+  }))), [phone, forecasts]);
+  const week = useMemo(() => (breaks.length && dayKeys.length ? surfWeek(breaks, dayKeys, nowMs) : null), [breaks, dayKeys, nowMs]);
+  // the map lights the breaks at the best rating of the shown hour (none when the best is Poor): at the answer's hour, the answer's breaks
+  const litIds = useMemo(() => {
+    if (!phone || face !== "surf") return null;
+    const top = Math.max(-1, ...spots.map((x) => TIER_RANK[x.tier]));
+    return new Set(top > 0 ? spots.filter((x) => TIER_RANK[x.tier] === top).map((x) => x.id) : []);
+  }, [phone, face, spots]);
+  // a phone opens on the answer: the map at the week's best window with its breaks lit, unless a link or the viewer chose a time
+  const [autoTimed, setAutoTimed] = useState(false);
+  const answerT = week?.best?.t ?? null;
+  if (!autoTimed && phone && face === "surf" && urlT == null && urlDay == null && activeTime == null && dayPick == null && answerT != null) {
+    setAutoTimed(true);
+    const i = days.findIndex((d) => d.key === dayKeyOf(answerT)); if (i >= 0) setDayPick(i);
+    setActiveTime(answerT);
+  }
+  // Snow on a phone opens on the end of its run, also when the run arrives after the face did (not over a shared link's own hour)
+  const [linkT] = useState(urlT);
+  const [snowTimed, setSnowTimed] = useState<number | null>(null);
+  if (phone && face === "snow" && snowSum && snowTimed !== snowSum.origin) {
+    setSnowTimed(snowSum.origin);
+    if (linkT == null || snowTimed !== null) { const i = days.findIndex((d) => d.key === dayKeyOf(snowSum.runEnd)); if (i >= 0) setDayPick(i); setActiveTime(snowSum.runEnd); }
+  }
+  const num = (ft: number) => heightNumber(ft, unit);
+  const span = (lo: number, hi: number) => (num(lo) === num(hi) ? num(hi) : `${num(lo)}–${num(hi)}`);
+  const when = (t: number) => `${dayKeyOf(t) === todayKey ? "Today" : weekdayWord(t)} ${hourWord(t)}`;
+  const selDay = mapTime ? dayKeyOf(mapTime) : null;
+  const stripLabel = (key: string, i: number) => (key === todayKey ? "TODAY" : (days[i]?.name ?? "").toUpperCase());
+  const dSurf = useMemo<DSurf | null>(() => {
+    if (!phone || !week) return null;
+    const b = week.best;
+    const strip: DStripDay[] = week.days.map((d, i) => {
+      if (d.day === todayKey && d.t == null) {   // today, after its last daylight hour: the cell is now
+        const n = surfNow(breaks, nowMs);
+        return { key: d.day, label: "NOW", value: n ? num(n.hi) : null, tier: n?.tier ?? null, bar: stripBar(n?.hi ?? null), t: roundHour(nowMs), on: selDay === d.day,
+          aria: n ? `Now: up to ${num(n.hi)} ${unit}, ${TIER_WORD[n.tier]}` : "Now" };
+      }
+      const name = days[i]?.label ?? d.day;
+      return { key: d.day, label: stripLabel(d.day, i), value: d.ft != null ? num(d.ft) : null, tier: d.tier, bar: stripBar(d.ft), t: d.t, on: selDay === d.day,
+        aria: d.tier && d.ft != null && d.t != null ? `${name}: best ${num(d.ft)} ${unit}, ${TIER_WORD[d.tier]}, ${hourWord(d.t)}` : `${name}: no forecast` };
+    });
+    return {
+      title: !b ? "No forecast yet" : b.tier === "green" ? "When it’s good this week" : "Nothing Good this week",
+      answer: b ? { good: b.tier === "green", when: when(b.t), tier: b.tier, line: [windWords(b.wind), whereWords(b)].filter(Boolean).join(" · "), value: span(b.ftLo, b.ftHi), unit,
+        aria: `${when(b.t)}, ${TIER_WORD[b.tier]}, ${span(b.ftLo, b.ftHi)} ${unit} ${whereWords(b)}. Opens ${b.breaks[0].name}` } : null,
+      also: week.also ? { text: `${when(week.also.t)} · ${span(week.also.ftLo, week.also.ftHi)} ${unit} ${whereShort(week.also)}`, t: week.also.t } : null,
+      days: strip,
+    };
+  }, [phone, week, breaks, nowMs, selDay, days, unit, todayKey]);   // eslint-disable-line react-hooks/exhaustive-deps -- the formatters are this render's
+  const dBreak = useMemo<DBreak | null>(() => {
+    if (!phone || !place || placeStage !== "peek") return null;
+    const bf = breaks.find((x) => x.id === place.id); if (!bf) return null;
+    const wk = surfWeek([bf], dayKeys, nowMs), b = wk.best;
+    const tAt = mapTime ? Date.parse(mapTime) : null;
+    const h = tAt != null ? bf.hours.reduce<BreakHour | null>((m, x) => (!m || Math.abs(x.t - tAt) < Math.abs(m.t - tAt) ? x : m), null) : null;
+    const tiles: DBreak["tiles"] = [];
+    if (h?.swellFt != null) tiles.push({ k: "SWELL", big: heightLabel(h.swellFt, unit), small: h.tp != null ? `every ${Math.round(h.tp)} s` : null });
+    if (curHour?.windKts != null) { const w = windAt(curHour); tiles.push({ k: "WIND", big: `${Math.round(curHour.windKts)} kt`, small: w !== "unknown" ? w : curHour.windFrom != null ? `from ${compass(curHour.windFrom)}` : null }); }
+    if (place.tide) { const [ht, dir] = place.tide.line.split(" · "); tiles.push({ k: "TIDE", big: dir ? dir.charAt(0).toUpperCase() + dir.slice(1) : ht, small: place.tide.next }); }
+    return {
+      id: place.id, name: place.name, area: place.kicker.split(" · ").slice(1).join(" · ") || place.kicker, starred: stars.includes(place.id), cams: camCount.get(place.id) ?? 0,
+      best: b ? { value: num(b.ftHi), unit, tier: b.tier, when: when(b.t), wind: windWords(b.wind), t: b.t } : null,
+      tiles,
+      days: wk.days.map((d, i) => ({ key: d.day, label: stripLabel(d.day, i), value: d.ft != null ? num(d.ft) : null, tier: d.tier, bar: stripBar(d.ft), t: d.t, on: selDay === d.day,
+        aria: d.tier && d.ft != null ? `${days[i]?.label ?? d.day}: best ${num(d.ft)} ${unit}, ${TIER_WORD[d.tier]}` : `${days[i]?.label ?? d.day}: no forecast` })),
+      water: place.water ? `Water ${place.water}` : null,
+    };
+  }, [phone, place, placeStage, breaks, dayKeys, nowMs, mapTime, curHour, stars, camCount, selDay, days, unit]);   // eslint-disable-line react-hooks/exhaustive-deps -- the formatters are this render's
+  const dSnow = useMemo<DSnow | null>(() => {
+    if (!phone || !snowSum) return null;
+    const through = snowEndWord(snowSum.runEnd, snowSum.origin);
+    const w = snowWords(snowSum.ranges, through);
+    const inch = (v: number) => (v >= 1 ? String(Math.round(v)) : "<1");
+    const leader = snowSum.leader, leadRange = leader ? snowSum.ranges.find((r) => r.top === leader.name) : null;
+    const rangeWord = leadRange ? RANGE_WORD[leadRange.region] ?? leadRange.region : null;
+    // nothing coming in New England: the most anywhere on the map, said as that; snow coming: its days instead
+    const lead = !w.wet.length && leader ? { label: "MOST IN THE REGION", name: leader.name,
+      where: `${rangeWord ? `${rangeWord.charAt(0).toUpperCase()}${rangeWord.slice(1)} · ` : ""}at the summit by ${through}`, value: inch(leader.inches) } : null;
+    const ne = Object.keys(NE_RANGES);
+    const daysNE: DStripDay[] | null = w.wet.length ? snowSum.days.map((d) => {
+      const best = ne.map((k) => d.regions[k]).filter((r): r is { inches: number; top: string | null } => !!r).sort((a, b2) => b2.inches - a.inches)[0];
+      const v = best?.inches ?? 0, wet = v >= 0.1;
+      return { key: d.key, label: d.key === todayKey ? "TODAY" : d.name, value: wet ? inch(v) : null, tier: null, color: "#91edff", bar: stripBar(wet ? v : null), t: d.t, on: selDay === d.key,
+        aria: wet ? `${d.name}: ${inch(v)} in${best?.top ? ` at ${best.top}` : ""}` : `${d.name}: no new snow` };
+    }) : null;
+    return { headline: w.headline, lead, days: daysNE };
+  }, [phone, snowSum, selDay, todayKey]);
+  const dWeather = useMemo(() => (!phone ? null : { wind: coastWindWords(spots.map((x) => { const sp = REGION_SPOTS.find((r) => r.id === x.id);
+    return { kts: x.windKts, from: x.windFrom, label: sp && x.windKts != null && x.windFrom != null ? assessWind(sp, { speed_kts: x.windKts, dir_from_deg: x.windFrom }).label : null }; })) }), [phone, spots]);
+  // the time chip's words: the shown hour on Surf and Weather ("Thu 22 · 5 PM", "Now · 1 AM"), the snow run's reach on Snow
+  const chipText = !phone ? null
+    : face === "snow" ? (snowSum ? `New snow by ${snowEndWord(Math.min(snowSum.runEnd, Math.max(snowSum.origin, mapTime ? Date.parse(mapTime) : snowSum.runEnd)), snowSum.origin)}` : "Snow")
+    : mapTime ? (Math.abs(Date.parse(mapTime) - nowMs) < 45 * 60_000 ? `Now · ${hourWord(Date.parse(mapTime))}` : `${parts(mapTime).wd} ${parts(mapTime).day} · ${hourWord(Date.parse(mapTime))}`)
+    : null;
+  const dModel: DModel | null = !phone ? null : {
+    face, surf: dSurf, brk: dBreak, snow: dSnow, weather: dWeather, away: drawerOpen || placeStage === "panel",
+    h: {
+      onFace: pickFace, onPickTime: pickTime,
+      onAnswer: () => { const b = week?.best; if (!b) return; pickTime(b.t); go(b.breaks[0].id); },
+      onPlaces: () => {},   // OverviewScreen's Places sheet
+      onBack: () => { setPlaceStage(null); setSelected(null); window.dispatchEvent(new Event("nesurf-fit-coast")); },
+      onStar, onCams: openCams, onHours: onPlace.hours, onCharts: onPlace.charts, onShare: share, onMore: onPlace.open,
+      onMountains: () => window.dispatchEvent(new Event("nesurf-open-mountains")),
+    },
+  };
+
   const model: ScreenModel = {
     dateLabel: days[dayIdx]?.label ?? "",
     days: (days.length ? days : Array.from({ length: 7 }, (_, i) => ({ key: String(i), name: "", label: "" }))).map((d, i) => { const b = focusDays[i];
@@ -432,7 +564,7 @@ function PageInner() {
   // is blended), and which buoys' fading correction these heights carry
   const ecmwfRun = data.ecmwf ? forecastTime(data.ecmwf.cycle) : null;
   const status = refMode ? undefined : <details className="nesurf-status" data-alert={data.error || late ? true : undefined}>
-    <summary><span>{data.error ?? (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</span></summary>
+    <summary><span>{data.error ?? chipText ?? (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</span></summary>
     <div className="nesurf-status-pop nesurf-glass">
       <div className="nesurf-status-title">Forecast data</div>
       <dl className="nesurf-status-grid">
@@ -470,10 +602,10 @@ function PageInner() {
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
       <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
-        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode}
+        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode} d={dModel}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MapBoundary><MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} /></MapBoundary>}
+        map={<MapBoundary><MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (

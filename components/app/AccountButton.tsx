@@ -13,7 +13,7 @@ import { currentWay, subscribe } from "./installState";
 import "./app.css";
 
 /** compiled in: on in preview builds and in `next dev`, off in production */
-const PREVIEW = process.env.NEXT_PUBLIC_ACCOUNTS === "preview" || process.env.NODE_ENV === "development";
+export const ACCOUNTS_PREVIEW = process.env.NEXT_PUBLIC_ACCOUNTS === "preview" || process.env.NODE_ENV === "development";
 
 // the providers' own marks, drawn as their sign-in guidelines give them (not the app's glyph family, components/ui/Glyph.tsx)
 const AppleMark = () => (
@@ -30,7 +30,7 @@ const GoogleMark = () => (
   </svg>
 );
 
-function AccountSheet({ onClose }: { onClose: () => void }) {
+export function AccountSheet({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [tried, setTried] = useState(false);
   // the same native modal <dialog> as the Install steps (top layer, Escape, focus kept inside)
@@ -72,7 +72,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
 export default function AccountButton() {
   const install = useSyncExternalStore(subscribe, currentWay, () => null);
   const [open, setOpen] = useState(false);
-  if (!PREVIEW || install) return null;
+  if (!ACCOUNTS_PREVIEW || install) return null;
   return (
     <>
       <button type="button" className="nesurf-dock-toggle nesurf-glass nesurf-account-pill" aria-label="Sign up free" aria-haspopup="dialog" style={{ position: "static" }}

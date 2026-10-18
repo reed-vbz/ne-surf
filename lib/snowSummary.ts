@@ -18,6 +18,8 @@ export interface SnowSummaryDay {
   top: string | null;
   /** a time inside the run on that day (local noon, clamped), for setting the app's clock to the day */
   t: number;
+  /** the same for each range (the mountains' region), so a face can speak for New England alone */
+  regions: Record<string, { inches: number; top: string | null }>;
 }
 export interface SnowSummary {
   /** the run's start and end, epoch ms */
@@ -26,6 +28,8 @@ export interface SnowSummary {
   /** most new snow since the run's origin through its end (the number the mountain peek shows as "new by …"); null when dry */
   leader: { id: string; name: string; inches: number } | null;
   days: SnowSummaryDay[];
+  /** each range's most new snow at a summit through the run (counted like the leader) and where; `top` is null when dry */
+  ranges: Array<{ region: string; inches: number; top: string | null }>;
 }
 
 const HOUR = 3_600_000;
@@ -60,7 +64,7 @@ export function snowEndWord(end: number, from: number, tz: string = NY): string 
 /** Below this a day reads as dry (the chips' own threshold). */
 export const SNOW_MIN_IN = 0.1;
 
-export function snowSummary(points: SnowPoints, mountains: ReadonlyArray<{ id: string; name: string }>, now: number, maxDays = 7): SnowSummary | null {
+export function snowSummary(points: SnowPoints, mountains: ReadonlyArray<{ id: string; name: string; region?: string }>, now: number, maxDays = 7): SnowSummary | null {
   const origin = Date.parse(points.origin), hours = points.hours;
   if (!hours.length || !Number.isFinite(origin)) return null;
   const runEnd = origin + hours[hours.length - 1] * HOUR;
@@ -73,6 +77,12 @@ export function snowSummary(points: SnowPoints, mountains: ReadonlyArray<{ id: s
     const v = cum(m.id, runEnd);
     if (v >= SNOW_MIN_IN && (!leader || v > leader.inches)) leader = { id: m.id, name: m.name, inches: v };
   }
+  const ranges = new Map<string, SnowSummary["ranges"][number]>();
+  for (const m of listed) {
+    if (!m.region) continue;
+    const v = cum(m.id, runEnd), r = ranges.get(m.region);
+    if (!r || v > r.inches) ranges.set(m.region, { region: m.region, inches: v, top: v >= SNOW_MIN_IN ? m.name : null });
+  }
 
   const days: SnowSummaryDay[] = [];
   let [a, b] = dayBounds(Math.max(origin, now));
@@ -80,17 +90,19 @@ export function snowSummary(points: SnowPoints, mountains: ReadonlyArray<{ id: s
     const s = Math.max(a, origin), e = Math.min(b, runEnd);
     if (e > s) {
       let best = 0, top: string | null = null;
+      const regions: SnowSummaryDay["regions"] = {};
       for (const m of listed) {
         const v = cum(m.id, e) - cum(m.id, s);
         if (v > best) { best = v; top = m.name; }
+        if (m.region) { const r = regions[m.region]; if (!r || v > r.inches) regions[m.region] = { inches: v, top: v >= SNOW_MIN_IN ? m.name : null }; }
       }
       // local noon (or the day's part of the run, when the run starts or ends inside it)
       let noon = a; while (Number(hourFmt.format(new Date(noon))) % 24 !== 12 && noon < b) noon += HOUR;
       days.push({ key: nyDayKey(a), name: dayFmt.format(new Date(a + 12 * HOUR)).toUpperCase(), inches: best,
-        top: best >= SNOW_MIN_IN ? top : null, t: Math.min(e, Math.max(s, noon)) });
+        top: best >= SNOW_MIN_IN ? top : null, t: Math.min(e, Math.max(s, noon)), regions });
     }
     [a, b] = dayBounds(b + HOUR);
   }
-  return { origin, runEnd, leader, days };
+  return { origin, runEnd, leader, days, ranges: [...ranges.values()] };
 }
 

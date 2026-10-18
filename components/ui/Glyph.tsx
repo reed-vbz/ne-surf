@@ -7,7 +7,7 @@
 export type GlyphName =
   | "frame" | "coast" | "near" | "plus" | "minus" | "cube" | "swell" | "radar" | "snow" | "depth" | "pause" | "play"
   | "colours" | "cards" | "panel" | "breaks" | "charts" | "wind" | "temp" | "install" | "share" | "addbox" | "more" | "kebab"
-  | "account" | "star" | "bell" | "mail";
+  | "account" | "star" | "bell" | "mail" | "layers" | "search" | "back" | "close" | "cloud" | "cam" | "clock" | "chevron";
 
 const PATHS: Record<GlyphName, string> = {
   frame: "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -40,6 +40,16 @@ const PATHS: Record<GlyphName, string> = {
   star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
   bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
   mail: "M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM3.5 6.5l8.5 6.5 8.5-6.5",
+  // the phone layout (components/d, "D · A + C", Reed 2026-10-18): the Layers button, Places search, the sheet's back and close,
+  // the Weather tab, a break's webcams, the time chip, a row that opens more
+  layers: "M12 3 2.5 8 12 13l9.5-5L12 3zM2.5 12.5 12 17.5l9.5-5M2.5 16.5 12 21.5l9.5-5",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.6-4.6",
+  back: "M15 5l-7 7 7 7",
+  close: "M6 6l12 12M18 6 6 18",
+  cloud: "M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4.25 4.25 0 0 1-.5 8.5H7z",
+  cam: "M3.5 7h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM15.5 10.5l5-3v9l-5-3",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2",
+  chevron: "M9 6l6 6-6 6",
 };
 /** the two transport glyphs are solid */
 const FILLED: ReadonlySet<GlyphName> = new Set(["play", "pause"]);

@@ -1,4 +1,4 @@
-# ne-surf — working status (2026-10-17)
+# ne-surf — working status (2026-10-18)
 
 One page for everything in flight on this app: what exists, what was changed in the last two days, what is verified,
 what is still broken, and what we keep trying to fix. Local only. Nothing here has been pushed, deployed or published.
@@ -29,6 +29,67 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   radar's colours (the other eight looks were retired 2026-10-15). Hidden when the newest frame is older than 30 min, and
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
+
+## The phone layout: D · "A + C" (2026-10-18) — built, phones only; desktop and tablets unchanged
+
+Reed (/design:design-system, 2026-10-17): the mobile version "has way to much going on… I want options". The canvas
+https://claude.ai/artifact/BCDxQBfxSZjwFA12GA4782 had A Quiet map, B My spots, C Best now; he asked for "a hybrid of A and C"
+(row D), then "go with D", then "push to live once complete". Below 744 px (`usePhone`) the app is now:
+
+- **A time chip** (top left; the forecast data details, units and high contrast as before) and **two map buttons** (top
+  right): Layers and Locate. The 11-button rail, the top card, the week sheet, the bottom pills and the first-run hint are not
+  rendered on phones.
+- **One sheet, only as tall as its answer**, above a **Surf · Snow · Weather tab bar**. Drag or tap its grabber to fold it to
+  its first line (the map re-frames into the room). It glides to a new height when the content changes and steps aside for the
+  drawer, a place or mountain panel, the Places list, the Mountains list and the Layers sheet. It publishes `--d-foot`; every
+  map framing (region, coast, beach, cluster, mountain) clears it. Max 64 % of the screen; under 760 px tall it tightens.
+- **Surf**: "When it’s good this week" + the week's best window (day, hour, rating word and colour, wind words, which breaks,
+  the height), "ALSO GOOD" (the soonest other Good day) and a 7-day strip (each day's best; today counts only daylight hours
+  still to come, and after dark the cell is NOW). No Good window: "Nothing Good this week" + a BEST CHANCE card. A phone opens on
+  the answer's hour (unless a link or the viewer chose one); Surf keeps its own hour across visits to the other faces.
+- **The map lights the answer**: the breaks at the shown hour's best rating (none when that is Poor) get a halo and a name
+  pill; the rest are quiet dots; a group is a word ("4 breaks", or "Ogunquit Rivermouth + 2" when it holds a lit break); the
+  open break is a 46 px pin with its height. Buoys are hollow rings on phones. Callouts are off on phones.
+- **A break** opens in the same sheet (tap the answer card, a pin, or a Places row): back, name, area, webcams, star, the
+  break's best this week, swell / wind / tide at the shown hour, its own 7-day strip, water, Hours · Charts · Share · More
+  (More = the full place panel, which closes back to the break). No peek card on phones.
+- **Snow**: one sentence for New England's ranges through the run's end (lib/answers.ts `snowWords`: "No new snow in New
+  England's mountains through …", "A dusting in 3 New England ranges by Wed Oct 28, the most at Mount Washington.", "Up to
+  N in at … by …"); when New England is dry, "MOST IN THE REGION" (the biggest total anywhere on the map, by range); when it
+  is not, the days with New England's new snow. The map frames New England's mountains and the clock goes to the run's end,
+  so the paint, the chip ("New snow by Wed Oct 28") and the sentence agree. "Tell me when it’s coming" is preview-only (the
+  Sign up sheet). MOUNTAINS opens the Mountains list.
+- **Weather**: the radar in words (lib/radarWords.ts + lib/useRadarWords.ts): the newest frame's New England crop is read
+  back through the key's own colours, a quarter size and unsmoothed, into wet areas named with the map's towns ("Light snow
+  on the radar, from Saratoga Springs to Pittsfield."); strength from what three in four of an area's samples show, "heavy in
+  places" for a heavy core; New England first, weather only beyond it said as that; a frame over 30 min old is not described
+  as now ("No live radar right now: the newest scan is N hours old."). WIND AT THE COAST (lib/answers.ts `coastWindWords`
+  from the breaks' winds at the hour). "Show the radar" turns the layer on (it stays off until then, Reed 2026-10-15); the
+  time bar sits in the sheet. The map frames the whole region.
+- **Layers sheet** (components/d/DLayers.tsx): Swell, Radar, Wind, Temperature, Snow, Ocean depth as named switches (any
+  together); snow options when snow is on; Flat / 3D; New England / The coast; swell motion; swell colours; Install on short
+  phones.
+
+Files: components/d/{DPhone,DLayers,slot}.tsx + d.css; lib/answers.ts, lib/radarWords.ts, lib/useRadarWords.ts (+ tests);
+lib/snowSummary.ts (per-range totals, per day too); MarineMap (phoneD, litIds, onPalette props; the time bar is portaled into
+the sheet's slot; label rules; framing pads; a `nesurf-fit-coast` event; credits folding re-lays the pins); page.tsx builds
+the phone model from the same points as the pins; OverviewScreen renders DPhone instead of the phone chrome; Glyph gained
+layers, search, back, close, cloud, cam, clock, chevron.
+
+Checked (2026-10-18, dev server): tsc, eslint on all source (the 28 errors left are in `.vercel/output`), vitest 40 files
+/ 358 tests; phone screenshots at 320x568, 375x667, 390x844, 430x932 and 393x852 with a notch inset for every face, a break,
+Layers, Places, radar on, folded, the Mountains list and a mountain card, the drawer, the full panel and Back; the
+no-overlapping-words check: 0 covered texts over 20 desktop/tablet screens and over every phone state; a face-switching run
+(Surf → Weather → Surf → a day → Snow → Surf) with no page errors.
+
+Traps found on the way: a phone name tag sat 20 px from its pin while the pin still claimed 44 px, so every name collided
+with its own pin (pins now claim what is drawn); the map credits open full width for 5 s right above the sheet and hid the
+south end of the coast, and nothing laid the pins out again when they folded (they do now); the Mountains list and the
+mountain card live inside the map, which stacks under the page's chrome, so the sheet steps aside for them (`:has()`); the
+radar frames' light echoes fade with alpha but keep the key's colour, so the colour (not the alpha) gives the dBZ.
+
+Not done: the canvas mockups named Old Orchard and Popham, which are not app breaks (the app's 14 are). "YOUR MOUNTAINS"
+(D3) needs stars for mountains, which do not exist (stars are for breaks), so the row opens the Mountains list instead.
 
 ## Nor’east: the new name, and a Sign up placeholder (2026-10-17, afternoon) — name LIVE in production; Sign up preview-only
 

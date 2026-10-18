@@ -14,6 +14,7 @@ import { SnowWeekList, type SnowCard } from "./chrome/SnowCardBody";
 import Glyph from "@/components/ui/Glyph";
 import InstallButton from "@/components/app/InstallButton";
 import AccountButton from "@/components/app/AccountButton";
+import DPhone, { type DModel } from "@/components/d/DPhone";
 
 export interface ScreenModel {
   dateLabel: string;
@@ -73,7 +74,7 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false }: {
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
   /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
   /** a place sheet (a break's or a mountain's) is open: on a phone it takes the bottom of the screen, so the other sheets close */ placeOpen?: boolean;
@@ -83,8 +84,11 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
   /** a short confirmation ("Link copied"), announced politely */ toast?: { id: number; text: string } | null;
   /** show the first-run hint (never on the reference page) */ hints?: boolean;
+  /** the phone layout (components/d/DPhone.tsx, Reed's pick D, 2026-10-18): on a phone it takes the place of the top card, the week
+   *  sheet and the bottom row; null on the reference page */ d?: DModel | null;
 }) {
   const phone = usePhone();
+  const dOn = phone && !!d;
   // the day cards can fold back to the compact card; remembered per viewer. Phones and short windows start folded (the cards
   // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card. Under 1100 px
   // the cards wrap under the summary and the card is 502 px tall (65 % of a 1024 x 768 window), so there they start open only
@@ -157,11 +161,13 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       {map}
 
       {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
-      <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
-        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />
+      {!dOn && <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
+        graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />}
+      {/* THE PHONE LAYOUT: the time chip, one sheet with the face's answer, the tab bar (the Places search opens the sheet below) */}
+      {dOn && <DPhone d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}
 
       {/* THE WEEK ON A PHONE: a bottom sheet under the compact card */}
-      {phone && (face === "snow" && snowCard
+      {phone && !dOn && (face === "snow" && snowCard
         ? <WeekSheet open={weekOpen} title="New snow this week" onClose={() => setWeekOpen(false)}><SnowWeekList snow={snowCard} /></WeekSheet>
         : timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>)}
 
@@ -178,7 +184,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       ))}
 
       {/* BOTTOM-LEFT PILLS: Places (the breaks; on the Snow face the mountains), Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) and Install */}
-      {collapsibleDock && (spotList || h.onCharts) && <div ref={pillsRef} className="nesurf-pills" style={{ position: "absolute", left: "calc(12px + env(safe-area-inset-left))", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
+      {collapsibleDock && !dOn && (spotList || h.onCharts) && <div ref={pillsRef} className="nesurf-pills" style={{ position: "absolute", left: "calc(12px + env(safe-area-inset-left))", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
         {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={face === "snow" ? undefined : spotsOpen} aria-expanded={face === "snow" ? undefined : spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
           <Glyph name={face === "snow" ? "snow" : "breaks"} size={13} />
           Places
@@ -232,7 +238,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
 
       {/* a short confirmation, read out politely; over the place panels (z 30), where "Link copied" from a panel's Share landed under the panel */}
       <div aria-live="polite" aria-atomic="true">{toast && <div key={toast.id} className="nesurf-toast nesurf-glass">{toast.text}</div>}</div>
-      {hints && <FirstRun phone={phone} />}
+      {hints && !dOn && <FirstRun phone={phone} />}
 
       {children}
     </div>
