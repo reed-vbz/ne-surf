@@ -30,7 +30,7 @@ what is still broken, and what we keep trying to fix. Local only. Nothing here h
   the bar then says "radar paused · newest scan N min old".
 - Clear source/valid-time metadata under the legend; reference frames are labelled, never silently shown as exact.
 
-## The phone layout: D · "A + C" (2026-10-18) — built, phones only; desktop and tablets unchanged
+## The phone layout: D · "A + C" (2026-10-18) — LIVE in production; phones only; desktop and tablets unchanged
 
 Reed (/design:design-system, 2026-10-17): the mobile version "has way to much going on… I want options". The canvas
 https://claude.ai/artifact/BCDxQBfxSZjwFA12GA4782 had A Quiet map, B My spots, C Best now; he asked for "a hybrid of A and C"
@@ -90,6 +90,15 @@ radar frames' light echoes fade with alpha but keep the key's colour, so the col
 
 Not done: the canvas mockups named Old Orchard and Popham, which are not app breaks (the app's 14 are). "YOUR MOUNTAINS"
 (D3) needs stars for mountains, which do not exist (stars are for breaks), so the row opens the Mountains list instead.
+
+**Production (2026-10-18, 1:45 AM)**, Reed: "push to live once complete". Preview first: ne-surf-qewa0doh0 (build
+e49d9cf-mvde8d9f), e2e 36/36, 0 covered texts. Then ne-surf.vercel.app → ne-surf-d0kw6jxnx (build e49d9cf-mvdeii88, swell
+and snow runs 2026101800) through the scratchpad deploy-prod.sh; `NEXT_PUBLIC_ACCOUNTS` set nowhere. Checked on production:
+e2e 36/36; 0 covered texts over 30 phone screens (320, 390, 430 wide) and 10 desktop/tablet screens (1440x900, 834x1194);
+Surf, a break, Snow, Weather and Layers at 390x844 with no page errors; "Tell me when it’s coming" and Sign up absent (Snow
+sheet, installed phone, Layers on a short phone, installed desktop) and present on the preview, the control. Rollback:
+ne-surf-hyfdkus3c (807793e-mvcsw1c8, checked still serving). The data is frozen at deploy time, so from 30 min after it the
+Weather sentence says "No live radar right now: the newest scan is … old." until the data host is live.
 
 ## Nor’east: the new name, and a Sign up placeholder (2026-10-17, afternoon) — name LIVE in production; Sign up preview-only
 
