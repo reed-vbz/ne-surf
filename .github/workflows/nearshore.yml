@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - run: cd workers && uv venv --python 3.12 .venv && uv pip install -p .venv/bin/python -e '.[dev,nearshore]'
+      - run: cd workers && rm -f .venv && uv venv --python 3.12 .venv   # live-site-code tracks .venv as a symlink to a Mac path && uv pip install -p .venv/bin/python -e '.[dev,nearshore]'
       - name: physics tests (plane beach vs Snell)
         run: cd workers && .venv/bin/python -m pytest -q tests
       - name: build ray tables from NOAA CRM 3-arcsec
