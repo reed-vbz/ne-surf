@@ -73,8 +73,11 @@ and the workers run free on GitHub Actions.
 - **Site**: Vercel, auto-deploys from `main` (Next.js static build; every route is prerendered).
 - **Data**: the `forecast-refresh` workflow (`.github/workflows/ingest.yml`) builds one forecast run on a GitHub runner:
   waves, wind, ECMWF, buoys and tides. It also builds the weather frames, the NBM snow forecast and the resort snow
-  reports. Each is best-effort: a failure keeps that layer's previous files. `workers/nesurf/publish_site.py` lays the
-  run out as plain files on top of what the **`forecast-data`** branch already serves and keeps the newest two runs.
+  reports. Each is best-effort: a failure keeps that layer's previous files. The snow terrain is built only when the Actions
+  cache does not already hold it. `workers/nesurf/publish_site.py` lays the run out as plain files on top of
+  what the **`forecast-data`** branch already serves and keeps the newest two forecast runs. It keeps only the weather
+  frames that `weather/index.json` lists and the snow run that `snow/manifest.json` serves. A layer whose index is
+  missing or unreadable is left as it was.
   The workflow force-pushes the result as that branch's single commit, so `main` never grows. No server, bucket or keys are needed.
 - **Schedule**: eight cron slots a day (`40 5,11,17,23` and `10 2,8,14,20` UTC), spread across each 6-hourly NOAA cycle's
   arrival window because GitHub starts scheduled jobs late. A slot that finds the newest cycle already published does
