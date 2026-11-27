@@ -102,15 +102,58 @@ def _decode_nh_depth() -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     return lat, lon, a
 
 
-def _crm(south: float, north: float, west: float, east: float, res: float):
+CRM_THREDDS = [CRM_URL, "https://www.ngdc.noaa.gov/thredds/dodsC/crm/crm_vol1_2023.nc"]
+CRM_ERDDAP = ["https://coastwatch.pfeg.noaa.gov/erddap/griddap/usgsCeCrm1.nc",
+              "https://upwell.pfeg.noaa.gov/erddap/griddap/usgsCeCrm1.nc"]
+_crm_ok: str | None = None              # first source that answered; tried first next time
+
+
+def _crm_thredds(url, south, north, west, east, stride):
     import xarray as xr
-    ds = xr.open_dataset(CRM_URL)
+    ds = xr.open_dataset(url)
+    xn, yn = ("x", "y") if "x" in ds.dims else ("lon", "lat")
+    var = "z" if "z" in ds else next(iter(ds.data_vars))
+    z = ds[var].sel({xn: slice(west, east), yn: slice(south, north)}).isel(
+        {xn: slice(0, None, stride), yn: slice(0, None, stride)}).load()
+    return z[yn].values.astype(float), z[xn].values.astype(float), z.values.astype(float)
+
+
+def _crm_erddap(url, south, north, west, east, stride):
+    import tempfile
+    import requests
+    import xarray as xr
+    q = f"{url}?topo[({south:.5f}):{stride}:({north:.5f})][({west:.5f}):{stride}:({east:.5f})]"
+    r = requests.get(q, timeout=180)
+    r.raise_for_status()
+    with tempfile.NamedTemporaryFile(suffix=".nc") as fh:
+        fh.write(r.content)
+        fh.flush()
+        with xr.open_dataset(fh.name) as ds:
+            z = ds["topo"].load()
+    lat, lon = z["latitude"].values.astype(float), z["longitude"].values.astype(float)
+    v = z.values.astype(float)
+    if lat[0] > lat[-1]:
+        lat, v = lat[::-1], v[::-1]
+    return lat, lon, v
+
+
+def _crm(south: float, north: float, west: float, east: float, res: float):
+    """CRM vol. 1 subset from whichever NOAA endpoint answers (THREDDS OPeNDAP, then ERDDAP mirrors)."""
+    global _crm_ok
     stride = max(1, int(round(res / CRM_RES)))
-    z = ds["z"].sel(x=slice(west, east), y=slice(south, north)).isel(
-        x=slice(0, None, stride), y=slice(0, None, stride)).load()
-    depth = -z.values.astype(float)
-    depth[~np.isfinite(depth) | (depth < 0)] = 0.0
-    return z.y.values.astype(float), z.x.values.astype(float), depth
+    sources = [(u, _crm_thredds) for u in CRM_THREDDS] + [(u, _crm_erddap) for u in CRM_ERDDAP]
+    sources.sort(key=lambda s: s[0] != _crm_ok)
+    errors = []
+    for url, fn in sources:
+        try:
+            lat, lon, z = fn(url, south, north, west, east, stride)
+            _crm_ok = url
+            depth = -z
+            depth[~np.isfinite(depth) | (depth < 0)] = 0.0
+            return lat, lon, depth, url
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{url}: {type(e).__name__}: {str(e)[:120]}")
+    raise OSError("no CRM endpoint answered:\n  " + "\n  ".join(errors))
 
 
 def load_bathy(south: float, north: float, west: float, east: float, res: float = RES_DEG, source: str = "auto"):
@@ -119,8 +162,9 @@ def load_bathy(south: float, north: float, west: float, east: float, res: float 
     import xarray as xr
     if source in ("auto", "crm"):
         try:
-            lat, lon, d = _crm(south, north, west, east, res)
-            return xr.DataArray(d, coords={"lat": lat, "lon": lon}, dims=("lat", "lon")), f"NOAA CRM vol1 3\" (stride {int(round(res / CRM_RES))})"
+            lat, lon, d, url = _crm(south, north, west, east, res)
+            host = url.split("/")[2]
+            return xr.DataArray(d, coords={"lat": lat, "lon": lon}, dims=("lat", "lon")), f"NOAA CRM vol1 3\" (stride {int(round(res / CRM_RES))}, {host})"
         except Exception as e:  # noqa: BLE001 - network / OPeNDAP failure falls back to local grids
             if source == "crm":
                 raise

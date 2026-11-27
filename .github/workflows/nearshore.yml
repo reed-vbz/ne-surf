@@ -29,7 +29,12 @@ jobs:
       - name: physics tests (plane beach vs Snell)
         run: cd workers && .venv/bin/python -m pytest -q tests
       - name: build ray tables from NOAA CRM 3-arcsec
-        run: cd workers && .venv/bin/python -m nesurf.nearshore build --bathy crm
+        run: |
+          cd workers
+          .venv/bin/python -m nesurf.nearshore build --bathy crm || {
+            echo "::warning::NOAA CRM unreachable from Actions; building from the repo's local grids instead"
+            .venv/bin/python -m nesurf.nearshore build --bathy local
+          }
       - name: check against sheltered buoys
         run: |
           cd workers && .venv/bin/python -m nesurf.verify_nearshore --days "${{ inputs.days || '20' }}" > ../verify.log
