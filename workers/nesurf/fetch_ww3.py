@@ -144,8 +144,9 @@ def _parse_idx(text: str) -> list[tuple[int, str, str]]:
     return rows
 
 
-def fetch_aws_ranges(session: requests.Session, cycle: datetime, fhour: int) -> bytes:
-    """Read the .idx, then byte-range only the messages we want, coalescing neighbours."""
+def fetch_aws_ranges(session: requests.Session, cycle: datetime, fhour: int, wanted: set[str] | None = None) -> bytes:
+    """Read the .idx, then byte-range only the messages we want (default: every mapped variable), coalescing neighbours."""
+    wanted = IDX_WANTED if wanted is None else wanted
     d, f = cycle_paths(cycle, fhour)
     base = f"{AWS_BASE}/{d}/{f}"
     idx = session.get(base + ".idx", timeout=30)
@@ -154,7 +155,7 @@ def fetch_aws_ranges(session: requests.Session, cycle: datetime, fhour: int) -> 
     # message i spans [offset_i, offset_{i+1}); the last one runs to EOF
     spans = []
     for i, (off, var, _lvl) in enumerate(rows):
-        if var not in IDX_WANTED:
+        if var not in wanted:
             continue
         end = rows[i + 1][0] - 1 if i + 1 < len(rows) else None
         spans.append([off, end])

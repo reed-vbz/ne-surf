@@ -15,15 +15,26 @@ jobs:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
       - run: cd workers && uv venv .venv && uv pip install -p .venv/bin/python -e .
-      - name: restore calibration history from the data branch
+      - name: restore calibration + scoreboard history from the data branch
+        # git, not raw.githubusercontent.com: the raw URL is 404 for a private repo, and that failure used to be
+        # swallowed, so the "rolling 14-day" calibration only ever saw the newest cycle.
         run: |
-          mkdir -p public/cache/calibration
-          curl -sf "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/public/cache/calibration/history.jsonl" -o public/cache/calibration/history.jsonl || true
+          mkdir -p public/cache/calibration public/cache/verify
+          if git fetch --quiet --depth=1 origin data; then
+            for f in calibration/history.jsonl verify/forecasts.jsonl; do
+              git show "FETCH_HEAD:public/cache/$f" > "public/cache/$f" 2>/dev/null || rm -f "public/cache/$f"
+            done
+          else
+            echo "::warning::could not fetch the data branch; history starts empty this run"
+          fi
+          wc -l public/cache/calibration/history.jsonl public/cache/verify/forecasts.jsonl 2>/dev/null || true
       - run: cd workers && .venv/bin/python -m nesurf.fetch_ww3   --source aws --hours 0:168:3
       - run: cd workers && .venv/bin/python -m nesurf.fetch_hrrr  --res 0.05
       - run: cd workers && .venv/bin/python -m nesurf.fetch_ndbc
       - run: cd workers && .venv/bin/python -m nesurf.fetch_tides
       - run: cd workers && .venv/bin/python -m nesurf.calibrate
+      - name: forecast scoreboard (archive this run, score what has verified; backfills only cycles it has never seen)
+        run: cd workers && .venv/bin/python -m nesurf.verify --backfill-days 30
       - run: cd workers && .venv/bin/python -m nesurf.wavefield
       - name: publish cache to the data branch
         run: |
