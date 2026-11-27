@@ -250,12 +250,20 @@ describe("display", () => {
   });
 });
 
-describe.skipIf(!existsSync(join(SNOW, "manifest.json")) || !existsSync(CATALOGUE))("the real run in public/cache/snow", () => {
+// vitest still runs a skipped describe's body to collect its tests, so the reads sit behind the same check: on a checkout
+// without the generated cache (CI), nothing is opened and the block is reported as skipped.
+const HAVE_REAL_RUN = existsSync(join(SNOW, "manifest.json")) && existsSync(CATALOGUE);
+function loadRealRun() {
   const manifest = parseSnowManifest(JSON.parse(readFileSync(join(SNOW, "manifest.json"), "utf8")));
   const dir = join(SNOW, ...manifest.index.split("/").slice(0, -1));
   const index = parseSnowIndex(JSON.parse(readFileSync(join(dir, "index.json"), "utf8")));
   const points = parseSnowPoints(JSON.parse(readFileSync(join(dir, index.points), "utf8")), index);
   const pages = pageMountains(JSON.parse(readFileSync(CATALOGUE, "utf8")));
+  return { points, pages };
+}
+
+describe.skipIf(!HAVE_REAL_RUN)("the real run in public/cache/snow", () => {
+  const { points, pages } = HAVE_REAL_RUN ? loadRealRun() : ({} as ReturnType<typeof loadRealRun>);
 
   it("has a point forecast for every page mountain and the day totals close on the run total", () => {
     for (const m of pages) {
@@ -330,12 +338,8 @@ describe("MountainView static HTML (what the prerender carries before any fetch)
   });
 });
 
-describe.skipIf(!existsSync(join(SNOW, "manifest.json")) || !existsSync(CATALOGUE))("the chart, windows and credits rendered from the real run", () => {
-  const manifest = parseSnowManifest(JSON.parse(readFileSync(join(SNOW, "manifest.json"), "utf8")));
-  const dir = join(SNOW, ...manifest.index.split("/").slice(0, -1));
-  const index = parseSnowIndex(JSON.parse(readFileSync(join(dir, "index.json"), "utf8")));
-  const points = parseSnowPoints(JSON.parse(readFileSync(join(dir, index.points), "utf8")), index);
-  const pages = pageMountains(JSON.parse(readFileSync(CATALOGUE, "utf8")));
+describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from the real run", () => {
+  const { points, pages } = HAVE_REAL_RUN ? loadRealRun() : ({} as ReturnType<typeof loadRealRun>);
   const readPast = (id: string) => { const f = join(SNOW, "past", `${id}.json`); return existsSync(f) ? parseMountainPast(JSON.parse(readFileSync(f, "utf8")), id) : null; };
   const render = async (el: unknown) => {
     const { renderToString } = await import("react-dom/server");

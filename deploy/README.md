@@ -98,5 +98,5 @@ scoped to the environment being deployed (Preview first). It is read at build ti
 ## If the server is down
 
 The bucket keeps serving the last files, so the app shows a stale forecast and says the radar is paused. The GitHub workflow
-`forecast-backfill` (manual) can build one wave run on a GitHub runner and add it to the bucket; it needs the bucket settings
+`forecast-refresh` (scheduled once it is on the default branch, and manual) builds one wave run on a GitHub runner and add it to the bucket; it needs the bucket settings
 as repository secrets (names in `.github/workflows/ingest.yml`).
