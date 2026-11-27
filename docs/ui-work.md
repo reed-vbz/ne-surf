@@ -11,3 +11,4 @@ Never merge to `main` from here without Reed's explicit OK (Vercel builds produc
   Radar, snow, weather frames and seafloor tiles are not served there yet, so those layers show as paused on previews.
 - 2026-11-27: phone sheet says "No surf forecast right now" when the forecast is missing (was "Loading…" forever).
 - 2026-11-27: desktop rail: the six layer icons become one Layers button (badge = layers on) opening a labelled list of switches.
+- 2026-11-27: first-run hint is one small tip in the lower-left corner (was a three-step card over the middle of the map).
