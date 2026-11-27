@@ -56,6 +56,8 @@ export interface DModel {
   face: Face; surf: DSurf | null; brk: DBreak | null; snow: DSnow | null; weather: DWeather | null;
   /** something else holds the bottom of the screen (the forecast drawer, a place or mountain panel, Places): the sheet steps aside */
   away: boolean;
+  /** the forecast failed or is missing (not still loading): said in place of the loading line, so the sheet never waits forever */
+  missing?: string | null;
   h: DHandlers;
 }
 
@@ -248,7 +250,7 @@ export default function DPhone({ d, status, topRef }: { d: DModel; status: React
   }, [face, h]);
   let body: ReactNode = null, label = FACE_WORD[face], key: string = face;
   if (face === "surf" && d.brk) { body = <BreakSheet b={d.brk} h={h} />; label = `${d.brk.name} forecast`; key = `brk-${d.brk.id}`; }
-  else if (face === "surf") body = d.surf ? <SurfSheet s={d.surf} h={h} phoneInstall={install} /> : <p className="d-title">Loading the forecast…</p>;
+  else if (face === "surf") body = d.surf ? <SurfSheet s={d.surf} h={h} phoneInstall={install} /> : d.missing ? <><p className="d-title">No surf forecast right now</p><p className="d-note">{d.missing}</p></> : <p className="d-title">Loading the forecast…</p>;
   else if (face === "snow") body = d.snow ? <SnowSheet s={d.snow} h={h} /> : <p className="d-title">Loading the snow forecast…</p>;
   else body = <WeatherSheet w={d.weather ?? { wind: null }} />;
   return (

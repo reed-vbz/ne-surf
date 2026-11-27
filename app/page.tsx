@@ -523,6 +523,7 @@ function PageInner() {
     : null;
   const dModel: DModel | null = !phone ? null : {
     face, surf: dSurf, brk: dBreak, snow: dSnow, weather: dWeather, away: drawerOpen || placeStage === "panel",
+    missing: data.loading ? null : data.error ?? (data.ww3 ? null : "The latest forecast isn’t available yet. This page checks again on its own."),
     h: {
       onFace: pickFace, onPickTime: pickTime,
       onAnswer: () => { const b = week?.best; if (!b) return; pickTime(b.t); go(b.breaks[0].id); },
