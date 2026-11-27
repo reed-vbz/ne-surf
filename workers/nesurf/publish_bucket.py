@@ -64,7 +64,7 @@ STAMP = r"\d{8}T\d{6}Z"
 # mountainLoad.ts, resortReports.ts, SeafloorLayer.ts)
 SERVE = re.compile(rf"""^(?:
     manifest\.json | refresh-status\.json
-  | runs/[^/]+/(?:ww3|hrrr|ecmwf|wavefield|swell-chart|wide-wavefield)/.+
+  | runs/[^/]+/(?:ww3|hrrr|ecmwf|wavefield|swell-chart|wide-wavefield|nearshore)/.+
   | calibration/latest\.json | ndbc/latest\.json | tides/[^/]+\.json
   | radar/(?:index\.json | {STAMP}\.[^/]+\.png)
   | radar3d/(?:index\.json | {STAMP}\.[^/]+)
@@ -77,7 +77,7 @@ IMMUTABLE = re.compile(rf"""^(?:
     radar/{STAMP}\.[^/]+\.png
   | radar3d/{STAMP}\.[^/]+
   | weather/\d{{8}}T\d{{2}}Z-h[^/]+
-  | runs/[^/]+/(?:ww3|wavefield|swell-chart|wide-wavefield)/.+
+  | runs/[^/]+/(?:ww3|wavefield|swell-chart|wide-wavefield|nearshore)/.+
   | snow/runs/.+
   | snow/static/.+
 )$""", re.X)

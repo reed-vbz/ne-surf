@@ -1,4 +1,4 @@
-import { nearshore } from "./breaking";
+import { nearshore, WAVERAY_FACE_SCALE } from "./breaking";
 import { periodScore, sizeScore, summarizeSwell } from "./swellMatch";
 import { assessTide } from "./tideWindow";
 import type { Band, Color, Conditions, ScoreBreakdown, Spot } from "./types";
@@ -51,7 +51,7 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
     const transfer = nearshore(faceH0, a.train.tp, c.bathy ?? null, physical !== null ? 1 : spot.swell.shoaling_factor ?? 1);
     const share = physical !== null ? a.train.hs * a.train.hs * a.reach : a.usable_energy;
     return sum + share / faceEnergy * transfer.face_m ** 2;
-  }, 0)) : 0;
+  }, 0)) * (physical !== null ? WAVERAY_FACE_SCALE : 1) : 0;
   const reasons: string[] = [];
   if (c.wave_status === "missing") { score = 0; reasons.push("Wave data unavailable"); }
   if (!c.wind) reasons.push("Wind unavailable; quality uncertain");
