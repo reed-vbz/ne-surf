@@ -7,6 +7,8 @@ export type TidePhase = "any" | "rising" | "falling";
 
 /** Mirrors data/spots.schema.json. */
 export interface Spot {
+  /** NWS surf-zone forecast zone (and sub-coast) the face calibration pairs this spot with; see scripts/calibrate-faces.ts. */
+  nws_surf_zone?: { zone: string; coast?: string };
   id: string;
   name: string;
   state: "RI" | "MA" | "NH" | "ME";
@@ -67,11 +69,18 @@ export interface SwellTrain {
 
 /** Everything the engine needs for one spot at one instant. */
 export interface Conditions {
+  wave_status?: "available" | "missing";
   trains: SwellTrain[];
-  wind: { speed_kts: number; dir_from_deg: number; gust_kts?: number } | null;
+  /** `source`: HRRR (hourly, 3 km, gusts) inside its 48 h horizon, else the GFS wind carried in the wave file */
+  wind: { speed_kts: number; dir_from_deg: number; gust_kts?: number; source?: "hrrr" | "gfs" } | null;
   tide: { state: TideState; phase: TidePhase; height_m: number; range_fraction: number } | null;
-  /** Deep-water model bias correction already applied to `trains` (from the nearest buoy), for display. */
-  calibration?: { buoy: string; ratio_hs: number; applied: number; n_pairs: number; low_confidence: boolean } | null;
+  /**
+   * Fading buoy correction already applied to `trains`, after the blend (from the spot's nearest switched-on buoy), for display:
+   * `applied` = `factor` ** `weight`, weight 1 to 12 h lead, fading linearly to 0 at 48 h (lead from the GFS cycle).
+   */
+  calibration?: { buoy: string; factor: number; weight: number; applied: number; lead_h: number; n_train: number; basis?: "blend" | "gfs" | "mixed" } | null;
+  /** 50/50 GFS-Wave + ECMWF total Hs already applied to `trains` (every train × factor); null where ECMWF has no value. Absent without ECMWF data. */
+  blend?: { gfs_hs: number; ecmwf_hs: number; factor: number } | null;
   /** Nearshore slope from NOAA CRM transects (data/bathymetry.json). */
   bathy?: { slope_tan: number | null; quality: string; has_bar?: boolean } | null;
 }
@@ -80,6 +89,7 @@ export type Band = "very_poor" | "poor" | "poor_to_fair" | "fair" | "fair_to_goo
 export type Color = "grey" | "yellow" | "green";
 
 export interface ScoreBreakdown {
+  available?: boolean;
   score: number;              // 0-100
   band: Band;
   color: Color;

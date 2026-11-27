@@ -26,7 +26,8 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
   const swell = summarizeSwell(spot, c.trains);
   const tp = swell.dominant?.train.tp ?? 0;
   const size = sizeScore(spot, swell.usable_hs_m);
-  const period = periodScore(spot, tp);
+  const totalEnergy = swell.usable_hs_m ** 2;
+  const period = totalEnergy > 0 ? swell.assessments.reduce((s, a) => s + a.usable_energy * periodScore(spot, a.train.tp), 0) / totalEnergy : 0;
   const wind = assessWind(spot, c.wind);
   const tide = assessTide(spot, c.tide);
 
@@ -39,9 +40,23 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
   if (tide.blocked) score = Math.min(score, 15);
   score = Math.round(Math.max(0, Math.min(100, score)));
 
-  const face_m = ns.face_m;
+  // Apply each period-dependent transfer to its share of variance. Using total Hs in
+  // each coefficient keeps this invariant when one system is split into equal-period partitions.
+  // With ray-traced K² the height is the energy that physically reaches the break (hs² · K², no angle credit, no
+  // hand-tuned shoaling_factor); without it, the usable height as before.
+  const physical = swell.physical_hs_m;
+  const faceEnergy = physical !== null ? physical ** 2 : totalEnergy;
+  const faceH0 = physical !== null ? physical : swell.usable_hs_m;
+  const face_m = faceEnergy > 0 ? Math.sqrt(swell.assessments.reduce((sum, a) => {
+    const transfer = nearshore(faceH0, a.train.tp, c.bathy ?? null, physical !== null ? 1 : spot.swell.shoaling_factor ?? 1);
+    const share = physical !== null ? a.train.hs * a.train.hs * a.reach : a.usable_energy;
+    return sum + share / faceEnergy * transfer.face_m ** 2;
+  }, 0)) : 0;
   const reasons: string[] = [];
-  if (ns.breaker === "spilling" && ns.xi !== null && ns.xi < 0.2) reasons.push("Gentle bottom slope: soft, spilling waves");
+  if (c.wave_status === "missing") { score = 0; reasons.push("Wave data unavailable"); }
+  if (!c.wind) reasons.push("Wind unavailable; quality uncertain");
+  if (!c.tide) reasons.push("Tide unavailable; quality uncertain");
+  if (ns.breaker === "spilling" && ns.xi !== null && ns.xi < 0.12) reasons.push("Gentle bottom slope: soft, spilling waves");
   if (ns.breaker === "surging") reasons.push("Steep bottom: surging, no wall");
   if (swell.usable_hs_m < spot.swell.min_height_m) reasons.push("Too small for this spot");
   if (swell.dominant?.shadowed_by) reasons.push(`Swell partly blocked by ${swell.dominant.shadowed_by}`);
@@ -56,7 +71,7 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
   if (swell.usable_hs_m > spot.swell.max_height_m) reasons.push("Maxed out");
 
   return {
-    score, band: bandFor(score), color: colorFor(score),
+    available: c.wave_status !== "missing", score, band: bandFor(score), color: colorFor(score),
     face_m, face_ft: face_m * 3.28084,
     components: { swell_angle: swell.angle_score, swell_size: size, swell_period: period, wind: wind.score, tide: tide.score },
     dominant: swell.dominant?.train ?? null,

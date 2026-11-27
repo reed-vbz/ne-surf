@@ -2,6 +2,9 @@
 import math
 
 import numpy as np
+import pytest
+
+waveray = pytest.importorskip("waveray")   # optional extra: pip install -e '.[nearshore]'
 from waveray import LocalGrid, SiteModel
 
 from nesurf.nearshore import DIRS, FREQS, k2_table, train_k2, wavenumber

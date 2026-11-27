@@ -39,7 +39,7 @@ describe("attachK2", () => {
 describe("ray-traced reach", () => {
   it("replaces the hand-set shadow sectors when K² is present", () => {
     const hand = assessTrain(spot, { hs: 1, tp: 10, dp: 170, kind: "swell" });
-    expect(hand.reach).toBeCloseTo(0.1);
+    expect(hand.reach).toBeLessThan(0.5);   // the fan of rays, mostly inside the hand-set sector
     const rays = assessTrain(spot, { hs: 1, tp: 10, dp: 170, kind: "swell", k2: 0.7 });
     expect(rays.reach).toBeCloseTo(0.7);
     expect(rays.shadowed_by).toBeNull();

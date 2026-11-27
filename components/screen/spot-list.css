@@ -1,0 +1,38 @@
+/* The spot list (SpotList.tsx). The panel's box (position, glass) is OverviewScreen's; this is its inside. 12 px text floor. */
+.sl{display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;font-family:'Barlow',system-ui,sans-serif;color:#eef5f9}
+.sl-search{position:relative;display:flex;align-items:center;gap:8px;height:38px;padding:0 10px 0 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11);color:#8ea2ad;flex-shrink:0}
+.sl-search:focus-within{border-color:rgba(145,237,255,.55);box-shadow:0 0 0 2px rgba(145,237,255,.18)}
+.sl-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:#eef5f9;font:600 13px 'Barlow',system-ui,sans-serif;outline:none}
+.sl-search input::placeholder{color:#8ea2ad}
+.sl-search input::-webkit-search-cancel-button{display:none}
+.sl-clear{width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#dbe7ee;font-size:16px;line-height:1;cursor:pointer;flex-shrink:0}
+.sl-chips{display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0}
+.sl-chip{height:30px;padding:0 9px;border-radius:999px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:#d6e8f1;font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.03em;cursor:pointer;white-space:nowrap}
+.sl-chip:hover{background:rgba(255,255,255,.1)}
+.sl-chip[aria-pressed=true]{background:rgba(145,237,255,.14);border-color:rgba(145,237,255,.5);color:#91edff}
+.sl-chip:focus-visible,.sl-row:focus-visible,.sl-star:focus-visible,.sl-clear:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+.sl-hint{margin:2px 4px;font-size:12px;line-height:1.4;color:#9fb1bc}
+.sl-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;display:flex;flex-direction:column;gap:2px;padding-right:2px}
+.sl-group{display:flex;flex-direction:column;gap:2px}
+.sl-head{margin:8px 4px 2px;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8ea2ad}
+.sl-group:first-child .sl-head{margin-top:2px}
+.sl-item{display:flex;align-items:center;gap:2px;border-radius:10px;--c:#7C8A94}
+.sl-item.sl-sel{background:rgba(145,237,255,.12);box-shadow:inset 0 0 0 1px rgba(145,237,255,.45)}
+.sl-row{flex:1;min-width:0;display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;align-items:center;gap:8px;min-height:34px;padding:0 4px 0 8px;border:0;border-radius:10px;background:none;color:#dbe7ee;font:600 12.5px 'Barlow',system-ui,sans-serif;text-align:left;cursor:pointer}
+.sl-row:hover{background:rgba(255,255,255,.06)}
+.sl-dot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 7px var(--c)}
+/* a long name takes a second line (two fit the row's 34 px) instead of ending in "…" beside a camera chip */
+.sl-name{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15;overflow-wrap:break-word;color:#eef5f9}
+.sl-state{margin-left:6px;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#8ea2ad}
+.sl-cam{display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 5px;border-radius:5px;background:rgba(255,196,64,.14);color:#ffc440;font-size:10.5px;font-weight:800}
+.sl-size{color:#fff;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sl-rate{min-width:34px;text-align:right;font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--c);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sl-star{flex-shrink:0;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:none;color:#8ea2ad;cursor:pointer;padding:0}
+.sl-star:hover{color:#eef5f9;background:rgba(255,255,255,.06)}
+.sl-star[aria-pressed=true]{color:#ffd166}
+.sl-key{display:flex;gap:10px;flex-wrap:wrap;margin:4px 4px 0;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8ea2ad;flex-shrink:0}
+.sl-key span{display:inline-flex;align-items:center;gap:5px}
+.sl-key i{width:8px;height:8px;border-radius:50%}
+.sl-key-cam i{background:#ffc440}
+/* touch: 44 px rows and chips */
+@media(pointer:coarse){.sl-row{min-height:44px}.sl-chip{height:36px}.sl-star{width:44px;height:44px}}

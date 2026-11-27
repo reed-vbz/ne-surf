@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- NE Surf (Claude working tree): resort snow reports, one pass an hour (nesurf.snow.reports - -watch).
+       Install:  cp workers/com.nesurf.claude.reports.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.nesurf.claude.reports.plist
+       Remove:   launchctl bootout gui/$(id -u)/com.nesurf.claude.reports && rm ~/Library/LaunchAgents/com.nesurf.claude.reports.plist -->
+  <key>Label</key><string>com.nesurf.claude.reports</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/vbz/Claude/ne-surf/workers/.venv/bin/python</string>
+    <string>-u</string>
+    <string>-m</string>
+    <string>nesurf.snow.reports</string>
+    <string>--watch</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/vbz/Claude/ne-surf-claude/workers</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONUNBUFFERED</key><string>1</string>
+    <key>PATH</key><string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>Nice</key><integer>10</integer>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>300</integer>
+  <key>StandardOutPath</key><string>/Users/vbz/Claude/ne-surf-claude/workers/.scratch/reports.log</string>
+  <key>StandardErrorPath</key><string>/Users/vbz/Claude/ne-surf-claude/workers/.scratch/reports.log</string>
+</dict>
+</plist>

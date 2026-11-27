@@ -89,35 +89,31 @@ npm run dev            # http://localhost:3000
 npm test               # score-engine unit tests (vitest)
 ```
 
-## Map engine — 5-layer permanent marine architecture (`/`)
+## Map engine
 
-MapLibre GL + deck.gl `MapboxOverlay` (interleaved) + self-hosted MVT, in `components/map/MarineMap.tsx`. All five layers
-render concurrently; there are no layer toggles. Region (Reed's 2026-09-22 directive): 42.80–43.60 N, −70.85–−70.20 W
-(Salisbury MA → Scarborough ME); the bbox bounds the default camera, the vector-tile source and the deck.gl physics.
+MapLibre satellite imagery with a standalone deck.gl overlay. The detailed coastal domain remains
+42.80–43.60 N, −70.85–−70.20 W. The default offshore view and solver extend east to −69.45 W
+(about 61 km farther offshore at 43.2 N); `data/ocean-domain.json` is the shared domain definition.
 
-| Layer | Source | Rendering |
-|---|---|---|
-| L0 ocean floor | 2D top-down (pitch 0, bearing 0, rotation locked). NOAA CRM 3″ isobaths as *nested* contours cut from one smoothed field, speckle < 16 cells absorbed, then differenced so adjacent bins share exact edges (`workers/nesurf/sandbox_nh.py` → `public/tiles/nh/{z}/{x}/{y}.pbf` z8–13, layer `bathy`), plus a hillshade from the Terrain-RGB DEM tiles baked from the same grid (`public/tiles/nh-dem`) for flat relief shading | MapLibre `fill`, `interpolate` on `min_depth`: 0 m #00E5FF → 20 m #0099CC → 100 m+ #0B192C; `hillshade` on the DEM |
-| L1 wave energy | **Groundswell: the Rolling Wavefronts shader** (`components/map/RollingWavefrontsLayer.ts`, a BitmapLayer subclass with a custom fragment shader) over the backend wave field: `workers/nesurf/wavefield.py` solves the eikonal equation \|∇t\| = 1/c(h, T) by second-order fast marching on a Gaussian-smoothed CRM grid (180 m) from the deep-water WW3 boundary, with c from the dispersion relation, then H_s by linear shoaling, bottom friction and γ-breaking; one RGBA texture per WW3 step (R,G = travel time 16-bit, B = H_s) plus a static geometry texture (signed distance to shore, depth) published with the cache. The shader reconstructs both with a water-weighted cubic B-spline (16 texels; hardware LINEAR would corrupt the 16-bit packing), draws crests as level sets of φ = ω·t(x) − ω·u_time with the profile I = exp(−(sin φ / w)²), w = 0.08 narrowed in the shallows by c = √(g·max(h, 0.5)) and floored at one pixel, white core → cyan edges, additive blending, intensity tapered to zero over the last 50 m of water, land discarded, and it runs under the land layer. `workers/pinn` is the SWAN-PINN surrogate (U-Net/ConvLSTM, physics loss, FastAPI) that can replace the solver via `NEXT_PUBLIC_PINN_API`. **Wind waves**: the WW3 wind-sea partition as faint fast white particle dashes. | deck.gl custom layer + `TripsLayer` |
-| L2 nearshore ribbon | 100 m high-water-mark segments with land→sea normal + exposure (`public/data/nh/ribbon.geojson`, MVT layer `ribbon`) | deck.gl `PathLayer`, #00FF88 / #FFB800 / #FF3366 by wind-to-beach angle |
-| L3 land mask | the exact complement of the 0 m isobath (MVT layer `land`; never simplified client-side) | satellite land (Reed's call, 2026-09-22): the antialiased shoreline line sits above L0–L2 and zero bleed is enforced by the data — ocean-only L0 polygons sharing the 0 m outline, L1 streamlines only over water, rays stopping at the shore. The opaque fill stays in the style at opacity 0 for a chart look |
-| L4 annotations | `data/spots.json` (the 14 regional breaks), NDBC buoys | deck.gl pulses + buoy status dots, HTML pins + callouts, React hover tooltips, and the glass UI: the **compact glass header** (title row + 7-day forecast timeline: per day the region's best break's range, period and wind, tier-coloured segments, knob follows the hovered hour), the **polar swell radar** (`PolarRadar.tsx`: 360° compass, each WW3 partition at the active hour as a glowing bloom at its direction, radius by period, size by height, colour by energy; windsea scatters, groundswell clusters; swell window arc + facing notch) and the **buoy swell spectra graph** as widget-dock cards (`dockCard` in `OverviewScreen.tsx`, with the hotspot and legend cards) (`SpectraGraph.tsx`, bottom-left: wave energy across period, 3–21 s bins; the nearest NDBC buoy's raw spectral density (`realtime2/<id>.data_spec`, re-binned S(f)/T² → energy per period bin, labelled BUOY) or, when it has none, the WW3 partitions at the break synthesised as Gaussian peaks whose area is Hs²/16 (labelled MODEL); bars coloured by period like the particle layers, d3-shape monotone area, model partitions as markers), and the forecast drawer (`ForecastDrawer.tsx`: **wave avatar** `WaveAvatar.tsx` — side-profile wave to scale against a 1.75 m person, height from the forecast, lip curl from period + wind alignment — then 24-hour sparklines for height / period / wind / tide and a 7-day overview; hovering an hour moves the timeline knob and swaps the map's vector fields to that hour) |
+| Layer | Current implementation |
+|---|---|
+| Ocean floor | NOAA CRM depth tint, coastal relief and labeled isobaths. Detailed coastal cells are retained; offshore uses the existing regional 0.02° CRM grid. Interpolation is not additional surveyed resolution. |
+| Swell | Solver v3: metric fast marching, linear dispersion/shoaling, JONSWAP bottom friction and depth cap. 16 decoded samples reconstruct phase/height and 4 reconstruct geometry. Crest width/color encode modeled local significant height (Hs); premultiplied blending preserves the palette. |
+| Wind sea | Faint short WW3 wind-sea direction trails, separate from swell crests. |
+| Shoreline | One continuous wind-colored path per connected coastline. OSM beaches and reviewed imagery traces define the common ocean mask; no domain perimeter is treated as a beach. |
+| Annotations | Stable selection ring, buoy status, collision-managed spot labels, forecast drawer, radar and spectra cards. Offshore/Coast framing, pause control, and a collapsible height key. |
 
-Known limits: deck.gl 9.4's `MaskExtension` does not render in interleaved mode with MapLibre 6, so the mask is enforced by
-the land fill + the data rather than a GPU mask; MapLibre 6 hides `map.transform`, which the overlay shims. The directive's
-Mapbox Bathymetry v2 source needs a Mapbox token the project does not have; the CRM tiles are finer (90 m) and keyless.
+Animation is accelerated 20×, with representative crest spacing adjusted to zoom. Width is a visual
+encoding of Hs, not a wave's physical footprint. The shader uses the local height field, including shoaling
+and breaking loss. It does not replace the spot-level estimated surf-face calculation.
 
-Chrome: `design/ne-surf-handoff/ui-reference.html` is the source of truth (v2 2026-09-22: mode chips removed, the Layers
-control became the Forecast control; v3: the search bar became the anticipatory pill band; v4: glass header + full-forecast strip, layer info card removed; v5: the bottom legends/hotspot became the widget dock — uniform 148×164 glass cards on an 8-pt grid, scroll-snap on phones, one row on desktop; v6: the header collapsed to one compact glass bar — a 28 px title row and the 7-day forecast timeline, each day column carrying the region's best range, period and wind with a tier-coloured segment under the slider knob). `node scripts/render-reference.mjs` re-renders `ui-reference.png` from it;
-`node scripts/pixel-diff.mjs 'http://localhost:3000/?ref=1'` diffs the build against it.
+The drawer starts closed to expose the ocean and opens on spot selection. Forecast-time changes use the
+labeled slider; clicking the illustration does not scrub time. Hidden tabs and reduced motion stop animation.
+Static deck layers are reused; animation updates are limited to 30/s and rendering density to 1.5 device pixels
+per CSS pixel. Development-only `?perf=1` reports layer-update CPU time, excluding GPU work.
 
-## Map overlays
-
-All driven by the timeline step (no mocks):
-
-- **Swell interaction** (ocean): colour = swell quality, 0.55 × share of energy that is swell (vs. wind sea) + 0.45 × period (6 s → 14 s). Orange = messy windswell, blue = clean groundswell. Bilinear over the 1/6° WW3 grid, extended to the shoreline and cut on the 1 km land mask. Streamlines use the same colour and travel along the primary swell direction.
-- **Wind overlay** (coast): every land cell within ~5 km of water gets the HRRR wind projected on its local coast normal. Green = offshore, grey = alongshore, orange = onshore, fading inland.
-- **Hotspots**: three staggered pulsing rings per spot, green / yellow / grey by score band, amplitude by band.
+See [forecast contract](docs/forecast-model-contract.md), [offshore audit](docs/offshore-audit.md),
+[shoreline display](docs/shoreline-display.md), and [wave profile](docs/wave-profile.md).
 
 ## Workers — quick start
 

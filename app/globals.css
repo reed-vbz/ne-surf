@@ -5,6 +5,12 @@ html{line-height:normal}
 body{line-height:normal;margin:0;font-family:'Barlow',system-ui,sans-serif;background:#0e2029;color:#e8eef2;-webkit-font-smoothing:antialiased}
 a{color:#4798b7}a:hover{color:#6bb8d6}
 button{font-family:inherit}
+.nesurf-drawer-body > * { flex-shrink: 0; }
+.nesurf-drawer[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+.nesurf-drawer[aria-hidden="true"] .nesurf-wave-foam { animation-play-state: paused; }   /* the closed drawer stays mounted: no foam ticking unseen */
+@media (prefers-reduced-motion: reduce) {
+  .nesurf-drawer { transition: none !important; }
+}
 
 /* ≥44px hit areas for controls whose visual is smaller (build-spec §03 Touch); invisible, no layout change */
 .hit44{position:relative}
@@ -12,13 +18,104 @@ button{font-family:inherit}
 .hit44-seg{position:relative}
 .hit44-seg::after{content:"";position:absolute;left:0;right:0;top:-18px;bottom:-18px}
 
-/* long-form pages (about) */
-.doc h1 { font-size: 1.6rem; font-weight: 700; margin: 0 0 .75rem; color: #e8eef2; }
-.doc h2 { font-size: 1.15rem; font-weight: 600; margin: 1.5rem 0 .5rem; color: #e8eef2; }
-.doc p, .doc li { font-size: .95rem; line-height: 1.6; color: #b8c7d1; }
+/* long-form pages (about): the glass system's type on the dark page. Body 15px / 1.6, links #9fd3e6, 760px measure. */
+.doc { max-width: 760px }
+.doc h1 { font-size: 24px; font-weight: 800; letter-spacing: -.01em; margin: 0 0 .75rem; color: #f2f7fa; }
+.doc h2 { font-size: 15px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin: 1.25rem 0 .5rem; color: #8ea2ad; }
+.doc h3 { font-size: 14px; font-weight: 800; margin: 1.25rem 0 .4rem; color: #eef5f9; }
+.doc p, .doc li { font-size: 15px; line-height: 1.6; color: #b9c9d3; }
+.doc p { margin: .5rem 0 }
+.doc strong { color: #eef5f9; font-weight: 700 }
+.doc a { color: #9fd3e6; text-decoration: underline; text-decoration-color: rgba(159,211,230,.45); text-underline-offset: 2px }
+.doc a:hover { color: #c6e9f5 }
 .doc ul, .doc ol { padding-left: 1.25rem; margin: .5rem 0; }
 .doc ul { list-style: disc; } .doc ol { list-style: decimal; }
-.doc code { font-size: .85em; background: rgba(255,255,255,.08); padding: 0 .3em; border-radius: 3px; }
+.doc li { margin: .3rem 0 }
+.doc li::marker { color: #8ea2ad }
+.doc code { font-size: .85em; color: #cfe8f5; background: rgba(255,255,255,.08); padding: 0 .3em; border-radius: 3px; }
 
 /* Phase B: loading line under the toolbar (build-spec §06) */
 @keyframes nesurf-progress { 0% { transform: scaleX(0) } 50% { transform: scaleX(.7) } 100% { transform: scaleX(1); opacity: 0 } }
+
+:focus-visible { outline: 2px solid #7ff6ff; outline-offset: 3px; }
+/* expand / close on the chart cards: a small glass disc with a 44 px hit area */
+.nesurf-expand { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 999px; z-index: 1; cursor: pointer;
+  color: #d6e8f1; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.10); transition: background 150ms ease; }
+.nesurf-expand:hover { background: rgba(255,255,255,.12); }
+.nesurf-expand::after { content: ""; position: absolute; inset: -6px; }
+.nesurf-chart-card > div { padding-top: 30px; }
+.nesurf-chart-dialog { position: fixed; inset: 0; margin: auto; width: min(760px, 94vw); height: min(560px, 86dvh); padding: 46px 24px 24px; background: #0d2234; border: 1px solid #6b9db5; border-radius: 16px; color: white; }
+/* a solid scrim, no backdrop blur: a blur over the always-animating map is recomputed over the whole screen every frame */
+.nesurf-chart-dialog::backdrop { background: #020a12e6; }
+[data-theme="contrast"] .nesurf-drawer, [data-theme="contrast"] .nesurf-dock > *, [data-theme="contrast"] .nesurf-status-pop, [data-theme="contrast"] [data-theme="contrast"] .nesurf-dock * { text-shadow: 0 1px 1px #000; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; } }
+
+/* Black glossy glass, shared by every floating widget (top card, map rail, panels toggle, webcam viewer).
+   Opaque layers only, no backdrop-filter: a blur over the always-animating map is re-rendered every frame. */
+.nesurf-glass {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.085) 0%, rgba(255,255,255,.025) 34%, rgba(255,255,255,0) 60%),
+    radial-gradient(120% 140% at 0% 0%, rgba(96,210,255,.085), transparent 50%),
+    linear-gradient(180deg, rgba(12,15,19,.95) 0%, rgba(3,4,6,.96) 100%);
+  background-color: #030406;   /* a solid base: popovers over bright map labels must not show them through */
+  border: 1px solid rgba(255,255,255,.10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.17), inset 0 -1px 0 rgba(0,0,0,.65), 0 16px 40px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.35);
+}
+
+/* Top widget pieces shared with components/screen/chrome/VariantD.tsx */
+.nesurf-brand { display:flex; align-items:center; gap:8px; flex-shrink:0 }
+.nesurf-brand-mark { width:26px; height:26px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:#ffffff;
+  background:#000000; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), 0 2px 8px rgba(0,0,0,.5) }   /* the logo is black and white (Reed, 2026-09-29) */
+.nesurf-brand-name { font-size:13px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#f2f7fa }
+.nesurf-glass-btn { display:flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:999px; cursor:pointer; font:700 11.5px 'Barlow',system-ui,sans-serif;
+  letter-spacing:.04em; color:#d6e8f1; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
+  transition: background 150ms ease, color 150ms ease; white-space:nowrap }
+.nesurf-glass-btn:hover { background:rgba(255,255,255,.10) }
+.nesurf-glass-btn[aria-pressed=true] { background:linear-gradient(180deg,#e9f6fb 0%,#bfe3f1 100%); color:#06202b; border-color:transparent; box-shadow: inset 0 1px 0 #fff, 0 2px 10px rgba(127,211,239,.25) }
+.nesurf-top-progress { position:absolute; left:18px; right:18px; bottom:0; height:2px; border-radius:2px; background:linear-gradient(90deg,transparent,#7fd3ef,transparent); transform-origin:left; animation:nesurf-progress 1.2s ease-in-out infinite }
+
+/* the selected time; opens the data details */
+.nesurf-status { position:relative; min-width:0 }
+.nesurf-status > summary, .nesurf-status-pill { list-style:none; display:flex; align-items:center; gap:7px; height:32px; padding:0 14px; border-radius:999px; cursor:pointer;
+  font:700 12px 'Barlow',system-ui,sans-serif; letter-spacing:.03em; color:#eef6fa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08) }
+.nesurf-status > summary > span { min-width:0; overflow:hidden; text-overflow:ellipsis }
+.nesurf-status > summary::-webkit-details-marker { display:none }
+/* a chevron says the pill (and "About this model") opens; it flips while open */
+.nesurf-status > summary::after, .nesurf-status-about > summary::after { content:""; width:6px; height:6px; flex-shrink:0; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+  transform:translateY(-2px) rotate(45deg); opacity:.6; transition:transform 150ms ease }
+.nesurf-status[open] > summary::after, .nesurf-status-about[open] > summary::after { transform:translateY(1px) rotate(-135deg) }
+.nesurf-status > summary::before { content:""; width:7px; height:7px; border-radius:50%; flex-shrink:0; background:#5ef0a4; box-shadow:0 0 0 3px rgba(94,240,164,.16) }
+.nesurf-status[data-alert] > summary { color:#f3c79e } .nesurf-status[data-alert] > summary::before { background:#f3c79e; box-shadow:0 0 0 3px rgba(243,199,158,.16) }
+.nesurf-status > summary:hover { background:rgba(255,255,255,.08) }
+.nesurf-status-pop { position:absolute; top:calc(100% + 12px); left:50%; transform:translateX(-50%); width:min(380px, calc(100vw - 32px)); z-index:20; padding:12px 14px; border-radius:16px;
+  display:flex; flex-direction:column; gap:6px; font-size:12px; line-height:1.45; color:#cfe0ea;
+  /* with "About this model" open it outgrows a short phone: it scrolls (the header around it takes no touch scrolling) */
+  max-height:calc(100dvh - 96px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y }
+.nesurf-status-title { font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#8ea2ad }
+.nesurf-status-grid { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0 }
+.nesurf-status-grid dt { font:700 10px/17px 'Barlow',system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:#8fa3ae }
+.nesurf-status-grid dd { margin:0; font-weight:600; color:#eef6fa }
+.nesurf-status-about { padding-top:4px; border-top:1px solid rgba(255,255,255,.08) }
+.nesurf-status-about > summary { list-style:none; display:flex; align-items:center; gap:8px; min-height:28px; cursor:pointer; font-weight:600; color:#cfe0ea }
+.nesurf-status-about > summary::-webkit-details-marker { display:none }
+.nesurf-status-about p { margin:2px 0 6px; font-size:11.5px; color:#9fb1bc }
+.nesurf-status-pop .nesurf-glass-btn { align-self:flex-start; width:auto; padding:0 14px }   /* phones otherwise shrink glass buttons to icons */
+
+.nesurf-timeline { margin-top:8px; padding:8px 2px 0; border-top:1px solid rgba(255,255,255,.07) }
+.nesurf-timeline-head { display:flex; gap:12px; align-items:baseline; min-height:18px; margin:0 2px 4px; font-size:12px; color:#e8eef2; white-space:nowrap; overflow:hidden }
+.nesurf-timeline-read { color:#cfe0ea; overflow:hidden; text-overflow:ellipsis; font-variant-numeric: tabular-nums }
+.nesurf-timeline-scroll { overflow-x:auto; overflow-y:hidden; scrollbar-width:none; border-radius:8px }
+.nesurf-timeline-scroll::-webkit-scrollbar { display:none }
+.nesurf-timeline-scroll svg { font-family:'Barlow',system-ui,sans-serif; outline:none }
+.nesurf-timeline-scroll svg:focus-visible { outline:2px solid #91edff; outline-offset:-2px }
+.nesurf-timeline-key { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; margin:3px 2px 0; font-size:10px; color:#9fb1bc }
+.nesurf-timeline-key i { display:inline-block; width:10px; height:8px; border-radius:2px; margin-right:5px; vertical-align:middle }
+@media (max-width: 599px) {
+  .nesurf-timeline-head { flex-direction:column; gap:1px; white-space:normal }
+  .nesurf-timeline-read { white-space:nowrap; font-size:11px; max-width:100% }
+  .nesurf-timeline-key { display:none }
+  .nesurf-brand-name, .nesurf-glass-btn span { display:none }
+  .nesurf-glass-btn { width:34px; padding:0; justify-content:center }
+  .nesurf-status > summary, .nesurf-status-pill { padding:0 11px; font-size:11.5px }
+}

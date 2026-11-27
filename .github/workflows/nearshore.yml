@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - run: cd workers && uv venv --python 3.12 .venv && uv pip install -p .venv/bin/python -e . pytest
+      - run: cd workers && uv venv --python 3.12 .venv && uv pip install -p .venv/bin/python -e '.[dev,nearshore]'
       - name: physics tests (plane beach vs Snell)
         run: cd workers && .venv/bin/python -m pytest -q tests
       - name: build ray tables from NOAA CRM 3-arcsec
@@ -41,10 +41,11 @@ jobs:
           cat ../public/cache/verify-nearshore/report.md >> "$GITHUB_STEP_SUMMARY"
       - name: run the ingest step on the live cache
         run: |
-          git fetch -q --depth 1 origin data
+          # smoke test of the runtime step on the newest WW3 spot file the repo still has (the data host builds the real ones)
           mkdir -p public/cache/ww3
-          git show FETCH_HEAD:public/cache/ww3/spots.json > public/cache/ww3/spots.json
-          cd workers && .venv/bin/python -m nesurf.nearshore run
+          if git fetch -q --depth 1 origin data && git show FETCH_HEAD:public/cache/ww3/spots.json > public/cache/ww3/spots.json; then
+            cd workers && .venv/bin/python -m nesurf.nearshore run
+          else echo "::notice::no WW3 spot file on the data branch; skipping the runtime smoke test"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: nearshore

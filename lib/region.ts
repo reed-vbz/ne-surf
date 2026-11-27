@@ -1,7 +1,11 @@
 /**
  * Regional map data (MA · NH · southern ME), produced by workers/nesurf/sandbox_nh.py into public/data/nh + public/tiles/nh.
- * The bbox is Reed's 2026-09-22 directive: it bounds the default camera, the vector-tile source and the deck.gl physics.
+ * Coastal bounds identify detailed bathymetry and spots; ocean bounds include the offshore approach.
  */
+import oceanDomain from "@/data/ocean-domain.json";
+export const OCEAN_BBOX = oceanDomain;
+/** Camera framing is inset from the model edges, so the approach remains visible. */
+export const OFFSHORE_VIEW_BBOX = oceanDomain.overview;
 export const REGION_BBOX = { south: 42.8, north: 43.6, west: -70.85, east: -70.2 };
 export const REGION_ID = "nh";
 export const inRegion = (lat: number, lon: number) => lat >= REGION_BBOX.south && lat <= REGION_BBOX.north && lon >= REGION_BBOX.west && lon <= REGION_BBOX.east;
@@ -32,5 +36,5 @@ export function tileAround(g: DepthGrid, lat: number, lon: number) {
   return { lat0: g.lat0 + i0 * g.res, lon0: g.lon0 + j0 * g.res, res: g.res, nlat, nlon, depth };
 }
 
-export interface RibbonFeature { type: "Feature"; id: number; geometry: { type: "LineString"; coordinates: [[number, number], [number, number]] }; properties: { n: number; e: number; m: [number, number] } }
-export const loadRibbon = () => fetch(`/data/${REGION_ID}/ribbon.geojson`).then((r) => r.json()) as Promise<{ features: RibbonFeature[] }>;
+export interface RibbonFeature { type: "Feature"; id: number; geometry: { type: "LineString"; coordinates: [number, number][] }; properties: { n: number; e: number; m: [number, number] } }
+export const loadRibbon = () => fetch(`/data/${REGION_ID}/ribbon-spots.geojson`).then((r) => r.json()) as Promise<{ features: RibbonFeature[] }>;

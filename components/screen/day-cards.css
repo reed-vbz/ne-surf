@@ -1,0 +1,127 @@
+/* Day cards (DayCards.tsx): glass cards on the widget's black glass, one per day, and the open day's hours under them.
+   No backdrop-filter anywhere (a blur over the animating map re-renders every frame). */
+.dc { --dc-ease: cubic-bezier(.2, .8, .2, 1); display: flex; flex-direction: column; gap: 9px; width: 100%; min-width: 0; color: #eef5f9; font-family: 'Barlow', system-ui, sans-serif; font-variant-numeric: tabular-nums }
+
+.dc-strip { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; font-size: 12px; font-weight: 600; color: #b9c9d3; white-space: nowrap; overflow: hidden }
+.dc-strip-lead { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden }
+.dc-strip-name { font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #f2f7fa; overflow: hidden; text-overflow: ellipsis }
+.dc-star { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #8ea2ad; cursor: pointer; transition: color 150ms ease, background 150ms ease }
+.dc-star:hover { color: #fff; background: rgba(255,255,255,.08) }
+.dc-star[aria-pressed=true] { color: #FFC247 }
+.dc-stars { display: inline-flex; gap: 4px; margin-left: 8px; overflow: hidden }
+.dc-star-chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.11); background: rgba(255,255,255,.05); color: #dbe7ee; font: 700 11.5px 'Barlow', system-ui, sans-serif; letter-spacing: .02em; cursor: pointer; white-space: nowrap; transition: background 150ms ease }
+.dc-star-chip:hover { background: rgba(255,255,255,.11); color: #fff }
+/* the strip's notes take what room the name leaves and drop from the end (the hint, then the buoy, then the water) rather than
+   push Share off the edge: one 24 px line, the items that do not fit wrap onto a second line that is clipped away */
+.dc-strip-meta { flex: 1 1 0; min-width: 0; height: 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 14px; overflow: hidden }
+.dc-strip-meta > span { height: 24px; display: inline-flex; align-items: center; gap: 5px }
+.dc-share { flex-shrink: 0 }
+.dc-share { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.11); background: rgba(255,255,255,.055); color: #d6e8f1; font: 700 11.5px 'Barlow', system-ui, sans-serif; letter-spacing: .03em; cursor: pointer; transition: background 150ms ease }
+.dc-share:hover { background: rgba(255,255,255,.11) }
+.dc-legend { gap: 4px; color: #dbe7ee }
+.dc-legend .dc-dot { margin-left: 6px; width: 9px; height: 9px }
+.dc-legend .dc-dot:first-child { margin-left: 0 }
+.dc-dim { color: #8ea2ad; font-weight: 500 }
+.dc-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 7px color-mix(in srgb, var(--c) 60%, transparent); flex-shrink: 0 }
+
+/* the row of cards */
+.dc-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px }
+.dc-card { container-type: inline-size; position: relative; min-width: 0; margin: 0; padding: 9px 10px 9px; border-radius: 14px; text-align: left; color: inherit; font: inherit; cursor: pointer;
+  display: flex; flex-direction: column; gap: 6px;
+  /* the card wears its rating lightly: a soft wash over the glass, a lit top edge, and the colour itself on the size and the curve */
+  border: 1px solid color-mix(in srgb, var(--c) 36%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 15%, transparent) 0%, color-mix(in srgb, var(--c) 6%, transparent) 50%, rgba(255,255,255,.02) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 55%, rgba(255,255,255,.12)), 0 1px 0 rgba(0,0,0,.35), 0 12px 28px -18px color-mix(in srgb, var(--c) 60%, transparent);
+  transition: transform 180ms var(--dc-ease), filter 160ms ease, border-color 160ms ease, box-shadow 220ms ease }
+.dc-card:hover { filter: brightness(1.12); transform: translateY(-1px) }
+/* a poor day stays dark glass and steps back */
+.dc-card[data-tier=poor] { border-color: rgba(255,255,255,.09);
+  background: linear-gradient(180deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.025) 46%, rgba(255,255,255,.01) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 1px 0 rgba(0,0,0,.35) }
+.dc-card[data-tier=poor] .dc-size b { color: rgba(255,255,255,.55); text-shadow: none }
+.dc-card[data-tier=poor] .dc-head, .dc-card[data-tier=poor] .dc-meta { color: #93a3ad }
+.dc-card:active { transform: translateY(0) }
+.dc-card:focus-visible { outline: 2px solid #91edff; outline-offset: 2px }
+.dc-card[aria-pressed=true] { border-color: rgba(145,237,255,.5);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 0 0 1px rgba(145,237,255,.14), 0 10px 26px -14px rgba(127,211,239,.55) }
+.dc-card[aria-expanded=true]::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg);
+  background: #0b1217; border-right: 1px solid rgba(145,237,255,.5); border-bottom: 1px solid rgba(145,237,255,.5); border-radius: 2px }
+.dc-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #dbe7ee; white-space: nowrap; overflow: hidden }
+.dc-chip { flex-shrink: 0; padding: 3px 7px 2px; border-radius: 999px; font-size: 10px; letter-spacing: .07em; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent) }
+.dc-card[data-tier=poor] .dc-chip { color: #aab6be; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) }
+.dc-size { display: flex; align-items: baseline; gap: 5px; line-height: 1; white-space: nowrap }
+.dc-size b { font-family: 'Barlow Condensed', 'Barlow', sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -.01em; color: var(--c); text-shadow: 0 1px 0 rgba(0,0,0,.45), 0 0 18px color-mix(in srgb, var(--c) 35%, transparent) }
+.dc-size span { font-size: 11.5px; font-weight: 600; color: #9fb1bc }
+.dc-spark { position: relative; display: block; width: 100%; height: 40px; border-radius: 7px; overflow: hidden; background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05) }
+.dc-spark svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.dc-obs { position: absolute; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 0 1px #1a1204 }
+.dc-now { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: rgba(255,255,255,.7); box-shadow: 0 0 6px rgba(255,255,255,.6) }
+.dc-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: #c7d6de; white-space: nowrap; overflow: hidden }
+.dc-meta > span { display: inline-flex; align-items: center; gap: 5px; overflow: hidden }
+.dc-word { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+/* a narrow card (a laptop's week) drops the compass letters, the swell's arrow still showing its direction, and sets its lines
+   a size smaller: never a word cut in half */
+@container (max-width: 149px) { .dc-dir { display: none } }
+@container (max-width: 131px) { .dc-meta { font-size: 11px } .dc-meta > .dc-tides { gap: 2px 4px } }
+.dc-meta > .dc-tides { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px }
+.dc-tides b { color: #9fcbe0; font-weight: 800 }
+
+/* the open day */
+.dc-detail { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 280ms var(--dc-ease), opacity 200ms ease }
+.dc-detail[data-open] { grid-template-rows: 1fr; opacity: 1 }
+.dc-detail-clip { min-height: 0; overflow: hidden }
+.dc-detail-in { border-radius: 14px; border: 1px solid rgba(255,255,255,.09); padding: 10px 12px 9px;
+  background: linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.015) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.08) }
+.dc-dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 2px 8px; font-size: 12px; font-weight: 500; color: #b9c9d3; white-space: nowrap }
+.dc-dhead b { font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #f2f7fa }
+.dc-dhead strong { font-weight: 700; color: #eef5f9 }
+.dc-dhead-tides { display: inline-flex; gap: 10px }
+.dc-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-radius: 8px }
+.dc-scroll::-webkit-scrollbar { display: none }
+.dc-hours { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(40px, 1fr); gap: 2px; min-width: 100%; padding-bottom: 32px }
+.dc-hour { position: relative; z-index: 1; display: grid; grid-template-rows: 15px 66px 14px 14px 15px 14px; gap: 3px; min-width: 0; margin: 0; padding: 2px 0 2px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer; transition: background 120ms ease, box-shadow 120ms ease }
+.dc-hour:hover { background: rgba(255,255,255,.055) }
+.dc-hour:focus-visible { outline: 2px solid #91edff; outline-offset: -2px }
+.dc-hour[aria-pressed=true] { background: rgba(145,237,255,.10); box-shadow: inset 0 0 0 1px rgba(145,237,255,.5) }
+.dc-hour[data-night] .dc-bar-wrap, .dc-hour[data-night] .dc-sw, .dc-hour[data-night] .dc-wd, .dc-hour[data-night] .dc-td { opacity: .5 }
+.dc-hour[data-night] { background: rgba(0,0,0,.22) }
+.dc-hour[data-night]:hover { background: rgba(255,255,255,.04) }
+.dc-hour[data-now] .dc-h { color: #fff; font-weight: 800 }
+.dc-hour[data-now] .dc-h::after { content: ""; display: block; width: 4px; height: 4px; margin: 1px auto 0; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #fff }
+.dc-h { font-size: 12px; font-weight: 600; color: #9fb1bc; text-align: center; line-height: 1 }
+.dc-bar-wrap { position: relative; display: flex; align-items: flex-end; justify-content: center }
+.dc-bar { width: 68%; min-height: 2px; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, var(--b1), var(--b2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.25) }
+.dc-bar-num { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Barlow Condensed', 'Barlow', sans-serif; font-size: 13px; font-weight: 700; line-height: 1; color: #fff;
+  text-shadow: 0 1px 0 #05080b, 0 0 4px #05080b }
+.dc-sw { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: #cfe8f5; line-height: 1 }
+.dc-wd { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 800; color: var(--w); line-height: 1 }
+.dc-td { font-size: 11.5px; font-weight: 600; color: #9fcbe0; text-align: center; line-height: 1 }
+.dc-tide-svg { position: absolute; left: 0; right: 0; bottom: 2px; height: 30px; pointer-events: none }
+.dc-ev { position: absolute; bottom: 2px; height: 30px; width: 0; pointer-events: none }
+.dc-ev i { position: absolute; left: -3px; width: 6px; height: 6px; border-radius: 50%; background: #9fcbe0; box-shadow: 0 0 0 1px #05080b, 0 0 6px rgba(159,203,224,.8) }
+.dc-ev span { position: absolute; left: 0; bottom: -2px; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #cfe8f5; white-space: nowrap; letter-spacing: .02em }
+.dc-ev[data-type=H] span { color: #e3f4fb }
+.dc-obs-detail { z-index: 2; pointer-events: none }
+.dc-key { display: flex; flex-wrap: wrap; gap: 3px 14px; align-items: center; margin: 7px 2px 0; font-size: 11.5px; font-weight: 500; color: #9fb1bc; white-space: nowrap }
+.dc-key > span { display: inline-flex; align-items: center; gap: 5px }
+.dc-key b { font-weight: 800 }
+.dc-key-bar { display: inline-block; width: 9px; height: 11px; border-radius: 2px; background: linear-gradient(180deg, #7CF2AA, #1E9E5A) }
+.dc-key-tide { display: inline-block; width: 14px; height: 2px; background: rgba(127,196,230,.8) }
+
+/* below 1366 px seven cards no longer fit at their narrowest (116 px): the row scrolls sideways instead of cutting words, its padding
+   keeping the open card's pointer, the hover lift and the focus ring inside the scroller */
+@media (max-width: 1365px) { .dc-row { grid-template-columns: repeat(var(--n), minmax(116px, 1fr)); overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  padding: 4px 4px 10px; margin: -4px -4px -10px } .dc-row::-webkit-scrollbar { display: none } }
+@media (max-width: 1100px) { .dc-row { grid-template-columns: repeat(var(--n), minmax(136px, 1fr)) } }
+@media (max-width: 743px) {
+  .dc-strip { flex-wrap: wrap; row-gap: 4px }
+  .dc-strip-meta { flex: 1 0 auto } .dc-strip-meta > span:not(.dc-legend) { display: none }
+  .dc-stars { display: none }
+  .dc-size b { font-size: 30px } .dc-dhead { font-size: 12px } .dc-share span { display: none } .dc-share { padding: 0 7px }
+}
+@media (max-width: 1100px) { .dc-hint { display: none } }
+@media (prefers-reduced-motion: reduce) { .dc-card, .dc-detail, .dc-hour { transition: none } }
+
+/* the camera mark inside a starred chip */
+.dc-star-chip .dc-cam{height:16px;padding:0 4px;margin-left:5px;font-size:10px}
