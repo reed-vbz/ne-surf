@@ -15,7 +15,9 @@ on:
       - .github/workflows/nearshore.yml
       - data/spots.json
 permissions: { contents: write }
-concurrency: { group: nearshore-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: nearshore-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
