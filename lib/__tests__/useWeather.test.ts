@@ -1,0 +1,65 @@
+// The Weather face's data (lib/useWeather.ts) and the wind lines drawn from it (components/map/windFlow.ts).
+import { describe, expect, it } from "vitest";
+import { tempAt, weatherFrameAt, windAt, type Weather, type WeatherPlanes } from "../useWeather";
+import { windFlow, PX_PER_MS } from "@/components/map/windFlow";
+
+const HOUR = 3_600_000;
+const t0 = Date.parse("2026-10-14T21:00:00Z");
+const weather = (times: number[]): Weather => ({
+  frames: times.map((t) => ({ t, pic: "", data: "", src: "hrrr+gfs" })),
+  bounds: [-80, 34, -53, 51], grid: { west: -80, south: 34, res: 0.1, nlat: 171, nlon: 271 }, ramp: [], attribution: "",
+});
+
+describe("weatherFrameAt", () => {
+  const w = weather([t0, t0 + HOUR, t0 + 2 * HOUR, t0 + 5 * HOUR]);
+  it("shows the newest frame at or before the hour", () => {
+    expect(weatherFrameAt(w, t0 + 90 * 60_000)).toBe(1);
+    expect(weatherFrameAt(w, t0 + 2 * HOUR)).toBe(2);
+    expect(weatherFrameAt(w, t0 + 4 * HOUR)).toBe(2);              // a 3-hour gap still shows the frame before it
+  });
+  it("shows nothing well outside the frames", () => {
+    expect(weatherFrameAt(w, t0 - 30 * 60_000)).toBe(0);           // up to an hour early: the first
+    expect(weatherFrameAt(w, t0 - 2 * HOUR)).toBe(-1);
+    expect(weatherFrameAt(w, t0 + 9 * HOUR)).toBe(-1);
+    expect(weatherFrameAt(null, t0)).toBe(-1);
+  });
+});
+
+/** a small grid: temperature rising east, a steady wind toward the east-north-east */
+function planes(u: number, v: number): WeatherPlanes {
+  const grid = { west: -71, south: 42, res: 0.1, nlat: 21, nlon: 31 }, n = grid.nlat * grid.nlon;
+  const temp = new Int8Array(n), U = new Int8Array(n), V = new Int8Array(n);
+  for (let j = 0; j < grid.nlat; j++) for (let i = 0; i < grid.nlon; i++) { const k = j * grid.nlon + i; temp[k] = 40 + i; U[k] = u * 2; V[k] = v * 2; }
+  return { grid, temp, u: U, v: V };
+}
+
+describe("sampling the planes", () => {
+  const p = planes(6, 2);
+  it("reads temperature bilinearly in F and wind in m/s", () => {
+    expect(tempAt(p, -70.95, 42.5)).toBeCloseTo(40.5, 5);
+    expect(windAt(p, -70.5, 42.5)).toEqual([6, 2]);
+  });
+  it("reads nothing off the grid", () => {
+    expect(tempAt(p, -72, 42.5)).toBeNull();
+    expect(windAt(p, -70.5, 45)).toBeNull();
+  });
+});
+
+describe("windFlow", () => {
+  const view = { west: -70.8, south: 42.2, east: -68.4, north: 43.8 }, px = { w: 600, h: 400 };
+  it("traces lines downwind, timed so a comet moves PX_PER_MS px a second per m/s", () => {
+    const f = windFlow(planes(6, 2), view, 500, px);
+    expect(f.trips.length).toBeGreaterThan(50);
+    for (const tr of f.trips.slice(0, 20)) {
+      const [a, b] = [tr.path[0], tr.path[tr.path.length - 1]];
+      expect(b[0]).toBeGreaterThan(a[0]);                           // toward the east
+      expect(b[1]).toBeGreaterThan(a[1]);                           // and a little north
+      expect(tr.times.length).toBe(tr.path.length);
+    }
+    expect(f.rate).toBeCloseTo(PX_PER_MS * 500, 5);
+    expect(f.loop).toBeGreaterThan(Math.max(...f.trips.map((t) => t.times[t.times.length - 1])) - 1e-6);
+  });
+  it("draws nothing in calm air", () => {
+    expect(windFlow(planes(0, 0), view, 500, px).trips).toHaveLength(0);
+  });
+});

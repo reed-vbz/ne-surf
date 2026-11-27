@@ -1,0 +1,48 @@
+# NE Surf's data host: every worker as its own always-restarting service on one Linux machine, sharing one data folder; the
+# publisher mirrors that folder to the bucket the app reads. Setup and sizing: deploy/README.md.
+#   docker compose -f deploy/compose.yml up -d --build      start (or update after a git pull)
+#   docker compose -f deploy/compose.yml logs -f radar      follow one worker
+#   docker compose -f deploy/compose.yml ps                 what is running
+# Only the publisher gets the bucket key (host.env); the workers never see it.
+
+x-worker: &worker
+  build: { context: .., dockerfile: deploy/Dockerfile }
+  image: nesurf-workers
+  restart: unless-stopped
+  init: false                      # tini is the image's entrypoint
+  volumes:
+    - data:/data                   # /data/cache (published) and /data/verification (buoy-correction history)
+    - scratch:/app/workers/.scratch    # download caches, locks, the publisher's state
+  logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+services:
+  radar:        # MRMS radar frames every 2 min (2-hour loop) and the 3D storm tops every 6 min; ~2.5 GB while rendering
+    <<: *worker
+    command: ["python", "-u", "-m", "nesurf.fetch_radar", "--watch"]
+    mem_limit: 3g
+  forecast:     # waves, wind, ECMWF, tides, buoys, calibration: a check every 10 min, a full build per 6-hourly NOAA cycle
+    <<: *worker
+    command: ["python", "-u", "-m", "nesurf.refresh_forecast", "--watch"]
+    mem_limit: 3g
+  weather:      # HRRR + GFS temperature and wind frames for the Weather face, checked every 10 min
+    <<: *worker
+    command: ["python", "-u", "-m", "nesurf.fetch_weather", "--watch"]
+    mem_limit: 1536m
+  snow:         # the NBM snow forecast per cycle (GRIB2 core when NOAA's COG feed is out), polled every 15 min
+    <<: *worker
+    command: ["python", "-u", "-m", "nesurf.snow.run", "--watch"]
+    mem_limit: 3g
+    ulimits: { nofile: { soft: 8192, hard: 8192 } }    # it opened more than the default 1024 files at once
+  reports:      # resort snow reports, hourly
+    <<: *worker
+    command: ["python", "-u", "-m", "nesurf.snow.reports", "--watch"]
+    mem_limit: 512m
+  publish:      # mirrors /data/cache to the bucket every 20 s: data first, index files last, deletes 20 min late
+    <<: *worker
+    command: ["python", "-u", "-m", "nesurf.publish_bucket", "--watch", "20"]
+    env_file: host.env
+    mem_limit: 768m
+
+volumes:
+  data: {}
+  scratch: {}

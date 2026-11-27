@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "note": "Curated headline mountains (CONTRACTS C8 `curated`: chips at every zoom, minZoom 0, always a page). Catalogue ids (stable via mountain_ids.json); 2-4 per region of DESIGN 5.5, chosen by B4 2026-10-02 [I] from the OpenSkiMap/OSM catalogue: the highest summit and the best-known ski areas of each range.",
+ "ids": [
+  "mount-washington-nh", "mount-lafayette-nh", "cannon-mountain-nh", "wildcat-mountain-nh",
+  "mount-mansfield-vt", "jay-peak-resort-vt", "killington-resort-vt", "sugarbush-resort-vt", "stowe-mountain-resort-vt",
+  "mount-marcy-ny", "whiteface-mountain-ski-center-ny", "gore-mountain-ny",
+  "snow-ridge-ny",
+  "slide-mountain-ny", "hunter-mountain-ny",
+  "elk-mountain-ski-resort-pa", "camelback-mountain-resort-pa",
+  "mount-greylock-ma",
+  "sugarloaf-me", "sunday-river-me", "baxter-peak-me",
+  "mont-sutton-qc", "mont-megantic-qc",
+  "mont-tremblant-resort-station-mont-tremblant-qc", "mont-sainte-anne-qc", "le-massif-qc",
+  "mont-jacques-cartier-qc", "sommet-albert-sud-qc",
+  "mount-carleton-nb", "crabbe-mountain-nb",
+  "ski-wentworth-ns",
+  "white-hill-ns", "ski-cape-smokey-ns",
+  "marble-mountain-nl", "gros-morne-nl", "the-cabox-nl"
+ ]
+}

@@ -1,50 +1,33 @@
-name: ingest-noaa
-# GFS-Wave cycles are 00/06/12/18 z and finish posting ~4-5 h later; HRRR is hourly.
-# Writes public/cache to the orphan `data` branch (one commit, force-pushed) so main's history never grows.
+name: forecast-backfill
+# Manual only. The data host (deploy/README.md) builds and publishes every product continuously; this builds one wave forecast
+# run on a GitHub runner and adds it to the same bucket, for when the host is down. It never deletes anything from the bucket.
+# It replaces the old schedule, which committed ~0.6 GB of ocean frames per model run to the `data` branch and never pruned
+# them (the runner's disk would have filled in days), and which a private repository could not serve anyway.
+# Secrets (repository settings): NESURF_BUCKET, NESURF_S3_ENDPOINT, NESURF_BUCKET_KEY_ID, NESURF_BUCKET_SECRET,
+# NESURF_BUCKET_REGION, and optionally NESURF_BUCKET_PREFIX: the same values as the host's deploy/host.env.
 on:
-  schedule:
-    - cron: "20 5,11,17,23 * * *"
   workflow_dispatch:
-concurrency: { group: ingest, cancel-in-progress: false }
-permissions: { contents: write }
+concurrency: { group: forecast-backfill, cancel-in-progress: false }
+permissions: { contents: read }
 jobs:
-  ingest:
+  backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 120
+    env:
+      NESURF_SERVE_OCEAN: "0"
+      NESURF_BUCKET: ${{ secrets.NESURF_BUCKET }}
+      NESURF_S3_ENDPOINT: ${{ secrets.NESURF_S3_ENDPOINT }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.NESURF_BUCKET_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.NESURF_BUCKET_SECRET }}
+      AWS_REGION: ${{ secrets.NESURF_BUCKET_REGION }}
+      NESURF_BUCKET_PREFIX: ${{ secrets.NESURF_BUCKET_PREFIX }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - run: cd workers && uv venv .venv && uv pip install -p .venv/bin/python -e .
-      - name: restore calibration + scoreboard history from the data branch
-        # git, not raw.githubusercontent.com: the raw URL is 404 for a private repo, and that failure used to be
-        # swallowed, so the "rolling 14-day" calibration only ever saw the newest cycle.
-        run: |
-          mkdir -p public/cache/calibration public/cache/verify
-          if git fetch --quiet --depth=1 origin data; then
-            for f in calibration/history.jsonl verify/forecasts.jsonl; do
-              git show "FETCH_HEAD:public/cache/$f" > "public/cache/$f" 2>/dev/null || rm -f "public/cache/$f"
-            done
-          else
-            echo "::warning::could not fetch the data branch; history starts empty this run"
-          fi
-          wc -l public/cache/calibration/history.jsonl public/cache/verify/forecasts.jsonl 2>/dev/null || true
-      - run: cd workers && .venv/bin/python -m nesurf.fetch_ww3   --source aws --hours 0:168:3
-      - run: cd workers && .venv/bin/python -m nesurf.fetch_hrrr  --res 0.05
-      - run: cd workers && .venv/bin/python -m nesurf.fetch_ndbc
-      - run: cd workers && .venv/bin/python -m nesurf.fetch_tides
-      - run: cd workers && .venv/bin/python -m nesurf.calibrate
-      - name: forecast scoreboard (archive this run, score what has verified; backfills only cycles it has never seen)
-        run: cd workers && .venv/bin/python -m nesurf.verify --backfill-days 30
-      - run: cd workers && .venv/bin/python -m nesurf.wavefield
-      - name: publish cache to the data branch
-        run: |
-          set -e
-          tmp=$(mktemp -d)
-          mkdir -p "$tmp/public" && cp -R public/cache "$tmp/public/cache"
-          cd "$tmp"
-          git init -q -b data
-          git config user.name "ne-surf-bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add -A
-          git commit -qm "cache: noaa $(date -u +%FT%H:%MZ)"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" data
+      - run: cd workers && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
+      - name: test the workers
+        run: cd workers && .venv/bin/python -m pytest -q tests
+      - name: build one forecast run (waves, wind, ECMWF, buoys, tides)
+        run: cd workers && .venv/bin/python -u -m nesurf.refresh_forecast
+      - name: add it to the bucket (deletes nothing)
+        run: cd workers && .venv/bin/python -u -m nesurf.publish_bucket --once --sources cache --no-delete

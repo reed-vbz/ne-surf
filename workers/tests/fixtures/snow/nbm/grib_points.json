@@ -1,0 +1,44 @@
+{
+ "source": "NBM GRIB2 (W/.scratch/snow-research/nbm-snowlvl-f024.grib2), eccodes latitudes/longitudes",
+ "grib_keys": {
+  "jScansPositively": 1,
+  "iScansNegatively": 0,
+  "Latin1InDegrees": 25.0,
+  "LoVInDegrees": 265.0,
+  "DxInMetres": 2539.703,
+  "radius": 6371200.0,
+  "shortName": "unknown"
+ },
+ "nx": 2345,
+ "ny": 1597,
+ "points": [
+  {
+   "col": 1818,
+   "cog_row": 224,
+   "grib_j": 1372,
+   "lat": 52.046055,
+   "lon": -77.620392
+  },
+  {
+   "col": 2344,
+   "cog_row": 224,
+   "grib_j": 1372,
+   "lat": 50.026069,
+   "lon": -60.917457
+  },
+  {
+   "col": 1818,
+   "cog_row": 1015,
+   "grib_j": 581,
+   "lat": 35.189678,
+   "lon": -80.400757
+  },
+  {
+   "col": 2073,
+   "cog_row": 562,
+   "grib_j": 1034,
+   "lat": 44.282455,
+   "lon": -71.326202
+  }
+ ]
+}

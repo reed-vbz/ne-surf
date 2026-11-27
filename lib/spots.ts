@@ -28,6 +28,7 @@ export const SpotSchema = z.object({
   buoys: z.array(z.string()), skill: z.string().optional(), season: z.array(z.string()).optional(), notes: z.string().optional(),
   confidence: z.enum(["verified", "approximate"]),
   verification: z.record(z.string(), z.string()).optional(),
+  nws_surf_zone: z.object({ zone: z.string(), coast: z.string().optional() }).optional(),
 });
 
 export const SPOTS: Spot[] = z.object({ version: z.literal(1), spots: z.array(SpotSchema) }).parse(spotsJson).spots;

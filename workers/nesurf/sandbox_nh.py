@@ -109,8 +109,13 @@ def main() -> int:
     land = [g for g in (land_u.geoms if land_u.geom_type == "MultiPolygon" else [land_u]) if not g.is_empty]
     ocean = ocean_u
     def fc(feats): return {"type": "FeatureCollection", "features": feats}
-    (OUT / "land.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(g)} for g in land]), separators=(",", ":")))
-    (OUT / "ocean.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(ocean)}]), separators=(",", ":")))
+    # A depth-grid refresh must not replace the detailed display shoreline with
+    # the coarse CRM zero contour. OSM display geometry is regenerated separately.
+    if not (OUT / "shoreline-source.json").exists():
+        (OUT / "land.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(g)} for g in land]), separators=(",", ":")))
+        (OUT / "ocean.geojson").write_text(json.dumps(fc([{"type": "Feature", "properties": {}, "geometry": mapping(ocean)}]), separators=(",", ":")))
+    from .shoreline import depth_image
+    depth_image(OUT)
     print(f"land polygons {len(land)}", flush=True)
 
     # Isobaths: nested cumulative contours ("deeper than lo") cut from ONE lightly smoothed field, each cleaned of
@@ -135,11 +140,9 @@ def main() -> int:
     (OUT / "bathy.geojson").write_text(json.dumps(fc(bathy), separators=(",", ":")))
     print(f"isobath polygons {len(bathy)}", flush=True)
 
-    # ribbon (reuse the coastline segmenter): needs (polygon, km2) pairs + the land raster
-    pairs = [(g, g.area * 111 * 111 * math.cos(math.radians(43))) for g in land]
-    ribbon = [f for f in ribbon_segments(pairs, ~water, ys, xs, 100.0, 0.35)]
-    (OUT / "ribbon.geojson").write_text(json.dumps(fc(ribbon), separators=(",", ":")))
-    print(f"ribbon segments {len(ribbon)}", flush=True)
+    # Derive both coastline and ribbon from the same ocean polygon used by rendering.
+    from .coastal_geometry import build as build_coastline
+    ribbon = build_coastline(OUT)
 
     spots = [{"type": "Feature", "id": s["id"], "properties": {"id": s["id"], "name": s["name"], "state": s["state"], "facing": s["facing_deg"]},
               "geometry": {"type": "Point", "coordinates": [s["location"]["lon"], s["location"]["lat"]]}}

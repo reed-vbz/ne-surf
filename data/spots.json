@@ -8,7 +8,7 @@
       "state": "MA",
       "area": "Nantucket",
       "location": {
-        "lat": 41.2432,
+        "lat": 41.2438,
         "lon": -70.0595
       },
       "break_type": "beach",
@@ -58,12 +58,16 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (184)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 67 m from open water to the waterline; placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (184)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 124-248"
+      },
+      "nws_surf_zone": {
+        "zone": "Nantucket MA",
+        "coast": "South Coast"
       }
     },
     {
@@ -72,8 +76,8 @@
       "state": "RI",
       "area": "Rhode Island south shore",
       "location": {
-        "lat": 41.32,
-        "lon": -71.84
+        "lat": 41.3199,
+        "lon": -71.817
       },
       "break_type": "beach",
       "facing_deg": 180,
@@ -139,12 +143,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (184)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 1921 m onto the waterline in front of Misquamicut State Beach / Atlantic Ave (was inland by the golf course); placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (184)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 102-232"
+      },
+      "nws_surf_zone": {
+        "zone": "Washington RI"
       }
     },
     {
@@ -224,9 +231,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (174)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (174)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 90-246"
+      },
+      "nws_surf_zone": {
+        "zone": "Dukes MA"
       }
     },
     {
@@ -313,9 +323,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (165)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (165)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 80-240"
+      },
+      "nws_surf_zone": {
+        "zone": "Washington RI"
       }
     },
     {
@@ -399,9 +412,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (170)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (170)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 104-236"
+      },
+      "nws_surf_zone": {
+        "zone": "Washington RI"
       }
     },
     {
@@ -411,7 +427,7 @@
       "area": "Rhode Island south shore",
       "location": {
         "lat": 41.4364,
-        "lon": -71.4534
+        "lon": -71.4525
       },
       "break_type": "beach",
       "facing_deg": 120,
@@ -470,12 +486,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (130)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 75 m from the parking lot to the waterline; placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (130)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 76-170"
+      },
+      "nws_surf_zone": {
+        "zone": "Washington RI"
       }
     },
     {
@@ -484,8 +503,8 @@
       "state": "RI",
       "area": "Newport",
       "location": {
-        "lat": 41.47,
-        "lon": -71.311
+        "lat": 41.469,
+        "lon": -71.2963
       },
       "break_type": "reef",
       "facing_deg": 165,
@@ -555,12 +574,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 1230 m onto the rocks at the end of Ruggles Ave on the Cliff Walk (was inland Newport); placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
         "facing": "kept hand value 165: computed 117 but reef / land fraction 0.83 makes the 1 km mask unreliable",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "clipped to open-sea arc 82-152 (was 110-180)"
+      },
+      "nws_surf_zone": {
+        "zone": "Newport RI"
       }
     },
     {
@@ -569,7 +591,7 @@
       "state": "RI",
       "area": "Newport",
       "location": {
-        "lat": 41.484,
+        "lat": 41.4855,
         "lon": -71.253
       },
       "break_type": "beach",
@@ -638,12 +660,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (171)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 167 m from open water to the waterline in front of the beach lot; placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (171)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 100-238"
+      },
+      "nws_surf_zone": {
+        "zone": "Newport RI"
       }
     },
     {
@@ -652,8 +677,8 @@
       "state": "MA",
       "area": "South Coast",
       "location": {
-        "lat": 41.5112,
-        "lon": -71.0828
+        "lat": 41.5083,
+        "lon": -71.0697
       },
       "break_type": "beach",
       "facing_deg": 175,
@@ -690,7 +715,7 @@
           "high"
         ],
         "phase": "any",
-        "notes": "Nearest verified reference station is Newport; a Westport subordinate may exist \u2014 check mdapi."
+        "notes": "Nearest verified reference station is Newport; a Westport subordinate may exist — check mdapi."
       },
       "buoys": [
         "44097",
@@ -705,12 +730,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (163)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 1137 m onto the waterline at the state reservation bathhouse (was in the dunes at the river mouth); placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (163)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 130-224"
+      },
+      "nws_surf_zone": {
+        "zone": "Southern Bristol MA"
       }
     },
     {
@@ -784,9 +812,13 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (85)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (85)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 8-152"
+      },
+      "nws_surf_zone": {
+        "zone": "Barnstable MA",
+        "coast": "East Coast"
       }
     },
     {
@@ -859,9 +891,13 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (84)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (84)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 358-166"
+      },
+      "nws_surf_zone": {
+        "zone": "Barnstable MA",
+        "coast": "East Coast"
       }
     },
     {
@@ -940,9 +976,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (28)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (28)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 342-104"
+      },
+      "nws_surf_zone": {
+        "zone": "Eastern Plymouth MA"
       }
     },
     {
@@ -1014,9 +1053,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (117)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (117)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 72-164"
+      },
+      "nws_surf_zone": {
+        "zone": "Eastern Essex MA"
       }
     },
     {
@@ -1026,7 +1068,7 @@
       "area": "North Shore",
       "location": {
         "lat": 42.8465,
-        "lon": -70.8148
+        "lon": -70.8161
       },
       "break_type": "beach",
       "facing_deg": 90,
@@ -1100,12 +1142,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (90)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 106 m from open water to the waterline; placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (90)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 16-164"
+      },
+      "nws_surf_zone": {
+        "zone": "Eastern Essex MA"
       }
     },
     {
@@ -1133,8 +1178,8 @@
         "min_period_s": 6,
         "ideal_period_s": 9,
         "min_height_m": 0.6,
-        "ideal_height_m": 1.5,
-        "max_height_m": 3.0
+        "ideal_height_m": 1.0,
+        "max_height_m": 2.5
       },
       "wind": {
         "offshore_deg": 275.0,
@@ -1185,9 +1230,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (90)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (90)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 22-166"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1215,8 +1263,8 @@
         "min_period_s": 6,
         "ideal_period_s": 9,
         "min_height_m": 0.6,
-        "ideal_height_m": 1.5,
-        "max_height_m": 3.0
+        "ideal_height_m": 1.0,
+        "max_height_m": 2.5
       },
       "wind": {
         "offshore_deg": 280.0,
@@ -1267,8 +1315,11 @@
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
         "facing": "kept hand value 100.0: computed 114 but beach / land fraction 0.68 makes the 1 km mask unreliable",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 47-177"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1296,8 +1347,8 @@
         "min_period_s": 6,
         "ideal_period_s": 9,
         "min_height_m": 0.6,
-        "ideal_height_m": 1.5,
-        "max_height_m": 3.0
+        "ideal_height_m": 1.0,
+        "max_height_m": 2.5
       },
       "shadow_sectors": [
         {
@@ -1347,9 +1398,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (108)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (108)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 48-186"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1377,8 +1431,8 @@
         "min_period_s": 6,
         "ideal_period_s": 9,
         "min_height_m": 0.6,
-        "ideal_height_m": 1.5,
-        "max_height_m": 3.0
+        "ideal_height_m": 1.0,
+        "max_height_m": 2.5
       },
       "wind": {
         "offshore_deg": 290.0,
@@ -1429,8 +1483,11 @@
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
         "facing": "kept hand value 110.0: computed 122 but beach / land fraction 0.71 makes the 1 km mask unreliable",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 48-188"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1458,8 +1515,8 @@
         "min_period_s": 6,
         "ideal_period_s": 9,
         "min_height_m": 0.6,
-        "ideal_height_m": 1.5,
-        "max_height_m": 3.0
+        "ideal_height_m": 1.0,
+        "max_height_m": 2.5
       },
       "shadow_sectors": [
         {
@@ -1518,9 +1575,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (121)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (121)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 50-176"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1616,9 +1676,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (112)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (112)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "clipped to open-sea arc 58-186 (was 48-160)"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1646,8 +1709,8 @@
         "min_period_s": 6,
         "ideal_period_s": 9,
         "min_height_m": 0.6,
-        "ideal_height_m": 1.5,
-        "max_height_m": 3.0
+        "ideal_height_m": 1.0,
+        "max_height_m": 2.5
       },
       "wind": {
         "offshore_deg": 300.0,
@@ -1706,9 +1769,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (118)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (118)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 54-172"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Rockingham"
       }
     },
     {
@@ -1782,9 +1848,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (133)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (133)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 110-180"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal York"
       }
     },
     {
@@ -1849,8 +1918,11 @@
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
         "facing": "kept hand value 120.0: computed 102 but rivermouth / land fraction 0.75 makes the 1 km mask unreliable",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 65-151"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal York"
       }
     },
     {
@@ -1923,9 +1995,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (99)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (99)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 47-151"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal York"
       }
     },
     {
@@ -2004,9 +2079,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (181)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (181)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 140-220"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal York"
       }
     },
     {
@@ -2079,9 +2157,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (123)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (123)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 85-191"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal York"
       }
     },
     {
@@ -2090,8 +2171,8 @@
       "state": "ME",
       "area": "Southern Maine",
       "location": {
-        "lat": 43.517,
-        "lon": -70.377
+        "lat": 43.5153,
+        "lon": -70.3714
       },
       "break_type": "beach",
       "facing_deg": 120,
@@ -2150,12 +2231,15 @@
       ],
       "confidence": "approximate",
       "verification": {
-        "date": "2026-09-21",
-        "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
-        "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (128)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "date": "2026-10-12",
+        "method": "Esri World Imagery peek (scratchpad peek.mjs), after verify_spots.py",
+        "location": "moved 490 m onto the waterline just north of the pier (was downtown); placed on Esri World Imagery at zoom 17-18 by Claude 2026-10-12, peak not confirmed on site",
+        "facing": "hand value within 15° of computed (128)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 68-186"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal York"
       }
     },
     {
@@ -2237,9 +2321,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "hand value within 15\u00b0 of computed (167)",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "hand value within 15° of computed (167)",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "hand window lies inside open-sea arc 134-212"
+      },
+      "nws_surf_zone": {
+        "zone": "Coastal Cumberland"
       }
     },
     {
@@ -2321,9 +2408,12 @@
         "date": "2026-09-21",
         "method": "verify_spots.py: Nominatim + GLOBE 1 km land mask",
         "location": "kept hand value (geocode None km, type None)",
-        "facing": "kept hand value 175: estimators disagree (ring-mean 98, open-arc mid 123) \u2014 check on a chart",
-        "shadows": "ray-cast from GLOBE land mask, 2\u00b0 rays to 250 km",
+        "facing": "kept hand value 175: estimators disagree (ring-mean 98, open-arc mid 123) — check on a chart",
+        "shadows": "ray-cast from GLOBE land mask, 2° rays to 250 km",
         "window": "clipped to open-sea arc 88-158 (was 100-190)"
+      },
+      "nws_surf_zone": {
+        "zone": "Sagadahoc"
       }
     }
   ]

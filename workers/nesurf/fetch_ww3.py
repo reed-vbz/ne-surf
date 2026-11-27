@@ -4,6 +4,7 @@ from NOAA's GFS-Wave (WaveWatch III) model and write a small JSON cache.
 
     python -m nesurf.fetch_ww3                      # latest complete cycle, 0..168 h every 3 h
     python -m nesurf.fetch_ww3 --hours 0:48:1       # hourly for 2 days
+    python -m nesurf.fetch_ww3 --hours 0:120:1,123:168:3   # every step NOAA publishes (137; refresh_forecast uses this)
     python -m nesurf.fetch_ww3 --cycle 2026092112   # pin a cycle (UTC, YYYYMMDDHH)
     python -m nesurf.fetch_ww3 --source aws         # skip NOMADS, use the AWS mirror + .idx byte ranges
 
@@ -289,7 +290,7 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cycle", help="UTC cycle YYYYMMDDHH (default: latest complete)")
-    ap.add_argument("--hours", default="0:168:3", help="start:stop:step or comma list (default 0:168:3)")
+    ap.add_argument("--hours", default="0:168:3", help="comma list of hours and/or start:stop[:step] ranges, e.g. 0:120:1,123:168:3 (default 0:168:3)")
     ap.add_argument("--source", choices=["auto", "nomads", "aws"], default="auto")
     ap.add_argument("--out", default=str(CACHE_DIR / "ww3"))
     ap.add_argument("--pause", type=float, default=0.75, help="seconds between NOMADS requests")

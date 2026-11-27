@@ -1,0 +1,338 @@
+{
+ "ri-narragansett-town-beach-warm-winds": {
+  "lon": -71.45542,
+  "lat": 41.432753,
+  "faces": 75.0,
+  "exposure": 0.41,
+  "movedM": 109
+ },
+ "ri-westerly-town-beach-webcoos": {
+  "lon": -71.79125,
+  "lat": 41.324568,
+  "faces": 220.0,
+  "exposure": 0.6,
+  "movedM": 14
+ },
+ "ri-south-kingstown-town-beach-webcoos": {
+  "lon": -71.55,
+  "lat": 41.37375,
+  "faces": 180.0,
+  "exposure": 1.0,
+  "movedM": 86
+ },
+ "ri-newport-eastons-beach-ne-surfing-one": {
+  "lon": -71.28661,
+  "lat": 41.48875,
+  "faces": 231.2,
+  "exposure": 0.42,
+  "movedM": 39
+ },
+ "ri-westerly-misquamicut-pleasant-view-inn": {
+  "lon": -71.817228,
+  "lat": 41.31958,
+  "faces": 175.3,
+  "exposure": 0.87,
+  "movedM": 36
+ },
+ "ri-narragansett-bonnet-shores-beach-club": {
+  "lon": -71.427102,
+  "lat": 41.47208,
+  "faces": 135.0,
+  "exposure": 0.25,
+  "movedM": 62
+ },
+ "ri-south-kingstown-matunuck-ocean-mist": {
+  "lon": -71.543911,
+  "lat": 41.37375,
+  "faces": 128.8,
+  "exposure": 0.53,
+  "movedM": 11
+ },
+ "ri-middletown-eastons-beach-flos-wjar": {
+  "lon": -71.287951,
+  "lat": 41.48792,
+  "faces": 230.0,
+  "exposure": 0.5,
+  "movedM": 36
+ },
+ "ri-narragansett-coast-guard-house-wjar": {
+  "lon": -71.45542,
+  "lat": 41.432783,
+  "faces": 37.4,
+  "exposure": 0.47,
+  "movedM": 106
+ },
+ "ri-charlestown-blue-shutters-town-beach": {
+  "lon": -71.694452,
+  "lat": 41.341282,
+  "faces": 155.0,
+  "exposure": 0.73,
+  "movedM": 6
+ },
+ "ri-westerly-misquamicut-the-andrea": {
+  "lon": -71.81875,
+  "lat": 41.319515,
+  "faces": 231.2,
+  "exposure": 0.67,
+  "movedM": 19
+ },
+ "ma-orleans-nauset-beach": {
+  "lon": -69.93375,
+  "lat": 41.786286,
+  "faces": 148.4,
+  "exposure": 0.54,
+  "movedM": 127
+ },
+ "ma-orleans-nauset-spit": {
+  "lon": -69.934559,
+  "lat": 41.805463,
+  "faces": 25.0,
+  "exposure": 0.47,
+  "movedM": 286
+ },
+ "ma-wellfleet-marconi-usgs-cam1": {
+  "lon": -69.960445,
+  "lat": 41.89302,
+  "faces": 80.0,
+  "exposure": 0.8,
+  "movedM": 149
+ },
+ "ma-wellfleet-marconi-usgs-cam2": {
+  "lon": -69.960634,
+  "lat": 41.89378,
+  "faces": 30.0,
+  "exposure": 1.0,
+  "movedM": 156
+ },
+ "ma-wellfleet-cahoon-hollow-beachcomber": {
+  "lon": -69.982888,
+  "lat": 41.94458,
+  "faces": 70.0,
+  "exposure": 0.54,
+  "movedM": 85
+ },
+ "ma-aquinnah-moshup-philbin-beach": {
+  "lon": -70.833419,
+  "lat": 41.342753,
+  "faces": 158.0,
+  "exposure": 0.97,
+  "movedM": 71
+ },
+ "nh-hampton-beach-seashell": {
+  "lon": -70.808634,
+  "lat": 42.909137,
+  "faces": 103.2,
+  "exposure": 0.82,
+  "movedM": 2
+ },
+ "nh-hampton-beach-north-1": {
+  "lon": -70.808169,
+  "lat": 42.910353,
+  "faces": 60.0,
+  "exposure": 0.82,
+  "movedM": 5
+ },
+ "nh-hampton-ashworth-beach": {
+  "lon": -70.807457,
+  "lat": 42.911959,
+  "faces": 140.0,
+  "exposure": 0.79,
+  "movedM": 77
+ },
+ "nh-hampton-north-beach-cinnamon-rainbows": {
+  "lon": -70.793201,
+  "lat": 42.940115,
+  "faces": 165.0,
+  "exposure": 0.76,
+  "movedM": 71
+ },
+ "nh-rye-jenness-summer-sessions": {
+  "lon": -70.760593,
+  "lat": 42.98514,
+  "faces": 113.0,
+  "exposure": 0.94,
+  "movedM": 143
+ },
+ "ma-salisbury-beach-north": {
+  "lon": -70.816203,
+  "lat": 42.84595,
+  "faces": 10.2,
+  "exposure": 0.99,
+  "movedM": 1
+ },
+ "ma-salisbury-beach-south": {
+  "lon": -70.81537,
+  "lat": 42.840603,
+  "faces": 158.5,
+  "exposure": 0.99,
+  "movedM": 3
+ },
+ "ma-plum-island-beach-south": {
+  "lon": -70.80638,
+  "lat": 42.791245,
+  "faces": 135.0,
+  "exposure": 1.0,
+  "movedM": 19
+ },
+ "ma-nahant-long-beach-ocean-house": {
+  "lon": -70.938058,
+  "lat": 42.438975,
+  "faces": 10.0,
+  "exposure": 0.33,
+  "movedM": 6
+ },
+ "ma-hull-nantasket-northeast-surfing": {
+  "lon": -70.863735,
+  "lat": 42.277866,
+  "faces": 10.0,
+  "exposure": 0.85,
+  "movedM": 5
+ },
+ "ma-rockport-long-beach-cape-ann-motor-inn": {
+  "lon": -70.619386,
+  "lat": 42.626643,
+  "faces": 70.0,
+  "exposure": 0.23,
+  "movedM": 0
+ },
+ "ma-rockport-front-beach-captains-bounty": {
+  "lon": -70.620605,
+  "lat": 42.658895,
+  "faces": 25.0,
+  "exposure": 0.41,
+  "movedM": 5
+ },
+ "ma-plymouth-white-cliffs": {
+  "lon": -70.54125,
+  "lat": 41.81735,
+  "faces": 80.0,
+  "exposure": 0.55,
+  "movedM": 27
+ },
+ "me-york-long-sands-anchorage-inn-cam1": {
+  "lon": -70.620078,
+  "lat": 43.161562,
+  "faces": 45.0,
+  "exposure": 0.7,
+  "movedM": 19
+ },
+ "me-york-long-sands-anchorage-inn-cam2": {
+  "lon": -70.622315,
+  "lat": 43.156862,
+  "faces": 182.4,
+  "exposure": 0.77,
+  "movedM": 18
+ },
+ "me-york-harbor-beach-stage-neck-inn": {
+  "lon": -70.638332,
+  "lat": 43.132879,
+  "faces": 56.7,
+  "exposure": 0.41,
+  "movedM": 18
+ },
+ "me-ogunquit-marginal-way-lighthouse": {
+  "lon": -70.590118,
+  "lat": 43.258061,
+  "faces": 29.5,
+  "exposure": 0.87,
+  "movedM": 12
+ },
+ "me-ogunquit-main-beach-norseman": {
+  "lon": -70.592638,
+  "lat": 43.250557,
+  "faces": 110.0,
+  "exposure": 0.85,
+  "movedM": 12
+ },
+ "me-wells-beach-lafayettes": {
+  "lon": -70.565796,
+  "lat": 43.30172,
+  "faces": 160.0,
+  "exposure": 0.82,
+  "movedM": 20
+ },
+ "me-wells-beach-atlantic-oceanfront": {
+  "lon": -70.565328,
+  "lat": 43.30368,
+  "faces": 100.0,
+  "exposure": 0.84,
+  "movedM": 6
+ },
+ "me-kennebunk-beach-seaside-inn": {
+  "lon": -70.479248,
+  "lat": 43.347368,
+  "faces": 180.0,
+  "exposure": 0.66,
+  "movedM": 13
+ },
+ "me-kennebunkport-goose-rocks-tides-beach-club": {
+  "lon": -70.410207,
+  "lat": 43.398508,
+  "faces": 145.0,
+  "exposure": 0.45,
+  "movedM": 18
+ },
+ "me-saco-ferry-beach-webcoos": {
+  "lon": -70.383695,
+  "lat": 43.474005,
+  "faces": 9.4,
+  "exposure": 0.61,
+  "movedM": 1
+ },
+ "me-oob-alouette-beach-resort": {
+  "lon": -70.366141,
+  "lat": 43.521855,
+  "faces": 122.0,
+  "exposure": 0.65,
+  "movedM": 51
+ },
+ "me-oob-abellona-inn": {
+  "lon": -70.367669,
+  "lat": 43.520135,
+  "faces": 170.0,
+  "exposure": 0.65,
+  "movedM": 47
+ },
+ "me-oob-on-the-beach-motel": {
+  "lon": -70.375259,
+  "lat": 43.511079,
+  "faces": 95.0,
+  "exposure": 0.62,
+  "movedM": 31
+ },
+ "me-scarborough-beach-surf-cam": {
+  "lon": -70.308476,
+  "lat": 43.542885,
+  "faces": 145.0,
+  "exposure": 0.63,
+  "movedM": 44
+ },
+ "me-scarborough-higgins-beach-seabury": {
+  "lon": -70.279004,
+  "lat": 43.558359,
+  "faces": 150.0,
+  "exposure": 0.62,
+  "movedM": 155
+ },
+ "me-southwest-harbor-seawall": {
+  "lon": -68.297862,
+  "lat": 44.24208,
+  "faces": 172.0,
+  "exposure": 0.6,
+  "movedM": 159
+ },
+ "me-ogunquit-beach-sea-chambers": {
+  "lon": -70.592697,
+  "lat": 43.248876,
+  "faces": 73.0,
+  "exposure": 0.79,
+  "movedM": 6
+ },
+ "ma-salisbury-beach-sctv-groundswell": {
+  "lon": -70.815517,
+  "lat": 42.841372,
+  "faces": 150.0,
+  "exposure": 0.99,
+  "movedM": 2
+ }
+}

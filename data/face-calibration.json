@@ -1,0 +1,55 @@
+{
+ "_doc": "Reported-face calibration on top of Komar & Gaughan breaking height (lib/quality/breaking.ts faceCalibration). The scale we match is Surfline's daily surf height (what every other swell forecast reads like). seed: k = clamp(a + b*Tp, lo, hi), hand-fitted 2026-10-11 to Surfline LOTUS + NWS Gray at The Wall NH over one week, cross-checked the same night at Good Harbor, Second Beach, Nauset and Misquamicut (within ~1 ft). fitted: per-period bins refit by scripts/calibrate-faces.ts from workers/.verification/faces/pairs.jsonl (our daytime-max face vs the reference for the spot's day); a bin is used only once it has >= min_pairs over >= min_days issue days, otherwise the seed applies. Reference per pair: a Surfline daily height when one was noted in workers/.verification/faces/surfline.jsonl (by hand; no API), else the NWS surf-zone forecast for the spot's zone times office_scale (NWS Boston/Norton quotes about twice Surfline on the same day: Second Beach Mon 7-9 vs 4-5, Good Harbor Tue 5-7 vs 2-3; Gray runs near it with a 2 ft floor).",
+ "seed": {
+  "a": 0.2,
+  "b": 0.05,
+  "lo": 0.4,
+  "hi": 0.8,
+  "fitted_at": "2026-10-11",
+  "basis": "Surfline LOTUS + NWS SRFGYX, The Wall NH, 2026-10-11..17"
+ },
+ "fitted": [
+  {
+   "tp_lo": 0,
+   "tp_hi": 5.5,
+   "k": 0.566,
+   "n": 1,
+   "days": 1
+  },
+  {
+   "tp_lo": 5.5,
+   "tp_hi": 7.5,
+   "k": 0.445,
+   "n": 8,
+   "days": 1
+  },
+  {
+   "tp_lo": 7.5,
+   "tp_hi": 9.5,
+   "k": 0.487,
+   "n": 12,
+   "days": 1
+  },
+  {
+   "tp_lo": 9.5,
+   "tp_hi": 11.5,
+   "k": 0.454,
+   "n": 7,
+   "days": 1
+  },
+  {
+   "tp_lo": 11.5,
+   "tp_hi": 99,
+   "k": null,
+   "n": 0,
+   "days": 0
+  }
+ ],
+ "min_pairs": 10,
+ "min_days": 7,
+ "office_scale": {
+  "gyx": 0.8,
+  "box": 0.5,
+  "_basis": "2026-10-11 cross-check of 5 spots x 5 days, Surfline vs NWS; refit from pairs that carry both (face-fit.json office_ratio)"
+ }
+}

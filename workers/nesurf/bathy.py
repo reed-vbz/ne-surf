@@ -9,7 +9,9 @@ Source (verified 2026-09-21): https://www.ngdc.noaa.gov/thredds/dodsC/crm/crm_vo
 
 For each spot: three parallel transects (centre and +/-150 m) from the shoreline outward along `facing_deg`,
 50 m spacing to 3 km, bilinear-sampled. From the averaged profile:
-  slope_tan   bottom slope tan(beta) fitted over the 1-8 m depth band (the surf zone for 1-4 m waves)
+  slope_tan   bottom slope tan(beta) fitted over the 0.5-4 m depth band (the surf zone for the 0.5-3 m waves New England
+              gets; was 1-8 m, which reached 1 km out onto the flat shelf at The Wall and read 1:156 where the inner
+              300 m is 1:85 — changed 2026-10-11)
   depth_at    depth at 250 / 500 / 1000 / 2000 m offshore (info + panel chart)
   profile     [distance_m, depth_m] every 100 m
 The score engine turns slope + deep-water H0,T into breaking height (Komar & Gaughan 1972) and breaker type
@@ -63,8 +65,12 @@ def analyse(dists: np.ndarray, prof: np.ndarray) -> dict:
     i0 = max(0, i0 - 1)
     d = dists[i0:] - dists[i0]; zz = prof[i0:]
     depth = -zz
-    band = (depth >= 1.0) & (depth <= 8.0) & np.isfinite(depth)
-    out = {"shore_offset_m": int(dists[i0]), "marker_note": "marker is offshore" if dists[i0] < -100 else ("marker is inland" if dists[i0] > 100 else "marker at shoreline")}
+    # the surf zone first; a steep profile crosses 0.5-4 m in under four 50 m samples, so widen seaward until it fits
+    for deep in (4.0, 6.0, 8.0):
+        band = (depth >= 0.5) & (depth <= deep) & np.isfinite(depth)
+        if band.sum() >= 4: break
+    out = {"shore_offset_m": int(dists[i0]), "marker_note": "marker is offshore" if dists[i0] < -100 else ("marker is inland" if dists[i0] > 100 else "marker at shoreline"),
+           "band_m": [0.5, deep]}
     if band.sum() >= 4:
         A = np.vstack([d[band], np.ones(band.sum())]).T
         (m, c), res, *_ = np.linalg.lstsq(A, depth[band], rcond=None)
@@ -106,7 +112,7 @@ def main(argv=None) -> int:
         log.info("%-28s slope %s r2 %s q=%s depth@500 %s @1000 %s bar=%s", s["id"], r.get("slope_tan"), r.get("slope_r2"), r.get("quality"),
                  r.get("depth_at_m", {}).get("500"), r.get("depth_at_m", {}).get("1000"), r.get("has_bar"))
     doc = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "source": CRM_URL,
-           "method": "3 parallel transects along facing_deg from the shoreline, slope fitted over the 1-8 m depth band", "spots": results}
+           "method": "3 parallel transects along facing_deg from the shoreline, slope fitted over the 0.5-4 m depth band", "spots": results}
     with open(a.out, "w") as fh:
         json.dump(doc, fh, indent=1)
     log.info("wrote %s (%d spots)", a.out, len(results))

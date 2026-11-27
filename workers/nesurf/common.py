@@ -15,6 +15,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -43,8 +44,9 @@ NE_BBOX = BBox()
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
-CACHE_DIR = REPO_ROOT / "public" / "cache"
+CACHE_DIR = Path(os.environ.get("NESURF_CACHE_DIR", str(REPO_ROOT / "public" / "cache")))
 SCRATCH_DIR = REPO_ROOT / "workers" / ".scratch"
+ARCHIVE_DIR = Path(os.environ.get("NESURF_ARCHIVE_DIR", str(REPO_ROOT / "workers" / ".verification")))
 
 USER_AGENT = os.environ.get(
     "NESURF_USER_AGENT",
@@ -234,10 +236,36 @@ def polite_sleep(seconds: float) -> None:
 
 
 def parse_hours(spec: str) -> list[int]:
-    """'0:168:3' -> [0, 3, ..., 168]; '0,6,12' -> [0, 6, 12]; '24' -> [24]."""
-    if ":" in spec:
-        parts = [int(p) for p in spec.split(":")]
-        start, stop = parts[0], parts[1]
-        step = parts[2] if len(parts) > 2 else 3
-        return list(range(start, stop + 1, step))
-    return [int(p) for p in spec.split(",") if p.strip()]
+    """
+    Forecast hours, ascending and unique, from a comma list whose items are single hours or
+    start:stop[:step] ranges (stop inclusive, step default 3):
+      '0:168:3' -> [0, 3, ..., 168];  '0,6,12' -> [0, 6, 12];  '24' -> [24];
+      '0:120:1,123:168:3' -> GFS-Wave's native output ladder (hourly to f120, 3-hourly to f168: 137 hours).
+    """
+    hours: set[int] = set()
+    for item in (p.strip() for p in spec.split(",")):
+        if not item:
+            continue
+        if ":" not in item:
+            hours.add(int(item))
+            continue
+        parts = [int(p) for p in item.split(":")]
+        if len(parts) > 3 or (len(parts) == 3 and parts[2] <= 0):
+            raise ValueError(f"bad hour range {item!r} (start:stop[:step], step > 0)")
+        hours.update(range(parts[0], parts[1] + 1, parts[2] if len(parts) == 3 else 3))
+    return sorted(hours)
+
+
+def _utc(iso: str) -> datetime:
+    return datetime.fromisoformat(iso.replace("Z", "+00:00"))
+
+
+def three_hourly(steps: Iterable[dict[str, Any]], cycle: str) -> list[dict[str, Any]]:
+    """
+    The steps whose valid time lies a whole number of 3 h after `cycle` (f000, f003, ... f168).
+    The regional WW3 series is hourly to f120, but the costly derived products (global ocean frames,
+    swell chart, coastal and wide wavefields) are built on this 3-hourly ladder only. Keyed on
+    valid_time - cycle (the times every product is validated on), not on an "hour" label.
+    """
+    c = _utc(cycle)
+    return [s for s in steps if (_utc(s["valid_time"]) - c) % timedelta(hours=3) == timedelta(0)]

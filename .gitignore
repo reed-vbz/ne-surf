@@ -10,6 +10,7 @@ __pycache__/
 *.pyc
 # worker scratch + the JSON cache: the cache is published to the `data` branch by CI, never to main
 workers/.scratch/
+workers/.verification/
 public/cache/
 .DS_Store
 /node_modules
@@ -32,3 +33,6 @@ yarn-error.log*
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# the data host's bucket key (deploy/host.env.example is the template)
+deploy/host.env
