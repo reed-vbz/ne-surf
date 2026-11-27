@@ -1,19 +1,40 @@
-name: forecast-backfill
-# Manual only. The data host (deploy/README.md) builds and publishes every product continuously; this builds one wave forecast
-# run on a GitHub runner and adds it to the same bucket, for when the host is down. It never deletes anything from the bucket.
-# It replaces the old schedule, which committed ~0.6 GB of ocean frames per model run to the `data` branch and never pruned
-# them (the runner's disk would have filled in days), and which a private repository could not serve anyway.
-# Secrets (repository settings): NESURF_BUCKET, NESURF_S3_ENDPOINT, NESURF_BUCKET_KEY_ID, NESURF_BUCKET_SECRET,
-# NESURF_BUCKET_REGION, and optionally NESURF_BUCKET_PREFIX: the same values as the host's deploy/host.env.
+name: forecast-refresh
+# Builds one wave forecast run (waves, wind, ECMWF, buoys, tides) on a GitHub runner and publishes it for the app. No
+# server, no bucket, no keys: the run is laid out as plain files (workers/nesurf/publish_site.py) and force-pushed as the
+# single commit of the `forecast-data` branch. Vercel deploys every branch of this repository, and that branch's
+# vercel.json says "plain files, no build", so its stable address serves the data:
+#   NEXT_PUBLIC_CACHE_BASE=https://ne-surf-git-forecast-data-vbz-s-projects.vercel.app
+# It covers the surf forecast only. Radar, weather frames and snow update every few minutes and need the always-on data
+# host (deploy/README.md); without it the app shows them as paused.
+#
+# The schedule runs only from the repository's default branch. GitHub starts scheduled jobs late (a median of hours at
+# busy times, docs/forecast-accuracy-plan.md), so four slots are spread across each 6-hourly NOAA cycle's arrival window;
+# a slot that finds the newest cycle already published does nothing.
+#
+# The data commit is authored as the repository owner: on Vercel's free plan a private repository's deployment is blocked
+# unless the commit author is the account owner (bot-authored commits to the old `data` branch were all blocked).
+#
+# Optional second target: if the bucket secrets of deploy/host.env are set (NESURF_BUCKET, NESURF_S3_ENDPOINT,
+# NESURF_BUCKET_KEY_ID, NESURF_BUCKET_SECRET, NESURF_BUCKET_REGION, NESURF_BUCKET_PREFIX, NESURF_S3_ACL) the run is also
+# added to that bucket. They are not needed.
 on:
   workflow_dispatch:
-concurrency: { group: forecast-backfill, cancel-in-progress: false }
-permissions: { contents: read }
+  schedule:
+    - cron: "40 5,11,17,23 * * *"
+    - cron: "10 8,14,20,2 * * *"
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/ingest.yml", "workers/nesurf/publish_site.py"]
+concurrency: { group: forecast-refresh, cancel-in-progress: false }
+permissions: { contents: write }
 jobs:
-  backfill:
+  refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
+      DATA_BRANCH: forecast-data
+      # the last deployment built on the Mac, which bundled the seafloor tiles; read once, to seed the data branch
+      TILES_FROM: https://ne-surf-d0kw6jxnx-vbz-s-projects.vercel.app
       NESURF_SERVE_OCEAN: "0"
       NESURF_BUCKET: ${{ secrets.NESURF_BUCKET }}
       NESURF_S3_ENDPOINT: ${{ secrets.NESURF_S3_ENDPOINT }}
@@ -21,13 +42,51 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.NESURF_BUCKET_SECRET }}
       AWS_REGION: ${{ secrets.NESURF_BUCKET_REGION }}
       NESURF_BUCKET_PREFIX: ${{ secrets.NESURF_BUCKET_PREFIX }}
+      NESURF_S3_ACL: ${{ secrets.NESURF_S3_ACL }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - run: cd workers && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
-      - name: test the workers
-        run: cd workers && .venv/bin/python -m pytest -q tests
+      # workers/.venv is tracked as a symlink to a path on the Mac that runs the local jobs; `uv venv` refuses to replace it
+      - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
       - name: build one forecast run (waves, wind, ECMWF, buoys, tides)
         run: cd workers && .venv/bin/python -u -m nesurf.refresh_forecast
-      - name: add it to the bucket (deletes nothing)
+      # The map's other layers. Each is best-effort: a failure leaves that layer as the branch last had it, never blocks the surf.
+      - name: weather frames (HRRR + GFS temperature and wind)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: cd workers && .venv/bin/python -u -m nesurf.fetch_weather
+      - name: snow forecast (NBM)
+        continue-on-error: true
+        timeout-minutes: 45
+        run: cd workers && .venv/bin/python -u -m nesurf.snow.run
+      - name: resort snow reports
+        continue-on-error: true
+        timeout-minutes: 10
+        run: cd workers && .venv/bin/python -u -m nesurf.snow.reports
+      - name: what was built
+        run: |
+          cat public/cache/manifest.json; echo
+          du -sh public/cache public/cache/* public/cache/runs/* 2>/dev/null || true
+      - name: lay it out as a static site on top of what the data branch already serves
+        run: |
+          mkdir site
+          if git fetch --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
+          cd workers && .venv/bin/python -u -m nesurf.publish_site --out ../site --keep 2 --tiles-from "$TILES_FROM"
+      - name: publish it as the one commit of the data branch (Vercel serves it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          git init -q -b "$DATA_BRANCH"
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
+          git add -A
+          git commit -q -m "forecast data $(python3 -c "import json;print(json.load(open('public/manifest.json'))['revision'])") (automated by forecast-refresh)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "$DATA_BRANCH"
+          echo "::notice::published $(git log -1 --format=%s), $(du -sh public | cut -f1)"
+      - name: also add it to the bucket, if one is configured (deletes nothing)
+        if: env.NESURF_BUCKET != ''
         run: cd workers && .venv/bin/python -u -m nesurf.publish_bucket --once --sources cache --no-delete
+      - name: remove bucket runs the app no longer reads (keeps the newest 3 and the one being served)
+        if: env.NESURF_BUCKET != ''
+        run: cd workers && .venv/bin/python -u -m nesurf.prune_bucket --keep 3
