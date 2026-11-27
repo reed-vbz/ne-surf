@@ -1,6 +1,6 @@
 # Nearshore (waveray) check against buoys
 
-Generated 2026-11-27T03:46:37+00:00, 20 days of GFS-Wave cycles (00z/12z, f000-f011).
+Generated 2026-11-27T04:49:20+00:00, 20 days of GFS-Wave cycles (00z/12z, f000-f011).
 
 ## 44090 from 44018: Cape Cod Bay: Cape Cod blocks E-SE swell
 Target depth 25.3 m, boundary depth 72.1 m, 492 model hours, 464 with buoy obs. Bathymetry: NOAA CRM vol1 3" (stride 6, www.ngdc.noaa.gov).
