@@ -812,6 +812,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     openedFor.current = openCamsFor; openGroupRef.current(g.id);
   }, [openCamsFor, spotCamGroups]);
   const [tilted, setTilted] = useState(false);
+  // the layers list (shared with the phone's Layers sheet): on desktop it closes on a click anywhere outside it and the rail
+  const [layersOpen, setLayersOpen] = useState(false);
+  useEffect(() => {
+    if (!layersOpen || phoneD) return;
+    const off = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".nesurf-rail")) setLayersOpen(false); };
+    document.addEventListener("pointerdown", off);
+    return () => document.removeEventListener("pointerdown", off);
+  }, [layersOpen, phoneD]);
   // development only: a past storm (radar3d.ts) in place of the live scan, with that scan's own flat radar under it:
   // ?r3dsrc=demo a summer thunderstorm, ?r3dsrc=snow a winter snowstorm
   const [r3dDemo] = useState<string | null>(() => {
@@ -1824,7 +1832,6 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);
   // the phone layout's Layers sheet (components/d/DLayers.tsx) and the sheet's slot for the time bar (components/d/slot.ts)
-  const [layersOpen, setLayersOpen] = useState(false);
   const closeLayers = useCallback(() => setLayersOpen(false), []);
   const sheetSlot = useSheetSlot();
   // the zoom buttons zoom about the middle of the open map, not the middle of the screen under the top widget
@@ -1871,24 +1878,29 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         <button aria-pressed={tilted} aria-label={tilted ? "Return to top-down view" : "Tilt to 3D view"} data-tip={tilted ? "Top-down" : "3D view"} onClick={() => setTilted((v) => !v)}>
           <Glyph name="cube" size={19} />
         </button>
-        <button aria-pressed={swellOn} aria-label={swellOn ? "Hide the swell" : "Show the swell (GFS-Wave chart, crests, buoys, wind ribbon)"} data-tip="Swell" onClick={toggleSwell}>
-          <Glyph name="swell" size={19} />
-        </button>
-        <button aria-pressed={radarOn} aria-label={radarOn ? "Hide weather radar" : "Show weather radar (NOAA MRMS, every 2 minutes)"} data-tip="Radar" onClick={toggleRadar}>
-          <Glyph name="radar" size={19} />
-        </button>
-        <button aria-pressed={windOn} aria-label={windOn ? "Hide the wind" : "Show the wind (NOAA HRRR and GFS, 10 m)"} data-tip="Wind" onClick={() => setWindOn((v) => !v)}>
-          <Glyph name="wind" size={19} />
-        </button>
-        <button aria-pressed={tempOn} aria-label={tempOn ? "Hide the temperature" : "Show the temperature (NOAA HRRR and GFS, 2 m)"} data-tip="Temp" onClick={() => setTempOn((v) => !v)}>
-          <Glyph name="temp" size={19} />
-        </button>
-        <button aria-pressed={snowOn} aria-label={snowOn ? "Hide the snow forecast" : "Show snow forecast (NOAA NBM on the mountains)"} data-tip="Snow" onClick={toggleSnow}>
-          <Glyph name="snow" size={19} />
-        </button>
-        <button aria-pressed={bathy} aria-label={bathy ? "Hide ocean depth" : "Show ocean depth (NOAA bathymetry, contours in metres)"} data-tip="Depth" onClick={toggleBathy}>
-          <Glyph name="depth" size={19} />
-        </button>
+        {(() => {
+          // the map layers in one labelled list (Reed 2026-11-27: eleven unlabelled icons were too much to read); any can be on together
+          const rows: { on: boolean; glyph: Parameters<typeof Glyph>[0]["name"]; name: string; note: string; toggle: () => void }[] = [
+            { on: swellOn, glyph: "swell", name: "Swell", note: "Wave height and direction", toggle: toggleSwell },
+            { on: windOn, glyph: "wind", name: "Wind", note: "NOAA HRRR and GFS", toggle: () => setWindOn((v) => !v) },
+            { on: radarOn, glyph: "radar", name: "Radar", note: "Rain and snow, every 2 min", toggle: toggleRadar },
+            { on: tempOn, glyph: "temp", name: "Temperature", note: "Air at 2 m", toggle: () => setTempOn((v) => !v) },
+            { on: snowOn, glyph: "snow", name: "Snow", note: "New snow on the mountains", toggle: toggleSnow },
+            { on: bathy, glyph: "depth", name: "Ocean depth", note: "Seafloor contours", toggle: toggleBathy },
+          ];
+          const count = rows.filter((r) => r.on).length;
+          return <>
+            <button aria-expanded={layersOpen} aria-haspopup="dialog" aria-label={`Map layers (${count} on)`} data-tip={layersOpen ? undefined : "Layers"} data-open={layersOpen ? "" : undefined} onClick={() => setLayersOpen((o) => !o)}>
+              <Glyph name="layers" size={19} />{count > 0 && <span className="nesurf-rail-count" aria-hidden="true">{count}</span>}
+            </button>
+            {layersOpen && <div className="nesurf-layers-pop nesurf-glass" role="dialog" aria-label="Map layers" onKeyDown={(e) => { if (e.key === "Escape") setLayersOpen(false); }}>
+              <p className="nesurf-layers-head">Map layers</p>
+              {rows.map((r) => <button key={r.name} type="button" role="switch" aria-checked={r.on} className="nesurf-layers-row" onClick={r.toggle}>
+                <Glyph name={r.glyph} size={18} /><span><b>{r.name}</b><small>{r.note}</small></span><i aria-hidden="true" />
+              </button>)}
+            </div>}
+          </>;
+        })()}
         <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} data-tip={animationPaused ? "Play" : "Pause"} onClick={() => setAnimationPaused((p) => !p)}>
           {animationPaused
             ? <Glyph name="play" size={19} />

@@ -265,3 +265,23 @@
 .nesurf-map-failed-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:420px;padding:18px 20px;border-radius:18px;color:#d6e8f1;
   font:500 14px/1.45 'Barlow',system-ui,sans-serif}
 .nesurf-map-failed-card b{font-size:16px;font-weight:800;color:#f2f7fa}
+
+/* Layers (Reed 2026-11-27): the six map layers in one labelled list beside the rail, instead of six bare icons */
+.nesurf-rail button[data-open]{background:rgba(145,237,255,.12);color:#b5f3ff}
+.nesurf-rail-count{position:absolute;top:3px;right:2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;box-sizing:border-box;
+  font:700 9px/14px 'Barlow',system-ui,sans-serif;text-align:center;color:#05202a;background:#91edff}
+.nesurf-layers-pop{position:absolute;right:calc(100% + 10px);top:0;width:236px;padding:8px;border-radius:16px;display:flex;flex-direction:column;gap:2px;z-index:7;
+  box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.nesurf-layers-head{margin:2px 6px 6px;font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8fa5b2}
+.nesurf-rail .nesurf-layers-row{grid-row:auto;width:100%;height:auto;min-height:44px;margin:0;padding:6px 8px;justify-content:flex-start;gap:10px;text-align:left;
+  border-radius:10px;background:transparent;color:#cfe0ea}
+.nesurf-rail .nesurf-layers-row span{flex:1;min-width:0;display:flex;flex-direction:column}
+.nesurf-rail .nesurf-layers-row b{font:600 14px 'Barlow',system-ui,sans-serif;color:#e8eef2}
+.nesurf-rail .nesurf-layers-row small{font:500 11px 'Barlow',system-ui,sans-serif;color:#8fa5b2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the switch */
+.nesurf-layers-row i{flex:none;position:relative;width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.16);transition:background 150ms ease}
+.nesurf-layers-row i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#cfe0ea;transition:transform 150ms ease}
+.nesurf-layers-row[aria-checked=true]{color:#91edff}
+.nesurf-layers-row[aria-checked=true] i{background:#91edff}
+.nesurf-layers-row[aria-checked=true] i::after{transform:translateX(12px);background:#05202a}
+.nesurf-rail .nesurf-layers-row:hover{background:rgba(255,255,255,.06)}
