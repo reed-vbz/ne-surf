@@ -343,9 +343,12 @@ class BundleTest(unittest.TestCase):
                 "import json, resource, sys\n"
                 "import numpy as np\n"
                 "from nesurf.snow.bundle import open_bundle, STEP_REQUIRED\n"
+                # Linux: the resident size now. ru_maxrss there starts at the parent's peak (the high-water mark survives
+                # fork and exec), so under a full pytest run it reported the test runner's 1.6 GB, not this process.
                 "def rss():\n"
-                "    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
-                "    return r if sys.platform == 'darwin' else r * 1024\n"
+                "    if sys.platform != 'darwin':\n"
+                "        return int(open('/proc/self/statm').read().split()[1]) * resource.getpagesize()\n"
+                "    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
                 "base = rss()\n"
                 f"b = open_bundle({str(root)!r})\n"
                 "opened = rss()\n"
