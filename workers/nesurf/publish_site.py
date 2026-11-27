@@ -38,7 +38,7 @@ VERCEL = {
     "headers": [
         # any page may read the data (the app is on another address); 30 s unless a later rule says the name never changes
         {"source": "/(.*)", "headers": [{"key": "Access-Control-Allow-Origin", "value": "*"}, {"key": "Cache-Control", "value": SHORT}]},
-        {"source": "/runs/:run/(ww3|wavefield|swell-chart|wide-wavefield)/(.*)", "headers": [{"key": "Cache-Control", "value": LONG}]},
+        {"source": "/runs/:run/(ww3|wavefield|swell-chart|wide-wavefield|nearshore)/(.*)", "headers": [{"key": "Cache-Control", "value": LONG}]},
         {"source": "/tiles/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=86400"}]},
         {"source": "/(.*)/(index|manifest)\\.json", "headers": [{"key": "Cache-Control", "value": SHORT}]},
     ],
