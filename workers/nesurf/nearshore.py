@@ -31,6 +31,7 @@ import json
 import logging
 import math
 import sys
+import time
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
@@ -264,7 +265,23 @@ def cmd_build(a) -> int:
         if only and s["id"] not in only:
             continue
         t0 = datetime.now()
-        rec = build_spot(s, source=a.bathy)
+        rec = None
+        if a.bathy == "crm":
+            # NOAA's server sheds load with 503s partway through a 29-spot build: retry this spot, never restart the build
+            for wait in (0, 20, 60, 180):
+                time.sleep(wait)
+                try:
+                    rec = build_spot(s, source="crm")
+                    break
+                except OSError as e:
+                    log.warning("%s: CRM failed (%s); retrying", s["id"], str(e).splitlines()[0][:120])
+            if rec is None:
+                if not a.allow_local:
+                    raise OSError(f"{s['id']}: NOAA CRM unreachable after retries")
+                log.warning("::warning::%s: NOAA CRM unreachable after retries; this spot uses the repo's local grids", s["id"])
+                rec = build_spot(s, source="local")
+        else:
+            rec = build_spot(s, source=a.bathy)
         doc["spots"][s["id"]] = rec
         log.info("%-28s target %.1f m  box %s  %4.0fs  K² 8-16 s: %s", s["id"], rec["target"]["depth_m"], rec["bathy"]["source"],
                  (datetime.now() - t0).total_seconds(),
@@ -351,6 +368,7 @@ def main(argv=None) -> int:
     b = sub.add_parser("build")
     b.add_argument("--only", default="")
     b.add_argument("--bathy", choices=["auto", "crm", "local"], default="auto")
+    b.add_argument("--allow-local", action="store_true", help="with --bathy crm: a spot CRM never answers for uses the local grids")
     sub.add_parser("run")
     a = ap.parse_args(argv)
     return cmd_build(a) if a.cmd == "build" else cmd_run(a)

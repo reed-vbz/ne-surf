@@ -31,10 +31,8 @@ jobs:
       - name: build ray tables from NOAA CRM 3-arcsec
         run: |
           cd workers
-          .venv/bin/python -m nesurf.nearshore build --bathy crm || {
-            echo "::warning::NOAA CRM unreachable from Actions; building from the repo's local grids instead"
-            .venv/bin/python -m nesurf.nearshore build --bathy local
-          }
+          # per-spot retries; a spot NOAA never answers for falls back to the local grids (named in the table and a warning)
+          .venv/bin/python -m nesurf.nearshore build --bathy crm --allow-local
       - name: check against sheltered buoys
         run: |
           cd workers && .venv/bin/python -m nesurf.verify_nearshore --days "${{ inputs.days || '20' }}" > ../verify.log
