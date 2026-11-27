@@ -11,7 +11,8 @@ Bounding box: **40.0°N–45.0°N, 72.5°W–66.0°W**.
 ne-surf/
 ├── README.md · LICENSE (MIT)
 ├── ops/                           # ingest.sh + launchd plist for a local 4×/day schedule
-├── .github/workflows/ingest.yml   # cron: run the Python workers 4×/day, commit the JSON cache
+├── .github/workflows/ingest.yml   # forecast-refresh: one forecast run per 6-hourly NOAA cycle → forecast-data branch
+├── .github/workflows/scoreboard.yml # on demand: score past GFS-Wave cycles against NDBC buoys
 │
 ├── app/                           # Next.js 16 App Router (client-rendered map page)
 │   ├── layout.tsx
@@ -70,11 +71,24 @@ and the workers run free on GitHub Actions.
 ## How it is hosted
 
 - **Site**: Vercel, auto-deploys from `main` (Next.js static build; every route is prerendered).
-- **Data**: GitHub Actions cron (`.github/workflows/ingest.yml`, 4×/day after each GFS-Wave cycle) runs the workers and
-  force-pushes `public/cache` to the orphan **`data`** branch as a single commit, so `main` never grows.
-  The site reads the cache from `raw.githubusercontent.com/reed-vbz/ne-surf/data/public/cache` via
-  `NEXT_PUBLIC_CACHE_BASE` (see `.env.example`). Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
-- `public/cache/` is git-ignored on `main` for that reason.
+- **Data**: the `forecast-refresh` workflow (`.github/workflows/ingest.yml`) builds one forecast run on a GitHub runner:
+  waves, wind, ECMWF, buoys and tides. It also builds the weather frames, the NBM snow forecast and the resort snow
+  reports. Each is best-effort: a failure keeps that layer's previous files. `workers/nesurf/publish_site.py` lays the
+  run out as plain files on top of what the **`forecast-data`** branch already serves and keeps the newest two runs.
+  The workflow force-pushes the result as that branch's single commit, so `main` never grows. No server, bucket or keys are needed.
+- **Schedule**: eight cron slots a day (`40 5,11,17,23` and `10 2,8,14,20` UTC), spread across each 6-hourly NOAA cycle's
+  arrival window because GitHub starts scheduled jobs late. A slot that finds the newest cycle already published does
+  nothing. GitHub runs scheduled workflows only from the default branch; run it by hand with `workflow_dispatch`.
+- **Serving the data**: Vercel deploys every branch, and the `vercel.json` on `forecast-data` says plain files, no build,
+  CORS `*`. The app reads the branch's stable address through `NEXT_PUBLIC_CACHE_BASE`
+  (`https://ne-surf-git-forecast-data-vbz-s-projects.vercel.app`, see `.env.example`), set in the Vercel project
+  environment and read at build time. Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
+- **Not on this path**: radar updates every two minutes, which GitHub's schedule cannot keep up with. It needs the
+  always-on data host in [`deploy/README.md`](deploy/README.md); without it the app shows radar as paused. If that host's
+  bucket secrets are set in the repository, `forecast-refresh` also adds each run to the bucket. They are optional.
+- **Scoreboard**: `scoreboard.yml` (manual, `days` input, default 30) scores past GFS-Wave cycles against the NDBC buoys
+  with `workers/nesurf/verify.py` and uploads `scoreboard.json` and `scoreboard.md` as a workflow artifact.
+- `public/cache/` is git-ignored on `main`.
 
 ## Run it
 
