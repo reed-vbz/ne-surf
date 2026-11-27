@@ -31,6 +31,10 @@ latitudes/longitudes arrays from eccodes, keeps the points inside the bbox (+ a 
 and resamples by nearest neighbour onto a regular ~0.03 deg lat/lon grid over the bbox.
 Sanity checks on a live file (2026-09-21 12z f01): gridType=lambert, 10u -6.9..7.3 m/s,
 10v -13.6..3.6 m/s, gust 0.6..16.1 m/s, Boston (42.36, -71.06) has a cell 0.3 km away.
+The 10 m u/v are relative to that Lambert grid (uvRelativeToGrid=1, LoV 262.5, Latin 38.5, checked 2026-09-29): grid
+north is ~15.6-19.6 deg east of true north across our box, so they are rotated to east/north before anything uses them.
+Unrotated, directions read ~17 deg counter-clockwise (2026-09-29 12z f00-02 vs 21 NDBC wind obs: mean error -13.8 deg,
++3.1 deg after rotation; vs the GFS wind in GFS-Wave over the box: -18 deg median).
 
 Output (public/cache/hrrr/):
   index.json          run metadata, grid vectors, field catalogue, list of steps
@@ -83,6 +87,7 @@ FIELD_META = {
     "gust": {"units": "m/s", "long_name": "Surface wind gust"},
 }
 
+WIND_COMPONENTS = "earth-relative"   # index.json marker: u10/v10 rotated from HRRR's Lambert grid to east/north
 LONG_CYCLES = (0, 6, 12, 18)     # run to f48; all other hourly cycles stop at f18
 SHORT_MAX_HOUR = 18
 LONG_MAX_HOUR = 48
@@ -230,12 +235,17 @@ def _decode_one_points(ec, gid, bbox: BBox, pad: float) -> dict[str, Any]:
             & (lons >= bbox.west - pad) & (lons <= bbox.east + pad))
     vd = str(ec.codes_get(gid, "validityDate"))          # YYYYMMDD
     vt = int(ec.codes_get(gid, "validityTime"))           # HHMM
+    grid_type = ec.codes_get(gid, "gridType")
     return {
         "shortName": ec.codes_get(gid, "shortName"),
         "typeOfLevel": ec.codes_get(gid, "typeOfLevel"),
         "level": int(ec.codes_get(gid, "level")),
         "units": ec.codes_get(gid, "units"),
-        "gridType": ec.codes_get(gid, "gridType"),
+        "gridType": grid_type,
+        # vector components on a projected grid may be grid-relative; messages_to_fields rotates them to east/north
+        "uv_relative_to_grid": bool(ec.codes_get(gid, "uvRelativeToGrid")),
+        "lambert": tuple(float(ec.codes_get(gid, k)) for k in ("LoVInDegrees", "Latin1InDegrees", "Latin2InDegrees"))
+                   if grid_type == "lambert" else None,
         "valid_time": f"{vd[:4]}-{vd[4:6]}-{vd[6:8]}T{vt // 100:02d}:{vt % 100:02d}:00Z",
         "forecast_hour": int(ec.codes_get(gid, "forecastTime")),
         "lat": lats[keep],
@@ -304,8 +314,29 @@ class Resampler:
 
 # ---------------------------------------------------------------- assembly
 
+def lambert_cone(latin1: float, latin2: float) -> float:
+    """Cone constant n of a Lambert conformal projection (Snyder 1987, eq. 15-3; sin(latin) when tangent)."""
+    p1, p2 = np.radians(latin1), np.radians(latin2)
+    if abs(latin1 - latin2) < 1e-6:
+        return float(np.sin(p1))
+    return float(np.log(np.cos(p1) / np.cos(p2)) / np.log(np.tan(np.pi / 4 + p2 / 2) / np.tan(np.pi / 4 + p1 / 2)))
+
+
+def earth_relative(u: np.ndarray, v: np.ndarray, lon: np.ndarray, lambert: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Grid-relative Lambert u/v -> eastward/northward. Grid north leans east of true north by n * (lon - LoV) east of the
+    central meridian, so rotate by that angle (the NCEP/WRF uvmet convention): u_e = cos a u + sin a v, v_e = -sin a u + cos a v.
+    Speed is unchanged; only direction moves.
+    """
+    lov, latin1, latin2 = lambert
+    a = np.radians(lambert_cone(latin1, latin2) * ((lon - lov + 180.0) % 360.0 - 180.0))
+    c, s = np.cos(a), np.sin(a)
+    return c * u + s * v, -s * u + c * v
+
+
 def messages_to_fields(msgs: list[dict[str, Any]]) -> tuple[np.ndarray, np.ndarray, str, dict[str, np.ndarray]]:
     fields: dict[str, np.ndarray] = {}
+    source: dict[str, dict[str, Any]] = {}
     lat = lon = None
     valid = None
     for m in msgs:
@@ -317,10 +348,17 @@ def messages_to_fields(msgs: list[dict[str, Any]]) -> tuple[np.ndarray, np.ndarr
             lat, lon, valid = m["lat"], m["lon"], m["valid_time"]
         elif len(m["lat"]) != len(lat):
             raise RuntimeError(f"message {name} is on a different grid ({len(m['lat'])} vs {len(lat)} cells)")
-        fields[name] = m["values"]
+        fields[name] = m["values"]; source[name] = m
     missing = set(FIELD_META) - set(fields)
     if lat is None or missing:
         raise RuntimeError(f"fields not decoded: {sorted(missing) or 'all'}")
+    u, v = source["u10"], source["v10"]
+    if u.get("uv_relative_to_grid") != v.get("uv_relative_to_grid") or u.get("lambert") != v.get("lambert"):
+        raise RuntimeError("u10 and v10 disagree on their component frame")
+    if u.get("uv_relative_to_grid"):
+        if not u.get("lambert"):
+            raise RuntimeError(f"grid-relative winds on a {u.get('gridType')} grid: no rotation defined, refusing to publish")
+        fields["u10"], fields["v10"] = earth_relative(fields["u10"], fields["v10"], lon, u["lambert"])
     return lat, lon, valid, fields
 
 
@@ -426,6 +464,8 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
         "paint_mask": paint_mask(resampler.lat, resampler.lon), "paint_mask_note": "1 = water or within ~6 km of water (from GLOBE 1 km land mask); the UI hides the wind raster elsewhere",
         "order": "row-major [lat][lon]",
         "direction_convention": "degrees true, direction wind comes FROM (spots.json); u/v are eastward/northward components",
+        # refresh_forecast re-fetches a cached run without this marker: those u/v were published unrotated (grid-relative)
+        "wind_components": WIND_COMPONENTS,
         "fields": FIELD_META, "steps": index_steps,
     }, ndigits=4)
 

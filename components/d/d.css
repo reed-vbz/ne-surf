@@ -1,0 +1,208 @@
+/* The phone layout (components/d/DPhone.tsx, D · "A + C", Reed 2026-10-18), on the canvas's kit: 8 text sizes (56/44/28/22/17/
+   15/13/11), text #f2f7fa / #b9c9d3 / #8a9aa5, cyan #91edff, corners 14/20/26/round, a 16 px gutter, 44 px targets, motion
+   420 / 240 / 160 ms. Ratings keep the app's own colours (lib/colors.ts TIER), always beside their word. */
+:root{--d-top:calc(max(env(safe-area-inset-top),10px) + 8px);--d-tabs-h:calc(54px + max(calc(env(safe-area-inset-bottom) - 6px),6px))}
+
+/* the time chip: the forecast data details (page.tsx), as the one pill at the top left */
+.d-top{position:absolute;left:calc(16px + env(safe-area-inset-left));top:var(--d-top);z-index:9;max-width:calc(100% - 92px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+.d-top .nesurf-status>summary{height:32px;padding:0 12px 0 10px;gap:7px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(11,15,19,.86);
+  font:700 13px 'Barlow',system-ui,sans-serif;letter-spacing:0;color:#f2f7fa;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.d-top .nesurf-status>summary::after{display:none}
+.d-top .nesurf-status-pop{left:0;transform:none;width:min(380px,calc(100vw - 32px))}
+
+/* the sheet: as tall as its answer, above the tab bar; folds to its first line */
+.d-sheet{position:absolute;left:0;right:0;bottom:var(--d-tabs-h);z-index:6;display:flex;flex-direction:column;box-sizing:border-box;
+  max-height:calc(100% - var(--d-top) - 48px - var(--d-tabs-h));padding:0 calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left));
+  border-radius:26px 26px 0 0;background:linear-gradient(180deg,#161c22 0,#0d1216 70px);border-top:1px solid rgba(255,255,255,.1);box-shadow:0 -14px 40px rgba(0,0,0,.45);
+  color:#f2f7fa;font-family:'Barlow',system-ui,sans-serif;transition:transform 420ms cubic-bezier(.2,.8,.2,1),translate 420ms cubic-bezier(.2,.8,.2,1)}
+.d-sheet[data-folded]{transform:translateY(calc(100% - 66px))}
+.d-sheet[data-away]{transform:translateY(calc(100% + var(--d-tabs-h) + 24px));visibility:hidden;transition:transform 420ms cubic-bezier(.2,.8,.2,1),visibility 0s linear 420ms}
+.d-grab{flex:none;align-self:center;width:72px;height:22px;margin:0;padding:0;border:0;background:none;cursor:grab;display:flex;align-items:center;justify-content:center;touch-action:none}
+.d-grab span{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.26)}
+.d-grab:focus-visible{outline:2px solid #91edff;outline-offset:-2px;border-radius:8px}
+.d-sheet-body{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;animation:d-in 240ms ease-out both}
+.d-sheet-body::-webkit-scrollbar{display:none}
+.d-sheet[data-folded] .d-sheet-body{overflow:hidden}
+@keyframes d-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.d-head{display:flex;align-items:flex-start;gap:10px;touch-action:pan-x}
+.d-head-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.d-head-text span{font-weight:500;font-size:13px;color:#b9c9d3}
+.d-title{flex:1;min-width:0;margin:0;padding-top:8px;font-weight:800;font-size:22px;line-height:1.2;color:#f2f7fa;text-wrap:balance}
+.d-head-text .d-title{padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-icon{flex:none;width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.07);color:#eef5f9;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background 160ms ease,color 160ms ease}
+.d-icon:active{background:rgba(255,255,255,.14)}
+.d-icon[aria-pressed=true]{color:#ffc440}
+.d-k{font-weight:800;font-size:11px;letter-spacing:.12em;color:#8a9aa5}
+
+/* the answer: one card, the window's time, its rating in words and colour, the breaks and the wind, the height */
+.d-answer{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;text-align:left;color:inherit;font:inherit;cursor:pointer;
+  background:color-mix(in srgb,var(--tier) 8%,transparent);border:1px solid color-mix(in srgb,var(--tier) 30%,transparent);transition:transform 160ms ease,background 160ms ease}
+.d-answer:active{transform:scale(.985)}
+.d-answer-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.d-answer-when{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.d-answer-when b{font-weight:800;font-size:22px}
+.d-answer-line{font-weight:500;font-size:13px;color:#b9c9d3}
+.d-pill{height:24px;padding:0 10px;border-radius:999px;display:inline-flex;align-items:center;font-weight:800;font-size:13px;letter-spacing:.02em;
+  color:var(--tier);background:color-mix(in srgb,var(--tier) 18%,transparent)}
+.d-big{flex:none;font-weight:800;font-size:44px;line-height:.95;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.d-big small{margin-left:2px;font-size:15px;font-weight:700;color:#b9c9d3;letter-spacing:0}
+.d-also{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.045);color:inherit;font:inherit;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;text-align:left;cursor:pointer}
+.d-also>span:last-child{flex:1;min-width:0;font-weight:600;font-size:15px}
+.d-also:active{background:rgba(255,255,255,.09)}
+.d-row{padding-top:8px;padding-bottom:8px}
+.d-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.d-row-text>span:last-child{font-weight:600;font-size:15px;color:#f2f7fa}
+
+/* a strip: seven days, the bar's height is the size, the selected day in cyan */
+.d-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.d-strip button{height:84px;box-sizing:border-box;border:1.5px solid transparent;border-radius:14px;background:transparent;color:inherit;font:inherit;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:0 0 7px;transition:border-color 160ms ease,background 160ms ease}
+.d-strip button[aria-pressed=true]{border-color:#91edff;background:rgba(145,237,255,.1)}
+.d-strip button:disabled{cursor:default;opacity:.5}
+.d-strip .d-bar{width:10px;border-radius:5px;transition:height 240ms ease}
+.d-strip b{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
+.d-day{font-weight:700;font-size:11px;letter-spacing:.08em;color:#8a9aa5}
+.d-strip button[aria-pressed=true] .d-day{color:#91edff}
+
+/* a break */
+.d-best{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-radius:20px;background:color-mix(in srgb,var(--tier) 8%,transparent);border:1px solid color-mix(in srgb,var(--tier) 28%,transparent)}
+.d-best-row{display:flex;align-items:center;gap:14px}
+.d-best-text{min-width:0;display:flex;flex-direction:column;gap:4px}
+.d-best-text b{font-weight:800;font-size:17px}
+.d-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.d-tile{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);display:flex;flex-direction:column;gap:2px;min-width:0}
+.d-tile b{font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-tile>span:last-child:not(.d-k){font-weight:500;font-size:13px;color:#b9c9d3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-note{margin:0;font-weight:500;font-size:13px;color:#b9c9d3}
+.d-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.d-actions button{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.06);color:#eef5f9;font:600 13px 'Barlow',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0 4px}
+.d-actions button:active{background:rgba(255,255,255,.12)}
+
+/* snow */
+.d-card{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:rgba(145,237,255,.06);border:1px solid rgba(145,237,255,.2)}
+.d-card-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.d-card-text b{font-weight:800;font-size:17px}
+.d-card-text>span:last-child{font-weight:500;font-size:13px;color:#b9c9d3}
+.d-wide{min-height:48px;border:0;border-radius:14px;background:#f2f7fa;color:#06202b;font:700 15px 'Barlow',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.d-wide:active{filter:brightness(.92)}
+
+/* weather */
+.d-wind{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);color:#91edff}
+.d-wind .d-row-text>span:last-child{color:#f2f7fa}
+
+/* Install / Sign up, when the browser offers them: one quiet row at the foot of the Surf sheet */
+.d-install{display:flex;gap:8px}
+.d-install:empty{display:none}
+.d-install .nesurf-dock-toggle{flex:1;justify-content:center;min-height:44px;border-radius:14px;font-size:13px}
+
+/* the map's own pieces in the sheet (MarineMap portals them into .d-slot): the radar switch and the time bar, flat in the sheet */
+.d-slot{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.d-slot:empty{display:none}
+.d-slot .nesurf-radar{position:static;left:auto;right:auto;bottom:auto;transform:none;width:auto;padding:0;border-radius:0;background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.d-slot .nesurf-radar-play{width:44px;height:44px;background:#f2f7fa;color:#06202b}
+.d-radar-btn{min-height:44px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.05);color:#f2f7fa;font:700 15px 'Barlow',system-ui,sans-serif;
+  display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition:background 160ms ease,border-color 160ms ease,color 160ms ease}
+.d-radar-btn[aria-pressed=true]{border-color:rgba(145,237,255,.5);color:#91edff;background:rgba(145,237,255,.08)}
+
+/* the tab bar */
+.d-tabs{position:absolute;left:0;right:0;bottom:0;z-index:7;height:var(--d-tabs-h);box-sizing:border-box;padding:6px calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left));
+  display:flex;justify-content:space-around;align-items:flex-start;background:#0d1216;border-top:1px solid rgba(255,255,255,.08)}
+.d-tabs button{width:96px;height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:14px;background:none;color:#8a9aa5;
+  font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.04em;cursor:pointer;transition:color 160ms ease}
+.d-tabs button[aria-pressed=true]{color:#91edff}
+.d-tabs button:focus-visible,.d-sheet button:focus-visible,.d-mapbtns button:focus-visible,.d-layers button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+
+/* the map's two buttons, top right (MarineMap): Layers and Locate */
+.d-mapbtns{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(var(--d-top) + 2px);z-index:6;display:flex;flex-direction:column;gap:8px}
+.d-mapbtns button{width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,.14);background:#0f1419;color:#eef5f9;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 18px rgba(0,0,0,.42);padding:0;cursor:pointer;transition:color 160ms ease,border-color 160ms ease}
+.d-mapbtns button[aria-expanded=true]{color:#91edff;border-color:rgba(145,237,255,.5)}
+
+/* the Layers sheet (DLayers.tsx): every layer named, over a dimmed map */
+.d-scrim{position:fixed;inset:0;z-index:31;background:rgba(0,0,0,.34);animation:d-fade 240ms ease both}
+.d-layers{position:fixed;left:0;right:0;bottom:0;z-index:32;max-height:calc(100dvh - var(--d-top) - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;
+  padding:0 calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));border-radius:26px 26px 0 0;
+  background:linear-gradient(180deg,#161c22 0,#0d1216 70px);border-top:1px solid rgba(255,255,255,.1);box-shadow:0 -14px 40px rgba(0,0,0,.5);color:#f2f7fa;font-family:'Barlow',system-ui,sans-serif;
+  display:flex;flex-direction:column;gap:12px;animation:d-up 420ms cubic-bezier(.2,.8,.2,1) both}
+.d-layers h2{margin:0;font-weight:800;font-size:22px}
+.d-layers-head{display:flex;align-items:center;gap:10px}
+.d-layers-head h2{flex:1}
+.d-layer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.d-layer{min-height:64px;box-sizing:border-box;padding:10px 12px;border-radius:14px;border:1.5px solid transparent;background:rgba(255,255,255,.05);color:#f2f7fa;font:inherit;text-align:left;cursor:pointer;
+  display:flex;align-items:flex-start;gap:10px;transition:border-color 160ms ease,background 160ms ease}
+.d-layer>svg{flex:none;margin-top:1px;color:#b9c9d3}
+.d-layer span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.d-layer b{font-weight:700;font-size:15px}
+.d-layer small{font-weight:500;font-size:11px;line-height:1.3;color:#8a9aa5}
+.d-layer[aria-pressed=true]{border-color:#91edff;background:rgba(145,237,255,.08)}
+.d-layer[aria-pressed=true]>svg{color:#91edff}
+.d-opts{display:flex;flex-direction:column;gap:8px}
+.d-opt{display:flex;align-items:center;gap:10px;min-height:44px}
+.d-opt>span{flex:1;min-width:0;font-weight:600;font-size:15px}
+.d-opt>span small{display:block;font-weight:500;font-size:11px;color:#8a9aa5}
+.d-seg{display:flex;gap:4px;padding:3px;border-radius:999px;background:rgba(255,255,255,.06)}
+.d-seg button{min-height:38px;padding:0 12px;border:0;border-radius:999px;background:none;color:#b9c9d3;font:700 13px 'Barlow',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.d-seg button[aria-pressed=true]{background:#f2f7fa;color:#06202b}
+.d-seg button:disabled{opacity:.4;cursor:default}
+@keyframes d-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes d-fade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.d-sheet,.d-sheet[data-away]{transition:none}.d-sheet-body,.d-layers,.d-scrim{animation:none}.d-strip .d-bar{transition:none}}
+
+/* the panels outside this tree stand above the tab bar, and the sheet steps aside for them */
+html[data-d] .nesurf-mpeek[data-sheet]{bottom:calc(var(--d-tabs-h) + 8px)!important;max-height:calc(100dvh - var(--d-top) - var(--d-tabs-h) - 56px)!important}
+html[data-d] .nesurf-week{bottom:calc(var(--d-tabs-h) + 6px)}
+html[data-d] .nesurf-toast{bottom:calc(var(--d-foot,90px) + 10px)}
+html[data-d] .nesurf-mtns{top:calc(var(--d-top) + 48px);height:calc(100dvh - var(--d-top) - 48px - var(--d-tabs-h) - 12px)}
+html[data-d] .nesurf-map .maplibregl-ctrl-bottom-right{bottom:calc(var(--d-foot,90px) + 8px);transition:bottom 420ms cubic-bezier(.2,.8,.2,1)}
+html[data-d] .nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show){left:calc(8px + env(safe-area-inset-left));bottom:calc(var(--d-foot,90px) + 8px)}
+
+/* the map's marks on a phone: the answer's breaks lit (a halo, a dot, the name), the rest a quiet dot, the open break a pin
+   with its height; a group is a word ("4 breaks"), never a bare number */
+.nesurf-map[data-d] .nesurf-spot-btn{background:transparent;box-shadow:none;color:#f2f7fa;isolation:isolate}
+.nesurf-map[data-d] .nesurf-spot-btn:hover{transform:none}
+.nesurf-map[data-d] .nesurf-spot-btn::before{content:"";position:absolute;left:50%;top:50%;z-index:1;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tier);
+  box-shadow:0 0 0 2px rgba(255,255,255,.85),0 2px 6px rgba(0,0,0,.45);transition:transform 160ms ease}
+.nesurf-map[data-d] .nesurf-spot-num,.nesurf-map[data-d] .nesurf-spot-count,.nesurf-map[data-d] .nesurf-pin-cam,.nesurf-map[data-d] .nesurf-spot-callout{display:none!important}
+.nesurf-map[data-d] .nesurf-spot-row[data-lit] .nesurf-spot-btn::before{width:12px;height:12px;margin:-6px 0 0 -6px;box-shadow:0 0 0 2px rgba(255,255,255,.92),0 2px 6px rgba(0,0,0,.4)}
+.nesurf-map[data-d] .nesurf-spot-row[data-lit] .nesurf-spot-btn::after{content:"";position:absolute;left:50%;top:50%;z-index:0;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;
+  background:color-mix(in srgb,var(--tier) 30%,transparent);animation:d-lit 600ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes d-lit{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.nesurf-map[data-d] .nesurf-spot-row[data-cluster] .nesurf-spot-btn{left:-22px;top:-22px;width:44px;height:44px;box-shadow:none}
+.nesurf-map[data-d] .nesurf-spot-row[data-cluster] .nesurf-spot-btn::before{width:14px;height:14px;margin:-7px 0 0 -7px;box-shadow:0 0 0 2px rgba(255,255,255,.92),0 0 0 6px color-mix(in srgb,var(--tier) 30%,transparent),0 2px 6px rgba(0,0,0,.45)}
+.nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-btn{left:-23px;top:-23px;width:46px;height:46px;border-radius:50%;background:#0b0f13;box-shadow:0 0 0 3px var(--tier),0 6px 16px rgba(0,0,0,.5)}
+.nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-btn::before,.nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-btn::after{display:none}
+.nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-num{display:block!important;font-size:17px;color:#f2f7fa}
+.nesurf-map[data-d] .nesurf-spot-tags{left:20px}
+.nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-tags{left:30px}
+.nesurf-map[data-d] .nesurf-spot-label{height:24px;padding:0 9px;border-radius:999px;background:rgba(11,15,19,.86);border:1px solid rgba(255,255,255,.18);color:#f2f7fa;
+  font:700 13px 'Barlow',sans-serif;letter-spacing:0;text-transform:none;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-label{background:#f2f7fa;color:#06202b;border-color:#f2f7fa}
+.nesurf-map[data-d] .nesurf-spot-row[data-cams] .nesurf-spot-label{border-radius:999px}
+.nesurf-map[data-d] .nesurf-spot-cam{height:24px;margin-left:4px;padding:0 8px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(11,15,19,.86)}
+.d-select{min-height:44px;max-width:54%;padding:0 12px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f2f7fa;font:600 15px 'Barlow',system-ui,sans-serif}
+/* a mountain's card (MountainPanel.tsx) or the Mountains list holds the screen: the sheet steps aside until it closes (both live
+   inside the map, which stacks under the page's chrome) */
+.nesurf-overview:has(.nesurf-map[data-mtn], .nesurf-mtns) .d-sheet,html:has(.d-layers) .d-sheet{transform:translateY(calc(100% + var(--d-tabs-h) + 24px));visibility:hidden;transition:transform 420ms cubic-bezier(.2,.8,.2,1),visibility 0s linear 420ms}
+/* Install / Sign up in the phone layout are full-width rows: their words always show (the old bottom row hid them under 375 px) */
+.d-install :is(.nesurf-install-pill, .nesurf-account-pill){width:auto;padding:0 16px}
+.d-install :is(.nesurf-install-pill, .nesurf-account-pill)>span,.d-install :is(.nesurf-install-app, .nesurf-account-free){display:inline}
+.d-install-layers{display:none}
+/* a short phone (an SE, a 667 px iPhone): the sheet tightens so the map keeps a third of the screen or more; Install moves to the
+   Layers sheet, and the sheet never takes more than 64 % (what is left scrolls inside it) */
+.d-sheet{max-height:min(calc(100% - var(--d-top) - 48px - var(--d-tabs-h)),64%)}
+@media (max-height:760px){
+  .d-sheet-body{gap:8px}
+  .d-title{font-size:20px;padding-top:6px}
+  .d-answer,.d-card{padding:10px 14px;border-radius:20px}
+  .d-answer-when b{font-size:20px}
+  .d-big{font-size:36px}
+  .d-strip button{height:68px;padding-bottom:6px;gap:4px}
+  .d-best{padding:10px 14px;gap:4px}
+  .d-tile{padding:8px 10px}
+  .d-actions button,.d-also{min-height:42px}
+  .d-sheet .d-install{display:none}
+  .d-install-layers{display:flex}
+  .d-install-layers:empty{display:none}
+}
+html:has(.d-layers) .d-tabs{visibility:hidden}

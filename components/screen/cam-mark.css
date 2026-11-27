@@ -1,0 +1,10 @@
+/* The camera mark (CamMark.tsx): amber chip, 20 px tall, the count beside the glyph when there is more than one camera. */
+.nesurf-cammark{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px;border:0;border-radius:6px;flex-shrink:0;vertical-align:middle;box-sizing:border-box;
+  background:rgba(255,196,64,.16);color:#ffc440;font:800 10.5px/1 'Barlow',system-ui,sans-serif;letter-spacing:.02em;text-decoration:none;cursor:default}
+.nesurf-cammark b{font-weight:800}
+button.nesurf-cammark,a.nesurf-cammark{cursor:pointer;transition:background 150ms ease}
+button.nesurf-cammark:hover,a.nesurf-cammark:hover{background:rgba(255,196,64,.32)}
+.nesurf-cammark:focus-visible{outline:2px solid #91edff;outline-offset:2px}
+/* touch: a 44 px target around the small chip */
+@media(pointer:coarse){button.nesurf-cammark,a.nesurf-cammark{position:relative}
+  button.nesurf-cammark::after,a.nesurf-cammark::after{content:'';position:absolute;inset:-12px -8px}}

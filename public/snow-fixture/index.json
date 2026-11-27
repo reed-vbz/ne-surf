@@ -1,0 +1,122 @@
+{
+ "version": 1,
+ "run": "2026012412-6129fec0",
+ "origin": "2026-01-24T12:00:00Z",
+ "end": "2026-01-26T12:00:00Z",
+ "built_at": "2026-10-02T22:50:42Z",
+ "source": "NOAA NBM v4.3",
+ "inputs": {
+  "nbm": {
+   "version": "blendv4.3",
+   "cycle": "2026-01-24T12:00:00Z"
+  },
+  "gfs": {
+   "cycle": "2026-01-24T06:00:00Z",
+   "via": "s3"
+  },
+  "fill": {
+   "source": "ecmwf",
+   "cycle": "2026-01-24T00:00:00Z",
+   "tail_from": null
+  },
+  "ground": {
+   "snodas": "2026-01-24",
+   "caldas": null
+  }
+ },
+ "method": {
+  "id": "nbm_raw",
+  "config_sha256": "37bea8bd3b96ade10d51960f6adcc37ac80615bb85600c81d1614b681f067581",
+  "unscored": false
+ },
+ "grid": {
+  "west": -78.0,
+  "south": 35.0,
+  "east": -55.0,
+  "north": 50.0,
+  "nx": 1151,
+  "ny": 1001
+ },
+ "levels": {
+  "kind": "per-node",
+  "n": 9,
+  "geometry": "static/geometry-ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050.png",
+  "dem_hash": "ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050",
+  "zUnitM": 10
+ },
+ "code": {
+  "maxIn": 150,
+  "snowLevelStepM": 20,
+  "rateMaxMmH": 25
+ },
+ "lift": {
+  "grid": {
+   "west": -78.0,
+   "south": 35.0,
+   "east": -55.0,
+   "north": 50.0,
+   "nx": 1841,
+   "ny": 1876
+  },
+  "sMaxMmH": 20.0,
+  "shown": false
+ },
+ "steps": [
+  {
+   "h": 0,
+   "valid_time": "2026-01-24T12:00:00Z",
+   "file": "step_000.png",
+   "lift": "lift_000.png",
+   "max_in": 0.0
+  },
+  {
+   "h": 6,
+   "valid_time": "2026-01-24T18:00:00Z",
+   "file": "step_006.png",
+   "lift": "lift_006.png",
+   "max_in": 2.67
+  },
+  {
+   "h": 12,
+   "valid_time": "2026-01-25T00:00:00Z",
+   "file": "step_012.png",
+   "lift": "lift_012.png",
+   "max_in": 4.47
+  },
+  {
+   "h": 24,
+   "valid_time": "2026-01-25T12:00:00Z",
+   "file": "step_024.png",
+   "lift": "lift_024.png",
+   "max_in": 7.49
+  },
+  {
+   "h": 36,
+   "valid_time": "2026-01-26T00:00:00Z",
+   "file": "step_036.png",
+   "lift": "lift_036.png",
+   "max_in": 13.32
+  },
+  {
+   "h": 48,
+   "valid_time": "2026-01-26T12:00:00Z",
+   "file": "step_048.png",
+   "lift": "lift_048.png",
+   "max_in": 19.95
+  }
+ ],
+ "ground": {
+  "valid_time": "2026-01-24T06:00:00Z",
+  "file": "ground.png",
+  "sources": [
+   "SNODAS"
+  ]
+ },
+ "points": "points.json",
+ "credits": [
+  "NOAA NBM",
+  "NOAA GFS",
+  "ECMWF IFS open data (CC BY 4.0)",
+  "NOAA NOHRSC SNODAS"
+ ]
+}

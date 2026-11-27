@@ -25,6 +25,12 @@ def load_geometry():
     if not GEOM.exists():
         from .sdf import build; build()
     g = np.load(GEOM)
+    from .sdf import source_fingerprint
+    source_hash = source_fingerprint()
+    if "source_hash" not in g or str(g["source_hash"]) != source_hash or "geometry_hash" not in g or "geometry_version" not in g or int(g["geometry_version"]) != 2:
+        g.close()
+        from .sdf import build; build()
+        g = np.load(GEOM)
     return {k: (g[k].item() if g[k].ndim == 0 else g[k]) for k in g.files}
 
 
@@ -41,9 +47,11 @@ def boundary_from_ww3(step: dict, index: dict, geom: dict) -> tuple[float, float
             if None in (hs, tp, dp): hs, tp, dp = F["hs"][k], F["tp"][k], F["dp"][k]
             if None in (hs, tp, dp): continue
             rows.append((hs, tp, dp, F.get("wind_speed", [None] * (nlat * nlon))[k] or 0.0))
-    a = np.array(rows, dtype=float)
-    r = np.radians(a[:, 2]); dp = math.degrees(math.atan2(np.sin(r).mean(), np.cos(r).mean())) % 360
-    return float(a[:, 0].mean()), float(max(3.0, np.median(a[:, 1]))), float(dp), float(a[:, 3].mean())
+    from nesurf.wavefield import boundary_conditions
+    bc = boundary_conditions(step,index,geom['water'],geom['lat0'],geom['lon0'],geom['res_deg'],geom['depth'].shape)
+    if bc is None: raise ValueError("No valid WW3 boundary forcing")
+    winds=[r[3] for r in rows if math.isfinite(r[3])]
+    return *bc, float(np.mean(winds)) if winds else 0.
 
 
 def input_tensor(geom: dict, hs0: float, tp: float, dir_from_deg: float, wind_ms: float, wind_uv: tuple[np.ndarray, np.ndarray] | None = None) -> torch.Tensor:

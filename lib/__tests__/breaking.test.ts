@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakingHeightM, breakerType, iribarren, nearshore, shapeFactor } from "../quality/breaking";
+import { breakingHeightM, breakerType, faceCalibration, iribarren, nearshore, shapeFactor } from "../quality/breaking";
 
 describe("breaking", () => {
   it("Komar-Gaughan: 1.5 m @ 10 s breaks around 2.1 m", () => {
@@ -13,10 +13,28 @@ describe("breaking", () => {
     expect(breakerType(steep)).toBe("plunging");
     expect(shapeFactor(steep)).toBeGreaterThan(shapeFactor(flat));
   });
+  it("reported faces sit below Komar-Gaughan, most for wind sea (fit to Surfline + NWS surf zone, NH, 2026-10-11)", () => {
+    expect(faceCalibration(5)).toBeCloseTo(0.45, 5);
+    expect(faceCalibration(7)).toBeCloseTo(0.55, 5);
+    expect(faceCalibration(12)).toBe(0.8);
+    expect(faceCalibration(3)).toBeGreaterThanOrEqual(0.4);
+    // 1.5 m at 7 s E wind sea (Tue 2026-10-13 at The Wall): 6.1 ft before, Surfline 3-4 ft, NWS 3 ft
+    expect(nearshore(1.5, 7, { slope_tan: 0.012, quality: "ok" }).face_m * 3.281).toBeGreaterThan(3.0);
+    expect(nearshore(1.5, 7, { slope_tan: 0.012, quality: "ok" }).face_m * 3.281).toBeLessThan(4.0);
+    // 1.3 m at 5 s S wind sea (Fri 2026-10-16): Surfline 1-2 ft, NWS 2 ft
+    expect(nearshore(1.3, 5, { slope_tan: 0.012, quality: "ok" }).face_m * 3.281).toBeLessThan(2.5);
+    // a fitted bin with enough evidence replaces the seed for its period range only
+    const cal = { seed: { a: 0.2, b: 0.05, lo: 0.4, hi: 0.8 }, fitted: [{ tp_lo: 5.5, tp_hi: 7.5, k: 0.7, n: 12, days: 8 }, { tp_lo: 7.5, tp_hi: 9.5, k: 0.9, n: 3, days: 2 }], min_pairs: 10, min_days: 7 };
+    expect(faceCalibration(6, cal)).toBe(0.7);
+    expect(faceCalibration(8, cal)).toBeCloseTo(0.6, 5);
+    // the spilling floor no longer halves a CRM-flat beach
+    expect(shapeFactor(0.1)).toBeCloseTo(0.7, 5);
+    expect(shapeFactor(0.3)).toBeCloseTo(1, 5);
+  });
   it("falls back to shoaling_factor without bathymetry", () => {
     const n = nearshore(1.5, 10, null, 1.2);
     expect(n.method).toBe("shoaling_factor");
-    expect(n.face_m).toBeCloseTo(breakingHeightM(1.5, 10) * 1.2, 5);
+    expect(n.face_m).toBeCloseTo(breakingHeightM(1.5, 10) * faceCalibration(10) * 1.2, 5);
     expect(nearshore(1.5, 10, { slope_tan: 0.02, quality: "ok" }).method).toBe("komar-gaughan+crm");
   });
 });

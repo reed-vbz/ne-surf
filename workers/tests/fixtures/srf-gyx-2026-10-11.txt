@@ -1,0 +1,461 @@
+FZUS51 KGYX 120041
+SRFGYX
+
+Surf Zone Forecast for Maine
+National Weather Service Gray ME
+841 PM EDT Sun Oct 11 2026
+
+.For the ocean beaches of Maine and New Hampshire...
+
+NHZ014-120800-
+Coastal Rockingham-
+Including the beaches of Portsmouth and Hampton
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 12 PM, then sunny. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the upper 60s. 
+Winds.......................North winds around 5 mph in the 
+                            morning, becoming light and variable. 
+Surf Height.................Around 2 feet. 
+Water Temperature...........58 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Hampton Beach............Low 0.4 feet (MLLW) 07:07 AM EDT.
+                            High 9.3 feet (MLLW) 01:00 PM EDT.
+
+.TUESDAY...
+Weather.....................Cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............Around 60. 
+Winds.......................East winds around 10 mph, becoming 
+                            southeast in the afternoon. 
+Surf Height.................Around 3 feet. 
+Rip Current Risk*...........Low.
+Tides...
+   Hampton Beach............Low 0.7 feet (MLLW) 07:46 AM EDT.
+                            High 9.1 feet (MLLW) 01:38 PM EDT.
+
+.WEDNESDAY...Surf height around 4 feet. Mostly sunny. A chance of
+showers. Highs in the upper 60s. West winds around 10 mph. 
+.THURSDAY...Surf height around 2 feet. Sunny. Highs in the upper 50s.
+Northwest winds around 10 mph. 
+.FRIDAY...Surf height around 2 feet. Mostly cloudy. Showers likely.
+Highs in the upper 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+$$
+
+MEZ023-120800-
+Coastal York-
+Including the beaches of Old Orchard, Fortunes Rock, Wells, Ogunquit, 
+and York
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 11 AM, then sunny. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the upper 60s. 
+Winds.......................North winds around 5 mph in the 
+                            morning, becoming light and variable. 
+Surf Height.................Around 2 feet. 
+Water Temperature...........57 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Old Orchard Beach........Low 0.4 feet (MLLW) 06:29 AM EDT.
+                            High 9.9 feet (MLLW) 12:46 PM EDT.
+   Wells Beach..............Low 0.4 feet (MLLW) 06:37 AM EDT.
+                            High 9.9 feet (MLLW) 12:55 PM EDT.
+
+.TUESDAY...
+Weather.....................Cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............In the upper 50s. 
+Winds.......................East winds around 10 mph. 
+Surf Height.................Around 4 feet. 
+Rip Current Risk*...........Moderate.
+Tides...
+   Old Orchard Beach........Low 0.8 feet (MLLW) 07:08 AM EDT.
+                            High 9.7 feet (MLLW) 01:24 PM EDT.
+   Wells Beach..............Low 0.8 feet (MLLW) 07:17 AM EDT.
+                            High 9.7 feet (MLLW) 01:33 PM EDT.
+
+.WEDNESDAY...Surf height around 5 feet. Partly sunny. A chance of
+showers. Highs in the upper 60s. West winds around 10 mph. 
+.THURSDAY...Surf height around 2 feet. Sunny. Highs in the upper 50s.
+Northwest winds around 10 mph. 
+.FRIDAY...Surf height around 3 feet. Mostly cloudy. Showers likely.
+Highs in the upper 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+$$
+
+MEZ024-120800-
+Coastal Cumberland-
+Including the beaches of Scarborough, Higgins, and Crescent
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 10 AM, then mostly 
+                            sunny. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the upper 60s. 
+Winds.......................West winds around 5 mph. 
+Surf Height.................Around 2 feet. 
+Water Temperature...........56 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Higgins Beach............Low 0.4 feet (MLLW) 06:29 AM EDT.
+                            High 9.9 feet (MLLW) 12:46 PM EDT.
+
+.TUESDAY...
+Weather.....................Cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............In the mid 50s. 
+Winds.......................East winds 10 to 15 mph. 
+Surf Height.................Around 4 feet. 
+Rip Current Risk*...........Moderate.
+Tides...
+   Higgins Beach............Low 0.8 feet (MLLW) 07:08 AM EDT.
+                            High 9.7 feet (MLLW) 01:24 PM EDT.
+
+.WEDNESDAY...Surf height around 2 feet. Partly sunny. A chance of
+showers. Highs in the mid 60s. West winds around 10 mph. 
+.THURSDAY...Surf height around 1 foot. Sunny. Highs in the upper 50s.
+Northwest winds around 15 mph. 
+.FRIDAY...Surf height around 2 feet. Mostly cloudy. Showers likely.
+Highs in the upper 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+$$
+
+MEZ025-120800-
+Sagadahoc-
+Including the beaches of Reid State Park and Popham
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 10 AM, then mostly 
+                            sunny. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the mid 60s. 
+Winds.......................Light and variable winds, becoming west 
+                            around 5 mph in the afternoon. 
+Surf Height.................Around 2 feet. 
+Water Temperature...........56 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Popham Beach.............Low 0.4 feet (MLLW) 07:03 AM EDT.
+                            High 9.0 feet (MLLW) 01:12 PM EDT.
+
+.TUESDAY...
+Weather.....................Cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............In the mid 50s. 
+Winds.......................East winds around 15 mph. 
+Surf Height.................Around 5 feet. 
+Rip Current Risk*...........Moderate.
+Tides...
+   Popham Beach.............Low 0.7 feet (MLLW) 07:42 AM EDT.
+                            High 8.8 feet (MLLW) 01:50 PM EDT.
+
+.WEDNESDAY...Surf height around 5 feet. Partly sunny. A chance of
+showers. Highs in the lower 60s. West winds around 15 mph. 
+.THURSDAY...Surf height around 2 feet. Sunny. Highs in the upper 50s.
+Northwest winds around 15 mph. 
+.FRIDAY...Surf height around 3 feet. Partly sunny. Showers likely.
+Highs in the mid 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+$$
+
+MEZ026-120800-
+Lincoln-
+Including the beaches of Pemaquid
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 11 AM, then sunny. 
+                            A slight chance of showers. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the upper 60s. 
+Winds.......................Light and variable winds, becoming west 
+                            around 5 mph in the afternoon. 
+Surf Height.................Around 2 feet. 
+Water Temperature...........56 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Pemaquid Beach...........Low 0.4 feet (MLLW) 06:31 AM EDT.
+                            High 9.9 feet (MLLW) 12:41 PM EDT.
+
+.TUESDAY...
+Weather.....................Cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............In the mid 50s. 
+Winds.......................East winds around 15 mph. 
+Surf Height.................Around 5 feet. 
+Rip Current Risk*...........Moderate.
+Tides...
+   Pemaquid Beach...........Low 0.8 feet (MLLW) 07:10 AM EDT.
+                            High 9.7 feet (MLLW) 01:19 PM EDT.
+
+.WEDNESDAY...Surf height around 5 feet. Partly sunny. Showers likely.
+Highs in the mid 60s. West winds around 15 mph. 
+.THURSDAY...Surf height around 2 feet. Sunny. Highs in the upper 50s.
+Northwest winds around 15 mph. 
+.FRIDAY...Surf height around 3 feet. Partly sunny. Showers likely.
+Highs in the upper 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+$$
+
+MEZ027-120800-
+Knox-
+Including the beaches of Birch Point
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 11 AM, then mostly 
+                            sunny. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the mid 60s. 
+Winds.......................West winds around 5 mph. 
+Surf Height.................2 to 3 feet. 
+Water Temperature...........55 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Birch Point Beach........Low 0.4 feet (MLLW) 06:30 AM EDT.
+                            High 10.9 feet (MLLW) 12:44 PM EDT.
+
+.TUESDAY...
+Weather.....................Cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............In the mid 50s. 
+Winds.......................East winds around 15 mph. 
+Surf Height.................5 to 6 feet. 
+Rip Current Risk*...........Moderate.
+Tides...
+   Birch Point Beach........Low 0.8 feet (MLLW) 07:09 AM EDT.
+                            High 10.6 feet (MLLW) 01:22 PM EDT.
+
+.WEDNESDAY...Surf height around 6 feet. Partly sunny. Showers likely.
+Highs in the lower 60s. West winds around 15 mph. 
+.THURSDAY...Surf height around 3 feet. Sunny. Highs in the mid 50s.
+Northwest winds around 15 mph. 
+.FRIDAY...Surf height around 3 feet. Partly sunny. Showers likely.
+Highs in the mid 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+$$
+
+MEZ028-120800-
+Coastal Waldo-
+Including the beaches of Moose Point State Park
+841 PM EDT Sun Oct 11 2026
+
+.MONDAY...
+Weather.....................Mostly cloudy until 11 AM, then sunny 
+                            until 4 PM, then partly sunny. 
+UV Index....................Moderate. 
+Thunderstorm Potential......None. 
+High Temperature............In the upper 60s. 
+Winds.......................West winds around 5 mph. 
+Surf Height.................Around 1 foot. 
+Water Temperature...........55 degrees. According to the USCG, when 
+                            the water temperature is below 60 
+                            degrees, the average submerged person 
+                            could lose dexterity within minutes and 
+                            be unable to accomplish simple tasks 
+                            like buckling a life jacket or 
+                            operating a radio. 
+Rip Current Risk*...........Low.
+Tides...
+   Moose Point State Park...Low 0.4 feet (MLLW) 06:24 AM EDT.
+                            High 11.4 feet (MLLW) 12:35 PM EDT.
+
+.TUESDAY...
+Weather.....................Mostly cloudy. Rain. 
+Thunderstorm Potential......None. 
+High Temperature............In the lower 50s. 
+Winds.......................East winds around 10 mph. 
+Surf Height.................Around 1 foot. 
+Rip Current Risk*...........Low.
+Tides...
+   Moose Point State Park...Low 0.8 feet (MLLW) 07:03 AM EDT.
+                            High 11.1 feet (MLLW) 01:14 PM EDT.
+
+.WEDNESDAY...Surf height around 6 feet. Partly sunny. Showers likely.
+Highs in the lower 60s. West winds around 10 mph. 
+.THURSDAY...Surf height around 3 feet. Sunny. Highs in the mid 50s.
+Northwest winds around 15 mph. 
+.FRIDAY...Surf height around 3 feet. Partly sunny. Showers likely.
+Highs in the mid 50s. Southeast winds around 10 mph.
+
+&&
+
+Rip Current Risk Category
+* Low Risk - A low risk of rip currents implies that wind and wave
+  conditions are not expected to support the development of enhanced
+  rip currents. However, rip currents are always possible, especially
+  near jetties and other structures. Always have a flotation device
+  with you in the water.
+* Moderate Risk - A moderate risk of rip currents implies
+  that individuals planning to enter the surf should  check with
+  local beach patrols first. Be sure to swim within sight of a life
+  guard, and never alone or at night. Always have a flotation device
+  with you in the water.
+* High Risk - A high risk of rip currents means dangerous and
+  potentially life threatening conditions exist for all people
+  entering the surf. People visiting the beaches should stay out of
+  the high surf.
+
+
+$$
+
+
+

@@ -1,0 +1,7 @@
+{
+  "source": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/",
+  "dataset": "Natural Earth land 1:50m, country label points 1:110m",
+  "license": "Public domain",
+  "license_url": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "purpose": "Cartographic display only; no change to NOAA forecast samples"
+}

@@ -1,0 +1,262 @@
+/* Layout D · Widget card (VariantD.tsx). Every rule is scoped under .nesurf-ui-d.
+   An iOS-widget style black glass card: top-left on desktop (420 px), full width on phones. Hourly widens it into a
+   full-width panel with the graph beside the widget (>= 1100 px) or folds the week away and unfolds the graph below it.
+   The glass is the shared .nesurf-glass (opaque layers, never backdrop-filter: a blur over the animating map re-renders every frame). */
+
+.nesurf-ui-d {
+  --d-card-w: 448px;                                  /* the widget (wide enough for the bigger logo + the full time) */
+  --d-open-w: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 1480px);   /* the panel it grows into (inside the notch's safe area) */
+  --d-w: var(--d-card-w);
+  --d-track: 50px;                                    /* bar chart height */
+  --d-ease: cubic-bezier(.2, .8, .2, 1);
+  position: absolute; z-index: 7; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
+  width: var(--d-w); max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  pointer-events: none; color: #eef5f9; font-family: 'Barlow', system-ui, sans-serif;
+  transition: width 260ms var(--d-ease);
+}
+.nesurf-ui-d[data-graph] { --d-w: var(--d-open-w) }
+
+.nesurf-ui-d .d-card {
+  position: relative; z-index: 0; pointer-events: auto; border-radius: 26px;
+  display: grid; grid-template-columns: calc(var(--d-card-w) - 2px) minmax(0, 1fr); align-items: stretch;
+}
+/* a soft diagonal specular sweep on top of the shared glass, under the content */
+.nesurf-ui-d .d-card::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,255,255,.065) 0%, rgba(255,255,255,.02) 22%, rgba(255,255,255,0) 40%);
+}
+.nesurf-ui-d .d-main { grid-column: 1; grid-row: 1; min-width: 0; padding: 12px 14px 18px; display: flex; flex-direction: column }
+
+/* folding: tap the card (not a control) or swipe it up to fold it to its header row; tap or swipe down to open (VariantD.tsx).
+   The swipe is read from pointer events, so the card takes no browser gestures (no pull-to-refresh from it). */
+.nesurf-ui-d .d-main { position: relative; touch-action: none; cursor: pointer }
+.nesurf-ui-d .d-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms var(--d-ease), opacity 180ms ease }
+.nesurf-ui-d .d-collapse-clip { min-height: 0; overflow: hidden; margin: 0 -6px; padding: 0 6px }   /* room for the rating chip's glow */
+.nesurf-ui-d[data-collapsed] .d-collapse { grid-template-rows: 0fr; opacity: 0 }
+/* the grab handle along the bottom edge: says "swipe me", and is the keyboard's way to fold and open */
+.nesurf-ui-d .d-grab { position: absolute; left: 50%; bottom: 1px; width: 72px; height: 14px; margin-left: -36px; padding: 0; border: 0; border-radius: 7px; background: transparent; cursor: pointer;
+  display: flex; align-items: center; justify-content: center }
+.nesurf-ui-d .d-grab::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.26); transition: background 150ms ease, width 200ms var(--d-ease) }
+.nesurf-ui-d .d-grab:hover::before { background: rgba(255,255,255,.5); width: 44px }
+.nesurf-ui-d .d-grab:focus-visible { outline: 2px solid #91edff; outline-offset: 1px }
+
+/* header row: brand · time · actions */
+.nesurf-ui-d .d-bar { display: flex; align-items: center; gap: 8px; height: 38px }
+.nesurf-ui-d .nesurf-brand { gap: 10px }
+.nesurf-ui-d .nesurf-brand-mark { width: 38px; height: 38px; border-radius: 11px }   /* the logo, big (Reed, 2026-09-29) */
+.nesurf-ui-d .nesurf-brand-mark svg { width: 28px; height: 28px }
+.nesurf-ui-d .nesurf-brand-name { font-size: 14px; letter-spacing: .14em }
+.nesurf-ui-d .d-status { flex: 1; min-width: 0; display: flex; justify-content: center }
+.nesurf-ui-d .nesurf-status { position: static; max-width: 100% }   /* the popover hangs from the card, not the pill */
+.nesurf-ui-d .nesurf-status > summary, .nesurf-ui-d .nesurf-status-pill { transition: background 150ms ease }
+.nesurf-ui-d .nesurf-status-pop { top: calc(100% + 10px); left: 0; transform: none; width: min(420px, 100%); animation: nesurf-ui-d-pop 200ms var(--d-ease) }
+.nesurf-ui-d .d-actions { display: flex; gap: 6px; flex-shrink: 0 }
+.nesurf-ui-d .d-icon { width: 32px; height: 32px; padding: 0; justify-content: center; position: relative }
+/* "C · Cyan signal" (Reed, 2026-10-13): the three buttons are bare glyphs on the glass; on = cyan glyph + a 4 px cyan dot under it
+   (::before, because .hit44 owns ::after for the 44 px target) */
+.nesurf-ui-d .d-icon { background: transparent; border-color: transparent; box-shadow: none }
+.nesurf-ui-d .d-icon:hover { background: rgba(255,255,255,.08) }
+.nesurf-ui-d .d-icon[aria-pressed=true], .nesurf-ui-d .d-icon[aria-expanded=true] { background: transparent; color: #91edff; box-shadow: none }
+.nesurf-ui-d .d-icon[aria-pressed=true]::before, .nesurf-ui-d .d-icon[aria-expanded=true]::before { content: ""; position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #91edff }
+.nesurf-ui-d .nesurf-status > summary, .nesurf-ui-d .nesurf-status-pill { background: transparent; border-color: transparent }
+.nesurf-ui-d .nesurf-status > summary:hover, .nesurf-ui-d .nesurf-status-pill:hover { background: rgba(255,255,255,.08) }
+.nesurf-ui-d .d-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* the faces row (Surf · Snow · Weather): text tabs under the header, the chosen one in the cyan signal with a 2 px rule; a hairline
+   under the row separates it from the readout */
+.nesurf-ui-d .d-faces { display: flex; align-items: stretch; gap: 2px; margin: 4px -4px 0; padding: 0 4px; border-bottom: 1px solid rgba(255,255,255,.07) }
+.nesurf-ui-d .d-faces button { position: relative; flex: 0 0 auto; height: 30px; padding: 0 10px; border: 0; background: transparent; cursor: pointer; color: #8ea2ad;
+  font: 700 12px/1 'Barlow', system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; border-radius: 8px 8px 0 0; transition: color 150ms ease, background 150ms ease }
+.nesurf-ui-d .d-faces button:hover { color: #dbe7ee; background: rgba(255,255,255,.06) }
+.nesurf-ui-d .d-faces button[aria-checked=true] { color: #91edff }
+.nesurf-ui-d .d-faces button[aria-checked=true]::before { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 1px; background: #91edff }
+.nesurf-ui-d .d-faces button:focus-visible { outline: 2px solid #91edff; outline-offset: -2px }
+
+/* hero: the chosen day's best surf */
+.nesurf-ui-d .d-hero { display: flex; align-items: center; gap: 12px; margin-top: 10px; min-height: 50px }
+.nesurf-ui-d .d-size { display: flex; align-items: baseline; flex-shrink: 0; line-height: 1; color: #ffffff; font-variant-numeric: tabular-nums; white-space: nowrap }
+.nesurf-ui-d .d-size-approx { position: relative; top: -.3em; font-size: 26px; font-weight: 600; color: #8ea2ad; margin-right: 2px }
+.nesurf-ui-d .d-size-num { font-size: 46px; font-weight: 800; letter-spacing: -.035em; text-shadow: 0 1px 0 rgba(0,0,0,.4) }
+.nesurf-ui-d .d-size-unit { font-size: 16px; font-weight: 700; color: #9fb1bc; margin-left: 5px; letter-spacing: .02em }
+.nesurf-ui-d .d-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px }
+.nesurf-ui-d .d-day { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #f2f7fa; white-space: nowrap }
+.nesurf-ui-d .d-day > span:first-child { overflow: hidden; text-overflow: ellipsis }
+.nesurf-ui-d .d-chip { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; height: 19px; padding: 0 8px 0 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .07em; color: var(--c);
+  background: color-mix(in srgb, var(--c) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 32%, transparent) }
+.nesurf-ui-d .d-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 70%, transparent) }
+.nesurf-ui-d .d-meta { font-size: 12.5px; font-weight: 500; color: #9fb1bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.nesurf-ui-d .d-pager { display: flex; gap: 6px; flex-shrink: 0 }
+.nesurf-ui-d .d-round { width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer;
+  color: #d6e8f1; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.11); box-shadow: inset 0 1px 0 rgba(255,255,255,.10);
+  transition: background 150ms ease, color 150ms ease, opacity 150ms ease }
+.nesurf-ui-d .d-round:hover { background: rgba(255,255,255,.11); color: #ffffff }
+.nesurf-ui-d .d-round[aria-disabled=true] { opacity: .32; cursor: default; background: rgba(255,255,255,.055) }
+/* while the day cards are open they pick the day, and the week strip gives way to the "now" lines */
+.nesurf-ui-d[data-graph] .d-pager { display: none }
+.nesurf-ui-d .d-fold { transition: grid-template-rows 240ms var(--d-ease), margin-top 240ms var(--d-ease), opacity 200ms ease, visibility 0s linear 0s }
+.nesurf-ui-d[data-graph] .d-fold { grid-template-rows: 0fr; margin-top: 0; opacity: 0; visibility: hidden;
+  transition: grid-template-rows 240ms var(--d-ease), margin-top 240ms var(--d-ease), opacity 140ms ease, visibility 0s linear 240ms }
+.nesurf-ui-d .d-now { display: none; flex-direction: column; gap: 5px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.07) }
+.nesurf-ui-d[data-graph] .d-now { display: flex }
+.nesurf-ui-d .d-now-line { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #dbe7ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.nesurf-ui-d .d-now-line b { width: 46px; flex-shrink: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8ea2ad }
+.nesurf-ui-d .d-now-line i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--c); box-shadow: 0 0 7px color-mix(in srgb, var(--c) 60%, transparent) }
+/* the star next to the break's name */
+.nesurf-ui-d .d-star { width: 24px; height: 24px; margin-left: -2px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #8ea2ad; cursor: pointer; transition: color 150ms ease, background 150ms ease }
+.nesurf-ui-d .d-star:hover { color: #fff; background: rgba(255,255,255,.08) }
+.nesurf-ui-d .d-star[aria-pressed=true] { color: #FFC247 }
+.nesurf-ui-d .d-cam { margin-left: 2px }
+
+/* the readout's colour key: the swell chart's colour for that height (same ramp as the map) */
+.nesurf-ui-d .d-accent { flex-shrink: 0; width: 4px; height: 40px; border-radius: 2px; background: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 60%, transparent) }
+
+/* swell chart colour option */
+.nesurf-ui-d .d-colors { position: relative }
+.nesurf-ui-d .d-colors-pop { position: absolute; right: -6px; top: calc(100% + 12px); z-index: 30; width: 232px; padding: 10px; border-radius: 18px;
+  display: flex; flex-direction: column; gap: 3px; animation: nesurf-ui-d-pop 200ms var(--d-ease) }
+.nesurf-ui-d .d-colors-title { margin: 0 4px 5px; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #8ea2ad }
+.nesurf-ui-d .d-colors-pop button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 11px; background: transparent;
+  color: #dbe8ef; font: 600 12.5px 'Barlow', system-ui, sans-serif; cursor: pointer; text-align: left }
+.nesurf-ui-d .d-colors-pop button:hover { background: rgba(255,255,255,.07) }
+.nesurf-ui-d .d-colors-pop button[aria-checked=true] { background: rgba(255,255,255,.10); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) }
+.nesurf-ui-d .d-colors-ramp { width: 64px; height: 10px; border-radius: 999px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14) }
+.nesurf-ui-d .d-colors-note { margin: 5px 4px 1px; font-size: 10.5px; line-height: 1.35; color: #8ea2ad }
+
+/* the week: a swell line. One tap column per day; the curve through the days' best surf is coloured like the map (each
+   height its swell-chart colour), each day's size sits on its point and its swell (direction + period) under its name.
+   Points sit 9 % inside the chart's top and bottom (LINE_INSET in VariantD.tsx), so the SVG curve meets them at any height. */
+.nesurf-ui-d .d-fold { display: grid; grid-template-rows: 1fr; margin-top: 8px }
+.nesurf-ui-d .d-fold-clip { min-height: 0; overflow: hidden }
+.nesurf-ui-d .d-chart { position: relative; display: grid }
+.nesurf-ui-d .d-col { position: relative; z-index: 0; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 16px 0 5px;
+  border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; outline: none }
+.nesurf-ui-d .d-col::before { content: ""; position: absolute; inset: 0 3px; z-index: -1; border-radius: 14px; transition: background 150ms ease, box-shadow 150ms ease }
+.nesurf-ui-d .d-col:hover::before { background: rgba(255,255,255,.045) }
+.nesurf-ui-d .d-col[aria-pressed=true]::before { background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 0 1px rgba(255,255,255,.07) }
+.nesurf-ui-d .d-col:focus-visible::before { box-shadow: inset 0 0 0 2px #7ff6ff }
+.nesurf-ui-d .d-track { position: relative; width: 100%; height: var(--d-track); display: flex; align-items: flex-end; justify-content: center }
+.nesurf-ui-d .d-line { position: absolute; left: 0; right: 0; top: 16px; width: 100%; height: var(--d-track); pointer-events: none; overflow: visible }
+.nesurf-ui-d .d-dot { position: absolute; left: 50%; bottom: calc(9% + var(--hl) * 82%); width: 10px; height: 10px; margin: 0 0 -5px -5px; border-radius: 50%;
+  background: var(--c); box-shadow: 0 0 0 2px #05070a, 0 0 10px color-mix(in srgb, var(--c) 70%, transparent);
+  transition: bottom 240ms var(--d-ease), width 150ms ease, height 150ms ease, margin 150ms ease }
+.nesurf-ui-d .d-col[aria-pressed=true] .d-dot { width: 13px; height: 13px; margin: 0 0 -6.5px -6.5px; box-shadow: 0 0 0 2px #ffffff, 0 0 14px color-mix(in srgb, var(--c) 80%, transparent) }
+/* the number rides above its dot, but never out of the top of its column (a short track's best day put it 4 px past the fold's clip) */
+.nesurf-ui-d .d-dot-num { position: absolute; left: 0; right: 0; bottom: min(calc(9% + var(--hl) * 82% + 9px), calc(100% + 1px)); text-align: center; white-space: nowrap;
+  font-size: 12px; line-height: 13px; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.9); transition: bottom 240ms var(--d-ease) }
+.nesurf-ui-d .d-col[data-none] .d-dot, .nesurf-ui-d .d-col[data-none] .d-dot-num { display: none }
+.nesurf-ui-d .d-col-name { margin-top: 10px; font-size: 10.5px; line-height: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8ea2ad; transition: color 150ms ease }
+.nesurf-ui-d .d-col[aria-pressed=true] .d-col-name { color: #ffffff }
+.nesurf-ui-d .d-col-rate { display: block; min-height: 13px; margin-top: 2px; white-space: nowrap; text-align: center;
+  font-size: 10.5px; line-height: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--c); opacity: .9 }
+/* the Snow face's columns (SnowCardBody.tsx): a bar per day in the chips' colour, its inches above it */
+.nesurf-ui-d .d-snowbar { position: absolute; left: 50%; bottom: 9%; width: 14px; margin-left: -7px; height: calc(var(--hl) * 82%); min-height: 3px; border-radius: 4px 4px 2px 2px;
+  background: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); transition: height 240ms var(--d-ease) }
+.nesurf-ui-d .d-snowbar[data-dry] { height: 3px; box-shadow: none }
+.nesurf-ui-d .d-col[aria-pressed=true] .d-snowbar { box-shadow: 0 0 0 2px #ffffff, 0 0 14px color-mix(in srgb, var(--c) 70%, transparent) }
+.nesurf-ui-d .d-snownum { position: absolute; left: 0; right: 0; bottom: calc(9% + var(--hl) * 82% + 5px); text-align: center; white-space: nowrap;
+  font-size: 12px; line-height: 13px; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.9) }
+.nesurf-ui-d .d-snowcol .d-col-rate { overflow: hidden; text-overflow: ellipsis; max-width: 100%; letter-spacing: .02em; text-transform: none; font-weight: 700 }
+/* baseline under the chart */
+.nesurf-ui-d .d-rule { position: absolute; top: calc(16px + var(--d-track) + 3px); left: 8px; right: 8px; height: 2px; border-radius: 1px; pointer-events: none; background: rgba(255,255,255,.08) }
+
+/* the hourly graph: wide screens, a column that the widening card reveals */
+.nesurf-ui-d .d-graph { grid-column: 2; grid-row: 1; min-width: 0; overflow: clip }
+.nesurf-ui-d .d-graph-clip { height: 100% }
+.nesurf-ui-d .d-graph-in { width: calc(var(--d-open-w) - var(--d-card-w)); height: 100%; padding: 12px 16px 10px; border-left: 1px solid rgba(255,255,255,.07);
+  display: flex; flex-direction: column; justify-content: center; animation: nesurf-ui-d-in 280ms var(--d-ease) both }
+.nesurf-ui-d .d-graph[data-state=closing] .d-graph-in { opacity: 0; animation: nesurf-ui-d-out 200ms ease }
+.nesurf-ui-d .d-graph .nesurf-timeline { margin: 0; padding: 0; border: 0 }
+
+@keyframes nesurf-ui-d-in { from { opacity: 0; transform: translateX(-14px) } to { opacity: 1; transform: none } }
+@keyframes nesurf-ui-d-out { from { opacity: 1 } to { opacity: 0 } }
+@keyframes nesurf-ui-d-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes nesurf-ui-d-rows-in { from { grid-template-rows: 0fr } to { grid-template-rows: 1fr } }
+@keyframes nesurf-ui-d-rows-out { from { grid-template-rows: 1fr; opacity: 1 } to { grid-template-rows: 0fr; opacity: 0 } }
+@keyframes nesurf-ui-d-pop { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
+
+/* narrower screens: the week folds away and the graph unfolds below the widget */
+@media (max-width: 1099px) {
+  .nesurf-ui-d .d-card { grid-template-columns: minmax(0, 1fr) }
+  .nesurf-ui-d .d-main { width: calc(var(--d-card-w) - 2px) }
+  .nesurf-ui-d .d-graph { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: 1fr; overflow: visible; animation: nesurf-ui-d-rows-in 260ms var(--d-ease) }
+  .nesurf-ui-d .d-graph[data-state=closing] { grid-template-rows: 0fr; opacity: 0; animation: nesurf-ui-d-rows-out 240ms var(--d-ease) }
+  .nesurf-ui-d .d-graph-clip { height: auto; min-height: 0; overflow: hidden }
+  .nesurf-ui-d .d-graph-in { width: auto; height: auto; padding: 0 14px 12px; border-left: 0; display: block; animation: nesurf-ui-d-fade 260ms ease both }
+  .nesurf-ui-d .d-graph[data-state=closing] .d-graph-in { opacity: 1; animation: none }
+  .nesurf-ui-d .d-graph .nesurf-timeline { margin-top: 2px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.07) }
+}
+
+/* phones: a compact card. Header row, the readout on one line, then the swell line across the card (about 200 px in all). */
+@media (max-width: 599px) {
+  .nesurf-ui-d { left: calc(6px + env(safe-area-inset-left)); right: calc(6px + env(safe-area-inset-right)); width: auto; max-width: none; top: calc(6px + env(safe-area-inset-top)); transition: none; --d-track: 46px }
+  .nesurf-ui-d .d-card { border-radius: 20px }
+  .nesurf-ui-d .d-main { width: auto; padding: 7px 9px 15px 10px }
+  .nesurf-ui-d .nesurf-brand-name { display: none }
+  .nesurf-ui-d .d-bar { height: 36px; gap: 6px }
+  .nesurf-ui-d .nesurf-brand-mark { width: 36px; height: 36px; border-radius: 10px }
+  .nesurf-ui-d .nesurf-brand-mark svg { width: 26px; height: 26px }
+  .nesurf-ui-d .d-actions { gap: 4px }
+  .nesurf-ui-d .nesurf-glass-btn.d-icon { width: 32px; height: 32px }
+  .nesurf-ui-d .d-faces { margin-top: 2px }
+  .nesurf-ui-d .d-faces button { flex: 1 1 0; height: 28px; padding: 0 6px; font-size: 11px; letter-spacing: .1em }
+  .nesurf-ui-d .d-colors-pop { right: -44px }
+  .nesurf-ui-d .d-body { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; margin-top: 6px }
+  .nesurf-ui-d .d-hero { display: grid; grid-template-columns: 3px auto minmax(0, 1fr); column-gap: 8px; align-items: center; margin-top: 0; min-height: 0; min-width: 0 }
+  .nesurf-ui-d .d-accent { width: 3px; height: 30px; align-self: center }
+  .nesurf-ui-d .d-size-approx { font-size: 17px }
+  .nesurf-ui-d .d-size-num { font-size: 28px }
+  .nesurf-ui-d .d-size-unit { font-size: 12px; margin-left: 3px }
+  .nesurf-ui-d .d-info { gap: 1px; padding-left: 4px }
+  .nesurf-ui-d .d-day { font-size: 10.5px; gap: 5px; letter-spacing: .06em }
+  .nesurf-ui-d .d-chip { height: 16px; padding: 0 6px 0 5px; font-size: 9px }
+  .nesurf-ui-d .d-meta { font-size: 10.5px }
+  .nesurf-ui-d .d-pager { display: none }        /* tap a day (or use the graph) to change day */
+  .nesurf-ui-d .d-fold { margin-top: 0 }
+  .nesurf-ui-d .d-col { padding: 14px 0 2px }
+  .nesurf-ui-d .d-col::before { inset: 0 1px; border-radius: 10px }
+  .nesurf-ui-d .d-line { top: 14px }
+  .nesurf-ui-d .d-dot { width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px }
+  .nesurf-ui-d .d-col[aria-pressed=true] .d-dot { width: 12px; height: 12px; margin: 0 0 -6px -6px }
+  .nesurf-ui-d .d-dot-num { font-size: 11px; line-height: 12px; bottom: min(calc(9% + var(--hl) * 82% + 7px), calc(100% + 1px)) }
+  .nesurf-ui-d .d-col-name { margin-top: 8px; font-size: 9px; letter-spacing: .04em }
+  .nesurf-ui-d .d-col-swell { gap: 2px; margin-top: 1px; font-size: 9.5px; line-height: 12px; min-height: 12px }
+  .nesurf-ui-d .d-rule { top: calc(14px + var(--d-track) + 3px) }
+  .nesurf-ui-d .d-graph-in { padding: 0 9px 8px }
+  .nesurf-ui-d .d-graph .nesurf-timeline { margin-top: 0; padding-top: 8px }
+  /* with the graph open the week folds away (the graph has its own days) and the readout keeps its row */
+  .nesurf-ui-d[data-graph] .d-body { grid-template-columns: minmax(0, 1fr) }
+}
+/* phones (below 744 px): a compact "now" card; the week is the bottom sheet (WeekSheet), one tap away */
+@media (max-width: 743px) {
+  .nesurf-ui-d .d-fold { display: none }
+  .nesurf-ui-d .d-main { padding-bottom: 14px }
+}
+
+/* short windows (a landscape phone, a small pane): a flatter widget */
+@media (max-height: 560px) {
+  .nesurf-ui-d { --d-track: 30px }
+  .nesurf-ui-d .d-hero { margin-top: 4px; min-height: 40px }
+  .nesurf-ui-d .d-size-num { font-size: 34px }
+}
+
+[data-theme="contrast"] .nesurf-ui-d .d-card { background: #07121d !important; border: 1px solid #cadfea !important }
+[data-theme="contrast"] .nesurf-ui-d .d-card::before { display: none }
+
+@media (prefers-reduced-motion: reduce) {
+  .nesurf-ui-d, .nesurf-ui-d *, .nesurf-ui-d *::before { transition: none !important; animation: none !important }
+}
+
+/* the Snow face's week on a phone (SnowWeekList in the week sheet): a row per day, bar, inches, the mountain */
+.nesurf-snowweek { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px }
+.nesurf-snowweek-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 50px minmax(0, 1.15fr); align-items: center; gap: 10px;
+  min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: #dbe7ee;
+  font: 600 12px 'Barlow', system-ui, sans-serif; text-align: left; cursor: pointer }
+.nesurf-snowweek-row[aria-pressed=true] { background: rgba(255,255,255,.075) }
+.nesurf-snowweek-row:focus-visible { outline: 2px solid #91edff; outline-offset: -2px }
+.nesurf-snowweek-day { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #f2f7fa }
+.nesurf-snowweek-track { height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden }
+.nesurf-snowweek-bar { display: block; height: 100%; width: calc(var(--w) * 100%); border-radius: 4px; background: var(--c) }
+.nesurf-snowweek-num { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; color: var(--c) }
+.nesurf-snowweek-row[data-dry] .nesurf-snowweek-num { color: #5f7380; font-weight: 600 }
+.nesurf-snowweek-where { font-size: 11.5px; color: #9fb3bf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

@@ -51,8 +51,30 @@ describe("swell match", () => {
     const short = assessTrain(m, { hs: 1, tp: 9, dp: 190, kind: "swell" });
     const long = assessTrain(m, { hs: 1, tp: 14, dp: 190, kind: "swell" });
     expect(short.shadowed_by).toBe("Block Island");
-    expect(short.reach).toBeCloseTo(1 - bi.attenuation);
-    expect(long.reach).toBeCloseTo(1 - bi.attenuation / 2);
+    // the fan's edges clear the island, so reach sits between the sector's own value and 1; the long-period fan loses less
+    expect(short.reach).toBeGreaterThan(1 - bi.attenuation);
+    expect(short.reach).toBeLessThan(1);
+    expect(long.reach).toBeGreaterThan(short.reach);
+    // a single ray at the sector's middle still gets the sector's full attenuation (ideal 180: the mean direction's credit is 1)
+    const beam = assessTrain({ ...m, shadow_sectors: [{ ...bi, from_deg: 100, to_deg: 280 }] }, { hs: 1, tp: 9, dp: 190, kind: "swell" });
+    expect(beam.reach).toBeCloseTo(1 - bi.attenuation, 5);
+  });
+  it("a train just outside a hand-drawn window is partly admitted through its directional spread", () => {
+    const town = byId("narragansett-town-beach-ri");   // window 90-170, ideal 140
+    const edge = assessTrain(town, { hs: 2, tp: 10, dp: 171, kind: "swell" });
+    expect(edge.angle_weight).toBeGreaterThan(0.3);
+    expect(edge.angle_weight).toBeLessThan(0.85);
+    const inside = assessTrain(town, { hs: 2, tp: 10, dp: 150, kind: "swell" });
+    expect(inside.angle_weight).toBeGreaterThan(0.95);
+    const far = assessTrain(town, { hs: 2, tp: 10, dp: 230, kind: "swell" });
+    expect(far.angle_weight).toBe(0);
+  });
+  it("a point shadow blocks the middle of a short-period fan, not the whole train", () => {
+    const m = byId("misquamicut-ri");   // Montauk sector 182-232 at 0.95
+    const fan = assessTrain(m, { hs: 1, tp: 7, dp: 183, kind: "swell" });
+    expect(fan.shadowed_by).toBe("Long Island / Montauk");
+    expect(fan.reach).toBeGreaterThan(0.35);
+    expect(fan.reach).toBeLessThan(0.8);
   });
   it("usable Hs combines partitions by energy", () => {
     const s = summarizeSwell(nauset, [
@@ -83,8 +105,10 @@ describe("wind", () => {
 
 describe("scoreSpot", () => {
   const matunuck = byId("matunuck-ri");
+  // 160°, not the 175° ideal_deg: Block Island sits at 180-192 from Matunuck, and a 175° train's directional fan brushes it
+  // (reach 0.88), which is the physics, not a test fixture; 160° is inside the angle tolerance and clear of the island
   const ideal: Conditions = {
-    trains: [{ hs: 1.8, tp: 11, dp: 175, kind: "swell" }],
+    trains: [{ hs: 1.8, tp: 11, dp: 160, kind: "swell" }],
     wind: { speed_kts: 8, dir_from_deg: 350 },
     tide: { state: "mid", phase: "rising", height_m: 0.6, range_fraction: 0.5 },
   };
