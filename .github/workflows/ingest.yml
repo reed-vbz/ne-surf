@@ -55,10 +55,19 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: cd workers && .venv/bin/python -u -m nesurf.fetch_weather
+      # the snow engine's terrain (about 1,260 elevation tiles, 90 MB) is built once and kept in the Actions cache
+      - name: snow terrain (cached)
+        uses: actions/cache@v4
+        with:
+          path: workers/.scratch/snow/dem
+          key: snow-dem-${{ hashFiles('workers/nesurf/snow/dem.py', 'workers/nesurf/snow/grid.py') }}
       - name: snow forecast (NBM)
         continue-on-error: true
         timeout-minutes: 45
-        run: cd workers && .venv/bin/python -u -m nesurf.snow.run
+        run: |
+          cd workers
+          test -f .scratch/snow/dem/statics.json || .venv/bin/python -u -m nesurf.snow.dem --build
+          .venv/bin/python -u -m nesurf.snow.run
       - name: resort snow reports
         continue-on-error: true
         timeout-minutes: 10

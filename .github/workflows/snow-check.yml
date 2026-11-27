@@ -1,0 +1,23 @@
+name: snow-check
+# temporary: proves the snow forecast builds on a clean runner without the 40-minute wave build in front of it
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/snow-check.yml"]
+jobs:
+  snow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
+      - uses: actions/cache@v4
+        with:
+          path: workers/.scratch/snow/dem
+          key: snow-dem-${{ hashFiles('workers/nesurf/snow/dem.py', 'workers/nesurf/snow/grid.py') }}
+      - run: |
+          cd workers
+          test -f .scratch/snow/dem/statics.json || .venv/bin/python -u -m nesurf.snow.dem --build
+          .venv/bin/python -u -m nesurf.snow.run
+      - run: cat public/cache/snow/status.json; du -sh public/cache/snow public/cache/snow/* || true; find public/cache/snow -maxdepth 3 | head -40
