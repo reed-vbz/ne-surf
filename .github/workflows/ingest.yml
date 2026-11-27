@@ -1,18 +1,22 @@
 name: forecast-refresh
-# Builds one wave forecast run (waves, wind, ECMWF, buoys, tides) on a GitHub runner and adds it to the bucket the app reads.
-# This is the "GitHub runs it" data path: no server. It covers the surf forecast only. Radar, weather frames and snow need
-# the always-on data host (deploy/README.md), because they update every few minutes; until that exists the app shows them
-# as paused. If the host is running, leave the schedule off: the host publishes continuously and this is then only a
-# manual backfill for when it is down.
+# Builds one wave forecast run (waves, wind, ECMWF, buoys, tides) on a GitHub runner and publishes it for the app. No
+# server, no bucket, no keys: the run is laid out as plain files (workers/nesurf/publish_site.py) and force-pushed as the
+# single commit of the `forecast-data` branch. Vercel deploys every branch of this repository, and that branch's
+# vercel.json says "plain files, no build", so its stable address serves the data:
+#   NEXT_PUBLIC_CACHE_BASE=https://ne-surf-git-forecast-data-vbz-s-projects.vercel.app
+# It covers the surf forecast only. Radar, weather frames and snow update every few minutes and need the always-on data
+# host (deploy/README.md); without it the app shows them as paused.
 #
 # The schedule runs only from the repository's default branch. GitHub starts scheduled jobs late (a median of hours at
 # busy times, docs/forecast-accuracy-plan.md), so four slots are spread across each 6-hourly NOAA cycle's arrival window;
 # a slot that finds the newest cycle already published does nothing.
 #
-# Secrets (repository settings → Secrets and variables → Actions): NESURF_BUCKET, NESURF_S3_ENDPOINT,
-# NESURF_BUCKET_KEY_ID, NESURF_BUCKET_SECRET, NESURF_BUCKET_REGION, and optionally NESURF_BUCKET_PREFIX and NESURF_S3_ACL
-# (public-read on DigitalOcean Spaces): the same values as deploy/host.env. Without them the job still builds and tests a
-# run and reports what it would upload, touching nothing.
+# The data commit is authored as the repository owner: on Vercel's free plan a private repository's deployment is blocked
+# unless the commit author is the account owner (bot-authored commits to the old `data` branch were all blocked).
+#
+# Optional second target: if the bucket secrets of deploy/host.env are set (NESURF_BUCKET, NESURF_S3_ENDPOINT,
+# NESURF_BUCKET_KEY_ID, NESURF_BUCKET_SECRET, NESURF_BUCKET_REGION, NESURF_BUCKET_PREFIX, NESURF_S3_ACL) the run is also
+# added to that bucket. They are not needed.
 on:
   workflow_dispatch:
   schedule:
@@ -20,14 +24,15 @@ on:
     - cron: "10 8,14,20,2 * * *"
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/ingest.yml"]
+    paths: [".github/workflows/ingest.yml", "workers/nesurf/publish_site.py"]
 concurrency: { group: forecast-refresh, cancel-in-progress: false }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
+      DATA_BRANCH: forecast-data
       NESURF_SERVE_OCEAN: "0"
       NESURF_BUCKET: ${{ secrets.NESURF_BUCKET }}
       NESURF_S3_ENDPOINT: ${{ secrets.NESURF_S3_ENDPOINT }}
@@ -49,12 +54,26 @@ jobs:
         run: |
           cat public/cache/manifest.json; echo
           du -sh public/cache public/cache/runs/* 2>/dev/null || true
-      - name: add it to the bucket (deletes nothing)
+      - name: lay it out as a static site on top of what the data branch already serves
+        run: |
+          mkdir site
+          if git fetch --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
+          cd workers && .venv/bin/python -u -m nesurf.publish_site --out ../site --keep 2
+      - name: publish it as the one commit of the data branch (Vercel serves it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          git init -q -b "$DATA_BRANCH"
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
+          git add -A
+          git commit -q -m "forecast data $(python3 -c "import json;print(json.load(open('public/manifest.json'))['revision'])") (automated by forecast-refresh)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "$DATA_BRANCH"
+          echo "::notice::published $(git log -1 --format=%s), $(du -sh public | cut -f1)"
+      - name: also add it to the bucket, if one is configured (deletes nothing)
         if: env.NESURF_BUCKET != ''
         run: cd workers && .venv/bin/python -u -m nesurf.publish_bucket --once --sources cache --no-delete
-      - name: remove runs the app no longer reads (keeps the newest 3 and the one being served)
+      - name: remove bucket runs the app no longer reads (keeps the newest 3 and the one being served)
         if: env.NESURF_BUCKET != ''
         run: cd workers && .venv/bin/python -u -m nesurf.prune_bucket --keep 3
-      - name: no bucket configured, report only
-        if: env.NESURF_BUCKET == ''
-        run: echo "::notice::NESURF_BUCKET is not set, so nothing was uploaded. The build above is what a run would publish."
