@@ -1,0 +1,23 @@
+name: scoreboard
+# One-off / on-demand forecast scoreboard: 30 days of GFS-Wave cycles from the AWS mirror vs NDBC buoys.
+# The scheduled ingest keeps the board current; this exists to get a number without waiting for a cycle,
+# and to check a change to the scoring itself on a branch before it merges.
+on:
+  workflow_dispatch:
+    inputs:
+      days: { description: "days to backfill", default: "30" }
+  push:
+    branches: ["claude/**"]
+    paths: ["workers/nesurf/verify.py", ".github/workflows/scoreboard.yml"]
+permissions: { contents: read }
+jobs:
+  scoreboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e .
+      - run: cd workers && .venv/bin/python -m nesurf.verify --no-archive --backfill-days "${{ inputs.days || '30' }}" --backfill-cycles 0,6,12,18
+      - uses: actions/upload-artifact@v4
+        with: { name: scoreboard, path: public/cache/verify/ }
