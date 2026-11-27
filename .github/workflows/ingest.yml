@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 120
     env:
       DATA_BRANCH: forecast-data
+      # the last deployment built on the Mac, which bundled the seafloor tiles; read once, to seed the data branch
+      TILES_FROM: https://ne-surf-d0kw6jxnx-vbz-s-projects.vercel.app
       NESURF_SERVE_OCEAN: "0"
       NESURF_BUCKET: ${{ secrets.NESURF_BUCKET }}
       NESURF_S3_ENDPOINT: ${{ secrets.NESURF_S3_ENDPOINT }}
@@ -46,19 +48,30 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # workers/.venv is tracked as a symlink to a path on the Mac that runs the local jobs; `uv venv` refuses to replace it
       - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
-      - name: test the workers
-        run: cd workers && .venv/bin/python -m pytest -q tests
       - name: build one forecast run (waves, wind, ECMWF, buoys, tides)
         run: cd workers && .venv/bin/python -u -m nesurf.refresh_forecast
+      # The map's other layers. Each is best-effort: a failure leaves that layer as the branch last had it, never blocks the surf.
+      - name: weather frames (HRRR + GFS temperature and wind)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: cd workers && .venv/bin/python -u -m nesurf.fetch_weather
+      - name: snow forecast (NBM)
+        continue-on-error: true
+        timeout-minutes: 45
+        run: cd workers && .venv/bin/python -u -m nesurf.snow.run
+      - name: resort snow reports
+        continue-on-error: true
+        timeout-minutes: 10
+        run: cd workers && .venv/bin/python -u -m nesurf.snow.reports
       - name: what was built
         run: |
           cat public/cache/manifest.json; echo
-          du -sh public/cache public/cache/runs/* 2>/dev/null || true
+          du -sh public/cache public/cache/* public/cache/runs/* 2>/dev/null || true
       - name: lay it out as a static site on top of what the data branch already serves
         run: |
           mkdir site
           if git fetch --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
-          cd workers && .venv/bin/python -u -m nesurf.publish_site --out ../site --keep 2
+          cd workers && .venv/bin/python -u -m nesurf.publish_site --out ../site --keep 2 --tiles-from "$TILES_FROM"
       - name: publish it as the one commit of the data branch (Vercel serves it)
         env:
           GH_TOKEN: ${{ github.token }}

@@ -21,8 +21,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .prune_bucket import runs_to_delete
@@ -39,6 +42,7 @@ VERCEL = {
         # any page may read the data (the app is on another address); 30 s unless a later rule says the name never changes
         {"source": "/(.*)", "headers": [{"key": "Access-Control-Allow-Origin", "value": "*"}, {"key": "Cache-Control", "value": SHORT}]},
         {"source": "/runs/:run/(ww3|wavefield|swell-chart|wide-wavefield|nearshore)/(.*)", "headers": [{"key": "Cache-Control", "value": LONG}]},
+        {"source": "/snow/(runs|static)/(.*)", "headers": [{"key": "Cache-Control", "value": LONG}]},
         {"source": "/tiles/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=86400"}]},
         {"source": "/(.*)/(index|manifest)\\.json", "headers": [{"key": "Cache-Control", "value": SHORT}]},
     ],
@@ -74,12 +78,57 @@ def build(out: Path, keep: int = 2) -> dict:
     return {"active": active, "copied": copied, "runs": kept, "dropped": dropped, "bytes": size}
 
 
+# the seafloor pyramid (seafloor_tiles.py): standard XYZ, zooms 4-9 over the map's box
+TILE_BOX = (-78.0, 35.0, -55.0, 50.0)     # W, S, E, N
+TILE_ZOOMS = range(4, 10)
+
+
+def tile_keys() -> list[str]:
+    def xy(lon, lat, z):
+        n = 2 ** z
+        y = (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n
+        return max(0, min(n - 1, int((lon + 180) / 360 * n))), max(0, min(n - 1, int(y)))
+    w, s, e, n = TILE_BOX
+    out = []
+    for z in TILE_ZOOMS:
+        (x0, y0), (x1, y1) = xy(w, n, z), xy(e, s, z)
+        out += [f"{z}/{x}/{y}.png" for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+    return out
+
+
+def seed_tiles(out: Path, source: str) -> int:
+    """Copy the seafloor tiles (88 MB, not in git, built once on the Mac) from a site that already serves them, if the branch
+    has none yet. They never change, so after the first run they are simply carried forward. Returns how many were fetched."""
+    root = out / DATA / "tiles" / "seafloor"
+    if root.is_dir() and any(root.rglob("*.png")):
+        return 0
+
+    def get(key: str) -> int:
+        try:
+            with urllib.request.urlopen(f"{source.rstrip('/')}/tiles/seafloor/{key}", timeout=60) as r:
+                body = r.read()
+        except Exception:
+            return 0      # outside the pyramid's coverage, or a failed fetch: the layer simply has no tile there
+        if not body.startswith(b"\x89PNG"):
+            return 0
+        dst = root / key
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(body)
+        return 1
+
+    with ThreadPoolExecutor(12) as ex:
+        return sum(ex.map(get, tile_keys()))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--keep", type=int, default=2)
+    ap.add_argument("--tiles-from", help="a site that serves /tiles/seafloor, to copy them from once if the branch has none")
     a = ap.parse_args(argv)
     r = build(a.out, a.keep)
+    if a.tiles_from:
+        print(f"site: seafloor tiles fetched: {seed_tiles(a.out, a.tiles_from)}")
     print(f"site: serving {r['active']}, {r['copied']} files copied, runs kept {r['runs']}, dropped {r['dropped']}, {r['bytes'] / 1e6:.0f} MB")
     return 0
 

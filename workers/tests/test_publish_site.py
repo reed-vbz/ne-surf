@@ -48,3 +48,12 @@ def test_refuses_to_publish_a_manifest_whose_run_is_missing(tmp_path, monkeypatc
     with pytest.raises(SystemExit):
         publish_site.build(tmp_path / "site")
     assert not (tmp_path / "site" / "vercel.json").exists()
+
+
+def test_tile_pyramid_covers_the_map_box_and_is_not_refetched(tmp_path):
+    keys = publish_site.tile_keys()
+    assert "4/4/5.png" in keys and all(k.split("/")[0] in "456789" for k in keys) and 800 < len(keys) < 2500
+    have = tmp_path / "public" / "tiles" / "seafloor" / "4" / "4"
+    have.mkdir(parents=True)
+    (have / "5.png").write_bytes(b"\x89PNG")
+    assert publish_site.seed_tiles(tmp_path, "http://127.0.0.1:9") == 0
