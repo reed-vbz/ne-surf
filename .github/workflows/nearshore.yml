@@ -1,0 +1,58 @@
+name: nearshore-build
+# Builds the per-break waveray ray tables (data/nearshore.json) from NOAA CRM bathymetry, then double-checks the
+# method against sheltered NDBC buoys over the last few weeks of GFS-Wave cycles. Both need network the cloud
+# sandboxes do not have (CRM OPeNDAP, NDBC), so they run here. Rerun when spots.json or the method changes.
+on:
+  workflow_dispatch:
+    inputs:
+      days: { description: "days of GFS-Wave cycles to check", default: "20" }
+  push:
+    branches: [claude/project-thread-m671fj]
+    paths:
+      - workers/nesurf/nearshore.py
+      - workers/nesurf/verify_nearshore.py
+      - workers/tests/**
+      - .github/workflows/nearshore.yml
+      - data/spots.json
+permissions: { contents: write }
+concurrency: { group: nearshore-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: cd workers && uv venv --python 3.12 .venv && uv pip install -p .venv/bin/python -e . pytest
+      - name: physics tests (plane beach vs Snell)
+        run: cd workers && .venv/bin/python -m pytest -q tests
+      - name: build ray tables from NOAA CRM 3-arcsec
+        run: cd workers && .venv/bin/python -m nesurf.nearshore build --bathy crm
+      - name: check against sheltered buoys
+        run: |
+          cd workers && .venv/bin/python -m nesurf.verify_nearshore --days "${{ inputs.days || '20' }}" > ../verify.log
+          cat ../public/cache/verify-nearshore/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: run the ingest step on the live cache
+        run: |
+          git fetch -q --depth 1 origin data
+          mkdir -p public/cache/ww3
+          git show FETCH_HEAD:public/cache/ww3/spots.json > public/cache/ww3/spots.json
+          cd workers && .venv/bin/python -m nesurf.nearshore run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nearshore
+          path: |
+            data/nearshore.json
+            public/cache/nearshore/
+            public/cache/verify-nearshore/
+            verify.log
+      - name: commit the CRM tables and the check report to this branch
+        run: |
+          cp public/cache/verify-nearshore/report.md docs/nearshore-check.md
+          cp public/cache/verify-nearshore/metrics.json docs/nearshore-check.json
+          git config user.name "ne-surf-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/nearshore.json docs/nearshore-check.md docs/nearshore-check.json
+          git diff --cached --quiet && exit 0
+          git commit -qm "nearshore: ray tables from NOAA CRM + buoy check (CI)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

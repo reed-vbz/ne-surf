@@ -47,6 +47,13 @@ export interface NdbcBuoy {
 }
 export interface NdbcLatest { generated_at: string; buoys: Record<string, NdbcBuoy> }
 
+export interface NearshoreTrain { kind: "swell" | "windsea"; hs: number; tp: number; dp: number; k2: number }
+export interface NearshoreRecord { hour: number; valid_time: string; trains: NearshoreTrain[]; hs_eq_m: number; face_m: number }
+export interface NearshoreSpots {
+  cycle: string; generated_at: string; method: string;
+  spots: Array<{ id: string; target: { lat: number; lon: number; depth_m: number }; series: NearshoreRecord[] }>;
+}
+
 export interface Calibration {
   generated_at: string; cycle: string;
   buoys: Record<string, { n_pairs: number; low_confidence: boolean; ratio_hs: number; obs_hs_mean: number; model_hs_mean: number; mae_hs: number; period_bias_s: number | null; dir_bias_deg: number | null }>;
@@ -85,6 +92,7 @@ export const loadTidesIndex = () => loadJson<TidesIndex>("/cache/tides/index.jso
 export const loadTideStation = (id: string) => loadJson<TideStation>(`/cache/tides/${id}.json`);
 export const loadNdbc = () => loadJson<NdbcLatest>("/cache/ndbc/latest.json");
 export const loadCalibration = () => loadJson<Calibration>("/cache/calibration/latest.json");
+export const loadNearshore = () => loadJson<NearshoreSpots>("/cache/nearshore/spots.json");
 
 /** Nearest-in-time record lookup by valid_time (cycles differ between models, so never match on hour). */
 export function atTime<T extends { valid_time: string }>(series: T[] | undefined, iso: string, maxMinutes = 90): T | null {

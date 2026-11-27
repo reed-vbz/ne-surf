@@ -1,6 +1,15 @@
 import { angleDiff, falloff, inSector } from "./geometry";
 import type { Spot, SwellTrain } from "./types";
 
+/** Focusing cap for ray-traced K² (caustics over shoals can spike far above what a surf zone sees). */
+const K2_CAP = 1.6;
+
+/** The hand-mapped obstacle a direction points at, used only to name a ray-traced shadow. */
+function nearestShadow(spot: Spot, dp: number): string | null {
+  for (const s of spot.shadow_sectors ?? []) if (inSector(dp, s.from_deg, s.to_deg)) return s.by;
+  return null;
+}
+
 export interface TrainAssessment {
   train: SwellTrain;
   angle_weight: number;   // 0-1 from direction vs spot window/ideal
@@ -22,6 +31,12 @@ export function assessTrain(spot: Spot, train: SwellTrain): TrainAssessment {
 
   let reach = 1;
   let shadowed_by: string | null = null;
+  if (train.k2 !== undefined) {
+    // ray-traced (waveray): refraction + headland/island sheltering + friction, already period-dependent
+    reach = Math.max(0, Math.min(train.k2, K2_CAP));
+    if (reach < 0.5) shadowed_by = nearestShadow(spot, train.dp) ?? "headlands and islands";
+    return { train, angle_weight, reach, usable_energy: train.hs * train.hs * angle_weight * reach, shadowed_by };
+  }
   for (const s of spot.shadow_sectors ?? []) {
     if (!inSector(train.dp, s.from_deg, s.to_deg)) continue;
     // long-period swell refracts around obstacles: halve the attenuation above the threshold
@@ -37,6 +52,8 @@ export interface SwellSummary {
   assessments: TrainAssessment[];
   usable_hs_m: number;      // sqrt(Σ usable energy)
   total_hs_m: number;       // sqrt(Σ hs²) — what a buoy would report
+  /** sqrt(Σ hs² · K²): equivalent deep-water height that actually reaches the break (ray-traced); null without K². */
+  physical_hs_m: number | null;
   angle_score: number;      // usable / total energy, 0-1
   dominant: TrainAssessment | null;
 }
@@ -47,8 +64,11 @@ export function summarizeSwell(spot: Spot, trains: SwellTrain[]): SwellSummary {
   const total = assessments.reduce((s, a) => s + a.train.hs * a.train.hs, 0);
   const dominant = assessments.reduce<TrainAssessment | null>(
     (best, a) => (best === null || a.usable_energy > best.usable_energy ? a : best), null);
+  const physics = assessments.length > 0 && assessments.every((a) => a.train.k2 !== undefined);
+  const physical = assessments.reduce((s, a) => s + a.train.hs * a.train.hs * a.reach, 0);
   return {
     assessments,
+    physical_hs_m: physics ? Math.sqrt(physical) : null,
     usable_hs_m: Math.sqrt(usable),
     total_hs_m: Math.sqrt(total),
     angle_score: total > 0 ? usable / total : 0,

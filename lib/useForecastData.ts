@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import bathyJson from "@/data/bathymetry.json";
 import {
-  loadCalibration, loadHrrrIndex, loadHrrrSpots, loadNdbc, loadTideStation, loadTidesIndex, loadWw3Index, loadWw3Spots,
+  loadCalibration, loadHrrrIndex, loadNearshore, loadHrrrSpots, loadNdbc, loadTideStation, loadTidesIndex, loadWw3Index, loadWw3Spots,
   type Bathymetry, type Calibration, type HrrrIndex, type HrrrSpots, type NdbcLatest, type TideStation, type Ww3Index, type Ww3Spots,
 } from "./cache";
 import type { ForecastData } from "./forecast";
@@ -19,7 +19,7 @@ export interface LoadedData extends ForecastData {
 
 /** Loads every cache layer once per page. Optional layers resolve to null/empty and never block the map. */
 export function useForecastData(): LoadedData {
-  const [state, setState] = useState<LoadedData>({ ww3: null, hrrr: null, tides: {}, cal: null, bathy: BATHY, ndbc: null, error: null, loading: true });
+  const [state, setState] = useState<LoadedData>({ ww3: null, hrrr: null, tides: {}, cal: null, nearshore: null, bathy: BATHY, ndbc: null, error: null, loading: true });
   useEffect(() => {
     let live = true;
     (async () => {
@@ -27,7 +27,7 @@ export function useForecastData(): LoadedData {
       if (!live) return;
       if (!wi || !ws) { setState((s) => ({ ...s, loading: false, error: "No WW3 cache found. Run: npm run ingest" })); return; }
       setState((s) => ({ ...s, ww3: { index: wi, spots: ws }, loading: false }));
-      const [hi, hs, cal, ndbc, ti] = await Promise.all([loadHrrrIndex(), loadHrrrSpots(), loadCalibration(), loadNdbc(), loadTidesIndex()]);
+      const [hi, hs, cal, ndbc, ti, nearshore] = await Promise.all([loadHrrrIndex(), loadHrrrSpots(), loadCalibration(), loadNdbc(), loadTidesIndex(), loadNearshore()]);
       if (!live) return;
       let tides: Record<string, TideStation> = {};
       if (ti) {
@@ -35,7 +35,7 @@ export function useForecastData(): LoadedData {
         tides = Object.fromEntries(entries.filter(([, v]) => v) as Array<[string, TideStation]>);
       }
       if (!live) return;
-      setState((s) => ({ ...s, hrrr: hi && hs ? { index: hi, spots: hs } : null, cal, ndbc, tides }));
+      setState((s) => ({ ...s, hrrr: hi && hs ? { index: hi, spots: hs } : null, cal, ndbc, tides, nearshore }));
     })();
     return () => { live = false; };
   }, []);

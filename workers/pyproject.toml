@@ -2,7 +2,7 @@
 name = "nesurf-workers"
 version = "0.1.0"
 description = "NOAA data ingestion workers for the New England surf forecast app"
-requires-python = ">=3.11"
+requires-python = ">=3.12"   # waveray needs 3.12
 dependencies = [
     "numpy>=1.26",
     "eccodes>=2.37",      # ships its own libeccodes wheel; no Homebrew needed
@@ -15,6 +15,7 @@ dependencies = [
     "pillow>=10",
     "scikit-fmm>=2024.05",
     "mapbox-vector-tile>=2.0",
+    "waveray>=0.2",       # nearshore spectral refraction (oceanum/waveray, Apache-2.0); pulls wavespectra
 ]
 
 [project.optional-dependencies]

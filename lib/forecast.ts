@@ -1,5 +1,5 @@
 /** Whole-horizon forecast for one spot: one scored point per WW3 step. Shared by the map page and the spot page. */
-import type { Bathymetry, Calibration, HrrrSpots, TideStation, Ww3Index, Ww3Spots } from "./cache";
+import type { Bathymetry, Calibration, HrrrSpots, NearshoreSpots, TideStation, Ww3Index, Ww3Spots } from "./cache";
 import { conditionsFor } from "./conditions";
 import { scoreSpot, type Conditions, type ScoreBreakdown, type Spot } from "./quality";
 
@@ -11,6 +11,8 @@ export interface ForecastData {
   tides: Record<string, TideStation>;
   cal: Calibration | null;
   bathy: Bathymetry;
+  /** Ray-traced nearshore coefficients (waveray). Optional: without it the hand-set shadow sectors apply. */
+  nearshore?: NearshoreSpots | null;
 }
 
 export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
@@ -19,8 +21,9 @@ export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
   const h = d.hrrr?.spots.spots.find((s) => s.id === spot.id)?.series;
   const tide = d.tides[spot.tide.station_id] ?? null;
   const bathy = d.bathy.spots[spot.id] ?? null;
+  const ns = d.nearshore?.spots.find((s) => s.id === spot.id)?.series;
   return d.ww3.index.steps.map((st) => {
-    const cond = conditionsFor(spot, st.valid_time, w, h, tide, d.cal, bathy);
+    const cond = conditionsFor(spot, st.valid_time, w, h, tide, d.cal, bathy, ns);
     return { hour: st.hour, valid_time: st.valid_time, cond, result: scoreSpot(spot, cond) };
   });
 }

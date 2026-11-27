@@ -30,7 +30,10 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
   const wind = assessWind(spot, c.wind);
   const tide = assessTide(spot, c.tide);
 
-  const ns = nearshore(swell.usable_hs_m, tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1);
+  // ray-traced height when the nearshore table covers the spot (shoaling_factor was the hand-tuned stand-in for it)
+  const ns = swell.physical_hs_m !== null
+    ? nearshore(swell.physical_hs_m, tp, c.bathy ?? null, 1)
+    : nearshore(swell.usable_hs_m, tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1);
   let score = 100 * size * (0.5 + 0.5 * period) * (0.35 + 0.65 * wind.score) * (0.6 + 0.4 * tide.score) * ns.shape;
   if (wind.blown_out) score = Math.min(score, 20);
   if (tide.blocked) score = Math.min(score, 15);
@@ -58,7 +61,7 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
     components: { swell_angle: swell.angle_score, swell_size: size, swell_period: period, wind: wind.score, tide: tide.score },
     dominant: swell.dominant?.train ?? null,
     usable_hs_m: swell.usable_hs_m,
-    nearshore: { xi: ns.xi, breaker: ns.breaker, shape: ns.shape, method: ns.method },
+    nearshore: { xi: ns.xi, breaker: ns.breaker, shape: ns.shape, method: swell.physical_hs_m !== null ? `waveray+${ns.method}` : ns.method },
     reasons,
   };
 }

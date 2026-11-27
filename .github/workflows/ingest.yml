@@ -14,12 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - run: cd workers && uv venv .venv && uv pip install -p .venv/bin/python -e .
+      - run: cd workers && uv venv --python 3.12 .venv && uv pip install -p .venv/bin/python -e .
       - name: restore calibration history from the data branch
         run: |
           mkdir -p public/cache/calibration
           curl -sf "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/public/cache/calibration/history.jsonl" -o public/cache/calibration/history.jsonl || true
       - run: cd workers && .venv/bin/python -m nesurf.fetch_ww3   --source aws --hours 0:168:3
+      - run: cd workers && .venv/bin/python -m nesurf.nearshore run   # ray-traced K² per WW3 partition (data/nearshore.json)
       - run: cd workers && .venv/bin/python -m nesurf.fetch_hrrr  --res 0.05
       - run: cd workers && .venv/bin/python -m nesurf.fetch_ndbc
       - run: cd workers && .venv/bin/python -m nesurf.fetch_tides

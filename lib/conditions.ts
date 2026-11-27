@@ -1,4 +1,5 @@
-import { atTime, type BathySpot, type Calibration, type HrrrSpotRecord, type TideStation, type Ww3SpotRecord } from "./cache";
+import { atTime, type BathySpot, type Calibration, type HrrrSpotRecord, type NearshoreRecord, type TideStation, type Ww3SpotRecord } from "./cache";
+import { attachK2 } from "./nearshore";
 import { tideStateFromFraction } from "./quality/tideWindow";
 import type { Conditions, Spot, SwellTrain, TidePhase } from "./quality/types";
 
@@ -66,11 +67,13 @@ export function conditionsFor(
   spot: Spot, iso: string,
   ww3Series: Ww3SpotRecord[] | undefined, hrrrSeries: HrrrSpotRecord[] | undefined, tide: TideStation | null,
   cal: Calibration | null = null, bathy: BathySpot | null = null,
+  nearshoreSeries?: NearshoreRecord[],
 ): Conditions {
   const w = atTime(ww3Series, iso);
   const h = atTime(hrrrSeries, iso, 45);
   const calibration = calibrationFor(spot, cal);
-  const trains = trainsFrom(w).map((t) => (calibration ? { ...t, hs: t.hs * calibration.applied } : t));
+  const trains = attachK2(trainsFrom(w), atTime(nearshoreSeries, iso))
+    .map((t) => (calibration ? { ...t, hs: t.hs * calibration.applied } : t));
   return { trains, wind: windFrom(h, w), tide: tideAt(tide, iso), calibration,
            bathy: bathy ? { slope_tan: bathy.slope_tan, quality: bathy.quality, has_bar: bathy.has_bar } : null };
 }
