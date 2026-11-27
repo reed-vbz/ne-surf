@@ -57,3 +57,30 @@ def test_tile_pyramid_covers_the_map_box_and_is_not_refetched(tmp_path):
     have.mkdir(parents=True)
     (have / "5.png").write_bytes(b"\x89PNG")
     assert publish_site.seed_tiles(tmp_path, "http://127.0.0.1:9") == 0
+
+
+def test_drops_weather_frames_and_snow_runs_the_new_indexes_no_longer_serve(tmp_path):
+    data = tmp_path / "public"
+    w, s = data / "weather", data / "snow"
+    (s / "runs" / "old" ).mkdir(parents=True)
+    (s / "runs" / "new").mkdir()
+    w.mkdir()
+    for p in (w / "a.t.png", w / "a.bin", w / "b.t.png", w / "b.bin", s / "runs" / "old" / "index.json", s / "runs" / "new" / "index.json"):
+        p.write_text("x")
+    (w / "index.json").write_text(json.dumps({"frames": [{"pic": "b.t.png", "data": "b.bin"}]}))
+    (s / "manifest.json").write_text(json.dumps({"revision": "new"}))
+    (s / "reports.json").write_text("{}")
+    assert publish_site.prune_layers(data) == 3
+    assert sorted(p.name for p in w.iterdir()) == ["b.bin", "b.t.png", "index.json"]
+    assert [p.name for p in (s / "runs").iterdir()] == ["new"] and (s / "reports.json").exists()
+
+
+def test_a_layer_without_a_readable_index_is_left_alone(tmp_path):
+    data = tmp_path / "public"
+    (data / "weather").mkdir(parents=True)
+    (data / "snow" / "runs" / "old").mkdir(parents=True)
+    (data / "weather" / "a.bin").write_text("x")
+    (data / "weather" / "index.json").write_text("not json")
+    (data / "snow" / "manifest.json").write_text(json.dumps({"revision": "missing"}))
+    assert publish_site.prune_layers(data) == 0
+    assert (data / "weather" / "a.bin").exists() and (data / "snow" / "runs" / "old").is_dir()

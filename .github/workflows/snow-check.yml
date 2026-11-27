@@ -1,5 +1,5 @@
 name: snow-check
-# temporary: proves the snow forecast builds on a clean runner without the 40-minute wave build in front of it
+# temporary (second pass): proves the snow forecast builds on a clean runner without the 40-minute wave build in front of it
 on:
   push:
     branches: ["claude/**"]
