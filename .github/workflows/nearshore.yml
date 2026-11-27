@@ -28,7 +28,7 @@ jobs:
       # live-site-code tracks workers/.venv as a symlink to a Mac path: remove it before creating the venv
       - run: cd workers && rm -f .venv && uv venv --python 3.12 .venv && uv pip install -p .venv/bin/python -e '.[dev,nearshore]'
       - name: physics tests (plane beach vs Snell)
-        run: cd workers && .venv/bin/python -m pytest -q tests
+        run: cd workers && .venv/bin/python -m pytest -q tests/test_nearshore.py   # this job tests its own physics; the full suite runs in verify.yml
       - name: build ray tables from NOAA CRM 3-arcsec
         run: |
           cd workers
