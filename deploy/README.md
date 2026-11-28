@@ -102,3 +102,7 @@ The bucket keeps serving the last files, so the app shows a stale forecast and s
 on a GitHub runner. It publishes the run to the `forecast-data` branch, which Vercel serves without the bucket (README,
 "How it is hosted"). The bucket settings are optional repository secrets (names in `.github/workflows/ingest.yml`). When they are set, the
 workflow also adds the run to the bucket and prunes bucket runs the app no longer reads.
+
+The `radar` workflow (`.github/workflows/radar.yml`) publishes radar frames to the `radar-data` branch without the server.
+The app reads them there when `NEXT_PUBLIC_RADAR_BASE` points at that branch. That path needs a public repository: while
+the repository is private, the workflow's schedule does nothing.

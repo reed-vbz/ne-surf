@@ -13,6 +13,7 @@ ne-surf/
 ├── ops/                           # ingest.sh + launchd plist for a local 4×/day schedule
 ├── .github/workflows/ingest.yml   # forecast-refresh: one forecast run per 6-hourly NOAA cycle → forecast-data branch
 ├── .github/workflows/scoreboard.yml # on demand: score past GFS-Wave cycles against NDBC buoys
+├── .github/workflows/radar.yml    # radar loop: the last two hours of frames → radar-data branch
 │
 ├── app/                           # Next.js 16 App Router (client-rendered map page)
 │   ├── layout.tsx
@@ -86,9 +87,18 @@ and the workers run free on GitHub Actions.
   CORS `*`. The app reads the branch's stable address through `NEXT_PUBLIC_CACHE_BASE`
   (`https://ne-surf-git-forecast-data-vbz-s-projects.vercel.app`, see `.env.example`), set in the Vercel project
   environment and read at build time. Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
-- **Not on this path**: radar updates every two minutes, which GitHub's schedule cannot keep up with. It needs the
-  always-on data host in [`deploy/README.md`](deploy/README.md); without it the app shows radar as paused. If that host's
-  bucket secrets are set in the repository, `forecast-refresh` also adds each run to the bucket. They are optional.
+- **Radar**: the `radar` workflow (`.github/workflows/radar.yml`) runs one long job that renders each new MRMS scan, and
+  the 3D storm tops every 6 minutes. It force-pushes the last two hours of frames as the single commit of the
+  **`radar-data`** branch, whose `vercel.json` turns off Vercel deployments for that branch. GitHub starts scheduled jobs
+  late, so the next scheduled start waits in the same concurrency group and takes over when the running job ends.
+  The app reads the radar from `NEXT_PUBLIC_RADAR_BASE`
+  (`https://raw.githubusercontent.com/reed-vbz/ne-surf/radar-data`, see `.env.example`). When it is unset, the app
+  reads the radar from `NEXT_PUBLIC_CACHE_BASE`. raw.githubusercontent.com serves public repositories only. It caches
+  each file for 5 minutes, so the map's radar runs about 5 to 10 minutes behind. While the repository is private, the
+  schedule does nothing and a manual start renders one pass. That keeps the loop from using the Actions minutes the
+  forecast needs.
+- **Bucket (optional)**: if the bucket secrets of the data host in [`deploy/README.md`](deploy/README.md) are set in the
+  repository, `forecast-refresh` also adds each run to the bucket.
 - **Scoreboard**: `scoreboard.yml` (manual, `days` input, default 30) scores past GFS-Wave cycles against the NDBC buoys
   with `workers/nesurf/verify.py` and uploads `scoreboard.json` and `scoreboard.md` as a workflow artifact.
 - `public/cache/` is git-ignored on `main`.
