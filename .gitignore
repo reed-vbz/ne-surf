@@ -5,7 +5,7 @@ out/
 .env*
 !.env.example
 # python
-workers/.venv/
+workers/.venv
 __pycache__/
 *.pyc
 # worker scratch + the JSON cache: the cache is published to the `data` branch by CI, never to main
