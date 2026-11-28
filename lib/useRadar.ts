@@ -5,7 +5,7 @@
  * (lib/radarMotion.ts). Re-read every minute while the radar is on and the tab is visible.
  */
 import { useEffect, useState } from "react";
-import { CACHE_BASE } from "./cache";
+import { RADAR_BASE } from "./cache";
 
 export interface RadarFrame {
   t: number; url: string;
@@ -46,7 +46,7 @@ function readLegend(l: unknown): RadarLegend {
 
 /** The frames while `enabled`, and whether the last read failed (the last good frames are kept; the map says the radar is
  *  unavailable when there are none, instead of a Radar switch that shows nothing). */
-export function useRadar(enabled: boolean, base: string = CACHE_BASE): { radar: Radar | null; failed: boolean } {
+export function useRadar(enabled: boolean, base: string = RADAR_BASE): { radar: Radar | null; failed: boolean } {
   const [value, setValue] = useState<Radar | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {

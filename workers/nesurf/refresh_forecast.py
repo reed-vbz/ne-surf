@@ -245,7 +245,15 @@ def pair_faces():
 
 def best_effort():
     # Each on its own clock with its own failures: none may fail a refresh or hold back a publish.
-    update_wind();update_ecmwf();archive_served();update_calibration();update_reference()
+    update_wind();update_ecmwf();archive_served();update_calibration();update_reference();update_second_opinions()
+
+def update_second_opinions():
+    # S5/S6 layers at CACHE_DIR/nwps and CACHE_DIR/gefs, each with its own cycle (NWS offices run 2-4x a day, GEFS 4x).
+    # Both workers exit at once when they already hold the newest cycle, so calling them every check is cheap. The app
+    # does not read either yet; nothing here may fail a refresh.
+    for module,timeout in (('fetch_nwps',600),('fetch_gefs',900)):
+        try:run(module,CACHE_DIR,timeout=timeout)
+        except Exception:LOG.exception('%s failed; the previous file stays',module)
 
 def refresh(force=False):
     # A failed wave build (NOAA outage, a solver refusing a cycle) is retried every check; without this the served run's

@@ -23,7 +23,7 @@ import { useEffect, useState } from "react";
 import { TextLayer } from "@deck.gl/layers";
 import { TerrainLayer } from "@deck.gl/geo-layers";
 import { LayerExtension, type Layer } from "@deck.gl/core";
-import { CACHE_BASE } from "@/lib/cache";
+import { RADAR_BASE } from "@/lib/cache";
 
 export interface Radar3dData {
   validTime: number;
@@ -65,7 +65,7 @@ export function parseRadar3dIndex(j: unknown, dir: string): Radar3dData | null {
 }
 
 /** The newest volume ({base}/{folder}/index.json), re-read every 2 minutes while the 3D radar wants it. */
-export function useRadar3d(enabled: boolean, folder = "radar3d", base: string = CACHE_BASE): Radar3dFeed {
+export function useRadar3d(enabled: boolean, folder = "radar3d", base: string = RADAR_BASE): Radar3dFeed {
   const [feed, setFeed] = useState<Radar3dFeed>({ vol: null, staleAt: null, failed: false });
   useEffect(() => {
     if (!enabled) return;

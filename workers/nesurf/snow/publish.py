@@ -42,7 +42,11 @@ KEEP_RUNS = 3
 # zlib level 9 saves under 45% (.scratch/snow/b4/lift_size_probe.py), because LT lift over real terrain is high-entropy.
 # The budget only guards a pathological encode (an incompressible lift is 3.45 MB per step = 265 MB per run), so it is set
 # from the measurement with headroom for a moister storm than E09 (0.78 MB/step mean) [I].
-LIMITS_MB = {"steps": 40.0, "lifts": 60.0, "points": 3.0, "run": 100.0}
+# 2026-11-27 (blendv5.0 2026112700, live NBM on the free runner): lifts came to 64.4 MB, about 0.84 MB per step or more, over
+# the 60 MB set from E09 alone. That is ordinary weather, a quarter of an incompressible encode, so lifts get 1.2 MB per step
+# (92 MB at 77 steps) and the run total moves up by the same 32 MB.
+LIMITS_MB = {"steps": 40.0, "lifts": 92.0, "points": 3.0, "run": 132.0}
+BUDGET_STEPS = 77     # the run length those limits were measured on; validate_run scales them for longer runs
 # C4 short credit names (the long strings are C14's; F-D copies those)
 CREDIT_NBM = "NOAA NBM"
 CREDIT_GFS = "NOAA GFS"
@@ -441,6 +445,9 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
     out = {"steps_mb": _mb(sizes["steps"]), "lifts_mb": _mb(sizes["lifts"]), "points_mb": _mb(sizes["points"]),
            "run_mb": _mb(total), "n_steps": len(steps)}
     raw = {"steps": sizes["steps"], "lifts": sizes["lifts"], "points": sizes["points"], "run": total}
+    # the step, lift and run budgets were measured on a 77-step run; a longer run gets the same room per step
+    scale = max(1.0, len(steps) / BUDGET_STEPS)
+    lim = {k: v * (1.0 if k == "points" else scale) for k, v in lim.items()}
     for k, key in (("steps", "steps_mb"), ("lifts", "lifts_mb"), ("points", "points_mb"), ("run", "run_mb")):
         if raw[k] > lim[k] * 1e6:          # bytes, not the rounded MB figure (a tiny limit must still bite)
             errs.append(f"{k} {raw[k] / 1e6:.4f} MB over the {lim[k]} MB budget")

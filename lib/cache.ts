@@ -81,6 +81,13 @@ const memo = new Map<string, { expires: number; promise: Promise<unknown> }>();
  * A `data` branch read through raw.githubusercontent.com (the earlier GitHub Actions publisher) is still understood.
  */
 export const CACHE_BASE = (process.env.NEXT_PUBLIC_CACHE_BASE ?? "/cache").replace(/\/$/, "");
+/**
+ * Where the radar lives (the radar/ and radar3d/ folders). It changes every couple of minutes, far more often than the forecast,
+ * so the free route publishes it on its own branch (.github/workflows/radar.yml):
+ *   NEXT_PUBLIC_RADAR_BASE=https://raw.githubusercontent.com/<owner>/<repo>/radar-data
+ * Unset, the radar is read from the same place as everything else.
+ */
+export const RADAR_BASE = (process.env.NEXT_PUBLIC_RADAR_BASE || CACHE_BASE).replace(/\/$/, "");
 
 /**
  * The last parsed body of each file and the validator (ETag, else Last-Modified) it came with. The minute poll re-reads every
