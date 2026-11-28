@@ -1,4 +1,4 @@
-import { nearshore } from "./breaking";
+import { nearshore, WAVERAY_FACE_SCALE } from "./breaking";
 import { periodScore, sizeScore, summarizeSwell } from "./swellMatch";
 import { assessTide } from "./tideWindow";
 import type { Band, Color, Conditions, ScoreBreakdown, Spot } from "./types";
@@ -31,7 +31,10 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
   const wind = assessWind(spot, c.wind);
   const tide = assessTide(spot, c.tide);
 
-  const ns = nearshore(swell.usable_hs_m, tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1);
+  // ray-traced height when the nearshore table covers the spot (shoaling_factor was the hand-tuned stand-in for it)
+  const ns = swell.physical_hs_m !== null
+    ? nearshore(swell.physical_hs_m, tp, c.bathy ?? null, 1)
+    : nearshore(swell.usable_hs_m, tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1);
   let score = 100 * size * (0.5 + 0.5 * period) * (0.35 + 0.65 * wind.score) * (0.6 + 0.4 * tide.score) * ns.shape;
   if (wind.blown_out) score = Math.min(score, 20);
   if (tide.blocked) score = Math.min(score, 15);
@@ -39,10 +42,16 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
 
   // Apply each period-dependent transfer to its share of variance. Using total Hs in
   // each coefficient keeps this invariant when one system is split into equal-period partitions.
-  const face_m = totalEnergy > 0 ? Math.sqrt(swell.assessments.reduce((sum, a) => {
-    const transfer = nearshore(swell.usable_hs_m, a.train.tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1);
-    return sum + a.usable_energy / totalEnergy * transfer.face_m ** 2;
-  }, 0)) : 0;
+  // With ray-traced K² the height is the energy that physically reaches the break (hs² · K², no angle credit, no
+  // hand-tuned shoaling_factor); without it, the usable height as before.
+  const physical = swell.physical_hs_m;
+  const faceEnergy = physical !== null ? physical ** 2 : totalEnergy;
+  const faceH0 = physical !== null ? physical : swell.usable_hs_m;
+  const face_m = faceEnergy > 0 ? Math.sqrt(swell.assessments.reduce((sum, a) => {
+    const transfer = nearshore(faceH0, a.train.tp, c.bathy ?? null, physical !== null ? 1 : spot.swell.shoaling_factor ?? 1);
+    const share = physical !== null ? a.train.hs * a.train.hs * a.reach : a.usable_energy;
+    return sum + share / faceEnergy * transfer.face_m ** 2;
+  }, 0)) * (physical !== null ? WAVERAY_FACE_SCALE : 1) : 0;
   const reasons: string[] = [];
   if (c.wave_status === "missing") { score = 0; reasons.push("Wave data unavailable"); }
   if (!c.wind) reasons.push("Wind unavailable; quality uncertain");
@@ -67,7 +76,7 @@ export function scoreSpot(spot: Spot, c: Conditions): ScoreBreakdown {
     components: { swell_angle: swell.angle_score, swell_size: size, swell_period: period, wind: wind.score, tide: tide.score },
     dominant: swell.dominant?.train ?? null,
     usable_hs_m: swell.usable_hs_m,
-    nearshore: { xi: ns.xi, breaker: ns.breaker, shape: ns.shape, method: ns.method },
+    nearshore: { xi: ns.xi, breaker: ns.breaker, shape: ns.shape, method: swell.physical_hs_m !== null ? `waveray+${ns.method}` : ns.method },
     reasons,
   };
 }

@@ -26,8 +26,11 @@ export interface FaceCalibration {
   seed: { a: number; b: number; lo: number; hi: number };
   fitted: Array<{ tp_lo: number; tp_hi: number; k: number | null; n: number; days: number }>;
   min_pairs: number; min_days: number;
+  /** Interim scale for ray-traced (waveray) heights, so the seed fitted on the old heights keeps its scale. 1 when absent. */
+  waveray_bridge?: { scale: number; basis: string };
 }
 export const FACE_CALIBRATION = calibration as FaceCalibration;
+export const WAVERAY_FACE_SCALE = FACE_CALIBRATION.waveray_bridge?.scale ?? 1;
 
 /**
  * Reported-face calibration on top of Komar & Gaughan. Hb is the height of the largest breakers; the "surf height" that

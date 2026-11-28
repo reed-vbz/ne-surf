@@ -15,6 +15,8 @@ export const spreadDeg = (tp: number): number => 30 - 18 * Math.max(0, Math.min(
 const RAYS = [-1, -0.5, 0, 0.5, 1].map((x) => ({ x, w: Math.exp(-0.5 * x * x) }));
 /** Refraction past a window edge: a ray up to 25° outside the open-sea arc still bends in, with cosine falloff. */
 const REFRACT_DEG = 25;
+/** Focusing cap for ray-traced K² (caustics over shoals can spike far above what a surf zone sees). */
+export const K2_CAP = 1.6;
 
 /** Attenuation one shadow sector applies to a ray of period tp inside it (long-period swell refracts round obstacles: halved above the threshold). */
 function sectorAttenuation(s: NonNullable<Spot["shadow_sectors"]>[number], tp: number): number {
@@ -62,6 +64,14 @@ export function assessTrain(spot: Spot, train: SwellTrain): TrainAssessment {
   // named only when the obstacle takes an eighth or more of the admitted energy (a fan edge brushing an island is not "blocked")
   const shadowed_by = [...blocked.entries()].sort((a, b) => b[1] - a[1]).find(([, lost]) => lost / Math.max(wIn, 1e-9) > 0.12)?.[0] ?? null;
 
+  if (train.k2 !== undefined) {
+    // Ray-traced (waveray, data/nearshore.json): refraction, headland/island sheltering and bottom friction over the real
+    // bathymetry, integrated over the train's own spread and period. It replaces the fan's hand-set shadow reach; the angle
+    // credit (quality of the direction for this break) stays. The obstacle is still named from the hand-mapped sectors.
+    const reachK = Math.max(0, Math.min(train.k2, K2_CAP));
+    const by = reachK < 0.5 ? shadowed_by ?? [...blocked.keys()][0] ?? "headlands and islands" : null;
+    return { train, angle_weight, reach: reachK, usable_energy: train.hs * train.hs * angle_weight * reachK, shadowed_by: by };
+  }
   return { train, angle_weight, reach, usable_energy: train.hs * train.hs * angle_weight * reach, shadowed_by };
 }
 
@@ -69,6 +79,8 @@ export interface SwellSummary {
   assessments: TrainAssessment[];
   usable_hs_m: number;      // sqrt(Σ usable energy)
   total_hs_m: number;       // sqrt(Σ hs²) — what a buoy would report
+  /** sqrt(Σ hs² · K²): equivalent deep-water height that actually reaches the break (ray-traced); null unless every train has K². */
+  physical_hs_m: number | null;
   angle_score: number;      // usable / total energy, 0-1
   dominant: TrainAssessment | null;
 }
@@ -79,8 +91,11 @@ export function summarizeSwell(spot: Spot, trains: SwellTrain[]): SwellSummary {
   const total = assessments.reduce((s, a) => s + a.train.hs * a.train.hs, 0);
   const dominant = assessments.reduce<TrainAssessment | null>(
     (best, a) => (best === null || a.usable_energy > best.usable_energy ? a : best), null);
+  const physics = assessments.length > 0 && assessments.every((a) => a.train.k2 !== undefined);
+  const physical = assessments.reduce((s, a) => s + a.train.hs * a.train.hs * a.reach, 0);
   return {
     assessments,
+    physical_hs_m: physics ? Math.sqrt(physical) : null,
     usable_hs_m: Math.sqrt(usable),
     total_hs_m: Math.sqrt(total),
     angle_score: total > 0 ? usable / total : 0,

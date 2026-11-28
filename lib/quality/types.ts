@@ -59,6 +59,12 @@ export interface SwellTrain {
   tp: number;
   dp: number;
   kind: "swell" | "windsea";
+  /**
+   * Ray-traced energy transfer from the offshore point to the break (waveray, data/nearshore.json):
+   * refraction, headland/island sheltering and bottom friction, shoaling removed. Replaces the hand-set
+   * shadow sectors when present. 1 = arrives intact, 0 = fully blocked, > 1 = focused.
+   */
+  k2?: number;
 }
 
 /** Everything the engine needs for one spot at one instant. */

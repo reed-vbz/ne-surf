@@ -165,7 +165,7 @@ function PageInner() {
   const forecasts = useMemo(() => REGION_SPOTS.map((spot) => {
     const points = forecastFor(spot, data);
     return { spot, points, grouped: byDay(points, spot.location) };
-  }), [data.ww3, data.hrrr, data.ecmwf, data.tides, data.cal, data.bathy, calKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [data.ww3, data.hrrr, data.ecmwf, data.nearshore, data.tides, data.cal, data.bathy, calKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // the disclosure is read off these heights, so it can never disagree with them (basis, first-listed buoy, liveness, cycle)
   const blended = useMemo(() => forecasts.some((f) => usesEcmwf(f.points)), [forecasts]);
   const liveTaper = useMemo(() => correctionBuoys(forecasts.flatMap((f) => f.points)), [forecasts]);

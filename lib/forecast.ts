@@ -1,5 +1,5 @@
 /** Whole-horizon forecast for one spot: one scored point per hour, recomputed from the forcing. Shared by the map page and the spot page. */
-import { acceptEcmwf, type Bathymetry, type Calibration, type EcmwfSpots, type HrrrSpots, type TideStation, type Ww3Index, type Ww3Spots } from "./cache";
+import { acceptEcmwf, type Bathymetry, type Calibration, type EcmwfSpots, type HrrrSpots, type NearshoreSpots, type TideStation, type Ww3Index, type Ww3Spots } from "./cache";
 import { conditionsFor } from "./conditions";
 import { scoreSpot, type Conditions, type ScoreBreakdown, type Spot } from "./quality";
 import { sunTimes } from "./sun";
@@ -16,6 +16,8 @@ export interface ForecastData {
   ecmwf?: EcmwfSpots | null;
   /** The clock the buoy correction's freshness is judged at (the page's poll time); 0 or absent = now. */
   checkedAt?: number;
+  /** Ray-traced nearshore coefficients (waveray) from the same run folder. Absent or another cycle = hand-set shadow sectors. */
+  nearshore?: NearshoreSpots | null;
 }
 
 export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
@@ -35,6 +37,8 @@ export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
   let j = 0;
   // a correction computed for another GFS cycle is never applied (the lead it fades over is counted from the served cycle)
   const cal = d.cal?.cycle === d.ww3.index.cycle ? d.cal : null, now = d.checkedAt || Date.now();
+  const ns = d.nearshore?.cycle === d.ww3.index.cycle ? d.nearshore.spots.find((s) => s?.id === spot.id)?.series : undefined;
+  const nearshore = Array.isArray(ns) ? ns : undefined;
   const steps = d.ww3.index.steps;
   if (!steps.length) return [];
   const out: ForecastPoint[] = [];
@@ -43,7 +47,7 @@ export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
     const valid_time = new Date(t).toISOString(), hour = (t - Date.parse(d.ww3.index.cycle)) / 3_600_000;
     while (j < eMs.length && eMs[j] < t) j++;
     const ecmwf = Array.isArray(e) ? eRows.slice(Math.max(0, j - 1), j + 1) : undefined;
-    const cond = conditionsFor(spot, valid_time, w, h, tide, cal, bathy, { ecmwf, leadH: hour, now });
+    const cond = conditionsFor(spot, valid_time, w, h, tide, cal, bathy, { ecmwf, leadH: hour, now, nearshore });
     if (cond.wave_status === "missing") continue;
     out.push({ hour, valid_time, cond, result: scoreSpot(spot, cond) });
   }

@@ -1,4 +1,5 @@
-import { atTime, fresh, type BathySpot, type Calibration, type CalibrationTaper, type EcmwfSpotRecord, type HrrrSpotRecord, type TideStation, type Ww3SpotRecord } from "./cache";
+import { atTime, fresh, type BathySpot, type Calibration, type CalibrationTaper, type EcmwfSpotRecord, type HrrrSpotRecord, type NearshoreRecord, type TideStation, type Ww3SpotRecord } from "./cache";
+import { attachK2 } from "./nearshore";
 import { tideStateFromFraction } from "./quality/tideWindow";
 import type { Conditions, Spot, SwellTrain, TidePhase } from "./quality/types";
 import { byValidTime, firstAtOrAfter, firstAtOrAfterInOrder, rowTimes } from "./seriesTimes";
@@ -150,7 +151,7 @@ export function waveAt(series: Ww3SpotRecord[] | undefined, iso: string): Ww3Spo
 export function conditionsFor(
   spot: Spot, iso: string,
   ww3Series: Ww3SpotRecord[] | undefined, hrrrSeries: HrrrSpotRecord[] | undefined, tide: TideStation | null,
-  cal: Calibration | null = null, bathy: BathySpot | null = null, opts: { ecmwf?: EcmwfSpotRecord[]; leadH?: number; now?: number } = {},
+  cal: Calibration | null = null, bathy: BathySpot | null = null, opts: { ecmwf?: EcmwfSpotRecord[]; leadH?: number; now?: number; nearshore?: NearshoreRecord[] } = {},
 ): Conditions {
   const w = waveAt(ww3Series, iso);
   const h = atTime(hrrrSeries, iso, 45);
@@ -161,7 +162,9 @@ export function conditionsFor(
   const c = calibrationFor(spot, cal, opts.leadH, opts.now);
   const calibration = c && basisServed(c.basis, k !== null) ? c : null;
   const scale = (k ?? 1) * (calibration?.applied ?? 1);
-  const trains = trainsFrom(w).map((t) => (scale !== 1 ? { ...t, hs: t.hs * scale } : t));
+  // K² is matched on the raw partitions (period, direction), then the blend and buoy scaling apply to the height only
+  const trains = attachK2(trainsFrom(w), opts.nearshore ? atTime(opts.nearshore, iso) : null)
+    .map((t) => (scale !== 1 ? { ...t, hs: t.hs * scale } : t));
   return { wave_status: w && (w.hs === 0 || trains.length > 0) ? "available" : "missing", trains, wind: windFrom(h, w), tide: tideAt(tide, iso), calibration,
            ...(opts.ecmwf ? { blend: k === null ? null : { gfs_hs: w!.hs!, ecmwf_hs: e!.hs!, factor: k } } : {}),
            bathy: bathy ? { slope_tan: bathy.slope_tan, quality: bathy.quality, has_bar: bathy.has_bar } : null };

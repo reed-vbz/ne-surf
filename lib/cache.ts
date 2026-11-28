@@ -57,6 +57,14 @@ export interface NdbcBuoy {
 export interface NdbcLatest { generated_at: string; buoys: Record<string, NdbcBuoy> }
 
 /** Per-buoy fading correction: multiplies the served spot Hs by factor ** w(lead); only `enabled` when a held-out test improved. */
+export interface NearshoreTrain { kind: "swell" | "windsea"; hs: number; tp: number; dp: number; k2: number }
+export interface NearshoreRecord { hour: number; valid_time: string; trains: NearshoreTrain[]; hs_eq_m: number; face_m: number }
+/** Ray-traced nearshore coefficients per WW3 partition (workers/nesurf/nearshore.py, waveray over NOAA CRM). */
+export interface NearshoreSpots {
+  cycle: string; generated_at: string; method: string;
+  spots: Array<{ id: string; target: { lat: number; lon: number; depth_m: number }; series: NearshoreRecord[] }>;
+}
+
 export interface CalibrationTaper {
   factor: number; factor_raw?: number; n_train: number; basis?: "blend" | "gfs" | "mixed"; enabled: boolean; full_h?: number; zero_h?: number;
   holdout?: { days: number; n: number; raw_mae_m: number; corrected_mae_m: number } | null;
@@ -154,6 +162,7 @@ export const loadTidesIndex = (base = CACHE_BASE) => loadJson<TidesIndex>(`${bas
 export const loadTideStation = (id: string, base = CACHE_BASE) => loadJson<TideStation>(`${base}/tides/${id}.json`);
 export const loadNdbc = (base = CACHE_BASE) => loadJson<NdbcLatest>(`${base}/ndbc/latest.json`);
 export const loadCalibration = (base = CACHE_BASE) => loadJson<Calibration>(`${base}/calibration/latest.json`);
+export const loadNearshore = (base = CACHE_BASE) => loadJson<NearshoreSpots>(`${base}/nearshore/spots.json`);
 
 export function fresh(iso: string | undefined, maxHours: number, now = Date.now()): boolean {
   const age = now - Date.parse(iso ?? "");

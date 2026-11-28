@@ -12,7 +12,7 @@ from .fetch_ocean import FRAMES,latest_cycle
 try:from .common import ARCHIVE_DIR
 except ImportError:ARCHIVE_DIR=Path(os.environ.get('NESURF_ARCHIVE_DIR',str(REPO_ROOT/'workers'/'.verification')))
 LOG=logging.getLogger('nesurf.refresh')
-MODEL_DIRS=('ww3','wavefield','swell-chart','hrrr','ecmwf','wide-wavefield')   # the global ocean frames (~750 MB) stay at the cache root, swapped in after publish
+MODEL_DIRS=('ww3','wavefield','swell-chart','hrrr','ecmwf','wide-wavefield','nearshore')   # the global ocean frames (~750 MB) stay at the cache root, swapped in after publish
 # NOAA GFS-Wave atlocn.0p16 is hourly f000-f120 then 3-hourly to f168 (f121 is 404, f123 exists): all 137 regional steps, so
 # spot forecasts read true hourly model output. The costly derived products stay on the 3-hourly ladder (validate_models).
 WW3_HOURS='0:120:1,123:168:3'
@@ -296,6 +296,9 @@ def refresh_models(force=False):
             except (OSError,ValueError,KeyError):pass
             run('fetch_ocean',stage,'--cycle',key)
             run('fetch_ww3',stage,'--source','aws','--cycle',key,'--hours',WW3_HOURS)
+            # ray-traced K² per WW3 partition (data/nearshore.json); optional: without it the app keeps the hand-set shadow sectors
+            try:run('nearshore',stage,'run',timeout=600)
+            except subprocess.SubprocessError:LOG.exception('Nearshore K² failed; publishing the run without it');shutil.rmtree(stage/'nearshore',ignore_errors=True)
             run('swell_chart',stage)
             run('wide_wavefield',stage,str(REPO_ROOT/'data/wide-etopo.nc'))
             try:run('wavefield',stage,'--if-needed');validate_coastal(stage,read(stage/'ww3/index.json'))

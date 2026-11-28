@@ -1,0 +1,339 @@
+{
+ "generated_at": "2026-11-27T04:49:20+00:00",
+ "days": 20,
+ "cycles": [
+  "2026110612",
+  "2026110700",
+  "2026110712",
+  "2026110800",
+  "2026110812",
+  "2026110900",
+  "2026110912",
+  "2026111000",
+  "2026111012",
+  "2026111100",
+  "2026111112",
+  "2026111200",
+  "2026111212",
+  "2026111300",
+  "2026111312",
+  "2026111400",
+  "2026111412",
+  "2026111500",
+  "2026111512",
+  "2026111600",
+  "2026111612",
+  "2026111700",
+  "2026111712",
+  "2026111800",
+  "2026111812",
+  "2026111900",
+  "2026111912",
+  "2026112000",
+  "2026112012",
+  "2026112100",
+  "2026112112",
+  "2026112200",
+  "2026112212",
+  "2026112300",
+  "2026112312",
+  "2026112400",
+  "2026112412",
+  "2026112500",
+  "2026112512",
+  "2026112600",
+  "2026112612"
+ ],
+ "cases": [
+  {
+   "target": "44090",
+   "boundary": "44018",
+   "why": "Cape Cod Bay: Cape Cod blocks E-SE swell",
+   "bathy": "NOAA CRM vol1 3\" (stride 6, www.ngdc.noaa.gov)",
+   "depth_target_m": 25.3,
+   "depth_boundary_m": 72.1,
+   "hours": 492,
+   "obs_hours": 464,
+   "means_m": {
+    "offshore": 1.327,
+    "gfswave_point": 0.418,
+    "waveray_full": 0.488,
+    "waveray_table": 0.492
+   },
+   "metrics": {
+    "offshore": {
+     "n": 464,
+     "bias_m": 0.715,
+     "rmse_m": 0.903,
+     "si": 1.376,
+     "r": 0.707,
+     "obs_mean_m": 0.656
+    },
+    "gfswave_point": {
+     "n": 464,
+     "bias_m": -0.216,
+     "rmse_m": 0.279,
+     "si": 0.425,
+     "r": 0.891,
+     "obs_mean_m": 0.656
+    },
+    "waveray_full": {
+     "n": 464,
+     "bias_m": -0.143,
+     "rmse_m": 0.338,
+     "si": 0.515,
+     "r": 0.674,
+     "obs_mean_m": 0.656
+    },
+    "waveray_table": {
+     "n": 464,
+     "bias_m": -0.14,
+     "rmse_m": 0.358,
+     "si": 0.546,
+     "r": 0.608,
+     "obs_mean_m": 0.656
+    }
+   },
+   "table_vs_full": {
+    "n": 492,
+    "bias_m": 0.004,
+    "rmse_m": 0.098,
+    "si": 0.2,
+    "r": 0.967,
+    "obs_mean_m": 0.488
+   }
+  },
+  {
+   "target": "44020",
+   "boundary": "44018",
+   "why": "Nantucket Sound: shallow, ringed by Cape Cod, Nantucket and the Vineyard",
+   "bathy": "NOAA CRM vol1 3\" (stride 6, www.ngdc.noaa.gov)",
+   "depth_target_m": 12.0,
+   "depth_boundary_m": 72.2,
+   "hours": 492,
+   "obs_hours": 492,
+   "means_m": {
+    "offshore": 1.327,
+    "gfswave_point": 0.563,
+    "waveray_full": 0.447,
+    "waveray_table": 0.449
+   },
+   "metrics": {
+    "offshore": {
+     "n": 492,
+     "bias_m": 0.866,
+     "rmse_m": 1.033,
+     "si": 2.238,
+     "r": 0.729,
+     "obs_mean_m": 0.462
+    },
+    "gfswave_point": {
+     "n": 492,
+     "bias_m": 0.101,
+     "rmse_m": 0.208,
+     "si": 0.45,
+     "r": 0.88,
+     "obs_mean_m": 0.462
+    },
+    "waveray_full": {
+     "n": 492,
+     "bias_m": -0.014,
+     "rmse_m": 0.174,
+     "si": 0.378,
+     "r": 0.854,
+     "obs_mean_m": 0.462
+    },
+    "waveray_table": {
+     "n": 492,
+     "bias_m": -0.013,
+     "rmse_m": 0.184,
+     "si": 0.399,
+     "r": 0.856,
+     "obs_mean_m": 0.462
+    }
+   },
+   "table_vs_full": {
+    "n": 492,
+    "bias_m": 0.002,
+    "rmse_m": 0.054,
+    "si": 0.12,
+    "r": 0.98,
+    "obs_mean_m": 0.447
+   }
+  },
+  {
+   "target": "44013",
+   "boundary": "44098",
+   "why": "Boston approach: sheltered from N by Cape Ann, from S by Cape Cod",
+   "bathy": "NOAA CRM vol1 3\" (stride 6, www.ngdc.noaa.gov)",
+   "depth_target_m": 63.3,
+   "depth_boundary_m": 75.3,
+   "hours": 492,
+   "obs_hours": 491,
+   "means_m": {
+    "offshore": 0.811,
+    "gfswave_point": 0.555,
+    "waveray_full": 0.665,
+    "waveray_table": 0.719
+   },
+   "metrics": {
+    "offshore": {
+     "n": 491,
+     "bias_m": 0.036,
+     "rmse_m": 0.317,
+     "si": 0.411,
+     "r": 0.807,
+     "obs_mean_m": 0.773
+    },
+    "gfswave_point": {
+     "n": 491,
+     "bias_m": -0.218,
+     "rmse_m": 0.286,
+     "si": 0.37,
+     "r": 0.95,
+     "obs_mean_m": 0.773
+    },
+    "waveray_full": {
+     "n": 491,
+     "bias_m": -0.109,
+     "rmse_m": 0.283,
+     "si": 0.366,
+     "r": 0.877,
+     "obs_mean_m": 0.773
+    },
+    "waveray_table": {
+     "n": 491,
+     "bias_m": -0.056,
+     "rmse_m": 0.264,
+     "si": 0.342,
+     "r": 0.879,
+     "obs_mean_m": 0.773
+    }
+   },
+   "table_vs_full": {
+    "n": 492,
+    "bias_m": 0.054,
+    "rmse_m": 0.064,
+    "si": 0.096,
+    "r": 0.997,
+    "obs_mean_m": 0.665
+   }
+  },
+  {
+   "target": "44029",
+   "boundary": "44098",
+   "why": "Mass Bay: partly sheltered",
+   "bathy": "NOAA CRM vol1 3\" (stride 6, www.ngdc.noaa.gov)",
+   "depth_target_m": 62.9,
+   "depth_boundary_m": 75.6,
+   "hours": 492,
+   "obs_hours": 395,
+   "means_m": {
+    "offshore": 0.811,
+    "gfswave_point": 0.619,
+    "waveray_full": 0.73,
+    "waveray_table": 0.798
+   },
+   "metrics": {
+    "offshore": {
+     "n": 395,
+     "bias_m": 0.066,
+     "rmse_m": 0.289,
+     "si": 0.404,
+     "r": 0.858,
+     "obs_mean_m": 0.716
+    },
+    "gfswave_point": {
+     "n": 395,
+     "bias_m": -0.118,
+     "rmse_m": 0.234,
+     "si": 0.327,
+     "r": 0.947,
+     "obs_mean_m": 0.716
+    },
+    "waveray_full": {
+     "n": 395,
+     "bias_m": -0.017,
+     "rmse_m": 0.242,
+     "si": 0.337,
+     "r": 0.914,
+     "obs_mean_m": 0.716
+    },
+    "waveray_table": {
+     "n": 395,
+     "bias_m": 0.051,
+     "rmse_m": 0.253,
+     "si": 0.354,
+     "r": 0.906,
+     "obs_mean_m": 0.716
+    }
+   },
+   "table_vs_full": {
+    "n": 492,
+    "bias_m": 0.068,
+    "rmse_m": 0.077,
+    "si": 0.106,
+    "r": 0.996,
+    "obs_mean_m": 0.73
+   }
+  },
+  {
+   "target": "44030",
+   "boundary": "44098",
+   "why": "Western Maine shelf: open water control, little should change",
+   "bathy": "NOAA CRM vol1 3\" (stride 6, www.ngdc.noaa.gov)",
+   "depth_target_m": 66.3,
+   "depth_boundary_m": 75.0,
+   "hours": 492,
+   "obs_hours": 249,
+   "means_m": {
+    "offshore": 0.811,
+    "gfswave_point": 0.611,
+    "waveray_full": 0.684,
+    "waveray_table": 0.736
+   },
+   "metrics": {
+    "offshore": {
+     "n": 249,
+     "bias_m": 0.131,
+     "rmse_m": 0.273,
+     "si": 0.382,
+     "r": 0.876,
+     "obs_mean_m": 0.714
+    },
+    "gfswave_point": {
+     "n": 249,
+     "bias_m": -0.087,
+     "rmse_m": 0.218,
+     "si": 0.306,
+     "r": 0.914,
+     "obs_mean_m": 0.714
+    },
+    "waveray_full": {
+     "n": 249,
+     "bias_m": -0.006,
+     "rmse_m": 0.208,
+     "si": 0.291,
+     "r": 0.904,
+     "obs_mean_m": 0.714
+    },
+    "waveray_table": {
+     "n": 249,
+     "bias_m": 0.047,
+     "rmse_m": 0.219,
+     "si": 0.307,
+     "r": 0.898,
+     "obs_mean_m": 0.714
+    }
+   },
+   "table_vs_full": {
+    "n": 492,
+    "bias_m": 0.052,
+    "rmse_m": 0.063,
+    "si": 0.093,
+    "r": 0.996,
+    "obs_mean_m": 0.684
+   }
+  }
+ ]
+}

@@ -51,5 +51,9 @@
   "gyx": 0.8,
   "box": 0.5,
   "_basis": "2026-10-11 cross-check of 5 spots x 5 days, Surfline vs NWS; refit from pairs that carry both (face-fit.json office_ratio)"
+ },
+ "waveray_bridge": {
+  "scale": 1.12,
+  "basis": "2026-11-27: median waveray/old face ratio 0.89 over the seed's five check spots (The Wall 0.89, Good Harbor 0.84, Second Beach 0.88, Misquamicut 0.92, Nauset 1.36) on GFS-Wave 2026-11-26 18z; 1/0.89 keeps the Surfline-matched seed scale where it was fitted. Interim: replace with a refit of the fitted bins on waveray-era pairs (scripts/calibrate-faces.ts)."
  }
 }
