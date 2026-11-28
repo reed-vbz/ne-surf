@@ -69,13 +69,43 @@ def build(out: Path, keep: int = 2) -> dict:
     dropped = runs_to_delete([p.name for p in runs_dir.iterdir() if p.is_dir()], active, keep)
     for name in dropped:
         shutil.rmtree(runs_dir / name)
+    stale = prune_layers(data)
     (out / "vercel.json").write_text(json.dumps(VERCEL, indent=2) + "\n")
     (out / "README.md").write_text(
         "Forecast data for the app, rebuilt by the forecast-refresh workflow and served by Vercel as plain files.\n"
         "One commit, replaced on every run. Do not edit or merge this branch.\n")
     kept = sorted(p.name for p in runs_dir.iterdir() if p.is_dir())
     size = sum(p.stat().st_size for p in data.rglob("*") if p.is_file())
-    return {"active": active, "copied": copied, "runs": kept, "dropped": dropped, "bytes": size}
+    return {"active": active, "copied": copied, "runs": kept, "dropped": dropped, "stale": stale, "bytes": size}
+
+
+def prune_layers(data: Path) -> int:
+    """Drop what the carried-forward weather and snow folders no longer serve; returns how many files went.
+
+    Both write cycle-stamped names, so without this every run would add its frames to the branch for good. Weather keeps the
+    files its index.json lists. Snow keeps the one run its manifest.json serves (a snow run is about 85 MB). A folder whose
+    index is missing or unreadable is left exactly as it is: a failed build must not empty a layer that still works."""
+    gone = 0
+    try:
+        idx = json.loads((data / "weather" / "index.json").read_text())
+        keep = {"index.json"} | {f[k] for f in idx["frames"] for k in ("pic", "data") if f.get(k)}
+        for p in (data / "weather").iterdir():
+            if p.is_file() and p.name not in keep:
+                p.unlink()
+                gone += 1
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        served = json.loads((data / "snow" / "manifest.json").read_text())["revision"]
+        runs = data / "snow" / "runs"
+        if (runs / served).is_dir():
+            for p in runs.iterdir():
+                if p.is_dir() and p.name != served:
+                    gone += sum(1 for f in p.rglob("*") if f.is_file())
+                    shutil.rmtree(p)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return gone
 
 
 # the seafloor pyramid (seafloor_tiles.py): standard XYZ, zooms 4-9 over the map's box
@@ -129,7 +159,7 @@ def main(argv=None) -> int:
     r = build(a.out, a.keep)
     if a.tiles_from:
         print(f"site: seafloor tiles fetched: {seed_tiles(a.out, a.tiles_from)}")
-    print(f"site: serving {r['active']}, {r['copied']} files copied, runs kept {r['runs']}, dropped {r['dropped']}, {r['bytes'] / 1e6:.0f} MB")
+    print(f"site: serving {r['active']}, {r['copied']} files copied, runs kept {r['runs']}, dropped {r['dropped']}, {r['stale']} stale layer files removed, {r['bytes'] / 1e6:.0f} MB")
     return 0
 
 
