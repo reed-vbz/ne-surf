@@ -1,0 +1,80 @@
+name: radar
+# Keeps the map's radar current for free: one long job renders each new NOAA MRMS scan (workers/nesurf/fetch_radar.py, and
+# the 3D storm tops every 6 minutes) and force-pushes the last two hours as the single commit of the `radar-data` branch.
+# The app reads that branch through raw.githubusercontent.com (lib/cache.ts RADAR_BASE):
+#   NEXT_PUBLIC_RADAR_BASE=https://raw.githubusercontent.com/<owner>/<repo>/radar-data
+# raw.githubusercontent.com serves public repositories only and caches a file for 5 minutes, so the radar on the map is
+# about 5 to 10 minutes behind the sky.
+#
+# Why one long job and not a job every few minutes: GitHub starts scheduled jobs late (hours, at times). A job lasts up to
+# six hours, so this one loops for LOOP_MIN and the next scheduled start, already waiting in the same concurrency group,
+# takes over when it ends.
+#
+# Cost: a public repository's Actions minutes are free. A private one has a monthly allowance this loop would spend in a
+# day and a half, and the forecast needs it, so while the repository is private the schedule does nothing and a manual or
+# push start renders one pass only.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,37 * * * *"
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/radar.yml"]
+concurrency: { group: radar, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  radar:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      DATA_BRANCH: radar-data
+      # minutes to keep looping; 0 = one pass (always, while the repository is private)
+      LOOP_MIN: ${{ (github.event.repository.private || github.event_name == 'push') && '0' || '335' }}
+      NESURF_RADAR_OUT: ${{ github.workspace }}/.radar/radar
+      NESURF_RADAR3D_OUT: ${{ github.workspace }}/.radar/radar3d
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      # workers/.venv is tracked as a symlink to a path on the Mac that runs the local jobs; `uv venv` refuses to replace it
+      - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
+      - name: start from the frames already published
+        run: |
+          mkdir -p "$NESURF_RADAR_OUT" "$NESURF_RADAR3D_OUT"
+          if git fetch --depth 1 origin "$DATA_BRANCH" 2>/dev/null; then
+            for d in radar radar3d; do git archive FETCH_HEAD "$d" 2>/dev/null | tar -x -C .radar 2>/dev/null || true; done
+          fi
+          ls .radar/radar | wc -l
+      - name: render and publish
+        run: |
+          set -u
+          site="$RUNNER_TEMP/radar-site"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          publish() {
+            rm -rf "$site" && mkdir -p "$site/radar" "$site/radar3d"
+            cp "$NESURF_RADAR_OUT"/*.png "$NESURF_RADAR_OUT"/index.json "$site/radar/" 2>/dev/null || return 0
+            find "$NESURF_RADAR3D_OUT" -maxdepth 1 -type f ! -name '*.tmp' -exec cp {} "$site/radar3d/" \;
+            # this branch changes every couple of minutes: Vercel must not build a deployment for each push
+            printf '{\n  "git": { "deploymentEnabled": false }\n}\n' > "$site/vercel.json"
+            printf 'Radar frames for the map, rebuilt every few minutes by .github/workflows/radar.yml. One commit, replaced each time.\n' > "$site/README.md"
+            ( cd "$site" && git init -q -b "$DATA_BRANCH" && git add -A \
+              && git -c user.name="${{ github.repository_owner }}" -c user.email="${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com" \
+                   commit -q -m "radar $(date -u +%Y-%m-%dT%H:%MZ) (automated by the radar workflow)" \
+              && git push -q -f "$remote" "$DATA_BRANCH" ) || echo "radar: publish failed; trying again next pass"
+          }
+          cd workers
+          end=$(( $(date +%s) + LOOP_MIN * 60 ))
+          last3d=0; lastsum=""
+          while :; do
+            t0=$(date +%s)
+            .venv/bin/python -u -m nesurf.fetch_radar || echo "radar: pass failed; keeping the previous frames"
+            if [ $(( t0 - last3d )) -ge 360 ]; then
+              last3d=$t0
+              .venv/bin/python -u -m nesurf.fetch_radar3d || echo "radar3d: failed; keeping the previous volume"
+            fi
+            sum=$(cat "$NESURF_RADAR_OUT/index.json" "$NESURF_RADAR3D_OUT/index.json" 2>/dev/null | grep -o '"frames".*\|"t":"[^"]*"' | sha1sum)
+            if [ "$sum" != "$lastsum" ]; then publish; lastsum=$sum; fi
+            echo "radar: pass took $(( $(date +%s) - t0 )) s; $(ls "$NESURF_RADAR_OUT"/*.png 2>/dev/null | wc -l) frames, $(du -cm "$NESURF_RADAR_OUT"/*.png 2>/dev/null | tail -1 | cut -f1) MB; 3D $(du -sm "$NESURF_RADAR3D_OUT" | cut -f1) MB"
+            [ "$(date +%s)" -ge "$end" ] && break
+            sleep 60
+          done

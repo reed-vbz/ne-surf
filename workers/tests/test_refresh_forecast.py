@@ -128,15 +128,16 @@ class RunFolderTests(unittest.TestCase):
         with patch.object(refresh,'refresh_models',side_effect=subprocess.CalledProcessError(1,'fetch_ocean')),\
              patch.object(refresh,'refresh_hrrr') as wind,patch.object(refresh,'prune_runs') as prune,\
              patch.object(refresh,'update_ecmwf') as ecmwf,patch.object(refresh,'archive_served') as archive,patch.object(refresh,'update_calibration') as cal,\
-             patch.object(refresh,'update_reference') as ref,\
+             patch.object(refresh,'update_reference') as ref,patch.object(refresh,'update_second_opinions') as second,\
              patch.object(refresh,'current_root',return_value=Path('/served')),self.assertRaises(subprocess.CalledProcessError):
             refresh.refresh()
         wind.assert_called_once_with(Path('/served'));prune.assert_not_called()
-        for step in (ecmwf,archive,cal,ref):step.assert_called_once_with()
+        for step in (ecmwf,archive,cal,ref,second):step.assert_called_once_with()
     def test_wind_failure_never_fails_a_published_refresh(self):
         with patch.object(refresh,'refresh_models',return_value='2026-09-29T06:00:00Z'),\
              patch.object(refresh,'refresh_hrrr',side_effect=ConnectionError('offline')),patch.object(refresh,'prune_runs'),\
              patch.object(refresh,'update_ecmwf'),patch.object(refresh,'archive_served'),patch.object(refresh,'update_calibration'),patch.object(refresh,'update_reference'),\
+             patch.object(refresh,'update_second_opinions'),\
              patch.object(refresh,'current_root',return_value=Path('/served')),patch.object(refresh,'read',side_effect=OSError),\
              patch.object(refresh,'run') as run:
             self.assertEqual(refresh.refresh(),'2026-09-29T06:00:00Z')
@@ -255,6 +256,7 @@ class EcmwfTests(unittest.TestCase):
         with patch.object(refresh,'refresh_models',return_value='2026-09-30T12:00:00Z'),patch.object(refresh,'refresh_hrrr'),\
              patch.object(refresh,'refresh_ecmwf',side_effect=ConnectionError('offline')) as fetch,patch.object(refresh,'_ecmwf_retry_at',0.0),\
              patch.object(refresh,'archive_served'),patch.object(refresh,'update_calibration'),patch.object(refresh,'update_reference'),patch.object(refresh,'prune_runs') as prune,\
+             patch.object(refresh,'update_second_opinions'),\
              patch.object(refresh,'current_root',return_value=Path('/served')),patch.object(refresh,'read',side_effect=OSError),\
              patch.object(refresh,'run') as run:
             self.assertEqual(refresh.refresh(),'2026-09-30T12:00:00Z')
@@ -285,7 +287,8 @@ class EcmwfTests(unittest.TestCase):
              patch.dict(sys.modules,{'nesurf.verification':Broken}):
             refresh.best_effort()
             self.assertEqual(order,['wind','ecmwf',('archive',(Path(tmp),Path(tmp)/'ndbc/latest.json',Path(tmp)/'archive')),('calibrate',{'timeout':300}),
-                                    ('fetch_surfzone',{'timeout':120}),'pair'])
+                                    ('fetch_surfzone',{'timeout':120}),'pair',
+                                    ('fetch_nwps',{'timeout':600}),('fetch_gefs',{'timeout':900})])
             with patch.object(nesurf,'verification',None),patch.dict(sys.modules,{'nesurf.verification':None}):refresh.archive_served()   # module missing
     def test_archive_dir_honours_common_or_env(self):
         from nesurf import common

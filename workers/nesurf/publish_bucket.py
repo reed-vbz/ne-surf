@@ -66,6 +66,7 @@ SERVE = re.compile(rf"""^(?:
     manifest\.json | refresh-status\.json
   | runs/[^/]+/(?:ww3|hrrr|ecmwf|wavefield|swell-chart|wide-wavefield)/.+
   | calibration/latest\.json | ndbc/latest\.json | tides/[^/]+\.json
+  | nwps/spots\.json | gefs/spots\.json
   | radar/(?:index\.json | {STAMP}\.[^/]+\.png)
   | radar3d/(?:index\.json | {STAMP}\.[^/]+)
   | weather/[^/]+\.(?:json|bin|png)
