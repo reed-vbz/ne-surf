@@ -180,6 +180,10 @@ html[data-d] .nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-s
 .nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-label{background:#f2f7fa;color:#06202b;border-color:#f2f7fa}
 .nesurf-map[data-d] .nesurf-spot-row[data-cams] .nesurf-spot-label{border-radius:999px}
 .nesurf-map[data-d] .nesurf-spot-cam{height:24px;margin-left:4px;padding:0 8px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(11,15,19,.86)}
+.nesurf-map[data-d] .nesurf-spot-cam[data-solo]{margin-left:0;border-radius:999px}
+/* a group of breaks with webcams among them: a small amber dot on the group pin (a tap zooms in to the cameras) */
+.nesurf-map[data-d] .nesurf-spot-row[data-cluster][data-anycam] .nesurf-pin-cam{display:flex!important;right:4px;bottom:4px;width:12px;height:12px;border-width:1.5px}
+.nesurf-map[data-d] .nesurf-spot-row[data-cluster][data-anycam] .nesurf-pin-cam svg{display:none}
 .d-select{min-height:44px;max-width:54%;padding:0 12px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f2f7fa;font:600 15px 'Barlow',system-ui,sans-serif}
 /* a mountain's card (MountainPanel.tsx) or the Mountains list holds the screen: the sheet steps aside until it closes (both live
    inside the map, which stacks under the page's chrome) */

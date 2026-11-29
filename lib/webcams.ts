@@ -87,7 +87,8 @@ export interface WebcamIndex { generated_at: string; cams: Webcam[] }
 /** Where the in-app player points, or null when the camera can only be watched on the owner's site. */
 export function camPlayerSrc(c: Webcam): string | null {
   if (c.kind === "youtube" && c.embed) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(c.embed)}?autoplay=1&mute=1&playsinline=1&rel=0`;
-  if (c.kind === "iframe" && c.embed) return c.embed;
+  // ipcamlive's player waits for a tap unless asked to start; the in-app viewer opens because someone asked to watch
+  if (c.kind === "iframe" && c.embed) return /ipcamlive\.com\/player\/player\.php/.test(c.embed) && !/[?&]autoplay=/.test(c.embed) ? `${c.embed}&autoplay=1` : c.embed;
   if (c.kind === "image" && c.embed) return c.embed;
   return null;
 }
