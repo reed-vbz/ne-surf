@@ -47,9 +47,10 @@
 .rp-bars { display: flex; align-items: flex-end; height: 100px; gap: 1px; }
 .rp-bars button { flex: 1 1 0; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer; }
 .rp-bars button[aria-pressed="true"] { background: rgba(234, 242, 245, .07); }
-.rp-bars button[aria-pressed="true"] .rp-cap { background: rgba(234, 242, 245, .35); }
+.rp-bars button[aria-pressed="true"] .rp-cap { background: rgba(234, 242, 245, .7); }
 .rp-bars button:focus-visible { outline: 2px solid #8fd8ee; outline-offset: 1px; }
-.rp-cap { display: block; background: rgba(200, 225, 235, .16); flex: none; }
+/* model spread: a thin whisker above the bar, so it reads as uncertainty and never as more surf */
+.rp-cap { display: block; width: 2px; align-self: center; background: rgba(234, 242, 245, .32); flex: none; }
 .rp-bar { display: block; border-radius: 1px 1px 0 0; flex: none; }
 .rp-winds { display: flex; height: 22px; margin-top: 8px; }
 .rp-winds span { flex: 1 1 0; display: flex; justify-content: center; align-items: center; }
@@ -57,6 +58,7 @@
 .rp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 10px; }
 .rp-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .rp-legend i { width: 8px; height: 8px; border-radius: 1px; }
+.rp-legend i.rp-whisker { width: 2px; height: 10px; }
 
 .rp-tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) 64px 52px 74px; align-items: center; column-gap: 10px; height: 56px; border-bottom: 1px solid var(--rp-line2); }
 .rp-th { height: auto; padding-bottom: 8px; font-size: 10px; letter-spacing: .08em; color: var(--rp-label); border-bottom-color: var(--rp-line); }

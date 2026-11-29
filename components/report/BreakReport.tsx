@@ -19,7 +19,8 @@ import "./report.css";
 const BAR_GOOD = "#3FE08A", BAR_FAIR = "#FFC247", BAR_POOR = "#5B6B74";
 const barColor = (s: number) => (s >= 60 ? BAR_GOOD : s >= 30 ? BAR_FAIR : BAR_POOR);
 const M_FT = 3.28084;
-const h1 = (ft: number, unit: Unit) => (unit === "m" ? (ft / M_FT).toFixed(1) : ft.toFixed(1));
+/** one decimal, never "-0.0" */
+const h1 = (ft: number, unit: Unit) => (unit === "m" ? ft / M_FT : ft).toFixed(1).replace(/^-(0\.0)$/, "$1");
 const big = (ft: number, unit: Unit) => (ft < 0.5 ? "Flat" : String(roundHeight(ft, unit)));
 
 function Arrow({ deg, color, size = 12 }: { deg: number; color: string; size?: number }) {
@@ -93,7 +94,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
           {tidePath && <svg className="rp-tide" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true"><path d={tidePath} fill="none" stroke="#5E8FA3" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>}
           <div className="rp-legend rp-mono">
             <span><i style={{ background: BAR_GOOD }} />GOOD</span><span><i style={{ background: BAR_FAIR }} />FAIR</span><span><i style={{ background: BAR_POOR }} />POOR</span>
-            <span><i style={{ background: "rgba(200,225,235,.22)" }} />SPREAD</span><span>ARROWS = WIND</span><span>LINE = TIDE</span>
+            {r.hours.some((h) => h.spreadFt != null) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />MODEL SPREAD</span>}<span>ARROWS = WIND</span><span>LINE = TIDE</span>
           </div>
         </div>
       </section>
