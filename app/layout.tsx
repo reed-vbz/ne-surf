@@ -27,6 +27,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" />
+        {/* the break report's faces (components/report/report.css): Geist for words, Geist Mono for labels and tabular numbers */}
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" />
         <script dangerouslySetInnerHTML={{ __html: KEEP_INSTALL_PROMPT }} />
       </head>
       <body className="h-full">{children}<AppShell /></body>

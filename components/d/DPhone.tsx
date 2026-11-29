@@ -38,6 +38,8 @@ export interface DBreak {
   tiles: Array<{ k: string; big: string; small: string | null }>;
   days: DStripDay[];
   water: string | null;
+  /** the full break report (components/report/BreakReport.tsx); when present it replaces the best card, tiles, strip and water line */
+  report?: ReactNode;
 }
 export interface DSnow {
   headline: string;
@@ -178,6 +180,7 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
         {b.cams > 0 && <button type="button" className="d-icon" aria-label={b.cams > 1 ? `${b.cams} webcams` : "Webcam"} onClick={h.onCams}><Glyph name="cam" size={18} /></button>}
         <button type="button" className="d-icon" aria-label={b.starred ? "Starred" : "Star this break"} aria-pressed={b.starred} onClick={h.onStar}><Glyph name="star" size={18} /></button>
       </div>
+      {b.report ? <div className="d-report">{b.report}</div> : <>
       {b.best && <div className="d-best" style={{ "--tier": TIER[b.best.tier] } as CSSProperties}>
         <span className="d-k">BEST THIS WEEK</span>
         <div className="d-best-row">
@@ -193,6 +196,7 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
       </div>}
       {b.days.length > 0 && <Strip label={`${b.name}, day by day`} days={b.days} onPick={h.onPickTime} />}
       {b.water && <p className="d-note">{b.water}</p>}
+      </>}
       <div className="d-actions">
         <button type="button" onClick={h.onHours}><Glyph name="clock" size={16} />Hours</button>
         <button type="button" onClick={h.onCharts}><Glyph name="charts" size={16} />Charts</button>

@@ -39,6 +39,8 @@ import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 import type { BeachPlace } from "@/components/map/BeachPanel";
 import { nyDayKey, snowEndWord, type SnowSummary } from "@/lib/snowSummary";
 import { usePhone } from "@/lib/useMedia";
+import BreakReport from "@/components/report/BreakReport";
+import { useSecondOpinions } from "@/components/report/useSecondOpinions";
 import { coastWindWords, NE_RANGES, RANGE_WORD, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
 import { stripBar, type DBreak, type DModel, type DSnow, type DStripDay, type DSurf } from "@/components/d/DPhone";
 import { dateFmt } from "@/lib/fmt";
@@ -166,6 +168,7 @@ function PageInner() {
     const points = forecastFor(spot, data);
     return { spot, points, grouped: byDay(points, spot.location) };
   }), [data.ww3, data.hrrr, data.ecmwf, data.tides, data.cal, data.bathy, calKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const second = useSecondOpinions(data.ww3 ? data.base : null, data.ww3?.index.cycle);
   // the disclosure is read off these heights, so it can never disagree with them (basis, first-listed buoy, liveness, cycle)
   const blended = useMemo(() => forecasts.some((f) => usesEcmwf(f.points)), [forecasts]);
   const liveTaper = useMemo(() => correctionBuoys(forecasts.flatMap((f) => f.points)), [forecasts]);
@@ -493,8 +496,10 @@ function PageInner() {
       days: wk.days.map((d, i) => ({ key: d.day, label: stripLabel(d.day, i), value: d.ft != null ? num(d.ft) : null, tier: d.tier, bar: stripBar(d.ft), t: d.t, on: selDay === d.day,
         aria: d.tier && d.ft != null ? `${days[i]?.label ?? d.day}: best ${num(d.ft)} ${unit}, ${TIER_WORD[d.tier]}` : `${days[i]?.label ?? d.day}: no forecast` })),
       water: place.water ? `Water ${place.water}` : null,
+      report: (() => { const f = forecasts.find((x) => x.spot.id === place.id); return f ? <BreakReport spot={f.spot} points={f.points} tide={data.tides[f.spot.tide.station_id] ?? null} second={second}
+        t={tAt} from={nowMs} onPickTime={pickTime} unit={unit} water={place.water ?? null} /> : null; })(),
     };
-  }, [phone, place, placeStage, breaks, dayKeys, nowMs, mapTime, curHour, stars, camCount, selDay, days, unit]);   // eslint-disable-line react-hooks/exhaustive-deps -- the formatters are this render's
+  }, [phone, place, placeStage, breaks, dayKeys, nowMs, mapTime, curHour, stars, camCount, selDay, days, unit, forecasts, second, data.tides]);   // eslint-disable-line react-hooks/exhaustive-deps -- the formatters are this render's
   const dSnow = useMemo<DSnow | null>(() => {
     if (!phone || !snowSum) return null;
     const through = snowEndWord(snowSum.runEnd, snowSum.origin);
@@ -620,6 +625,8 @@ function PageInner() {
         {!refMode && <ForecastDrawer open={drawerOpen} onClose={() => setDrawerPref(false)} spotName={focus ? spotTitle(focus.spot.name) : "—"} tier={radarPoint ? tierFor(radarPoint.result.score) : "poor"} score={radarPoint ? Math.round(radarPoint.result.score) : null} dayLabel={days[dayIdx]?.label ?? ""}
           hours={hours} tide={tide} activeTime={activeTime} onPickTime={setActiveTime} days={dayRows} onPickDay={(i) => { setDayIdx(i); setActiveTime(null); }} windAt={windAt} defaultTime={mapTime ? Date.parse(mapTime) : null}
           tab={drawerTab} onTab={onTab} unit={unit} starred={starred} onStar={onStar} onShare={share} cams={focusCams} onCams={openCams}
+          report={!phone && focus ? <BreakReport spot={focus.spot} points={focus.points} tide={data.tides[focus.spot.tide.station_id] ?? null} second={second}
+            t={activeTime ?? (mapTime ? Date.parse(mapTime) : null)} from={data.checkedAt || openedAt} onPickTime={pickTime} unit={unit} water={water ? tempLabel(water.tempF, unit) : null} /> : null}
           charts={focus ? <>
             <ChartPanel variant="drawer" title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
             <ChartPanel variant="drawer" title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
