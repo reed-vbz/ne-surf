@@ -21,7 +21,7 @@
  */
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
 import { TileLayer, _Tileset2D as Tileset2D } from "@deck.gl/geo-layers";
-import { coarsenSmallTiles, parentsFirst, type TileIndex } from "@/lib/terrainTiles";
+import { capZoom, coarsenSmallTiles, parentsFirst, type TileIndex } from "@/lib/terrainTiles";
 import { MaskExtension } from "@deck.gl/extensions";
 import type { LakeLabel, TerrainRequest, TerrainResponse } from "./terrainTile.worker";
 import type { Texture } from "@luma.gl/core";
@@ -570,12 +570,13 @@ class TerrainTileset extends Tileset2D {
     };
     // top-down a tile is drawn 181-362 CSS px wide (half that with the high-density offset): keep that floor when tilted
     const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, tileOffset() ? 102 : 204, opts.minZoom ?? 0);
-    // Parents first, then their children. The zoom-15 level that only the high-density offset asks for (view zoom under 13.5)
-    // is left out: the source data is ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for
-    // twice the tiles at ~130 KB each.
+    // The zoom-15 level that only the high-density offset asks for (view zoom under 13.5) is left out: the source data is
+    // ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for twice the tiles at ~95 KB each.
+    const minZoom = opts.minZoom ?? 0, fine = tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14, minZoom) : sized;
+    // Then parents first, children after (lib/terrainTiles.ts): the download is megabytes, so the order is what the eye gets.
     const cache = (this as unknown as { _cache: Map<string, { isLoaded: boolean }> })._cache;
     const ready = (t: TileIndex) => cache.get(this.getTileId(t))?.isLoaded === true;
-    const out = parentsFirst(sized, ready, tileOffset() && vp.zoom < 13.5 ? 14 : Infinity, opts.minZoom ?? 0);
+    const out = parentsFirst(fine, ready, minZoom);
     this.staged = out.some((t) => !ready(t));
     return out as typeof picked;
   }

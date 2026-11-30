@@ -109,12 +109,21 @@ export function coarsenSmallTiles<T extends TileIndex>(tiles: T[], widthOf: (t: 
 }
 
 /**
- * Load order for a view full of fine tiles: where neither a group of sibling tiles nor their parent has arrived yet, ask
- * for the parent first. It is one request instead of four and looks close to the finished picture, so the view is whole
- * after a quarter of the downloads; once a parent is in, the next selection returns its children and they refine it in
- * place. Tiles finer than `finest` are always swapped for their parent. Same no-overlap rule as coarsenSmallTiles.
+ * Load order for a view full of fine tiles: where a group of sibling tiles has not all arrived, ask for their parent
+ * first. It is one request instead of four and looks close to the finished picture, so the view is whole after a quarter
+ * of the downloads. The children are held back until every such parent is in (they would only compete for the same
+ * connections, and the blurry far ancestor stays on screen until the last parent lands); then each parent hands over to
+ * its children, which refine it in place. Same no-overlap rule as coarsenSmallTiles.
  */
-export function parentsFirst<T extends TileIndex>(tiles: T[], isReady: (t: TileIndex) => boolean, finest = Infinity, minZoom = 0): TileIndex[] {
-  const wait = (t: TileIndex) => t.z > finest || (!isReady(t) && !isReady({ x: t.x >> 1, y: t.y >> 1, z: t.z - 1 }));
-  return coarsenSmallTiles(tiles, (t) => (wait(t) ? 0 : Infinity), 1, minZoom, 1);
+export function parentsFirst<T extends TileIndex>(tiles: T[], isReady: (t: TileIndex) => boolean, minZoom = 0): TileIndex[] {
+  const parent = (t: TileIndex) => ({ x: t.x >> 1, y: t.y >> 1, z: t.z - 1 });
+  const have = new Set(tiles.map(key));
+  const pass = (hold: boolean) => coarsenSmallTiles(tiles, (t) => (!isReady(t) && (hold || !isReady(parent(t))) ? 0 : Infinity), 1, minZoom, 1);
+  const out = pass(false);
+  return out.some((t) => !have.has(key(t)) && !isReady(t)) ? pass(true) : out;
+}
+
+/** Swap every tile finer than `finest` for its ancestor at `finest` (no overlaps: same rule as coarsenSmallTiles). */
+export function capZoom<T extends TileIndex>(tiles: T[], finest: number, minZoom = 0): TileIndex[] {
+  return coarsenSmallTiles(tiles, (t) => (t.z > finest ? 0 : Infinity), 1, minZoom, 1);
 }

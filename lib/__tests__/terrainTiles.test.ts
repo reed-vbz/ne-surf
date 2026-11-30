@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coarsenSmallTiles, parentsFirst, repairElevation, type TileIndex } from "../terrainTiles";
+import { capZoom, coarsenSmallTiles, parentsFirst, repairElevation, type TileIndex } from "../terrainTiles";
 
 const enc = (e: number) => { const v = Math.round((e + 32768) * 256); return [(v >> 16) & 255, (v >> 8) & 255, v & 255, 255]; };
 const dec = (px: Uint8ClampedArray, i: number) => px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
@@ -77,14 +77,25 @@ describe("parentsFirst", () => {
   it("asks for the parents while nothing has arrived", () => {
     expect(ids(parentsFirst(view, () => false))).toEqual(["13/5/5", "13/6/5"]);
   });
-  it("hands over to the children once their parent is in, group by group", () => {
-    expect(ids(parentsFirst(view, readyIn(["13/5/5"])))).toEqual(ids([...kids(5, 5, 13), { x: 6, y: 5, z: 13 }]));
+  it("holds the children back until every parent is in", () => {
+    expect(ids(parentsFirst(view, readyIn(["13/5/5"])))).toEqual(["13/5/5", "13/6/5"]);
+  });
+  it("then hands over to the children", () => {
+    expect(ids(parentsFirst(view, readyIn(["13/5/5", "13/6/5"])))).toEqual(ids(view));
+    // a group whose children are all in needs no parent, and does not hold the others' children back
+    const have = [...ids(kids(5, 5, 13)), "13/6/5"];
+    expect(ids(parentsFirst(view, readyIn(have)))).toEqual(ids(view));
   });
   it("keeps children that are already loaded", () => {
     expect(ids(parentsFirst(view, readyIn(ids(view))))).toEqual(ids(view));
   });
-  it("always swaps tiles finer than the finest level, loaded or not", () => {
-    expect(ids(parentsFirst(kids(5, 5, 14), () => true, 14))).toEqual(["14/5/5"]);
-    expect(ids(parentsFirst(kids(5, 5, 13), () => true, 14))).toEqual(ids(kids(5, 5, 13)));
+});
+
+describe("capZoom", () => {
+  const kids = (x: number, y: number, z: number): TileIndex[] => [{ x: 2 * x, y: 2 * y, z: z + 1 }, { x: 2 * x + 1, y: 2 * y, z: z + 1 }, { x: 2 * x, y: 2 * y + 1, z: z + 1 }, { x: 2 * x + 1, y: 2 * y + 1, z: z + 1 }];
+  const ids = (t: TileIndex[]) => t.map((i) => `${i.z}/${i.x}/${i.y}`).sort();
+  it("swaps tiles finer than the finest level for their parent and leaves the rest", () => {
+    expect(ids(capZoom([...kids(5, 5, 14), { x: 6, y: 5, z: 14 }], 14))).toEqual(["14/5/5", "14/6/5"]);
+    expect(ids(capZoom(kids(5, 5, 13), 14))).toEqual(ids(kids(5, 5, 13)));
   });
 });
