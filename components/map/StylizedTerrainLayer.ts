@@ -21,7 +21,7 @@
  */
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
 import { TileLayer, _Tileset2D as Tileset2D } from "@deck.gl/geo-layers";
-import { coarsenSmallTiles, type TileIndex } from "@/lib/terrainTiles";
+import { coarsenSmallTiles, parentsFirst, type TileIndex } from "@/lib/terrainTiles";
 import { MaskExtension } from "@deck.gl/extensions";
 import type { LakeLabel, TerrainRequest, TerrainResponse } from "./terrainTile.worker";
 import type { Texture } from "@luma.gl/core";
@@ -551,8 +551,16 @@ const tileOffset = () => (typeof window !== "undefined" && window.devicePixelRat
 const lonOfTile = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const latOfTile = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
 class TerrainTileset extends Tileset2D {
+  /** some selected tile is still on its way: every arrival re-runs the selection, so parents hand over to their children */
+  private staged = false;
+  constructor(opts: ConstructorParameters<typeof Tileset2D>[0]) {
+    super(opts);
+    const self = this as unknown as { onTileLoad: (t: unknown) => void; _viewport: unknown }, base = self.onTileLoad;
+    self.onTileLoad = (t) => { base(t); if (this.staged) self._viewport = null; };   // deck reselects only when the view changed
+  }
   getTileIndices(opts: Parameters<Tileset2D["getTileIndices"]>[0]) {
-    const picked = super.getTileIndices(opts), vp = opts.viewport as unknown as { pitch?: number; project: (p: number[]) => number[] };
+    const picked = super.getTileIndices(opts), vp = opts.viewport as unknown as { pitch?: number; zoom: number; project: (p: number[]) => number[] };
+    this.staged = false;
     if (!((vp.pitch ?? 0) > 20) || picked.length < 12) return picked;
     const widthOf = (t: TileIndex) => {
       const c = [[t.x, t.y], [t.x + 1, t.y], [t.x + 1, t.y + 1], [t.x, t.y + 1]].map(([x, y]) => vp.project([lonOfTile(x, t.z), latOfTile(y, t.z), 0]));
@@ -561,7 +569,15 @@ class TerrainTileset extends Tileset2D {
       return w;
     };
     // top-down a tile is drawn 181-362 CSS px wide (half that with the high-density offset): keep that floor when tilted
-    return coarsenSmallTiles(picked as TileIndex[], widthOf, tileOffset() ? 102 : 204, opts.minZoom ?? 0) as typeof picked;
+    const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, tileOffset() ? 102 : 204, opts.minZoom ?? 0);
+    // Parents first, then their children. The zoom-15 level that only the high-density offset asks for (view zoom under 13.5)
+    // is left out: the source data is ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for
+    // twice the tiles at ~130 KB each.
+    const cache = (this as unknown as { _cache: Map<string, { isLoaded: boolean }> })._cache;
+    const ready = (t: TileIndex) => cache.get(this.getTileId(t))?.isLoaded === true;
+    const out = parentsFirst(sized, ready, tileOffset() && vp.zoom < 13.5 ? 14 : Infinity, opts.minZoom ?? 0);
+    this.staged = out.some((t) => !ready(t));
+    return out as typeof picked;
   }
 }
 

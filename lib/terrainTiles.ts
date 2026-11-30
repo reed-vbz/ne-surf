@@ -107,3 +107,14 @@ export function coarsenSmallTiles<T extends TileIndex>(tiles: T[], widthOf: (t: 
   }
   return cur;
 }
+
+/**
+ * Load order for a view full of fine tiles: where neither a group of sibling tiles nor their parent has arrived yet, ask
+ * for the parent first. It is one request instead of four and looks close to the finished picture, so the view is whole
+ * after a quarter of the downloads; once a parent is in, the next selection returns its children and they refine it in
+ * place. Tiles finer than `finest` are always swapped for their parent. Same no-overlap rule as coarsenSmallTiles.
+ */
+export function parentsFirst<T extends TileIndex>(tiles: T[], isReady: (t: TileIndex) => boolean, finest = Infinity, minZoom = 0): TileIndex[] {
+  const wait = (t: TileIndex) => t.z > finest || (!isReady(t) && !isReady({ x: t.x >> 1, y: t.y >> 1, z: t.z - 1 }));
+  return coarsenSmallTiles(tiles, (t) => (wait(t) ? 0 : Infinity), 1, minZoom, 1);
+}
