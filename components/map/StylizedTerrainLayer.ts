@@ -20,7 +20,8 @@
  * exactly as before (all five snow samplers still get 1×1 placeholders).
  */
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
-import { TileLayer } from "@deck.gl/geo-layers";
+import { TileLayer, _Tileset2D as Tileset2D } from "@deck.gl/geo-layers";
+import { capZoom, coarsenSmallTiles, parentsFirst, type TileIndex } from "@/lib/terrainTiles";
 import { MaskExtension } from "@deck.gl/extensions";
 import type { LakeLabel, TerrainRequest, TerrainResponse } from "./terrainTile.worker";
 import type { Texture } from "@luma.gl/core";
@@ -541,6 +542,47 @@ function zRangeFor(lift: number): [number, number] {
  */
 const tileOffset = () => (typeof window !== "undefined" && window.devicePixelRatio >= 1.5 ? 1 : 0);
 /**
+ * Tile choice for the tilted view. deck picks one zoom for (nearly) the whole view, so the far ground, drawn small, asked
+ * for as many fine tiles as the foreground: 439 zoom-15 tiles for one desktop view at zoom 12.6, ~18 s to arrive, with
+ * blurry zoom-12 stand-ins next to finished tiles meanwhile. Here every tile drawn narrower than ~0.8 of its texels is
+ * swapped for its parent (lib/terrainTiles.ts): the foreground keeps full detail, the distance stops over-sampling, and
+ * the view needs under half the tiles. Top-down the choice is deck's own.
+ */
+const lonOfTile = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
+const latOfTile = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
+class TerrainTileset extends Tileset2D {
+  /** some selected tile is still on its way: every arrival re-runs the selection, so parents hand over to their children */
+  private staged = false;
+  constructor(opts: ConstructorParameters<typeof Tileset2D>[0]) {
+    super(opts);
+    const self = this as unknown as { onTileLoad: (t: unknown) => void; _viewport: unknown }, base = self.onTileLoad;
+    self.onTileLoad = (t) => { base(t); if (this.staged) self._viewport = null; };   // deck reselects only when the view changed
+  }
+  getTileIndices(opts: Parameters<Tileset2D["getTileIndices"]>[0]) {
+    const picked = super.getTileIndices(opts), vp = opts.viewport as unknown as { pitch?: number; zoom: number; project: (p: number[]) => number[] };
+    this.staged = false;
+    if (!((vp.pitch ?? 0) > 20) || picked.length < 12) return picked;
+    const widthOf = (t: TileIndex) => {
+      const c = [[t.x, t.y], [t.x + 1, t.y], [t.x + 1, t.y + 1], [t.x, t.y + 1]].map(([x, y]) => vp.project([lonOfTile(x, t.z), latOfTile(y, t.z), 0]));
+      let w = 0;
+      for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!(d < 1e5)) return Infinity; w = Math.max(w, d); }
+      return w;
+    };
+    // top-down a tile is drawn 181-362 CSS px wide (half that with the high-density offset): keep that floor when tilted
+    const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, tileOffset() ? 102 : 204, opts.minZoom ?? 0);
+    // The zoom-15 level that only the high-density offset asks for (view zoom under 13.5) is left out: the source data is
+    // ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for twice the tiles at ~95 KB each.
+    const minZoom = opts.minZoom ?? 0, fine = tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14, minZoom) : sized;
+    // Then parents first, children after (lib/terrainTiles.ts): the download is megabytes, so the order is what the eye gets.
+    const cache = (this as unknown as { _cache: Map<string, { isLoaded: boolean }> })._cache;
+    const ready = (t: TileIndex) => cache.get(this.getTileId(t))?.isLoaded === true;
+    const out = parentsFirst(fine, ready, minZoom);
+    this.staged = out.some((t) => !ready(t));
+    return out as typeof picked;
+  }
+}
+
+/**
  * The stylized terrain as a tile layer clipped by `maskId` (the land mask). `snow` turns snow mode's paint on (textures and
  * uniforms come from snowGpu, see the file header); it is the only snow input that is a layer prop. `maxLift` caps the 3D
  * relief's vertical exaggeration (the radar's 3D view shares it with the storms).
@@ -551,7 +593,7 @@ export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalet
   const zoomOffset = tileOffset();
   return new TileLayer<TerrainTileData>({
     // a lake label's `z` is the tile zoom it first appeared at: take the finer tiles' extra level off, so names show at the same zoom everywhere
-    id: "land-stylized", data: TERRAIN_TILES, tileSize: 256, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15, extent: [-78, 35, -55, 50],
+    id: "land-stylized", data: TERRAIN_TILES, TilesetClass: TerrainTileset, tileSize: 256, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15, extent: [-78, 35, -55, 50],
     // a laptop overview holds ~140 tiles, over half of them empty sea; a phone keeps fewer on the GPU (Safari drops the whole
     // WebGL context when a page holds too much)
     maxRequests: 12, maxCacheSize: typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? 128 : 256, refinementStrategy: "no-overlap", pickable: false,
