@@ -28,8 +28,8 @@
    a short laptop window), wraps into a second column instead of squashing its buttons or scrolling them out of sight: a grid
    of quarter-button rows filled column by column, each button spanning four rows and the separator one (--rail-b = button,
    --rail-gap = the space between two buttons, --rail-pad = the rail's padding). */
-.nesurf-rail{--rail-b:36px;--rail-gap:2px;--rail-pad:5px;--rail-top:max(var(--nesurf-rail-top, var(--nesurf-top, 107px)), env(safe-area-inset-top));position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(var(--rail-top) + 12px);z-index:6;
-  display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fit, calc((var(--rail-b) + var(--rail-gap)) / 4));column-gap:4px;justify-items:start;
+.nesurf-rail{--rail-b:36px;--rail-gap:4px;--rail-pad:6px;--rail-top:max(var(--nesurf-rail-top, var(--nesurf-top, 107px)), env(safe-area-inset-top));position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(var(--rail-top) + 12px);z-index:6;
+  display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fit, calc((var(--rail-b) + var(--rail-gap)) / 4));column-gap:4px;justify-items:center;
   max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--rail-top) - 24px);min-height:calc(var(--rail-b) + var(--rail-gap) + 2 * var(--rail-pad));padding:var(--rail-pad);border-radius:16px;
   transition:right 260ms cubic-bezier(.2,.8,.2,1),opacity 200ms ease,visibility 200ms}
 /* beside the drawer (12 px in, 420 px wide) and, being then under the card's full width, below the card */
@@ -41,12 +41,13 @@
 .nesurf-rail button:hover{background:rgba(255,255,255,.08);color:#fff}
 /* on = the cyan glyph and a 2 x 18 px cyan bar at the rail's inner edge ("C · Cyan signal", Reed 2026-10-13): the button grows
    5 px into the rail's padding so the bar sits on the edge while the glyph stays put; no fill, no tile */
-.nesurf-rail button[aria-pressed=true]{width:calc(var(--rail-b) + var(--rail-pad));margin-left:calc(-1 * var(--rail-pad));padding-left:var(--rail-pad);box-sizing:border-box;color:#91edff;box-shadow:none;
-  background:linear-gradient(#91edff,#91edff) no-repeat 0 50%/2px 18px}
+/* (2026-11-30, Reed: "icons that were not straight") the button keeps its size and place so every glyph sits on one centre line;
+   the cyan bar sits on its own left edge instead of growing the button into the rail's padding */
+.nesurf-rail button[aria-pressed=true]{color:#91edff;box-shadow:none;background:linear-gradient(#91edff,#91edff) no-repeat 0 50%/2px 18px}
 .nesurf-rail button[aria-pressed=true]:hover{background-color:rgba(145,237,255,.08);color:#b5f3ff}
 .nesurf-rail button:disabled{opacity:.3;cursor:default;background:transparent}
 .nesurf-rail button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-rail-sep{grid-row:span 1;align-self:center;justify-self:center;width:20px;height:1px;background:rgba(255,255,255,.12)}
+.nesurf-rail-sep{grid-row:span 1;align-self:center;justify-self:center;width:22px;height:1px;background:rgba(255,255,255,.14)}
 /* hover labels to the left of the rail (mouse only) */
 @media(hover:hover){.nesurf-rail button[data-tip]:hover::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;
   white-space:nowrap;pointer-events:none;font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf2;border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 16px rgba(0,0,0,.45)}}
