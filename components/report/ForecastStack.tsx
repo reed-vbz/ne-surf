@@ -56,7 +56,7 @@ export default function ForecastStack({ hours, idx, unit, onPickTime, compact = 
 
         <div className="fs-head" aria-hidden="true">
           {dayStarts.map(({ h, i }, j) => { const end = dayStarts[j + 1]?.i ?? n; return end - i >= 5 ? <span key={h.t} className="fs-day" style={{ left: x(i) }}>{dayWord(h.t).toUpperCase()}</span> : null; })}
-          {hours.map((h, i) => (h.hour % labelHours === 0 && h.hour !== 0 && (sel < 0 || Math.abs(i - sel) > (N > 36 ? 4 : 2)) ? <span key={h.t} className="fs-hr" style={{ left: mid(i) }}>{hourShort(h.hour)}</span> : null))}
+          {hours.map((h, i) => (h.hour % labelHours === 0 && h.hour !== 0 && (sel < 0 || Math.abs(i - sel) > (N > 36 || compact ? 4 : 2)) ? <span key={h.t} className="fs-hr" style={{ left: mid(i) }}>{hourShort(h.hour)}</span> : null))}
         </div>
 
         <div className="fs-row fs-rating"><span className="fs-lab">Rating</span>
