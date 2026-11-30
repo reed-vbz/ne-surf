@@ -215,7 +215,7 @@ function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
         <h1 className="d-title">{s.headline}</h1>
         <button type="button" className="d-icon" aria-label="Find a mountain" onClick={h.onMountains}><Glyph name="search" size={18} /></button>
       </div>
-      {s.lead && <div className="d-card">
+      {s.lead && <div className="d-lead">
         <span className="d-card-text"><span className="d-k">{s.lead.label}</span><b>{s.lead.name}</b><span>{s.lead.where}</span></span>
         <span className="d-big">{s.lead.value}<small>in</small></span>
       </div>}
