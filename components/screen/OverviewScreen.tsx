@@ -74,7 +74,7 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null }: {
+export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null, split = false, splitPlaces = false }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
   /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
   /** a place sheet (a break's or a mountain's) is open: on a phone it takes the bottom of the screen, so the other sheets close */ placeOpen?: boolean;
@@ -82,6 +82,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
   /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
+  /** the split view (page.tsx): the page draws its own top bar and forecast panel, so the card and the pills are not shown here;
+   *  splitPlaces = the Places list is open (the top bar's search opens it) */ split?: boolean; splitPlaces?: boolean;
   /** a short confirmation ("Link copied"), announced politely */ toast?: { id: number; text: string } | null;
   /** show the first-run hint (never on the reference page) */ hints?: boolean;
   /** the phone layout (components/d/DPhone.tsx, Reed's pick D, 2026-10-18): on a phone it takes the place of the top card, the week
@@ -155,13 +157,13 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     document.documentElement.style.setProperty("--nesurf-dock-h", `calc(${dockVisible ? 216 : 16}px + env(safe-area-inset-bottom))`);
   }, [dockVisible]);
   return (
-    <div className="nesurf-overview" data-places={!phone && spotList && spotsOpen ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
+    <div className="nesurf-overview" data-places={!phone && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
       {/* MAP LAYER */}
       {map}
 
       {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
-      {!dOn && <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
+      {!dOn && !split && <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
         graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />}
       {/* THE PHONE LAYOUT: the time chip, one sheet with the face's answer, the tab bar (the Places search opens the sheet below) */}
       {dOn && <DPhone d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}
@@ -172,7 +174,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
         : timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>)}
 
       {/* THE BREAKS: a panel at the left of the map (wide screens), a bottom sheet on phones */}
-      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!spotsOpen} hidden={!spotsOpen}>{spotList}</aside>}
+      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!(split ? splitPlaces : spotsOpen)} hidden={!(split ? splitPlaces : spotsOpen)}>{spotList}</aside>}
       {phone && spotList && <WeekSheet open={spotsOpen} title="Places" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
 
       {/* BREAK CALLOUTS */}
@@ -184,7 +186,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       ))}
 
       {/* BOTTOM-LEFT PILLS: Places (the breaks; on the Snow face the mountains), Charts (the drawer on its Charts tab: the swell radar, the buoy spectra and the legend) and Install */}
-      {collapsibleDock && !dOn && (spotList || h.onCharts) && <div ref={pillsRef} className="nesurf-pills" style={{ position: "absolute", left: "calc(12px + env(safe-area-inset-left))", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
+      {collapsibleDock && !dOn && !split && (spotList || h.onCharts) && <div ref={pillsRef} className="nesurf-pills" style={{ position: "absolute", left: "calc(12px + env(safe-area-inset-left))", bottom: "calc(16px + env(safe-area-inset-bottom))", zIndex: 6, display: "flex", gap: 8 }}>
         {spotList && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={face === "snow" ? undefined : spotsOpen} aria-expanded={face === "snow" ? undefined : spotsOpen} onClick={toggleSpots} style={{ position: "static" }}>
           <Glyph name={face === "snow" ? "snow" : "breaks"} size={13} />
           Places

@@ -112,3 +112,13 @@
 /* in the desktop drawer (420 px): slightly tighter hero and table so nothing wraps */
 .nesurf-drawer .rp-hero-num span { font-size: 72px; }
 .nesurf-drawer .rp-tr { grid-template-columns: 26px minmax(0, 1fr) 60px 46px 70px; column-gap: 8px; }
+
+/* ---- day tabs over the hour-by-hour graphs ---- */
+.rp-daytabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-bottom: 4px; }
+.rp-daytabs button { display: grid; justify-items: center; gap: 1px; min-height: 48px; padding: 6px 0 7px; border: 1px solid #1E313C; border-radius: 10px; background: #0F1D26; color: #9DB0BA; cursor: pointer; }
+.rp-daytabs button b { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.rp-daytabs button span { font-size: 15px; font-weight: 600; color: #EAF2F5; }
+.rp-daytabs button i { width: 16px; height: 3px; border-radius: 2px; margin-top: 2px; }
+.rp-daytabs button[aria-selected=true] { border-color: #EAF2F5; background: #14252F; color: #EAF2F5; }
+.rp .fs { margin-top: 2px; }
+.rp .fs + .rp-legend { margin-top: 12px; }

@@ -8,13 +8,15 @@
  */
 import { useMemo, type CSSProperties } from "react";
 import { roundHeight } from "@/lib/display";
-import { buildReport, dayWord, hourWord, WIND_REL_COLOR, type Report } from "@/lib/report";
+import { buildReport, dayWord, hourWord, type Report, type ReportHour } from "@/lib/report";
+import ForecastStack from "./ForecastStack";
 import type { ForecastPoint } from "@/lib/forecast";
 import type { Spot } from "@/lib/quality/types";
 import type { TideStation } from "@/lib/cache";
 import type { SecondOpinions } from "@/lib/secondOpinions";
 import type { Unit } from "@/lib/units";
 import "./report.css";
+import "./split.css";
 
 const BAR_GOOD = "#3FE08A", BAR_FAIR = "#FFC247", BAR_POOR = "#5B6B74";
 const barColor = (s: number) => (s >= 60 ? BAR_GOOD : s >= 30 ? BAR_FAIR : BAR_POOR);
@@ -40,11 +42,11 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
   const r: Report | null = useMemo(() => buildReport(spot, points, t, { tide, second, from, span: 72 }), [spot, points, t, tide, second, from]);
   if (!r) return <p className="rp-empty">No forecast for this break right now.</p>;
   const u = unit === "m" ? "m" : "ft";
-  const maxFt = Math.max(5, ...r.hours.map((h) => h.ft + (h.spreadFt ?? 0)));
-  const tides = r.hours.map((h) => h.tideM).filter((v): v is number => v != null);
-  const tmin = Math.min(...tides, 0), tmax = Math.max(...tides, 1);
-  const n = r.hours.length || 1;
-  const tidePath = r.hours.map((h, i) => (h.tideM == null ? null : `${i ? "L" : "M"}${(((i + 0.5) / n) * 1000).toFixed(1)} ${(27 - ((h.tideM - tmin) / (tmax - tmin || 1)) * 24).toFixed(1)}`)).filter(Boolean).join(" ").replace(/^L/, "M");
+  // the hours one local day at a time: a phone has room for 24 columns, not 72
+  const days: ReportHour[][] = [];
+  for (const h of r.hours) { if (!days.length || h.dayStart) days.push([]); days[days.length - 1].push(h); }
+  const dayIx = Math.max(0, days.findIndex((d) => d.some((h) => h.i === r.idx)));
+  const day = days[dayIx] ?? [];
   const prev = points[r.idx - 1], next = points[r.idx + 1];
   const segs = Math.max(0, Math.min(5, Math.ceil(r.score / 20)));
   const ripNote = r.rip ? `${r.rip.word} · ${r.rip.pct}%` : null;
@@ -71,31 +73,19 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         {r.sources.find((s) => s.startsWith("buoy")) && <span>{r.sources.find((s) => s.startsWith("buoy"))!.replace("buoy", "Buoy")}</span>}
       </div>
 
-      <section className="rp-sec" aria-label="Next 72 hours">
-        <div className="rp-sec-head"><h3>NEXT 72 HOURS</h3><span className="rp-mono">Tap an hour</span></div>
-        <div className="rp-chart">
-          <div className="rp-ticks" aria-hidden="true">
-            {r.hours.map((h, i) => h.dayStart ? <div key={h.t} className="rp-tick" style={{ left: `${(i / n) * 100}%` }}><span>{dayWord(h.t).split(" ")[0].toUpperCase()}</span></div> : null)}
-          </div>
-          <div className="rp-bars">
-            {r.hours.map((h) => {
-              const on = h.i === r.idx;
-              return (
-                <button key={h.t} type="button" aria-pressed={on} aria-label={`${dayWord(h.t)} ${hourWord(h.t)}: ${big(h.ft, unit)} ${u}, ${h.score >= 60 ? "Good" : h.score >= 30 ? "Fair" : "Poor"}`} onClick={() => onPickTime(h.t)}>
-                  {h.spreadFt != null && <span className="rp-cap" style={{ height: `${(Math.min(h.spreadFt, h.ft + 2) / maxFt) * 100}%` }} />}
-                  <span className="rp-bar" style={{ height: `${Math.max(2, (h.ft / maxFt) * 100)}%`, background: on ? "#EAF2F5" : barColor(h.score) }} />
-                </button>
-              );
-            })}
-          </div>
-          <div className="rp-winds" aria-hidden="true">
-            {r.hours.map((h, i) => (i % 3 === 0 ? <span key={h.t}>{h.windFrom != null && <Arrow deg={(h.windFrom + 180) % 360} color={WIND_REL_COLOR[h.rel]} />}</span> : null))}
-          </div>
-          {tidePath && <svg className="rp-tide" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true"><path d={tidePath} fill="none" stroke="#5E8FA3" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>}
-          <div className="rp-legend rp-mono">
-            <span><i style={{ background: BAR_GOOD }} />GOOD</span><span><i style={{ background: BAR_FAIR }} />FAIR</span><span><i style={{ background: BAR_POOR }} />POOR</span>
-            {r.hours.some((h) => h.spreadFt != null) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />MODEL SPREAD</span>}<span>ARROWS = WIND</span><span>LINE = TIDE</span>
-          </div>
+      <section className="rp-sec" aria-label="Hour by hour">
+        <div className="rp-sec-head"><h3>HOUR BY HOUR</h3><span className="rp-mono">Tap an hour</span></div>
+        <div className="rp-daytabs" role="tablist" aria-label="Day">
+          {days.map((d, j) => (
+            <button key={d[0].t} type="button" role="tab" aria-selected={j === dayIx} onClick={() => { const want = r.hours.find((h) => h.i === r.idx)?.hour ?? 12; onPickTime(d.reduce((a, h) => (Math.abs(h.hour - want) < Math.abs(a.hour - want) ? h : a)).t); }}>
+              <b>{dayWord(d[0].t).split(" ")[0]}</b><span>{dayWord(d[0].t).split(" ")[1]}</span><i style={{ background: barColor(Math.max(...d.map((h) => (h.light ? h.score : 0)))) }} />
+            </button>
+          ))}
+        </div>
+        <ForecastStack hours={day} idx={r.idx} unit={unit} onPickTime={onPickTime} compact before={day[0]?.hour ?? 0} after={Math.max(0, 23 - (day[day.length - 1]?.hour ?? 23))} />
+        <div className="rp-legend rp-mono">
+          <span><i style={{ background: BAR_GOOD }} />GOOD</span><span><i style={{ background: BAR_FAIR }} />FAIR</span><span><i style={{ background: BAR_POOR }} />POOR</span>
+          {day.some((h) => h.spreadFt != null) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />MODEL SPREAD</span>}
         </div>
       </section>
 

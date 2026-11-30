@@ -62,7 +62,9 @@ export function trainsOf(trains: SwellTrain[]): ReportTrain[] {
   return sorted.map((t, i) => ({ kind: t.kind, ft: t.hs * M_FT, tp: t.tp, dp: t.dp, dir: `${compass16(t.dp)} ${Math.round(t.dp)}°`, share: e(t) / tot, primary: i === 0 }));
 }
 
-export interface ReportHour { t: number; i: number; ft: number; score: number; tier: Tier; spreadFt: number | null; windKts: number | null; windFrom: number | null; rel: WindRel; tideM: number | null; dayStart: boolean }
+export interface ReportHour { t: number; i: number; ft: number; score: number; tier: Tier; spreadFt: number | null; windKts: number | null; windFrom: number | null; rel: WindRel; tideM: number | null; dayStart: boolean;
+  /** the dominant train at this hour (period s, height ft, from deg), for the stacked graphs */ tp: number | null; swellFt: number | null; swellFrom: number | null;
+  /** local hour 0-23, and whether it is a daylight hour (7 AM to 4 PM starts, the week list's own rule) */ hour: number; light: boolean }
 export interface ReportDay { key: string; label: string; t: number; ft: number; score: number; tier: Tier; detail: string }
 
 export interface Report {
@@ -119,7 +121,8 @@ export function buildReport(spot: Spot, points: ForecastPoint[], t: number | nul
   const hours: ReportHour[] = points.slice(start, start + span).map((q, k) => {
     const qt = Date.parse(q.valid_time), sr = second ? gefsSpread(second.gefs, spot.id, q.valid_time) : null;
     return { t: qt, i: start + k, ft: q.result.face_ft, score: q.result.score, tier: tierFor(q.result.score), spreadFt: sr?.hs_spread != null ? sr.hs_spread * M_FT : null,
-      windKts: q.cond.wind?.speed_kts ?? null, windFrom: q.cond.wind?.dir_from_deg ?? null, rel: windRel(spot, q.cond.wind), tideM: q.cond.tide?.height_m ?? null, dayStart: localHour(qt) === 0 };
+      windKts: q.cond.wind?.speed_kts ?? null, windFrom: q.cond.wind?.dir_from_deg ?? null, rel: windRel(spot, q.cond.wind), tideM: q.cond.tide?.height_m ?? null, dayStart: localHour(qt) === 0,
+      tp: q.result.dominant?.tp ?? null, swellFt: q.result.dominant ? q.result.dominant.hs * M_FT : null, swellFrom: q.result.dominant?.dp ?? null, hour: localHour(qt), light: localHour(qt) >= 7 && localHour(qt) <= 16 };
   });
 
   // the week: each local day's best daylight hour (7 AM to 4 PM starts), from the clock's day on

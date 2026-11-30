@@ -38,7 +38,9 @@ import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 import type { BeachPlace } from "@/components/map/BeachPanel";
 import { nyDayKey, snowEndWord, type SnowSummary } from "@/lib/snowSummary";
-import { usePhone } from "@/lib/useMedia";
+import { useMedia, usePhone } from "@/lib/useMedia";
+import SplitPanel from "@/components/report/SplitPanel";
+import SplitTopBar from "@/components/report/SplitTopBar";
 import BreakReport from "@/components/report/BreakReport";
 import { useSecondOpinions } from "@/components/report/useSecondOpinions";
 import { coastWindWords, NE_RANGES, RANGE_WORD, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
@@ -340,7 +342,8 @@ function PageInner() {
   const starredSpots = useMemo(() => stars.map((id) => SPOTS.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s).map((s) => ({ id: s.id, name: s.name, cams: camCount.get(s.id) ?? 0 })), [stars, camCount]);
   const starSpot = (id: string) => { const s = SPOTS.find((x) => x.id === id); toggleStar(id); if (s) say(stars.includes(id) ? `Unstarred ${spotTitle(s.name)}` : `Starred ${spotTitle(s.name)}`); };
   const spotRows: SpotRow[] = useMemo(() => spots.map((s) => ({ id: s.id, name: s.name, state: s.state, tier: s.tier, score: s.score, faceFt: s.face_ft, cams: camCount.get(s.id) ?? 0, starred: stars.includes(s.id), km: here ? kmBetween(here, s) : null })), [spots, camCount, stars, here]);
-  const spotList = !refMode && spots.length ? <SpotList rows={spotRows} unit={unit} selectedId={selected} located={!!here} onPick={go} onStar={starSpot} onNearMe={locate} /> : null;
+  const [placesOpen, setPlacesOpen] = useState(false);   // the split view's Places list (the top bar's search opens it)
+  const spotList = !refMode && spots.length ? <SpotList rows={spotRows} unit={unit} selectedId={selected} located={!!here} onPick={(id: string) => { go(id); setPlacesOpen(false); }} onStar={starSpot} onNearMe={locate} /> : null;
   // the break's tide station's highs and lows across the forecast, and the water temperature its buoy last reported
   const tideEvents = useMemo<TideEvent[]>(() => { const st = focus ? data.tides[focus.spot.tide.station_id] ?? null : null;
     return (st?.hilo ?? []).map((e) => ({ t: Date.parse(e.t), ft: e.v * M_TO_FT, type: e.type })).filter((e) => Number.isFinite(e.t) && e.t >= tlFrom); }, [focus, data.tides, tlFrom]);
@@ -421,6 +424,10 @@ function PageInner() {
   // ---- the phone layout (components/d/DPhone.tsx; D · "A + C", Reed 2026-10-18): each face's answer in words, from the same
   // points as the pins, the place sheet and the drawer (lib/answers.ts), so the sheet never disagrees with the map ----
   const phone = usePhone() && !refMode;
+  // the split view (Reed's pick, 2026-11-30): on a wide screen the Surf face is the map on the left and the forecast on a solid
+  // panel on the right, under one top bar; the floating card, the pills, the place panels and the drawer step aside for it
+  const split = useMedia("(min-width: 1100px)") && face === "surf" && !refMode;
+  useEffect(() => { window.dispatchEvent(new Event("resize")); }, [split]);   // the map's box changed: MapLibre and the overlays re-measure
   useEffect(() => { phoneRef.current = phone; }, [phone]);
   const nowMs = data.checkedAt || openedAt;
   const dayKeys = useMemo(() => days.map((d) => d.key), [days]);
@@ -605,13 +612,21 @@ function PageInner() {
     return () => document.removeEventListener("pointerdown", off);
   }, []);
 
+  const chartsNode = focus ? <>
+            <ChartPanel variant="drawer" title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
+            <ChartPanel variant="drawer" title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
+            <div style={{ borderRadius: 14, padding: "10px 10px 8px", display: "flex", flexDirection: "column", gap: 6, background: "linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.015) 100%)", border: "1px solid rgba(255,255,255,.09)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" }}><Legend /></div>
+          </> : null;
   return (
     <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
-      <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={status} loading={!refMode && (data.loading || stepLoading)}
-        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode} d={dModel}
+      <div className={split ? "sv sv-frame" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
+        {split && <SplitTopBar key="top" face={face} onFace={pickFace} placesOpen={placesOpen} onPlaces={() => setPlacesOpen((v) => !v)} status={status} />}
+        <div key="map" className={split ? "sv-mapcol" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
+      <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={timeline} spotList={spotList} status={split ? undefined : status} split={split} splitPlaces={placesOpen} loading={!refMode && (data.loading || stepLoading)}
+        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode && !split} d={dModel}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MapBoundary><MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
+        map={<MapBoundary><MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={split ? null : place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={!split && drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (
@@ -622,17 +637,18 @@ function PageInner() {
               <div style={{ fontSize: 12, color: "#e8eef2" }}>Wind {hover.spot.windKts !== null ? <><b>{Math.round(hover.spot.windKts)} kt</b> from {compass(hover.spot.windFrom!)}</> : "n/a"}{hover.ribbonAngle !== null ? <> · {Math.round(hover.ribbonAngle)}° off the beach · <span style={{ color: WIND_ALIGN[hover.ribbonTier as keyof typeof WIND_ALIGN] }}>{hover.ribbonTier}</span></> : null}</div>
               <div style={{ fontSize: 12, color: "#b8c7d1" }}>Score {hover.spot.score} · {TIER_WORD[hover.spot.tier]}</div></>}
           </div>)}
-        {!refMode && <ForecastDrawer open={drawerOpen} onClose={() => setDrawerPref(false)} spotName={focus ? spotTitle(focus.spot.name) : "—"} tier={radarPoint ? tierFor(radarPoint.result.score) : "poor"} score={radarPoint ? Math.round(radarPoint.result.score) : null} dayLabel={days[dayIdx]?.label ?? ""}
+        {!refMode && !split && <ForecastDrawer open={drawerOpen} onClose={() => setDrawerPref(false)} spotName={focus ? spotTitle(focus.spot.name) : "—"} tier={radarPoint ? tierFor(radarPoint.result.score) : "poor"} score={radarPoint ? Math.round(radarPoint.result.score) : null} dayLabel={days[dayIdx]?.label ?? ""}
           hours={hours} tide={tide} activeTime={activeTime} onPickTime={setActiveTime} days={dayRows} onPickDay={(i) => { setDayIdx(i); setActiveTime(null); }} windAt={windAt} defaultTime={mapTime ? Date.parse(mapTime) : null}
           tab={drawerTab} onTab={onTab} unit={unit} starred={starred} onStar={onStar} onShare={share} cams={focusCams} onCams={openCams}
           report={!phone && focus ? <BreakReport spot={focus.spot} points={focus.points} tide={data.tides[focus.spot.tide.station_id] ?? null} second={second}
             t={activeTime ?? (mapTime ? Date.parse(mapTime) : null)} from={data.checkedAt || openedAt} onPickTime={pickTime} unit={unit} water={water ? tempLabel(water.tempF, unit) : null} /> : null}
-          charts={focus ? <>
-            <ChartPanel variant="drawer" title="Swell radar"><PolarRadar trains={radarPoint?.cond.trains ?? []} facingDeg={focus.spot.facing_deg} window={focus.spot.swell.window} title="Swell radar" sub={`${shortName(focus.spot.name)}${mapTime ? ` · ${hourWord(Date.parse(mapTime))}` : ""}`} /></ChartPanel>
-            <ChartPanel variant="drawer" title="Swell spectra"><SpectraGraph now={data.checkedAt || openedAt} buoy={nearestBuoy} trains={radarPoint?.cond.trains ?? []} spotName={shortName(focus.spot.name)} hourLabel={mapTime ? hourWord(Date.parse(mapTime)) : ""} /></ChartPanel>
-            <div style={{ borderRadius: 14, padding: "10px 10px 8px", display: "flex", flexDirection: "column", gap: 6, background: "linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.015) 100%)", border: "1px solid rgba(255,255,255,.09)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" }}><Legend /></div>
-          </> : null} />}
+          charts={chartsNode} />}
       </OverviewScreen>
+        </div>
+        {split && <SplitPanel key="panel" name={focus ? spotTitle(focus.spot.name) : "Surf"} spot={focus?.spot ?? null} points={focus?.points ?? []} tide={focus ? data.tides[focus.spot.tide.station_id] ?? null : null} second={second}
+          t={activeTime ?? (mapTime ? Date.parse(mapTime) : null)} from={data.checkedAt || openedAt} onPickTime={pickTime} unit={unit} loading={data.loading}
+          water={water ? `${tempLabel(water.tempF, unit)} · buoy ${water.buoyId}` : null} starred={starred} onStar={onStar} cams={focusCams} onCams={openCams} onShare={share} charts={chartsNode} />}
+      </div>
     </main>
   );
 }
