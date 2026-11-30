@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import AppShell from "@/components/app/AppShell";
 import { PROMPT_EVENT } from "@/lib/install";
 import "./globals.css";
+import "./refine.css";
 
 /** Chromium's install dialog can arrive before React runs: keep it for the Install button (components/app/installState.ts), and
  *  keep Chrome's own mini-bar away, since the map has its button */

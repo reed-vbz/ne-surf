@@ -61,7 +61,7 @@ const REGION_SPOTS = SPOTS.filter((s) => REGION_SPOT_IDS.includes(s.id) && inReg
 
 function calloutFor(p: ForecastPoint) {
   const d = p.result.dominant; if (!d) return null;
-  return `${faceLabel(p.result.face_ft)} @ ${d.tp.toFixed(0)}s (${compass(d.dp)})${p.cond.wind ? ` | ${compass(p.cond.wind.dir_from_deg)} Wind` : ""}`;
+  return `${faceLabel(p.result.face_ft).replace(/^~/, "")} @ ${d.tp.toFixed(0)}s (${compass(d.dp)})${p.cond.wind ? ` | ${compass(p.cond.wind.dir_from_deg)} Wind` : ""}`;
 }
 /** A WW3 partition as a flow field: unit travel vector (directions are "from") and height as the speed channel; falls back field by field. */
 function partitionFlow(ww3: { index: GridIndex; step: Ww3Step }, dirKeys: string[], hsKeys: string[]): FlowField {
@@ -403,7 +403,7 @@ function PageInner() {
         tier: curHour.tier, rating: TIER_WORD[curHour.tier], swell: curHour.tp != null && curHour.dp != null ? `${curHour.tp.toFixed(0)} s ${compass(curHour.dp)} swell` : "",
         wind: curHour.windKts != null && curHour.windFrom != null ? `${Math.round(curHour.windKts)} kt ${compass(curHour.windFrom)}${w === "unknown" ? "" : ` · ${w}`}` : null,
         windColor: curHour.windKts != null ? WIND_ALIGN[windKey] : null } : null,
-      next: best ? `Best ${cap(dayName) || "window"} · ${hourWord(Date.parse(best.valid_time))} · ${faceLabel(best.result.face_ft, unit)}${best.cond.wind ? ` · ${compass(best.cond.wind.dir_from_deg)} wind${bw && bw.label !== "unknown" ? `, ${bw.label}` : ""}` : ""}` : null,
+      next: best ? `Best ${cap(dayName) || "window"} · ${hourWord(Date.parse(best.valid_time))} · ${faceLabel(best.result.face_ft, unit).replace(/^~/, "")}${best.cond.wind ? ` · ${compass(best.cond.wind.dir_from_deg)} wind${bw && bw.label !== "unknown" ? `, ${bw.label}` : ""}` : ""}` : null,
       tide: tideLine,
       water: water ? `${tempLabel(water.tempF, unit)} · buoy ${water.buoyId}` : null,
       buoy: buoyId ? buoys.find((b) => b.id === buoyId)?.label ?? null : null,
@@ -479,7 +479,7 @@ function PageInner() {
         aria: d.tier && d.ft != null && d.t != null ? `${name}: best ${num(d.ft)} ${unit}, ${TIER_WORD[d.tier]}, ${hourWord(d.t)}` : `${name}: no forecast` };
     });
     return {
-      title: !b ? "No forecast yet" : b.tier === "green" ? "When it’s good this week" : "Nothing Good this week",
+      title: !b ? "No forecast yet" : b.tier === "green" ? "When it’s good this week" : "Nothing good this week",
       answer: b ? { good: b.tier === "green", when: when(b.t), tier: b.tier, line: [windWords(b.wind), whereWords(b)].filter(Boolean).join(" · "), value: span(b.ftLo, b.ftHi), unit,
         aria: `${when(b.t)}, ${TIER_WORD[b.tier]}, ${span(b.ftLo, b.ftHi)} ${unit} ${whereWords(b)}. Opens ${b.breaks[0].name}` } : null,
       also: week.also ? { text: `${when(week.also.t)} · ${span(week.also.ftLo, week.also.ftHi)} ${unit} ${whereShort(week.also)}`, t: week.also.t } : null,
