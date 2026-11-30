@@ -67,3 +67,12 @@
 .sl-item.sl-sel{border-radius:8px!important;border-top-color:transparent!important}
 .sl-item.sl-sel + .sl-item{border-top-color:transparent!important}
 @media(min-width:700px){.nesurf-spot-callout b{text-transform:none!important;letter-spacing:0!important}}
+/* every break name on one line in the 304 px Places list: the room comes from the gutters, not from the columns */
+@media(pointer:fine){
+.nesurf-spots{padding:12px 8px 10px 10px!important}
+.sl-body{scrollbar-width:none!important;padding-right:0!important}
+.sl-body::-webkit-scrollbar{display:none}
+.sl-row{grid-template-columns:9px minmax(0,1fr) 28px 40px 30px!important;gap:5px!important;padding:0 2px 0 4px!important;font-size:12.5px!important}
+.sl-star{width:24px!important}
+.sl-name{white-space:nowrap;display:block!important;text-overflow:ellipsis;letter-spacing:-.005em}
+}
