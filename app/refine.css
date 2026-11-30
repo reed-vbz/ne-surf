@@ -3,7 +3,7 @@
    thin edge. It loads after every other stylesheet's rules by weight (!important), so removing this one import undoes the pass. */
 /* ---- 1 · alignment ---- */
 .sl-chips{flex-wrap:nowrap!important;gap:5px!important}
-.sl-chip{flex:1 1 auto;padding:0 6px!important}
+.sl-chip{flex:1 1 auto;min-width:0;padding:0 2px!important}
 .sl-row{grid-template-columns:10px minmax(0,1fr) 30px 40px 32px!important;gap:6px!important;min-height:36px!important}
 .sl-cam{grid-column:3;justify-self:end}
 .sl-size{grid-column:4;text-align:right}
