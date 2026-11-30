@@ -293,5 +293,7 @@
 .nesurf-firstrun{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:max(calc(66px + env(safe-area-inset-bottom)), calc(100% - var(--nesurf-wx-top, 100%) + 10px));z-index:9;
   width:min(340px,calc(100vw - 24px));box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 12px;border-radius:14px;
   font-family:'Barlow',system-ui,sans-serif;color:#eef5f9}
+/* beside the Places list when it is open, never on top of its rows (the list is 304 px wide, 12 px in) */
+@media(min-width:744px){[data-places] .nesurf-firstrun{left:calc(328px + env(safe-area-inset-left))}}
 .nesurf-firstrun p{margin:0;flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:#b9c9d3}
 .nesurf-firstrun b{display:block;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#91edff}
