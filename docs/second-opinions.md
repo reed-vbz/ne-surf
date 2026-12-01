@@ -4,7 +4,7 @@ Added 2026-11-27 on top of `live-site-code`. Two new root cache layers, written 
 `refresh_forecast.best_effort()` and read by `lib/secondOpinions.ts`. Neither changes the served Hs or the score yet:
 wiring them in waits for the verification archive (S0) to show they help.
 
-The break report (`lib/report.ts`, shown by `BreakReport` and `SplitPanel`) displays both. GEFS spread is the ± beside
+The break report (`lib/report.ts`, shown by `BreakReport`) displays both. GEFS spread is the ± beside
 the face height and the whisker on each hour bar. NWPS gives the rip-current risk and the nearshore height under "In the
 water". The report's confidence word is its own ratio, spread over served Hs (floored at 0.5 m): high under 0.15, medium
 under 0.3. It does not call `confidence()` below. `components/report/useSecondOpinions.ts` reads both files from the

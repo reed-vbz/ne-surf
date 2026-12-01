@@ -72,7 +72,7 @@ export default function About() {
       </Fold>
 
       <Fold title="Map and time">
-        <p>Pins, radar and the break report follow the selected hour, and tapping an hour on the report&apos;s chart moves the map to it. On a wide screen the report sits in a panel beside the map. Daily cards show each day’s best window, and buoy spectra are explicitly labeled latest observed. The regional animated field uses the nearest three-hour primary swell step; its time and the wind source appear in the map’s data disclosure.</p>
+        <p>Pins, radar and the break report follow the selected hour, and tapping an hour on the report&apos;s chart moves the map to it. Daily cards show each day’s best window, and buoy spectra are explicitly labeled latest observed. The regional animated field uses the nearest three-hour primary swell step; its time and the wind source appear in the map’s data disclosure.</p>
         <p>The dashed boundary marks detailed bathymetry coverage for the MA–NH–southern Maine map. Waves use a metric eikonal approximation with linear shoaling, empirical friction and a depth cap. This field is illustrative and independent of the empirical spot face-height calculation. Neither is validated against local surf observations. Refraction around complex headlands is not a full spectral diffraction solution.</p>
         <p>The optional surrogate identifies whether its training targets came from the physics teacher or SWAN. A teacher-trained checkpoint is an approximation of that teacher, not independent validation. Old geometry and checkpoints without matching provenance are rejected.</p>
       </Fold>
