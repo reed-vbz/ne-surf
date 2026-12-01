@@ -323,7 +323,7 @@ function buildReliefMesh(n: number) {
   }
   return { attributes: { positions: { size: 3, value: new Float32Array(pos) }, texCoords: { size: 2, value: new Float32Array(uv) } }, indices: { size: 1, value: new Uint32Array(idx) } };
 }
-const reliefMesh = () => (MESH ??= buildReliefMesh(64));
+const reliefMesh = () => (MESH ??= buildReliefMesh(64 * SPLIT));   // 64 cells per 256 source texels, as before the tiles were merged
 // the mesh layer lights its colour after the stylized shader; ambient 1 (deck's default ambient light is white at
 // intensity 1) with no diffuse or specular passes the stylized colour through unchanged
 const PASS_THROUGH = { ambient: 1, diffuse: 0, shininess: 1, specularColor: [0, 0, 0] as [number, number, number] };
@@ -449,7 +449,14 @@ export const reliefExaggeration = (zoom: number) => 1.6 + 4.4 * Math.pow(Math.ma
 
 // ------------------------------------------------------------------------------------------ tile loading (worker)
 export interface TerrainTileData { elev: ImageBitmap | null; water: Uint8Array | null; size: number; labels: LakeLabel[]; depth: Uint8Array | null; depthSize: number; depthXform: [number, number, number] }
-const WATER_PX = 512;   // water mask resolution per 256-px land tile: one texel per device pixel at dpr 2
+const WATER_PX = 512;   // water mask resolution per 256-px source tile: one texel per device pixel at dpr 2
+/**
+ * Each land tile is SPLIT×SPLIT Terrarium tiles one level finer, stitched in the worker into one 512-px tile. Every land
+ * tile is its own deck layer, and its draw costs ~0.25 ms of main-thread time whatever its size (uniforms, bindings,
+ * mask): at 84 tiles (flat) to 193 (tilted) that was 20-50 ms a frame on a fast laptop, the whole frame budget twice
+ * over, and the swell animation redraws the map 30 times a second. Same texels and mesh density, a quarter of the draws.
+ */
+const SPLIT = 2;
 let pool: Worker[] | null = null, seq = 0;
 const pending = new Map<number, (r: TerrainResponse) => void>();
 function workers() {
@@ -507,12 +514,17 @@ const NO_LAND: TerrainTileData = { elev: null, water: null, size: 0, labels: [],
 function loadTerrainTile(tile: { index: { x: number; y: number; z: number }; id: string; signal?: AbortSignal }): Promise<TerrainTileData> {
   if (!tileHasLand(tile.index.x, tile.index.y, tile.index.z)) return Promise.resolve(NO_LAND);
   const { x, y, z } = tile.index, id = ++seq, ws = workers(), w = ws[id % ws.length];
-  const elevUrl = pickHost(tile.id).replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+  // the source tiles, row by row; each keeps the host it had as its own tile (deck's id "x-y-z"), so the browser cache still serves it
+  const cz = z + Math.log2(SPLIT), children: TerrainRequest["children"] = [];
+  for (let j = 0; j < SPLIT; j++) for (let i = 0; i < SPLIT; i++) {
+    const cx = x * SPLIT + i, cy = y * SPLIT + j;
+    children.push({ z: cz, x: cx, y: cy, url: tileHasLand(cx, cy, cz) ? pickHost(`${cx}-${cy}-${cz}`).replace("{z}", String(cz)).replace("{x}", String(cx)).replace("{y}", String(cy)) : null });
+  }
   return new Promise((resolve, reject) => {
     const onAbort = () => { pending.delete(id); w.postMessage({ abort: id }); reject(new DOMException("aborted", "AbortError")); };
     tile.signal?.addEventListener("abort", onAbort, { once: true });
     pending.set(id, (r) => { tile.signal?.removeEventListener("abort", onAbort); if (!r.elev) { reject(new Error(r.error ?? "terrain tile failed")); return; } resolve({ elev: r.elev, water: r.water, size: r.size, labels: r.labels, depth: r.depth, depthSize: r.depthSize, depthXform: r.depthXform }); });
-    w.postMessage({ id, z, x, y, elevUrl, size: WATER_PX } satisfies TerrainRequest);
+    w.postMessage({ id, z, x, y, split: SPLIT, children, size: WATER_PX } satisfies TerrainRequest);
   });
 }
 
@@ -561,18 +573,18 @@ class TerrainTileset extends Tileset2D {
   getTileIndices(opts: Parameters<Tileset2D["getTileIndices"]>[0]) {
     const picked = super.getTileIndices(opts), vp = opts.viewport as unknown as { pitch?: number; zoom: number; project: (p: number[]) => number[] };
     this.staged = false;
-    if (!((vp.pitch ?? 0) > 20) || picked.length < 12) return picked;
+    if (!((vp.pitch ?? 0) > 20) || picked.length * SPLIT * SPLIT < 12) return picked;
     const widthOf = (t: TileIndex) => {
       const c = [[t.x, t.y], [t.x + 1, t.y], [t.x + 1, t.y + 1], [t.x, t.y + 1]].map(([x, y]) => vp.project([lonOfTile(x, t.z), latOfTile(y, t.z), 0]));
       let w = 0;
       for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!(d < 1e5)) return Infinity; w = Math.max(w, d); }
       return w;
     };
-    // top-down a tile is drawn 181-362 CSS px wide (half that with the high-density offset): keep that floor when tilted
-    const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, tileOffset() ? 102 : 204, opts.minZoom ?? 0);
-    // The zoom-15 level that only the high-density offset asks for (view zoom under 13.5) is left out: the source data is
-    // ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for twice the tiles at ~95 KB each.
-    const minZoom = opts.minZoom ?? 0, fine = tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14, minZoom) : sized;
+    // top-down a tile is drawn 362-724 CSS px wide (half that with the high-density offset): keep that floor when tilted
+    const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, (tileOffset() ? 102 : 204) * SPLIT, opts.minZoom ?? 0);
+    // The zoom-15 source level that only the high-density offset asks for (view zoom under 13.5) is left out: the source
+    // data is ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for twice the tiles at ~95 KB each.
+    const minZoom = opts.minZoom ?? 0, fine = tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14 - Math.log2(SPLIT), minZoom) : sized;
     // Then parents first, children after (lib/terrainTiles.ts): the download is megabytes, so the order is what the eye gets.
     const cache = (this as unknown as { _cache: Map<string, { isLoaded: boolean }> })._cache;
     const ready = (t: TileIndex) => cache.get(this.getTileId(t))?.isLoaded === true;
@@ -593,10 +605,10 @@ export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalet
   const zoomOffset = tileOffset();
   return new TileLayer<TerrainTileData>({
     // a lake label's `z` is the tile zoom it first appeared at: take the finer tiles' extra level off, so names show at the same zoom everywhere
-    id: "land-stylized", data: TERRAIN_TILES, TilesetClass: TerrainTileset, tileSize: 256, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15, extent: [-78, 35, -55, 50],
-    // a laptop overview holds ~140 tiles, over half of them empty sea; a phone keeps fewer on the GPU (Safari drops the whole
-    // WebGL context when a page holds too much)
-    maxRequests: 12, maxCacheSize: typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? 128 : 256, refinementStrategy: "no-overlap", pickable: false,
+    id: "land-stylized", data: TERRAIN_TILES, TilesetClass: TerrainTileset, tileSize: 256 * SPLIT, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15 - Math.log2(SPLIT), extent: [-78, 35, -55, 50],
+    // a laptop overview holds ~35 tiles (each four source tiles), over half of them empty sea; a phone keeps fewer on the GPU
+    // (Safari drops the whole WebGL context when a page holds too much). Counts are a quarter of the 256-px tiles' before.
+    maxRequests: 6, maxCacheSize: (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? 128 : 256) / (SPLIT * SPLIT), refinementStrategy: "no-overlap", pickable: false,
     // while a zoom gesture is still moving, wait for it to rest before requesting: otherwise every zoom level passed
     // through queues its own tiles (~130 KB each) ahead of the ones that end up on screen
     debounceTime: 120,
