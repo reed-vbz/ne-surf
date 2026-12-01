@@ -10,13 +10,17 @@ const commit = () => {
 };
 const BUILD = (process.env.NESURF_BUILD ||= `${commit()}-${Date.now().toString(36)}`);
 
+const PREVIEW = process.env.VERCEL_ENV === "preview" || !!process.env.NESURF_SOURCEMAPS;
+
 const nextConfig: NextConfig = {
-  devIndicators: false, // the dev badge would sit inside the legend region and break the pixel diff
+  devIndicators: false,
+  productionBrowserSourceMaps: !!process.env.NESURF_SOURCEMAPS, // the dev badge would sit inside the legend region and break the pixel diff
   env: { NEXT_PUBLIC_BUILD_ID: BUILD },
   async headers() {
     // the service worker is checked against the server on every visit (and the browser keeps no other copy): a fixed worker
     // ships everywhere at once (public/sw.js)
-    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Content-Type", value: "application/javascript; charset=utf-8" }] }];
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Content-Type", value: "application/javascript; charset=utf-8" }] },
+      ...(PREVIEW ? [{ source: "/:path*", headers: [{ key: "Document-Policy", value: "js-profiling" }] }] : [])];
   },
 };
 
