@@ -101,13 +101,17 @@ MapLibre satellite imagery with a standalone deck.gl overlay. The detailed coast
 | Swell | Solver v3: metric fast marching, linear dispersion/shoaling, JONSWAP bottom friction and depth cap. 16 decoded samples reconstruct phase/height and 4 reconstruct geometry. Crest width/color encode modeled local significant height (Hs); premultiplied blending preserves the palette. |
 | Wind sea | Faint short WW3 wind-sea direction trails, separate from swell crests. |
 | Shoreline | One continuous wind-colored path per connected coastline. OSM beaches and reviewed imagery traces define the common ocean mask; no domain perimeter is treated as a beach. |
-| Annotations | Stable selection ring, buoy status, collision-managed spot labels, forecast drawer, radar and spectra cards. Offshore/Coast framing, pause control, and a collapsible height key. |
+| Annotations | Stable selection ring, buoy status, collision-managed spot labels, forecast drawer or split-view panel, radar and spectra cards. Offshore/Coast framing, pause control, and a collapsible height key. |
 
 Animation is accelerated 20×, with representative crest spacing adjusted to zoom. Width is a visual
 encoding of Hs, not a wave's physical footprint. The shader uses the local height field, including shoaling
 and breaking loss. It does not replace the spot-level estimated surf-face calculation.
 
-The drawer starts closed to expose the ocean and opens on spot selection. Forecast-time changes use the
+On screens 1100 px and wider, the Surf view is a split page. The map is on the left, and the selected break's
+forecast is on a solid panel on the right (`components/report/SplitPanel.tsx`). On narrower screens the drawer
+starts closed to expose the ocean and opens on spot selection. Its Forecast tab, like the phone's break sheet,
+shows the break report (`components/report/BreakReport.tsx`). Both read their numbers from `lib/report.ts`,
+which words the score `forecastFor` already computed and runs no model of its own. Forecast-time changes use the
 labeled slider; clicking the illustration does not scrub time. Hidden tabs and reduced motion stop animation.
 Static deck layers are reused; animation updates are limited to 30/s and rendering density to 1.5 device pixels
 per CSS pixel. Development-only `?perf=1` reports layer-update CPU time, excluding GPU work.
