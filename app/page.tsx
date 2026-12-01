@@ -53,6 +53,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept"
 const NY = "America/New_York";
 const partsFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "short", month: "numeric", day: "numeric" });
 const parts = (iso: string) => { const p = partsFmt.formatToParts(new Date(iso)); const g = (t: string) => p.find((x) => x.type === t)?.value ?? ""; return { wd: g("weekday"), mo: Number(g("month")), day: Number(g("day")) }; };
+const SPLIT_VIEW: boolean = false;   // the wide-screen split layout (see `split` below)
 const spotTitle = (n: string) => n.split(" (")[0].replace(/ Beach$/i, "");   // "Plaice Cove (NH)" -> "Plaice Cove"
 const shortName = (n: string) => spotTitle(n).toUpperCase();
 /** Layer 4 spot set: Reed's consolidated regional dataset (2026-09-22), by id in data/spots.json */
@@ -426,7 +427,10 @@ function PageInner() {
   const phone = usePhone() && !refMode;
   // the split view (Reed's pick, 2026-11-30): on a wide screen the Surf face is the map on the left and the forecast on a solid
   // panel on the right, under one top bar; the floating card, the pills, the place panels and the drawer step aside for it
-  const split = useMedia("(min-width: 1100px)") && face === "surf" && !refMode;
+  // SWITCHED OFF 2026-12-01 (Reed's card: "Go back to the floating view"): every width uses the floating view. Set SPLIT_VIEW
+  // to true to bring the split layout back; its components are kept.
+  const wide = useMedia("(min-width: 1100px)");
+  const split = SPLIT_VIEW && wide && face === "surf" && !refMode;
   useEffect(() => { window.dispatchEvent(new Event("resize")); }, [split]);   // the map's box changed: MapLibre and the overlays re-measure
   useEffect(() => { phoneRef.current = phone; }, [phone]);
   const nowMs = data.checkedAt || openedAt;

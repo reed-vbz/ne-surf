@@ -76,3 +76,6 @@
 .sl-star{width:24px!important}
 .sl-name{white-space:nowrap;display:block!important;text-overflow:ellipsis;letter-spacing:-.005em}
 }
+
+/* the date pill shows its whole label ("Nov 30, 10 PM EST"), not an ellipsis */
+.nesurf-status > summary{padding:0 9px!important;gap:6px!important}

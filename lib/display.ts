@@ -16,7 +16,7 @@ export function faceLabel(feet: number | null | undefined, unit: Unit = "ft"): s
 export function heightLabel(feet: number | null | undefined, unit: Unit = "ft", digits = 1): string {
   if (feet == null || !Number.isFinite(feet)) return "–";
   const v = unit === "m" ? feet / FT_PER_M : feet;
-  return `${v.toFixed(digits)} ${unit}`;
+  return `${(+v.toFixed(digits) || 0).toFixed(digits)} ${unit}`;   // || 0: a tide a hair under zero reads "0.0", never "-0.0"
 }
 /** Just the number, for a big figure: 2.5 (ft) or 0.8 (m). */
 export const heightNumber = (feet: number, unit: Unit = "ft") => String(roundHeight(feet, unit));
