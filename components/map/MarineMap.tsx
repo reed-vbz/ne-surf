@@ -1547,7 +1547,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // the beaches always; the mountains in snow mode (where the beaches sit out) and on the surf map once the hills are in view
       const mountainShown = snowOn || zoom >= MOUNTAIN_CAM_ZOOM ? mountainGroups : NO_GROUPS;
       const shownCams = keep("shown-cams", [snowOn, mountainShown, freeCamGroups], () => snowOn ? mountainShown : mountainShown.length ? [...freeCamGroups, ...mountainShown] : freeCamGroups);
-      if (zoom >= 9) out.push(new IconLayer<CamGroup>({ id: "cam-cones", data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
+      out.push(new IconLayer<CamGroup>({ id: "cam-cones", visible: zoom >= 9, data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
         getAngle: (g) => -(g.faces as number), getSize: 1300, sizeUnits: "meters", sizeMinPixels: 30, sizeMaxPixels: 130,
         getColor: (g) => [255, 238, 196, g.id === camId ? 200 : 130], pickable: false, updateTriggers: { getColor: camId } }));
       if (flowAt && anim === "trails") out.push(flowLayer());
@@ -1717,7 +1717,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         background: true, getBackgroundColor: [10, 34, 47, 225] as Color, backgroundPadding: [4, 2] as [number, number], getTextAnchor: "middle" as const, getAlignmentBaseline: "center" as const, updateTriggers: { getSize: bathy, getColor: bathy } };
       if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels, visible: zoom >= (bathy ? 9.5 : 12), ...depthLabel }));
       // Wind ribbon: one continuous stroke along the shoreline, one wind-alignment colour per ~800 m chunk, fades in from zoom 9
-      if (shore && ribbonBlend > 0) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", data: shore.chunks, getPath: (f) => f.path,
+      // (built as soon as the shore is in, hidden until then: its first frame used to land on the zoom-in, with the tiles)
+      if (shore) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", visible: ribbonBlend > 0, data: shore.chunks, getPath: (f) => f.path,
         getColor: (f): Color => {
           const w = Wf?.at(f.mid[1], f.mid[0]); if (!w) return [180,180,180,160];
           const c = ribbonColor(Math.atan2(w.u,w.v)*180/Math.PI, w.speed*1.944, f.normal);
