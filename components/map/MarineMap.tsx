@@ -64,7 +64,7 @@ import { CollisionFilterExtension, MaskExtension, type CollisionFilterExtensionP
 import { declutter, mercX, mercY, type LabelBox, type WorldBox } from "./labelDeclutter";
 import type { FeatureCollection } from "geojson";
 import { loadOutline, loadShore, type OutlineData } from "./outlineData";
-import type { RibbonChunk } from "./shoreChunks";
+import { chunkShore, type RibbonChunk } from "./shoreChunks";
 import type { Color, Layer } from "@deck.gl/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -871,7 +871,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     // (the full outline is only drawn: the relief loader and the shelter already have the light one, and theirs is the first to arrive)
     if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); draw("/data/terrain/coastal-land.geojson", (d) => setLandLods((s) => ({ ...s, full: d }))); }
     // the ocean's full outline as drawn; the ribbon reads the same file as GeoJSON below
-    if (lodNeed !== "lo" && !oceanFullAsked.current) { oceanFullAsked.current = true; draw(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, full: d }))); }
+    if (lodNeed !== "lo" && !oceanFullAsked.current) { oceanFullAsked.current = true; loadOutline(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`).then((d) => setOceanLods((s) => ({ ...s, full: d }))).catch(() => { oceanFullAsked.current = false; }); }   // tried again at the next zoom
   }, [lodNeed]);
   // The shore close up: the ocean's full outline (6.5 MB) and the wind ribbon's paths (11 MB, chunked against that outline) are
   // drawn from zoom 9 (the ribbon) and 11.5 (the outline), so they load as the view nears the coast, not with the first map
@@ -882,6 +882,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     if (lodNeed === "lo" || shoreFetched.current) return;
     shoreFetched.current = true;
     loadShore(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`, `/data/${REGION_ID}/ribbon-paths.geojson?v=${O.version}`)
+      // (no worker, or no canvas in it, as on Safari before 16.4: the same work on the main thread, as it was)
+      .catch(async () => { const [ocean, paths] = await Promise.all([readRegion("ocean-mask.geojson"), readRegion("ribbon-paths.geojson")]); return chunkShore(paths.features, ocean); })
       .then((chunks) => setShore({ chunks }))
       .catch(() => { shoreFetched.current = false; });   // tried again at the next zoom
   }, [lodNeed]);

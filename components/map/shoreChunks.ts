@@ -12,7 +12,9 @@ function waterLookup(ocean: FeatureCollection): (lon: number, lat: number) => bo
   let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
   for (const poly of rings) for (const [x, y] of poly[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
   const dx = 0.002, dy = 0.00135, nx = Math.ceil((e - w) / dx), ny = Math.ceil((n - s) / dy);
-  const ctx = nx > 0 && ny > 0 ? new OffscreenCanvas(nx, ny).getContext("2d", { willReadFrequently: true }) : null;
+  // (in the worker an OffscreenCanvas; a browser without one throws here, and MarineMap runs this on the main thread instead)
+  const canvas = nx > 0 && ny > 0 ? (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(nx, ny) : Object.assign(document.createElement("canvas"), { width: nx, height: ny })) : null;
+  const ctx = canvas ? (canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null) : null;
   if (!ctx) return () => true;
   ctx.fillStyle = "#fff";
   for (const poly of rings) {

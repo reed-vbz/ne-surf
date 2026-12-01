@@ -15,6 +15,8 @@ function ask(req: Omit<OutlineRequest, "id">): Promise<OutlineReply> {
       waiting.delete(ev.data.id);
       if ("error" in ev.data) w.no(Error(ev.data.error)); else w.ok(ev.data);
     };
+    // a worker that failed to load or died: fail what is waiting (callers fall back or retry) and start a new one next time
+    worker.onerror = worker.onmessageerror = () => { for (const w of waiting.values()) w.no(Error("outline worker")); waiting.clear(); worker?.terminate(); worker = null; };
   }
   const id = ++seq;
   return new Promise((ok, no) => { waiting.set(id, { ok, no }); worker!.postMessage({ id, ...req }); });
