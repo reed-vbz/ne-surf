@@ -63,6 +63,8 @@ import type { Wavefield } from "@/lib/wavefield";
 import { CollisionFilterExtension, MaskExtension, type CollisionFilterExtensionProps } from "@deck.gl/extensions";
 import { declutter, mercX, mercY, type LabelBox, type WorldBox } from "./labelDeclutter";
 import type { FeatureCollection } from "geojson";
+import { loadOutline, loadShore, type OutlineData } from "./outlineData";
+import { chunkShore, type RibbonChunk } from "./shoreChunks";
 import type { Color, Layer } from "@deck.gl/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -103,8 +105,6 @@ const tenths = (d: ArrayLike<number>) => { const out = new Float32Array(d.length
 
 export interface MapSpot { id: string; name: string; state: string; lat: number; lon: number; tier: Tier; score: number; face_ft: number; tp: number | null; dp: number | null; hs_m: number; windKts: number | null; windFrom: number | null; callout?: string }
 export interface MapBuoy { id: string; lat: number; lon: number; ok: boolean; label: string }
-interface ShorePath { geometry: { coordinates: [number, number][] }; properties: { normals: number[] } }
-interface RibbonChunk { path: [number, number][]; normal: number; mid: [number, number] }
 interface DepthContour { geometry: { coordinates: [number, number][] }; properties: { depth_m: number; major: boolean; label: [number, number] | null } }
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
@@ -293,52 +293,6 @@ setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 const CAM_BADGE = `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1c1204" d="${CAM_PATH}"/></svg>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-/** Water lookup rasterised once from the ocean mask polygons (~150 m cells); outside the mask's extent reads as water. */
-function waterLookup(ocean: FeatureCollection): (lon: number, lat: number) => boolean {
-  const rings = ocean.features.flatMap((f) => f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : []);
-  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
-  for (const poly of rings) for (const [x, y] of poly[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
-  const dx = 0.002, dy = 0.00135, nx = Math.ceil((e - w) / dx), ny = Math.ceil((n - s) / dy);
-  const ctx = nx > 0 && ny > 0 ? Object.assign(document.createElement("canvas"), { width: nx, height: ny }).getContext("2d", { willReadFrequently: true }) : null;
-  if (!ctx) return () => true;
-  ctx.fillStyle = "#fff";
-  for (const poly of rings) {
-    const p = new Path2D();
-    for (const ring of poly) ring.forEach(([x, y], i) => (i ? p.lineTo((x - w) / dx, (n - y) / dy) : p.moveTo((x - w) / dx, (n - y) / dy)));
-    ctx.fill(p, "evenodd");
-  }
-  const px = ctx.getImageData(0, 0, nx, ny).data;
-  return (lon, lat) => {
-    const i = Math.floor((lon - w) / dx), j = Math.floor((n - lat) / dy);
-    return i < 0 || j < 0 || i >= nx || j >= ny || px[(j * nx + i) * 4 + 3] > 127;
-  };
-}
-// Open-water test for a ribbon chunk: rays out to sea along its normal and 30° either side; at least two must stay on water
-// for the whole PROBE_KM. Marsh banks, river mouths closed by a straight mapped edge, sounds and harbours fail it.
-const PROBE_KM = [0.6, 1.2, 2, 3, 4, 5], PROBE_FAN = [-30, 0, 30];
-const facesOpenSea = (c: RibbonChunk, water: (lon: number, lat: number) => boolean) => {
-  const [lon, lat] = c.mid, kx = 111.32 * Math.cos((lat * Math.PI) / 180);
-  return PROBE_FAN.filter((d) => { const a = ((c.normal + d) * Math.PI) / 180; return PROBE_KM.every((km) => water(lon + (km * Math.sin(a)) / kx, lat + (km * Math.cos(a)) / 110.54)); }).length >= 2;
-};
-/** The wind ribbon as ~800 m chunks with one colour each (per-vertex colours on a 140k-vertex path rendered as two parallel
- *  bands), kept only where the shore faces open sea (the ribbon is for beaches). */
-function chunkShore(paths: ShorePath[], ocean: FeatureCollection, every = 40, minExtentKm = 4): RibbonChunk[] {
-  const out: RibbonChunk[] = [], water = waterLookup(ocean);
-  for (const f of paths) {
-    const c = f.geometry.coordinates, n = f.properties.normals;
-    // islets and ledges only read as coloured blobs; the ribbon is for beaches. Judge by extent, not vertex count:
-    // a 1 km island ring has hundreds of vertices at OSM resolution.
-    let w = Infinity, e = -Infinity, so = Infinity, no = -Infinity; for (const [x, y] of c) { if (x < w) w = x; if (x > e) e = x; if (y < so) so = y; if (y > no) no = y; }
-    if (Math.hypot((e - w) * 111.32 * Math.cos(((so + no) / 2) * Math.PI / 180), (no - so) * 110.54) < minExtentKm) continue;
-    for (let s = 0; s < c.length - 1; s += every) {
-      const e = Math.min(c.length - 1, s + every), path = c.slice(s, e + 1);
-      let sx = 0, sy = 0; for (let i = s; i <= e; i++) { const a = ((n[i] ?? 0) * Math.PI) / 180; sx += Math.sin(a); sy += Math.cos(a); }
-      const chunk = { path, normal: (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360, mid: path[Math.floor(path.length / 2)] };
-      if (facesOpenSea(chunk, water)) out.push(chunk);
-    }
-  }
-  return out;
-}
 const STREAK_LOOP = 36, STREAK_TRAIL = 7;   // points between streak heads on one line · streak length in points
 type Comet<T extends { path: [number, number][]; phase: number }> = T & { shift: number; times: number[] };
 /** Emit each line in LOOP-spaced copies so streaks flow seamlessly as currentTime wraps (a copy's head lands where the next started). */
@@ -888,39 +842,49 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Land polygons at three levels of detail (the full file is 7.8 MB), each fetched once and shared by the land mask and the
   // land fill. Every ocean-only layer waits for a land mask, else the swell colour paints over the land for the first
   // seconds while it loads. The ocean mask's full outline arrives with the shore (below); its lighter copies load here.
-  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
-  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
+  // (as drawn: triangulated in a worker, outline.worker.ts; on the main thread the full outline froze a zoom-in for 0.7 s)
+  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, OutlineData>>>({});
+  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, OutlineData>>>({});
   // The detailed land outlines (0.6 MB mid, 2.1 MB full) are fetched only once the view is close enough to need them
   // (2026-10-12 critique: a 12 MB first load); the overview draws from the light outline. Each file is fetched once.
   const [lodNeed, setLodNeed] = useState<MaskLod>("lo");
   const lodFetched = useRef<Set<MaskLod>>(new Set());
+  const oceanFullAsked = useRef(false);
   useEffect(() => {
     let live = true;
     const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((g) => { if (live) put(g); }).catch(() => {});
     // the first land outline to arrive also tells the relief loader which tiles are open sea (never fetched) and gives the
     // swell its land shelter (shelter.ts: island shadows, sheltered harbours and bays)
     lodFetched.current.add("lo");
-    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, lo: g })); });
-    get(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, lo: g })));
-    get(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, mid: g })));
+    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); });
+    const draw = (url: string, put: (d: OutlineData) => void) => loadOutline(url).then((d) => { if (live) put(d); }).catch(() => {});
+    draw("/data/terrain/coastal-land-lo.geojson", (d) => setLandLods((s) => ({ ...s, lo: d })));
+    draw(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, lo: d })));
+    draw(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, mid: d })));
     return () => { live = false; };
   }, []);
   useEffect(() => {
     const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then(put).catch(() => {});
+    const draw = (url: string, put: (d: OutlineData) => void) => loadOutline(url).then(put).catch(() => {});
     // the mid outline also gives the surf zone its coast (surfZone.ts); crests need it from zoom 9.5, so it comes in at 8
-    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); setLandLods((s) => ({ ...s, mid: g })); }); }
-    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); get("/data/terrain/coastal-land.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, full: g })); }); }
+    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); }); draw("/data/terrain/coastal-land-mid.geojson", (d) => setLandLods((s) => ({ ...s, mid: d }))); }
+    // (the full outline is only drawn: the relief loader and the shelter already have the light one, and theirs is the first to arrive)
+    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); draw("/data/terrain/coastal-land.geojson", (d) => setLandLods((s) => ({ ...s, full: d }))); }
+    // the ocean's full outline as drawn; the ribbon reads the same file as GeoJSON below
+    if (lodNeed !== "lo" && !oceanFullAsked.current) { oceanFullAsked.current = true; loadOutline(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`).then((d) => setOceanLods((s) => ({ ...s, full: d }))).catch(() => { oceanFullAsked.current = false; }); }   // tried again at the next zoom
   }, [lodNeed]);
   // The shore close up: the ocean's full outline (6.5 MB) and the wind ribbon's paths (11 MB, chunked against that outline) are
   // drawn from zoom 9 (the ribbon) and 11.5 (the outline), so they load as the view nears the coast, not with the first map
   // (on a phone they were most of the first visit's download and a second of its startup)
-  const [shore, setShore] = useState<{ ocean: FeatureCollection; chunks: RibbonChunk[] } | null>(null);
+  const [shore, setShore] = useState<{ chunks: RibbonChunk[] } | null>(null);
   const shoreFetched = useRef(false);
   useEffect(() => {
     if (lodNeed === "lo" || shoreFetched.current) return;
     shoreFetched.current = true;
-    Promise.all([readRegion("ocean-mask.geojson"), readRegion("ribbon-paths.geojson")])
-      .then(([ocean, paths]) => setShore({ ocean, chunks: chunkShore(paths.features, ocean) }))
+    loadShore(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`, `/data/${REGION_ID}/ribbon-paths.geojson?v=${O.version}`)
+      // (no worker, or no canvas in it, as on Safari before 16.4: the same work on the main thread, as it was)
+      .catch(async () => { const [ocean, paths] = await Promise.all([readRegion("ocean-mask.geojson"), readRegion("ribbon-paths.geojson")]); return chunkShore(paths.features, ocean); })
+      .then((chunks) => setShore({ chunks }))
       .catch(() => { shoreFetched.current = false; });   // tried again at the next zoom
   }, [lodNeed]);
   // The finer mask outlines are triangulated (deck.gl, on the main thread) once the first map is up and the page is idle,
@@ -1450,7 +1414,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const lift = Math.min(reliefExaggeration(zoom), maxLift);
       const waterZ = lift * clamp01((map.current?.getPitch() ?? 0) / 55);
       if (waterZ !== waterMatrix.current.z) waterMatrix.current = { z: waterZ, m: zScale(waterZ) };
-      const oceanSet: Partial<Record<MaskLod, FeatureCollection>> = shore ? { ...oceanLods, full: shore.ocean } : oceanLods;
+      const oceanSet = oceanLods;
       const landLod = pickLod(landLods, maskLodFor(zoom)), oceanLod = pickLod(oceanSet, maskLodFor(zoom));
       const landMaskId = `terrain-land-mask-${landLod ?? "none"}`, oceanMaskId = `ocean-mask-${oceanLod ?? "none"}`;
       const terrainClip = { ...TERRAIN_CLIP, maskId: landMaskId }, oceanClip = { ...OCEAN_CLIP, maskId: oceanMaskId };
@@ -1585,7 +1549,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // the beaches always; the mountains in snow mode (where the beaches sit out) and on the surf map once the hills are in view
       const mountainShown = snowOn || zoom >= MOUNTAIN_CAM_ZOOM ? mountainGroups : NO_GROUPS;
       const shownCams = keep("shown-cams", [snowOn, mountainShown, freeCamGroups], () => snowOn ? mountainShown : mountainShown.length ? [...freeCamGroups, ...mountainShown] : freeCamGroups);
-      if (zoom >= 9) out.push(new IconLayer<CamGroup>({ id: "cam-cones", data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
+      out.push(new IconLayer<CamGroup>({ id: "cam-cones", visible: zoom >= 9, data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
         getAngle: (g) => -(g.faces as number), getSize: 1300, sizeUnits: "meters", sizeMinPixels: 30, sizeMaxPixels: 130,
         getColor: (g) => [255, 238, 196, g.id === camId ? 200 : 130], pickable: false, updateTriggers: { getColor: camId } }));
       if (flowAt && anim === "trails") out.push(flowLayer());
@@ -1755,7 +1719,8 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         background: true, getBackgroundColor: [10, 34, 47, 225] as Color, backgroundPadding: [4, 2] as [number, number], getTextAnchor: "middle" as const, getAlignmentBaseline: "center" as const, updateTriggers: { getSize: bathy, getColor: bathy } };
       if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels, visible: zoom >= (bathy ? 9.5 : 12), ...depthLabel }));
       // Wind ribbon: one continuous stroke along the shoreline, one wind-alignment colour per ~800 m chunk, fades in from zoom 9
-      if (shore && ribbonBlend > 0) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", data: shore.chunks, getPath: (f) => f.path,
+      // (built as soon as the shore is in, hidden until then: its first frame used to land on the zoom-in, with the tiles)
+      if (shore) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", visible: ribbonBlend > 0, data: shore.chunks, getPath: (f) => f.path,
         getColor: (f): Color => {
           const w = Wf?.at(f.mid[1], f.mid[0]); if (!w) return [180,180,180,160];
           const c = ribbonColor(Math.atan2(w.u,w.v)*180/Math.PI, w.speed*1.944, f.normal);
