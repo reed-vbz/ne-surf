@@ -183,7 +183,7 @@ export function layers(frame: StyleFrame, cache: Record<string, unknown>): Layer
   const c = cache as Cache, { view, zoom } = frame;
   const tex = (atlas ??= crestAtlas());
   const L = Math.floor(zoom);
-  if (c.level !== L || !c.box || !boxInside(view, c.box) || c.shelter !== shelterVersion()) { c.box = padBox(view); c.level = L; c.shelter = shelterVersion(); c.packets = packets(frame, L, c.box); }
+  if (c.level !== L || !c.box || !boxInside(view, c.box) || c.shelter !== shelterVersion()) { const t0 = performance.now(); c.box = padBox(view); c.level = L; c.shelter = shelterVersion(); c.packets = packets(frame, L, c.box); performance.measure("nesurf:swell-packets", { start: t0 }); }
   const ps = c.packets!, cap = ps.length * NC;
   if (!c.buf || c.buf.size.length < cap) c.buf = { pos: new Float32Array(2 * cap), size: new Float32Array(cap), angle: new Float32Array(cap), core: rgbaBuffer(cap, CORE_RGB), shadow: rgbaBuffer(cap, SHADOW_RGB), glow: rgbaBuffer(cap, GLOW_RGB) };
   const B = c.buf;

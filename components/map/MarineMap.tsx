@@ -1544,6 +1544,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         // the wind's comets move every frame (and its lines are rebuilt when the camera settles): always fresh, under the names
         const wl = windLayer(); if (wl) { const k = out.findIndex((l) => l.id === "terrain-towns"); if (k < 0) out.push(wl); else out.splice(k, 0, wl); }
       } else {
+      const rebuildAt = performance.now();   // User Timing "nesurf:layers-rebuild" (a full rebuild of the layer list)
       out = [];
       // every loaded detail level stays tessellated (hidden ones cost nothing to draw), so crossing a zoom threshold never stalls
       for (const k of MASK_LODS) if (landLods[k] && (k === landLod || lodsWarm)) out.push(new GeoJsonLayer({ id: `terrain-land-mask-${k}`, data: landLods[k], operation: "mask", visible: k === landLod, filled: true, stroked: false }));
@@ -1817,6 +1818,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       if (!landLod || !oceanLod) out = out.filter((l) => !String((l.props as { maskId?: string }).maskId ?? "").endsWith("-none"));
       if (!swellOn) out = out.filter((l) => !swellLayer(l.id));   // the Swell switch (snowMode.ts): snow hides nothing
       cachedLayers = out; cachedZoom = zoom;
+      performance.measure("nesurf:layers-rebuild", { start: rebuildAt });
       }
       if (ext) { const k = out.indexOf(extMarker), ok = landLod && oceanLod ? extLayers : [];
         if (k >= 0) out = [...out.slice(0, k), ...ok, ...out.slice(k + 1)]; }
