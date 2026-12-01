@@ -203,6 +203,7 @@ function pump(b: Build) {
   later(() => pump(b));
 }
 const finish = (b: Build) => { while (!b.done) { const r = b.gen.next(); if (r.done) b.done = r.value; } return b.done; };
+let running: Build | null = null;
 /** how close (share of the view) the view may come to the edge of the built box before the next box is started */
 const AHEAD = 0.15;
 interface Cache { level?: number; box?: Box | null; packets?: Packet[]; build?: Build; buf?: Buffers; vis?: Float32Array; shelter?: number; surf?: Record<string, unknown> }
@@ -217,10 +218,12 @@ export function layers(frame: StyleFrame, cache: Record<string, unknown>): Layer
   if (!c.build && !(good && boxInside(padBox(view, AHEAD), c.box!))) {
     const box = padBox(view);
     const b: Build = c.build = { level: L, box, shelter: sv, gen: packets(frame, L, box) };
-    later(() => pump(b));
+    if (running) running.dropped = true;   // one at a time: a build left behind with a replaced cache (new forecast hour) stops
+    running = b; later(() => pump(b));
   }
   // a still frame is drawn once (paused, reduced motion): nothing would come back for a set built later
-  if (c.build && frame.still && !good) finish(c.build);
+  // and with no set at all (first frame, new forecast hour) there is nothing to hold up meanwhile: build it now, as before
+  if (c.build && (!c.packets || (frame.still && !good))) finish(c.build);
   if (c.build?.done) { c.packets = c.build.done; c.level = c.build.level; c.box = c.build.box; c.shelter = c.build.shelter; c.build = undefined; }
   const ps = (c.packets ??= []), cap = ps.length * NC;
   if (!c.buf || c.buf.size.length < cap) c.buf = { pos: new Float32Array(2 * cap), size: new Float32Array(cap), angle: new Float32Array(cap), core: rgbaBuffer(cap, CORE_RGB), shadow: rgbaBuffer(cap, SHADOW_RGB), glow: rgbaBuffer(cap, GLOW_RGB) };

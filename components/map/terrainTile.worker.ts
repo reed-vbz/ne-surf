@@ -123,12 +123,20 @@ async function elevation(q: TerrainRequest, signal: AbortSignal): Promise<ImageB
   const bmps = await Promise.all(q.children.map((c) => c.url === null ? null : fetch(c.url, { signal })
     .then((r) => { if (!r.ok) throw Error(`elevation ${r.status}`); return r.blob(); })
     .then((b) => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }))));
-  const c = new OffscreenCanvas(W, W), ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const c = new OffscreenCanvas(W, W), ctx = c.getContext("2d")!;
   ctx.fillStyle = SEA; ctx.fillRect(0, 0, W, W);
-  bmps.forEach((b, k) => { if (b) { ctx.drawImage(b, (k % n) * T, Math.floor(k / n) * T, T, T); b.close(); } });
-  const img = ctx.getImageData(0, 0, W, W);
-  repairElevation(img.data, W, W);
-  return createImageBitmap(img, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  // each source tile is checked on its own, as before the stitching (the repair judges a tile by its own ground), and only
+  // a repaired one goes in as read-back pixels: a good tile is drawn straight from its decoded image
+  const check = new OffscreenCanvas(T, T).getContext("2d", { willReadFrequently: true })!;
+  bmps.forEach((bmp, k) => {
+    if (!bmp) return;
+    const x = (k % n) * T, y = Math.floor(k / n) * T;
+    check.drawImage(bmp, 0, 0, T, T);
+    const img = check.getImageData(0, 0, T, T);
+    if (repairElevation(img.data, T, T) > 0) ctx.putImageData(img, x, y); else ctx.drawImage(bmp, x, y, T, T);
+    bmp.close();
+  });
+  return createImageBitmap(c, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
 }
 
 /** The vector tiles that cover one child, and where each lands on the canvas (the child's square at (ox, oy), `S` wide). */
