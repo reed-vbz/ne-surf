@@ -30,7 +30,8 @@ ne-surf/
 │   │   ├── windAlign.ts           # offshore / cross / onshore vector math
 │   │   ├── tideWindow.ts          # tide state vs spot preference
 │   │   └── score.ts               # weighted 0–100 + colour band
-│   ├── spots.ts                   # zod-validated loader for data/spots.json
+│   ├── spots.ts                   # loader for data/spots.json (no runtime validation in the browser)
+│   ├── spotSchema.ts              # zod schema for data/spots.json, checked by `npm test`
 │   ├── cache.ts                   # typed readers for public/cache/* (all optional layers null-safe)
 │   ├── conditions.ts              # cache records → Conditions (trains, wind, tide state/phase, calibration)
 │   ├── forecast.ts                # whole-horizon series per spot, best window, by-day grouping
@@ -70,6 +71,9 @@ and the workers run free on GitHub Actions.
 ## How it is hosted
 
 - **Site**: Vercel, auto-deploys from `main` (Next.js static build; every route is prerendered).
+- **Preview builds**: Vercel preview deployments ship browser source maps and send a `Document-Policy: js-profiling`
+  header, so a slow frame can be profiled on a real device. Production builds ship neither. Set `NESURF_SOURCEMAPS=1`
+  to build the same way elsewhere.
 - **Data**: GitHub Actions cron (`.github/workflows/ingest.yml`, 4×/day after each GFS-Wave cycle) runs the workers and
   force-pushes `public/cache` to the orphan **`data`** branch as a single commit, so `main` never grows.
   The site reads the cache from `raw.githubusercontent.com/reed-vbz/ne-surf/data/public/cache` via
@@ -86,7 +90,7 @@ npm run ingest         # ww3 + hrrr + ndbc + tides + calibrate → public/cache 
 npm run bathy          # NOAA CRM transects → data/bathymetry.json (only when spots change)
 npm run verify:spots   # chart-check spots.json (add -- --apply to rewrite it)
 npm run dev            # http://localhost:3000
-npm test               # score-engine unit tests (vitest)
+npm test               # unit tests (vitest), including the data/spots.json schema check
 ```
 
 ## Map engine
