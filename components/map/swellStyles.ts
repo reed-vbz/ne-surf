@@ -41,18 +41,18 @@ const arrowWidthPx = (ft: number) => 1.2 + 3.3 * clamp01(ft / 15);     // 1.2 px
  * (`extra`, faded in as the zoom approaches it). Each is sampled once: direction = Hs²-weighted circular mean along the
  * shaft; alpha = min(agreement, clarity); the whole glyph must lie over water (slid upstream up to half a cell if not).
  */
-export function arrowSeeds(at: At, level: number, box: Box): ArrowSeed[] {
-  const out: ArrowSeed[] = [];
+export const arrowSeeds = (at: At, level: number, box: Box): ArrowSeed[] => { const out: ArrowSeed[] = []; for (const s of arrowSeedsIter(at, level, box)) if (s) out.push(s); return out; };
+/** The same seeds one lattice position at a time (null: no arrow there), so a caller can spread the work over frames. */
+export function* arrowSeedsIter(at: At, level: number, box: Box): Generator<ArrowSeed | null> {
   for (const lv of [level, level + 1]) {
     const m = ARROW_SPACING_PX * mppRef(lv), dLon = m / KX_REF, dLat = m / KY, mppLvl = mppRef(level);   // footprint at the level's widest (most zoomed-out) scale
     for (let j = Math.floor(box[1] / dLat) - 1; j <= Math.ceil(box[3] / dLat) + 1; j++) for (let i = Math.floor(box[0] / dLon) - 1; i <= Math.ceil(box[2] / dLon) + 1; i++) {
       if (lv > level && even(i) && even(j)) continue;   // already in the level's own set
       const [lon0, lat0] = seedPos(lv, i, j); if (lon0 < box[0] || lon0 > box[2] || lat0 < box[1] || lat0 > box[3]) continue;
       const s = sampleArrow(at, lon0, lat0, mppLvl, m);
-      if (s) out.push({ ...s, extra: lv > level });
+      yield s ? { ...s, extra: lv > level } : null;
     }
   }
-  return out;
 }
 function sampleArrow(at: At, lon0: number, lat0: number, mpp: number, cellM: number): Omit<ArrowSeed, "extra"> | null {
   for (const slide of [0, 0.25, 0.5]) {

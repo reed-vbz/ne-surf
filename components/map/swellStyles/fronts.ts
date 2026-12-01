@@ -15,7 +15,7 @@
  */
 import { IconLayer } from "@deck.gl/layers";
 import type { Layer } from "@deck.gl/core";
-import { ARROW_SPACING_PX, arrowSeeds, boxInside, padBox } from "../swellStyles";
+import { ARROW_SPACING_PX, arrowSeedsIter, boxInside, padBox } from "../swellStyles";
 import { shoalFactor } from "../swellFlow";
 import { shelterAt, shelterVersion } from "../shelter";
 import { surfLayers } from "../surfZone";
@@ -131,9 +131,10 @@ function latticeLevel(lon: number, lat: number, maxLevel: number): number | null
  * Packets for zoom `level` over `box`, one per lattice seed of the arrows (same water checks, same quiet at crossings).
  * The whole packet must lie over flowing water at the level's widest scale: if not it shrinks once, then is dropped.
  */
-function packets(frame: StyleFrame, level: number, box: Box): Packet[] {
+function* packets(frame: StyleFrame, level: number, box: Box): Generator<void, Packet[]> {
   const out: Packet[] = [];
-  for (const s of arrowSeeds(frame.at, level, box)) {
+  for (const s of arrowSeedsIter(frame.at, level, box)) {
+    yield; if (!s) continue;   // a place to pause: the build is spread over frames (Build, below)
     // land shelter: the energy that reaches here (height ~ its square root) and the direction it arrives travelling in
     const sh = shelterAt(s.lon, s.lat, s.e, s.n, s.tp); if (sh.k < K_CALM) continue;
     const e = sh.e, n = sh.n, ft = s.ft * Math.sqrt(sh.k);
@@ -177,20 +178,58 @@ function packets(frame: StyleFrame, level: number, box: Box): Packet[] {
 interface Buffers { pos: Float32Array; size: Float32Array; angle: Float32Array; core: Uint8Array; shadow: Uint8Array; glow: Uint8Array }
 const SHADOW_RGB = [6, 16, 30], GLOW_RGB = [205, 238, 255], CORE_RGB = [255, 255, 255];
 const rgbaBuffer = (n: number, rgb: number[]) => { const b = new Uint8Array(4 * n); for (let i = 0; i < n; i++) b.set(rgb, 4 * i); return b; };
-interface Cache { level?: number; box?: Box | null; packets?: Packet[]; buf?: Buffers; vis?: Float32Array; shelter?: number; surf?: Record<string, unknown> }
+/**
+ * A set of packets being built. A full build is 30-130 ms on a laptop (thousands of seeds, each sampled along its glyph and
+ * ray-cast for shelter) and several times that on a phone: done in one go it froze the map at every zoom level crossed and
+ * every long pan. So it runs in slices of a few ms between frames while the set on show stays up, and is swapped in when
+ * done. The swap is as seamless as the level hand-over it replaces: the old set keeps its own level's fade until then.
+ */
+interface Build { level: number; box: Box; shelter: number; gen: Generator<void, Packet[]>; done?: Packet[]; dropped?: boolean }
+const SLICE_MS = 4;
+/** run after the browser has had a turn (a frame, input); not setTimeout, which waits 4 ms between nested calls */
+const later = (() => {
+  if (typeof MessageChannel === "undefined") return (fn: () => void) => { setTimeout(fn, 0); };
+  const ch = new MessageChannel(), q: Array<() => void> = [];
+  ch.port1.onmessage = () => q.shift()?.();
+  return (fn: () => void) => { q.push(fn); ch.port2.postMessage(0); };
+})();
+function pump(b: Build) {
+  if (b.dropped || b.done) return;
+  const end = performance.now() + SLICE_MS;
+  for (let n = 1; ; n++) {
+    const r = b.gen.next(); if (r.done) { b.done = r.value; return; }
+    if ((n & 7) === 0 && performance.now() >= end) break;
+  }
+  later(() => pump(b));
+}
+const finish = (b: Build) => { while (!b.done) { const r = b.gen.next(); if (r.done) b.done = r.value; } return b.done; };
+/** how close (share of the view) the view may come to the edge of the built box before the next box is started */
+const AHEAD = 0.15;
+interface Cache { level?: number; box?: Box | null; packets?: Packet[]; build?: Build; buf?: Buffers; vis?: Float32Array; shelter?: number; surf?: Record<string, unknown> }
 export function layers(frame: StyleFrame, cache: Record<string, unknown>): Layer[] {
   if (typeof document === "undefined") return [];
   const c = cache as Cache, { view, zoom } = frame;
   const tex = (atlas ??= crestAtlas());
-  const L = Math.floor(zoom);
-  if (c.level !== L || !c.box || !boxInside(view, c.box) || c.shelter !== shelterVersion()) { const t0 = performance.now(); c.box = padBox(view); c.level = L; c.shelter = shelterVersion(); c.packets = packets(frame, L, c.box); performance.measure("nesurf:swell-packets", { start: t0 }); }
-  const ps = c.packets!, cap = ps.length * NC;
+  const L = Math.floor(zoom), sv = shelterVersion();
+  // the set on show is good while the view is inside its box at its level; a new one is started a little before it runs out
+  const good = !!c.packets && c.level === L && c.shelter === sv && !!c.box && boxInside(view, c.box);
+  if (c.build && (c.build.level !== L || c.build.shelter !== sv || !boxInside(view, c.build.box))) { c.build.dropped = true; c.build = undefined; }
+  if (!c.build && !(good && boxInside(padBox(view, AHEAD), c.box!))) {
+    const box = padBox(view);
+    const b: Build = c.build = { level: L, box, shelter: sv, gen: packets(frame, L, box) };
+    later(() => pump(b));
+  }
+  // a still frame is drawn once (paused, reduced motion): nothing would come back for a set built later
+  if (c.build && frame.still && !good) finish(c.build);
+  if (c.build?.done) { c.packets = c.build.done; c.level = c.build.level; c.box = c.build.box; c.shelter = c.build.shelter; c.build = undefined; }
+  const ps = (c.packets ??= []), cap = ps.length * NC;
   if (!c.buf || c.buf.size.length < cap) c.buf = { pos: new Float32Array(2 * cap), size: new Float32Array(cap), angle: new Float32Array(cap), core: rgbaBuffer(cap, CORE_RGB), shadow: rgbaBuffer(cap, SHADOW_RGB), glow: rgbaBuffer(cap, GLOW_RGB) };
   const B = c.buf;
   if (!c.vis || c.vis.length < ps.length) c.vis = new Float32Array(ps.length);
   const vis = c.vis;
   // a short hand-over just before the next level (as the arrows): its packets fade in between these
-  const fadeIn = smooth((zoom - L - 0.6) / 0.35);
+  // (by the level of the set on show: for the few frames a new level's set is still building, the old one holds its fade)
+  const fadeIn = smooth((zoom - (c.level ?? L) - 0.6) / 0.35);
   const mx = (view[2] - view[0]) * 0.06, my = (view[3] - view[1]) * 0.06;
   let k = 0;
   for (let i = 0; i < ps.length; i++) {
