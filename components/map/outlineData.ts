@@ -1,20 +1,24 @@
-/** Outlines ready to draw (outline.worker.ts): one shared worker, one request per file. */
+/** Outlines ready to draw and the ribbon's shore chunks (outline.worker.ts): one shared worker, one request per file. */
 import type { OutlineReply, OutlineRequest } from "./outline.worker";
+import type { RibbonChunk } from "./shoreChunks";
 
 export type OutlineData = Extract<OutlineReply, { data: unknown }>["data"];
 
 let worker: Worker | null = null, seq = 0;
-const waiting = new Map<number, { ok: (d: OutlineData) => void; no: (e: Error) => void }>();
+const waiting = new Map<number, { ok: (r: OutlineReply) => void; no: (e: Error) => void }>();
 
-export function loadOutline(url: string): Promise<OutlineData> {
+function ask(req: Omit<OutlineRequest, "id">): Promise<OutlineReply> {
   if (!worker) {
     worker = new Worker(new URL("./outline.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (ev: MessageEvent<OutlineReply>) => {
       const w = waiting.get(ev.data.id); if (!w) return;
       waiting.delete(ev.data.id);
-      if ("data" in ev.data) w.ok(ev.data.data); else w.no(Error(ev.data.error));
+      if ("error" in ev.data) w.no(Error(ev.data.error)); else w.ok(ev.data);
     };
   }
-  const id = ++seq, req: OutlineRequest = { id, url: new URL(url, location.href).href };
-  return new Promise((ok, no) => { waiting.set(id, { ok, no }); worker!.postMessage(req); });
+  const id = ++seq;
+  return new Promise((ok, no) => { waiting.set(id, { ok, no }); worker!.postMessage({ id, ...req }); });
 }
+const abs = (url: string) => new URL(url, location.href).href;
+export const loadOutline = (url: string): Promise<OutlineData> => ask({ url: abs(url) }).then((r) => { if ("data" in r) return r.data; throw Error("outline"); });
+export const loadShore = (ocean: string, paths: string): Promise<RibbonChunk[]> => ask({ url: abs(ocean), paths: abs(paths) }).then((r) => { if ("chunks" in r) return r.chunks; throw Error("shore"); });

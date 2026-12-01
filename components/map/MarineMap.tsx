@@ -63,7 +63,8 @@ import type { Wavefield } from "@/lib/wavefield";
 import { CollisionFilterExtension, MaskExtension, type CollisionFilterExtensionProps } from "@deck.gl/extensions";
 import { declutter, mercX, mercY, type LabelBox, type WorldBox } from "./labelDeclutter";
 import type { FeatureCollection } from "geojson";
-import { loadOutline, type OutlineData } from "./outlineData";
+import { loadOutline, loadShore, type OutlineData } from "./outlineData";
+import type { RibbonChunk } from "./shoreChunks";
 import type { Color, Layer } from "@deck.gl/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -104,8 +105,6 @@ const tenths = (d: ArrayLike<number>) => { const out = new Float32Array(d.length
 
 export interface MapSpot { id: string; name: string; state: string; lat: number; lon: number; tier: Tier; score: number; face_ft: number; tp: number | null; dp: number | null; hs_m: number; windKts: number | null; windFrom: number | null; callout?: string }
 export interface MapBuoy { id: string; lat: number; lon: number; ok: boolean; label: string }
-interface ShorePath { geometry: { coordinates: [number, number][] }; properties: { normals: number[] } }
-interface RibbonChunk { path: [number, number][]; normal: number; mid: [number, number] }
 interface DepthContour { geometry: { coordinates: [number, number][] }; properties: { depth_m: number; major: boolean; label: [number, number] | null } }
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
@@ -294,52 +293,6 @@ setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 const CAM_BADGE = `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1c1204" d="${CAM_PATH}"/></svg>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-/** Water lookup rasterised once from the ocean mask polygons (~150 m cells); outside the mask's extent reads as water. */
-function waterLookup(ocean: FeatureCollection): (lon: number, lat: number) => boolean {
-  const rings = ocean.features.flatMap((f) => f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : []);
-  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
-  for (const poly of rings) for (const [x, y] of poly[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
-  const dx = 0.002, dy = 0.00135, nx = Math.ceil((e - w) / dx), ny = Math.ceil((n - s) / dy);
-  const ctx = nx > 0 && ny > 0 ? Object.assign(document.createElement("canvas"), { width: nx, height: ny }).getContext("2d", { willReadFrequently: true }) : null;
-  if (!ctx) return () => true;
-  ctx.fillStyle = "#fff";
-  for (const poly of rings) {
-    const p = new Path2D();
-    for (const ring of poly) ring.forEach(([x, y], i) => (i ? p.lineTo((x - w) / dx, (n - y) / dy) : p.moveTo((x - w) / dx, (n - y) / dy)));
-    ctx.fill(p, "evenodd");
-  }
-  const px = ctx.getImageData(0, 0, nx, ny).data;
-  return (lon, lat) => {
-    const i = Math.floor((lon - w) / dx), j = Math.floor((n - lat) / dy);
-    return i < 0 || j < 0 || i >= nx || j >= ny || px[(j * nx + i) * 4 + 3] > 127;
-  };
-}
-// Open-water test for a ribbon chunk: rays out to sea along its normal and 30° either side; at least two must stay on water
-// for the whole PROBE_KM. Marsh banks, river mouths closed by a straight mapped edge, sounds and harbours fail it.
-const PROBE_KM = [0.6, 1.2, 2, 3, 4, 5], PROBE_FAN = [-30, 0, 30];
-const facesOpenSea = (c: RibbonChunk, water: (lon: number, lat: number) => boolean) => {
-  const [lon, lat] = c.mid, kx = 111.32 * Math.cos((lat * Math.PI) / 180);
-  return PROBE_FAN.filter((d) => { const a = ((c.normal + d) * Math.PI) / 180; return PROBE_KM.every((km) => water(lon + (km * Math.sin(a)) / kx, lat + (km * Math.cos(a)) / 110.54)); }).length >= 2;
-};
-/** The wind ribbon as ~800 m chunks with one colour each (per-vertex colours on a 140k-vertex path rendered as two parallel
- *  bands), kept only where the shore faces open sea (the ribbon is for beaches). */
-function chunkShore(paths: ShorePath[], ocean: FeatureCollection, every = 40, minExtentKm = 4): RibbonChunk[] {
-  const out: RibbonChunk[] = [], water = waterLookup(ocean);
-  for (const f of paths) {
-    const c = f.geometry.coordinates, n = f.properties.normals;
-    // islets and ledges only read as coloured blobs; the ribbon is for beaches. Judge by extent, not vertex count:
-    // a 1 km island ring has hundreds of vertices at OSM resolution.
-    let w = Infinity, e = -Infinity, so = Infinity, no = -Infinity; for (const [x, y] of c) { if (x < w) w = x; if (x > e) e = x; if (y < so) so = y; if (y > no) no = y; }
-    if (Math.hypot((e - w) * 111.32 * Math.cos(((so + no) / 2) * Math.PI / 180), (no - so) * 110.54) < minExtentKm) continue;
-    for (let s = 0; s < c.length - 1; s += every) {
-      const e = Math.min(c.length - 1, s + every), path = c.slice(s, e + 1);
-      let sx = 0, sy = 0; for (let i = s; i <= e; i++) { const a = ((n[i] ?? 0) * Math.PI) / 180; sx += Math.sin(a); sy += Math.cos(a); }
-      const chunk = { path, normal: (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360, mid: path[Math.floor(path.length / 2)] };
-      if (facesOpenSea(chunk, water)) out.push(chunk);
-    }
-  }
-  return out;
-}
 const STREAK_LOOP = 36, STREAK_TRAIL = 7;   // points between streak heads on one line · streak length in points
 type Comet<T extends { path: [number, number][]; phase: number }> = T & { shift: number; times: number[] };
 /** Emit each line in LOOP-spaced copies so streaks flow seamlessly as currentTime wraps (a copy's head lands where the next started). */
@@ -923,13 +876,13 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // The shore close up: the ocean's full outline (6.5 MB) and the wind ribbon's paths (11 MB, chunked against that outline) are
   // drawn from zoom 9 (the ribbon) and 11.5 (the outline), so they load as the view nears the coast, not with the first map
   // (on a phone they were most of the first visit's download and a second of its startup)
-  const [shore, setShore] = useState<{ ocean: FeatureCollection; chunks: RibbonChunk[] } | null>(null);
+  const [shore, setShore] = useState<{ chunks: RibbonChunk[] } | null>(null);
   const shoreFetched = useRef(false);
   useEffect(() => {
     if (lodNeed === "lo" || shoreFetched.current) return;
     shoreFetched.current = true;
-    Promise.all([readRegion("ocean-mask.geojson"), readRegion("ribbon-paths.geojson")])
-      .then(([ocean, paths]) => setShore({ ocean, chunks: chunkShore(paths.features, ocean) }))
+    loadShore(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`, `/data/${REGION_ID}/ribbon-paths.geojson?v=${O.version}`)
+      .then((chunks) => setShore({ chunks }))
       .catch(() => { shoreFetched.current = false; });   // tried again at the next zoom
   }, [lodNeed]);
   // The finer mask outlines are triangulated (deck.gl, on the main thread) once the first map is up and the page is idle,

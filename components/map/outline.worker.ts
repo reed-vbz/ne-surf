@@ -8,17 +8,20 @@
  * Positions stay 64-bit, so the coast is drawn exactly where the GeoJSON path drew it.
  */
 import { geojsonToBinary } from "@loaders.gl/gis";
+import { chunkShore, type RibbonChunk } from "./shoreChunks";
 
-export interface OutlineRequest { id: number; url: string }
-export type OutlineReply = { id: number; data: ReturnType<typeof geojsonToBinary> } | { id: number; error: string };
+/** an outline to draw, or (`paths`) the wind ribbon's shore chunks, tested against the ocean outline at `url` */
+export interface OutlineRequest { id: number; url: string; paths?: string }
+export type OutlineReply = { id: number; data: ReturnType<typeof geojsonToBinary> } | { id: number; chunks: RibbonChunk[] } | { id: number; error: string };
 
 const post = (m: OutlineReply, transfer: Transferable[] = []) => (self as unknown as { postMessage: (m: OutlineReply, t: Transferable[]) => void }).postMessage(m, transfer);
 
 self.onmessage = async (ev: MessageEvent<OutlineRequest>) => {
-  const { id, url } = ev.data;
+  const { id, url, paths } = ev.data;
   try {
-    const r = await fetch(url); if (!r.ok) throw Error(`outline ${r.status}`);
-    const fc = await r.json();
+    const read = async (u: string) => { const r = await fetch(u); if (!r.ok) throw Error(`outline ${r.status}`); return r.json(); };
+    if (paths) { const [ocean, shore] = await Promise.all([read(url), read(paths)]); post({ id, chunks: chunkShore(shore.features, ocean) }); return; }
+    const fc = await read(url);
     const data = geojsonToBinary(fc.features, { fixRingWinding: true, PositionDataType: Float64Array, triangulate: true });
     // every typed array goes over by transfer, not copy
     const buffers = new Set<ArrayBuffer>();
