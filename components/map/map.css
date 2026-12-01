@@ -28,8 +28,8 @@
    a short laptop window), wraps into a second column instead of squashing its buttons or scrolling them out of sight: a grid
    of quarter-button rows filled column by column, each button spanning four rows and the separator one (--rail-b = button,
    --rail-gap = the space between two buttons, --rail-pad = the rail's padding). */
-.nesurf-rail{--rail-b:36px;--rail-gap:2px;--rail-pad:5px;--rail-top:max(var(--nesurf-rail-top, var(--nesurf-top, 107px)), env(safe-area-inset-top));position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(var(--rail-top) + 12px);z-index:6;
-  display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fit, calc((var(--rail-b) + var(--rail-gap)) / 4));column-gap:4px;justify-items:start;
+.nesurf-rail{--rail-b:36px;--rail-gap:4px;--rail-pad:6px;--rail-top:max(var(--nesurf-rail-top, var(--nesurf-top, 107px)), env(safe-area-inset-top));position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(var(--rail-top) + 12px);z-index:6;
+  display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fit, calc((var(--rail-b) + var(--rail-gap)) / 4));column-gap:4px;justify-items:center;
   max-height:calc(var(--nesurf-wx-top, 100dvh) - var(--rail-top) - 24px);min-height:calc(var(--rail-b) + var(--rail-gap) + 2 * var(--rail-pad));padding:var(--rail-pad);border-radius:16px;
   transition:right 260ms cubic-bezier(.2,.8,.2,1),opacity 200ms ease,visibility 200ms}
 /* beside the drawer (12 px in, 420 px wide) and, being then under the card's full width, below the card */
@@ -41,12 +41,13 @@
 .nesurf-rail button:hover{background:rgba(255,255,255,.08);color:#fff}
 /* on = the cyan glyph and a 2 x 18 px cyan bar at the rail's inner edge ("C · Cyan signal", Reed 2026-10-13): the button grows
    5 px into the rail's padding so the bar sits on the edge while the glyph stays put; no fill, no tile */
-.nesurf-rail button[aria-pressed=true]{width:calc(var(--rail-b) + var(--rail-pad));margin-left:calc(-1 * var(--rail-pad));padding-left:var(--rail-pad);box-sizing:border-box;color:#91edff;box-shadow:none;
-  background:linear-gradient(#91edff,#91edff) no-repeat 0 50%/2px 18px}
+/* (2026-11-30, Reed: "icons that were not straight") the button keeps its size and place so every glyph sits on one centre line;
+   the cyan bar sits on its own left edge instead of growing the button into the rail's padding */
+.nesurf-rail button[aria-pressed=true]{color:#91edff;box-shadow:none;background:linear-gradient(#91edff,#91edff) no-repeat 0 50%/2px 18px}
 .nesurf-rail button[aria-pressed=true]:hover{background-color:rgba(145,237,255,.08);color:#b5f3ff}
 .nesurf-rail button:disabled{opacity:.3;cursor:default;background:transparent}
 .nesurf-rail button:focus-visible{outline:2px solid #91edff;outline-offset:2px}
-.nesurf-rail-sep{grid-row:span 1;align-self:center;justify-self:center;width:20px;height:1px;background:rgba(255,255,255,.12)}
+.nesurf-rail-sep{grid-row:span 1;align-self:center;justify-self:center;width:22px;height:1px;background:rgba(255,255,255,.14)}
 /* hover labels to the left of the rail (mouse only) */
 @media(hover:hover){.nesurf-rail button[data-tip]:hover::after{content:attr(data-tip);position:absolute;right:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;
   white-space:nowrap;pointer-events:none;font:600 11px 'Barlow',system-ui,sans-serif;color:#e8eef2;background:#05080bf2;border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 16px rgba(0,0,0,.45)}}
@@ -140,6 +141,8 @@
 .nesurf-spot-cam:hover{background:#15191e}
 .nesurf-spot-cam[aria-pressed=true]{background:#ffc440;color:#1c1204}
 .nesurf-spot-row[data-cams] .nesurf-spot-label,.nesurf-spot-row[data-cams] .nesurf-spot-callout{border-top-right-radius:0;border-bottom-right-radius:0}
+/* the camera chip on its own when the name has no room: a whole chip, not the end of one */
+.nesurf-spot-cam[data-solo]{border-left:0;border-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 10px rgba(0,0,0,.45)}
 /* touch: the name tags and camera chips reach 44 px tall (the look stays) */
 @media(pointer:coarse){.nesurf-spot-label,.nesurf-spot-callout,.nesurf-spot-cam{position:relative}
   .nesurf-spot-label::after,.nesurf-spot-callout::after,.nesurf-spot-cam::after{content:'';position:absolute;inset:-11px 0}
@@ -265,3 +268,32 @@
 .nesurf-map-failed-card{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:420px;padding:18px 20px;border-radius:18px;color:#d6e8f1;
   font:500 14px/1.45 'Barlow',system-ui,sans-serif}
 .nesurf-map-failed-card b{font-size:16px;font-weight:800;color:#f2f7fa}
+
+/* Layers (Reed 2026-11-27): the six map layers in one labelled list beside the rail, instead of six bare icons */
+.nesurf-rail button[data-open]{background:rgba(145,237,255,.12);color:#b5f3ff}
+.nesurf-rail-count{position:absolute;top:3px;right:2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;box-sizing:border-box;
+  font:700 9px/14px 'Barlow',system-ui,sans-serif;text-align:center;color:#05202a;background:#91edff}
+.nesurf-layers-pop{position:absolute;right:calc(100% + 10px);top:0;width:236px;padding:8px;border-radius:16px;display:flex;flex-direction:column;gap:2px;z-index:7;
+  box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.nesurf-layers-head{margin:2px 6px 6px;font:700 11px 'Barlow',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8fa5b2}
+.nesurf-rail .nesurf-layers-row{grid-row:auto;width:100%;height:auto;min-height:44px;margin:0;padding:6px 8px;justify-content:flex-start;gap:10px;text-align:left;
+  border-radius:10px;background:transparent;color:#cfe0ea}
+.nesurf-rail .nesurf-layers-row span{flex:1;min-width:0;display:flex;flex-direction:column}
+.nesurf-rail .nesurf-layers-row b{font:600 14px 'Barlow',system-ui,sans-serif;color:#e8eef2}
+.nesurf-rail .nesurf-layers-row small{font:500 11px 'Barlow',system-ui,sans-serif;color:#8fa5b2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the switch */
+.nesurf-layers-row i{flex:none;position:relative;width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.16);transition:background 150ms ease}
+.nesurf-layers-row i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#cfe0ea;transition:transform 150ms ease}
+.nesurf-layers-row[aria-checked=true]{color:#91edff}
+.nesurf-layers-row[aria-checked=true] i{background:#91edff}
+.nesurf-layers-row[aria-checked=true] i::after{transform:translateX(12px);background:#05202a}
+.nesurf-rail .nesurf-layers-row:hover{background:rgba(255,255,255,.06)}
+
+/* first-run tip (components/screen/FirstRun.tsx): lower left, above the Places and Charts pills, clear of the map's middle */
+.nesurf-firstrun{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:max(calc(66px + env(safe-area-inset-bottom)), calc(100% - var(--nesurf-wx-top, 100%) + 10px));z-index:9;
+  width:min(340px,calc(100vw - 24px));box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 12px;border-radius:14px;
+  font-family:'Barlow',system-ui,sans-serif;color:#eef5f9}
+/* beside the Places list when it is open, never on top of its rows (the list is 304 px wide, 12 px in) */
+@media(min-width:744px){[data-places] .nesurf-firstrun{left:calc(328px + env(safe-area-inset-left))}}
+.nesurf-firstrun p{margin:0;flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:#b9c9d3}
+.nesurf-firstrun b{display:block;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#91edff}

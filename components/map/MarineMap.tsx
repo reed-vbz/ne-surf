@@ -812,6 +812,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     openedFor.current = openCamsFor; openGroupRef.current(g.id);
   }, [openCamsFor, spotCamGroups]);
   const [tilted, setTilted] = useState(false);
+  // the layers list (shared with the phone's Layers sheet): on desktop it closes on a click anywhere outside it and the rail
+  const [layersOpen, setLayersOpen] = useState(false);
+  useEffect(() => {
+    if (!layersOpen || phoneD) return;
+    const off = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".nesurf-rail")) setLayersOpen(false); };
+    document.addEventListener("pointerdown", off);
+    return () => document.removeEventListener("pointerdown", off);
+  }, [layersOpen, phoneD]);
   // development only: a past storm (radar3d.ts) in place of the live scan, with that scan's own flat radar under it:
   // ?r3dsrc=demo a summer thunderstorm, ?r3dsrc=snow a winter snowstorm
   const [r3dDemo] = useState<string | null>(() => {
@@ -1055,8 +1063,12 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const pick = tries.find((t) => fits(t.r)) ?? null;
       if (co) css(co, "display", pick?.kind === "co" ? "" : "none");
       if (lab) css(lab, "display", pick?.kind === "lab" ? "" : "none");
-      if (cam) { css(cam, "display", pick && !cluster ? "" : "none"); css(cam, "height", pick?.kind === "co" ? "26px" : dMode ? "24px" : "22px"); }   // no room for the name: the pin's badge still says there is a camera
+      // no room for the name (or, on a phone, a break that carries none): the camera chip still stands on its own beside the pin,
+      // so every beach with webcams keeps a tappable camera at any zoom (Reed, 2026-11-29: "not all the surf cams showed")
+      const solo = cam && !cluster && !pick ? side(chipW - (dMode ? 6 : 0), dMode ? 24 : 22) : null, soloFits = !!solo && fits(solo);
+      if (cam) { css(cam, "display", (pick || soloFits) && !cluster ? "" : "none"); css(cam, "height", pick?.kind === "co" ? "26px" : dMode ? "24px" : "22px"); cam.toggleAttribute("data-solo", soloFits); }
       if (pick) kept.push(pick.r);
+      if (soloFits) kept.push(solo!);
       css(el, "zIndex", s.id === sel ? "6" : pick ? "5" : "3");   // a bare pin never covers a named one
     }
   }, []);
@@ -1408,14 +1420,20 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     // hover reports come with every pointer move over a buoy or a webcam mark: the tooltip state changes only when the thing
     // under the pointer does (a buoy's tooltip re-rendered the whole page on each move)
     let buoyHover: string | null = null, camHover: CamMark | null = null;
+    let gesture = false;
+    const gestureOn = () => { gesture = true; }, gestureOff = () => { gesture = false; };
     const tick = () => {
       if (document.hidden) return;
       const animate = !reduced.matches && !animationPaused;
       raf.current = animate ? requestAnimationFrame(tick) : 0;
       const now = performance.now();
-      if (animate && now-last < 1000/30) return;
+      // phones: the swell moves at 20 fps, and while a finger pans or pinches the map at 8, so the gesture keeps the main thread
+      // and the GPU (each update rebuilds the layers and redraws a full-density canvas; at 30 fps a phone had no time left for
+      // the touch itself: Reed, 2026-11-29 "the mobile felt laggy"). Desktop keeps 30 fps.
+      const frameMs = coarse ? (gesture ? 125 : 50) : 1000/30;
+      if (animate && now-last < frameMs) return;
       if (animate) animationTime.current += Math.min(0.1, Math.max(0, (now-paused)/1000));
-      paused = now; last = animate ? now - ((now-last) % (1000/30)) : now;
+      paused = now; last = animate ? now - ((now-last) % frameMs) : now;
       const ov = overlay.current; if (!ov) return;
       const { ribbon: R, wind: Wf, buoys: Bu, wavefield: WF, onHover: hov } = propsRef.current;
       const t = animationTime.current;
@@ -1663,7 +1681,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // one set per ⅛ zoom below 9, where neighbours merge (none merge above it). Snow mode moves its marks per frame (below):
       // it works on copies
       const baseMarks = keep("cam-marks", [shownCams, camId, zoom >= 9 ? 9 : Math.round(zoom * 8) / 8], () => camMarks(shownCams, zoom, camId));
-      const marks = snowOn ? baseMarks.map((m) => ({ ...m })) : baseMarks, camR = zoom < 8 ? 4 : zoom < 10 ? 6.5 : 8.5;
+      const marks = snowOn ? baseMarks.map((m) => ({ ...m })) : baseMarks, camR = zoom < 8 ? 5.5 : zoom < 10 ? 6.5 : 8.5;
       // snow "poi": the pin IS the mountain's mark, exactly on the summit; the name or snow chip reads beside it (placePoiChips)
       if (snowOn && chipStyle === "poi" && mountains) for (const m of marks) if (isMountainGroup(m.lead)) {
         const mt = mountains.find((x) => x.id === mountainIdOf(m.lead));
@@ -1779,7 +1797,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           getRadius: (c) => (open(c) ? camR + 2 : camR), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: (c) => (open(c) ? 2.2 : 1.5),
           getFillColor: (c) => (groupPlays(c.lead) ? [255, 196, 64, 255] : [18, 26, 30, 240]), getLineColor: (c) => (open(c) ? [255, 255, 255, 255] : groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]),
           pickable: false, updateTriggers: { getRadius: [camId, camR], getLineWidth: camId, getLineColor: camId } }));
-        if (zoom >= 8) out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], getIcon: () => CAM_ICON,
+        out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], getIcon: () => CAM_ICON,
           getSize: (c) => (open(c) ? camR + 2 : camR) * 1.5, sizeUnits: "pixels", getColor: (c) => (groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]), pickable: false,
           updateTriggers: { getSize: [camId, camR] } }));
         // TRAP (deck 9.4, verified 2026-10-13): a TextLayer with EMPTY data blanks every other TextLayer on the map (towns, lakes,
@@ -1817,14 +1835,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const cameraChanged = () => { if (reduced.matches || animationPaused) tick(); };
     redrawRef.current = cameraChanged;   // a new radar frame redraws even while the swell animation is paused
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
+    map.current?.on("movestart", gestureOn); map.current?.on("moveend", gestureOff);
     resume();
-    return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); };
+    return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); map.current?.off("movestart", gestureOn); map.current?.off("moveend", gestureOff); };
     }, [ready, fontsReady, geometry, shore, lodsWarm, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, buoys, animationPaused, radar3d, r3dDemo, r3dSync, tempUrl, weather, wxPlanes, towns, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, streakComets, incoming, tilted, look, heightField, peaks, stops, flowAt, anim, land, landId, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain, phoneD]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);
   // the phone layout's Layers sheet (components/d/DLayers.tsx) and the sheet's slot for the time bar (components/d/slot.ts)
-  const [layersOpen, setLayersOpen] = useState(false);
   const closeLayers = useCallback(() => setLayersOpen(false), []);
   const sheetSlot = useSheetSlot();
   // the zoom buttons zoom about the middle of the open map, not the middle of the screen under the top widget
@@ -1871,24 +1889,29 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         <button aria-pressed={tilted} aria-label={tilted ? "Return to top-down view" : "Tilt to 3D view"} data-tip={tilted ? "Top-down" : "3D view"} onClick={() => setTilted((v) => !v)}>
           <Glyph name="cube" size={19} />
         </button>
-        <button aria-pressed={swellOn} aria-label={swellOn ? "Hide the swell" : "Show the swell (GFS-Wave chart, crests, buoys, wind ribbon)"} data-tip="Swell" onClick={toggleSwell}>
-          <Glyph name="swell" size={19} />
-        </button>
-        <button aria-pressed={radarOn} aria-label={radarOn ? "Hide weather radar" : "Show weather radar (NOAA MRMS, every 2 minutes)"} data-tip="Radar" onClick={toggleRadar}>
-          <Glyph name="radar" size={19} />
-        </button>
-        <button aria-pressed={windOn} aria-label={windOn ? "Hide the wind" : "Show the wind (NOAA HRRR and GFS, 10 m)"} data-tip="Wind" onClick={() => setWindOn((v) => !v)}>
-          <Glyph name="wind" size={19} />
-        </button>
-        <button aria-pressed={tempOn} aria-label={tempOn ? "Hide the temperature" : "Show the temperature (NOAA HRRR and GFS, 2 m)"} data-tip="Temp" onClick={() => setTempOn((v) => !v)}>
-          <Glyph name="temp" size={19} />
-        </button>
-        <button aria-pressed={snowOn} aria-label={snowOn ? "Hide the snow forecast" : "Show snow forecast (NOAA NBM on the mountains)"} data-tip="Snow" onClick={toggleSnow}>
-          <Glyph name="snow" size={19} />
-        </button>
-        <button aria-pressed={bathy} aria-label={bathy ? "Hide ocean depth" : "Show ocean depth (NOAA bathymetry, contours in metres)"} data-tip="Depth" onClick={toggleBathy}>
-          <Glyph name="depth" size={19} />
-        </button>
+        {(() => {
+          // the map layers in one labelled list (Reed 2026-11-27: eleven unlabelled icons were too much to read); any can be on together
+          const rows: { on: boolean; glyph: Parameters<typeof Glyph>[0]["name"]; name: string; note: string; toggle: () => void }[] = [
+            { on: swellOn, glyph: "swell", name: "Swell", note: "Wave height and direction", toggle: toggleSwell },
+            { on: windOn, glyph: "wind", name: "Wind", note: "NOAA HRRR and GFS", toggle: () => setWindOn((v) => !v) },
+            { on: radarOn, glyph: "radar", name: "Radar", note: "Rain and snow, every 2 min", toggle: toggleRadar },
+            { on: tempOn, glyph: "temp", name: "Temperature", note: "Air at 2 m", toggle: () => setTempOn((v) => !v) },
+            { on: snowOn, glyph: "snow", name: "Snow", note: "New snow on the mountains", toggle: toggleSnow },
+            { on: bathy, glyph: "depth", name: "Ocean depth", note: "Seafloor contours", toggle: toggleBathy },
+          ];
+          const count = rows.filter((r) => r.on).length;
+          return <>
+            <button aria-expanded={layersOpen} aria-haspopup="dialog" aria-label={`Map layers (${count} on)`} data-tip={layersOpen ? undefined : "Layers"} data-open={layersOpen ? "" : undefined} onClick={() => setLayersOpen((o) => !o)}>
+              <Glyph name="layers" size={19} />{count > 0 && <span className="nesurf-rail-count" aria-hidden="true">{count}</span>}
+            </button>
+            {layersOpen && <div className="nesurf-layers-pop nesurf-glass" role="dialog" aria-label="Map layers" onKeyDown={(e) => { if (e.key === "Escape") setLayersOpen(false); }}>
+              <p className="nesurf-layers-head">Map layers</p>
+              {rows.map((r) => <button key={r.name} type="button" role="switch" aria-checked={r.on} className="nesurf-layers-row" onClick={r.toggle}>
+                <Glyph name={r.glyph} size={18} /><span><b>{r.name}</b><small>{r.note}</small></span><i aria-hidden="true" />
+              </button>)}
+            </div>}
+          </>;
+        })()}
         <button aria-pressed={animationPaused} aria-label={animationPaused ? "Play swell animation" : "Pause swell animation"} data-tip={animationPaused ? "Play" : "Pause"} onClick={() => setAnimationPaused((p) => !p)}>
           {animationPaused
             ? <Glyph name="play" size={19} />

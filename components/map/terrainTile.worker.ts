@@ -12,6 +12,7 @@
  */
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
+import { repairElevation } from "@/lib/terrainTiles";
 
 export interface TerrainRequest { id: number; z: number; x: number; y: number; elevUrl: string; size: number }
 export interface LakeLabel { name: string; lon: number; lat: number; elev: number; z: number }
@@ -105,9 +106,28 @@ function drawTile(ctx: OffscreenCanvasRenderingContext2D, vt: VectorTile, ox: nu
   return labels;
 }
 
+/**
+ * The source tiles hold a few blocks of sentinel heights (±32767 m; lib/terrainTiles.ts). Lifted in the 3D view one stood
+ * up as a column through the whole map, so every tile is checked here, off the main thread, and the rare bad one is
+ * filled from the ground around the block. Elevation pixels are opaque, so the canvas keeps their bytes exactly.
+ */
+let scan: { c: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null = null;
+async function repairTile(bmp: ImageBitmap): Promise<ImageBitmap> {
+  try {
+    const w = bmp.width, h = bmp.height;
+    if (!scan || scan.c.width !== w || scan.c.height !== h) { const c = new OffscreenCanvas(w, h); scan = { c, ctx: c.getContext("2d", { willReadFrequently: true })! }; }
+    scan.ctx.clearRect(0, 0, w, h); scan.ctx.drawImage(bmp, 0, 0);
+    const img = scan.ctx.getImageData(0, 0, w, h);
+    if (!repairElevation(img.data, w, h)) return bmp;
+    const fixed = await createImageBitmap(img, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    bmp.close();
+    return fixed;
+  } catch { return bmp; }
+}
+
 async function build(q: TerrainRequest, signal: AbortSignal): Promise<TerrainResponse> {
   const elevReq = fetch(q.elevUrl, { signal }).then((r) => { if (!r.ok) throw Error(`elevation ${r.status}`); return r.blob(); })
-    .then((b) => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+    .then((b) => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(repairTile);
   const S = q.size;
   // the vector tiles that cover this land tile, and where each lands on the canvas
   const parts: Array<{ z: number; x: number; y: number; ox: number; oy: number; cell: number }> = [];

@@ -1,0 +1,78 @@
+/* Refinement pass C (Reed's pick, 2026-11-30): the floating layout stays as it is; this file only lines things up, puts the
+   chrome on the report's typeface (Geist for words, Geist Mono for numbers) and flattens the panels to solid surfaces with a
+   thin edge. It loads after every other stylesheet's rules by weight (!important), so removing this one import undoes the pass. */
+/* ---- 1 · alignment ---- */
+.sl-chips{flex-wrap:nowrap!important;gap:5px!important}
+.sl-chip{flex:1 1 auto;min-width:0;padding:0 2px!important}
+.sl-row{grid-template-columns:10px minmax(0,1fr) 30px 40px 32px!important;gap:6px!important;min-height:36px!important}
+.sl-cam{grid-column:3;justify-self:end}
+.sl-size{grid-column:4;text-align:right}
+.sl-rate{grid-column:5;text-align:left!important;min-width:0!important}
+.sl-state{grid-column:3 / span 3;justify-self:end}
+.sl-dot{box-shadow:none!important}
+.sl-head{margin:14px 4px 4px!important}
+.sl-key{margin-top:8px!important;padding-top:10px;border-top:1px solid rgba(255,255,255,.09)}
+.nesurf-spots .sl{gap:8px!important}
+.nesurf-pills{gap:8px}
+/* phone */
+.d-strip{align-items:end}
+.d-title{letter-spacing:-.005em}
+.d-strip{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.d-size-approx{display:none!important}
+
+/* ---- 2 · one typeface ---- */
+/* the break report and the stacked graphs (.rp, .fs) already set their own Geist and Geist Mono */
+.nesurf-overview, .nesurf-overview *:not(svg):not(svg *):not(.rp):not(.rp *):not(.fs):not(.fs *){font-family:'Geist',system-ui,sans-serif!important}
+.sl-size,.dc-size b,.dc b,.nesurf-spot-num,.nesurf-spot-count,.d-big,.d-strip b,.nesurf-radar-time b,.nesurf-wx-ticks span,.sl-cam,.d-body dd,.dc-tide,.dc [class*=tide],.dc [class*=wind],.dc [class*=swell]{font-family:'Geist Mono',ui-monospace,monospace!important;font-variant-numeric:tabular-nums}
+.sl-row{font-weight:500!important;font-size:13px!important}
+.sl-size{font-weight:600!important;font-size:12.5px!important}
+.sl-rate,.sl-head,.sl-key,.sl-state{font-weight:600!important;letter-spacing:.09em!important;font-size:10px!important}
+.sl-chip{font-weight:500!important;font-size:12px!important;letter-spacing:0!important}
+.nesurf-brand-name{font-weight:700!important;letter-spacing:.16em!important}
+.d-faces button{font-weight:600!important;letter-spacing:.1em!important}
+.nesurf-dock-toggle,.nesurf-glass-btn{font-weight:600!important;letter-spacing:.01em!important}
+.nesurf-spot-label{font-weight:600!important;letter-spacing:.04em!important}
+.d-title{font-weight:700!important;letter-spacing:-.015em!important}
+.d-big{font-weight:600!important;letter-spacing:-.03em!important}
+.d-k{font-weight:600!important;letter-spacing:.1em!important}
+.d-answer-when b{font-weight:650!important}
+.d-pill{font-weight:600!important}
+.d-tabs button, .d-tabs a{font-weight:600!important}
+.nesurf-status summary, .nesurf-status summary *{font-size:11.5px!important;letter-spacing:0!important}
+.sl-size{font-size:12px!important}
+.d-answer-line{font-size:12.5px!important}
+
+/* ---- 3 · quiet panels ---- */
+.nesurf-glass{background:#0C1820!important;border:1px solid #1E313C!important;box-shadow:0 10px 28px rgba(0,0,0,.38)!important;backdrop-filter:none!important}
+.nesurf-glass::before,.nesurf-glass::after{display:none!important}
+.nesurf-spots,.d-card,.nesurf-radar,.nesurf-rail,.nesurf-firstrun{border-radius:14px!important}
+.sl-search{border-radius:10px!important;background:#0F1D26!important;border-color:#1E313C!important}
+.sl-chip{border-radius:8px!important;background:transparent!important;border-color:#1E313C!important;color:#C9D6DC!important}
+.sl-cam{background:transparent!important;border:1px solid rgba(255,196,64,.45);height:18px;box-sizing:border-box}
+.sl-rate{color:#7A8E99!important}
+.sl-item[style*="3FE08A"] .sl-rate,.sl-item[style*="3fe08a"] .sl-rate{color:#3FE08A!important}
+.sl-item[style*="FFC247"] .sl-rate,.sl-item[style*="ffc247"] .sl-rate{color:#FFC247!important}
+.sl-name{color:#EAF2F5!important}
+.sl-head{color:#7A8E99!important}
+.sl-item + .sl-item{border-top:1px solid rgba(30,49,60,.7);border-radius:0}
+.nesurf-dock-toggle{border-radius:10px!important}
+.nesurf-glass-btn{border-radius:8px!important;box-shadow:none!important;background:#0F1D26!important;border-color:#1E313C!important}
+@media(min-width:700px){.nesurf-spot-name{background:#0C1820!important;border:1px solid #1E313C!important;box-shadow:0 2px 8px rgba(0,0,0,.4)!important}
+.nesurf-spot-label{text-transform:none!important;letter-spacing:0!important;font-size:12.5px!important}}
+/* phone */
+.d-sheet{background:#0C1820!important;border-top:1px solid #1E313C!important}
+.d-answer{background:#0F1D26!important;border:1px solid #1E313C!important;border-radius:14px!important;box-shadow:none!important}
+.d-tabs{background:#071116!important;border-top:1px solid #1E313C!important}
+.d-icon,.d-mapbtns button,.d-top summary{background:#0C1820!important;border:1px solid #1E313C!important;box-shadow:0 4px 14px rgba(0,0,0,.4)!important}
+.sl-item.sl-sel{border-radius:8px!important;border-top-color:transparent!important}
+.sl-item.sl-sel + .sl-item{border-top-color:transparent!important}
+@media(min-width:700px){.nesurf-spot-callout b{text-transform:none!important;letter-spacing:0!important}}
+/* every break name on one line in the 304 px Places list: the room comes from the gutters, not from the columns */
+@media(pointer:fine){
+.nesurf-spots{padding:12px 8px 10px 10px!important}
+.sl-body{scrollbar-width:none!important;padding-right:0!important}
+.sl-body::-webkit-scrollbar{display:none}
+.sl-row{grid-template-columns:9px minmax(0,1fr) 28px 40px 30px!important;gap:5px!important;padding:0 2px 0 4px!important;font-size:12.5px!important}
+.sl-star{width:24px!important}
+.sl-name{white-space:nowrap;display:block!important;text-overflow:ellipsis;letter-spacing:-.005em}
+}

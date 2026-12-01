@@ -1,3 +1,5 @@
+/* Classes this file shares with the desktop widget (.nesurf-ui-d, variant-d.css: d-grab, d-icon, d-day, d-actions) carry
+   :not(.nesurf-ui-d *) so the phone look never leaks onto it (the old .d-card rule made the desktop glass see-through). */
 /* The phone layout (components/d/DPhone.tsx, D · "A + C", Reed 2026-10-18), on the canvas's kit: 8 text sizes (56/44/28/22/17/
    15/13/11), text #f2f7fa / #b9c9d3 / #8a9aa5, cyan #91edff, corners 14/20/26/round, a 16 px gutter, 44 px targets, motion
    420 / 240 / 160 ms. Ratings keep the app's own colours (lib/colors.ts TIER), always beside their word. */
@@ -17,9 +19,9 @@
   color:#f2f7fa;font-family:'Barlow',system-ui,sans-serif;transition:transform 420ms cubic-bezier(.2,.8,.2,1),translate 420ms cubic-bezier(.2,.8,.2,1)}
 .d-sheet[data-folded]{transform:translateY(calc(100% - 66px))}
 .d-sheet[data-away]{transform:translateY(calc(100% + var(--d-tabs-h) + 24px));visibility:hidden;transition:transform 420ms cubic-bezier(.2,.8,.2,1),visibility 0s linear 420ms}
-.d-grab{flex:none;align-self:center;width:72px;height:22px;margin:0;padding:0;border:0;background:none;cursor:grab;display:flex;align-items:center;justify-content:center;touch-action:none}
-.d-grab span{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.26)}
-.d-grab:focus-visible{outline:2px solid #91edff;outline-offset:-2px;border-radius:8px}
+.d-grab:not(.nesurf-ui-d *){flex:none;align-self:center;width:72px;height:22px;margin:0;padding:0;border:0;background:none;cursor:grab;display:flex;align-items:center;justify-content:center;touch-action:none}
+.d-grab:not(.nesurf-ui-d *) span{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.26)}
+.d-grab:not(.nesurf-ui-d *):focus-visible{outline:2px solid #91edff;outline-offset:-2px;border-radius:8px}
 .d-sheet-body{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;animation:d-in 240ms ease-out both}
 .d-sheet-body::-webkit-scrollbar{display:none}
 .d-sheet[data-folded] .d-sheet-body{overflow:hidden}
@@ -30,9 +32,9 @@
 .d-head-text span{font-weight:500;font-size:13px;color:#b9c9d3}
 .d-title{flex:1;min-width:0;margin:0;padding-top:8px;font-weight:800;font-size:22px;line-height:1.2;color:#f2f7fa;text-wrap:balance}
 .d-head-text .d-title{padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.d-icon{flex:none;width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.07);color:#eef5f9;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background 160ms ease,color 160ms ease}
-.d-icon:active{background:rgba(255,255,255,.14)}
-.d-icon[aria-pressed=true]{color:#ffc440}
+.d-icon:not(.nesurf-ui-d *){flex:none;width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.07);color:#eef5f9;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background 160ms ease,color 160ms ease}
+.d-icon:not(.nesurf-ui-d *):active{background:rgba(255,255,255,.14)}
+.d-icon:not(.nesurf-ui-d *)[aria-pressed=true]{color:#ffc440}
 .d-k{font-weight:800;font-size:11px;letter-spacing:.12em;color:#8a9aa5}
 
 /* the answer: one card, the window's time, its rating in words and colour, the breaks and the wind, the height */
@@ -62,8 +64,8 @@
 .d-strip button:disabled{cursor:default;opacity:.5}
 .d-strip .d-bar{width:10px;border-radius:5px;transition:height 240ms ease}
 .d-strip b{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
-.d-day{font-weight:700;font-size:11px;letter-spacing:.08em;color:#8a9aa5}
-.d-strip button[aria-pressed=true] .d-day{color:#91edff}
+.d-day:not(.nesurf-ui-d *){font-weight:700;font-size:11px;letter-spacing:.08em;color:#8a9aa5}
+.d-strip button[aria-pressed=true] .d-day:not(.nesurf-ui-d *){color:#91edff}
 
 /* a break */
 .d-best{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-radius:20px;background:color-mix(in srgb,var(--tier) 8%,transparent);border:1px solid color-mix(in srgb,var(--tier) 28%,transparent)}
@@ -75,12 +77,13 @@
 .d-tile b{font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d-tile>span:last-child:not(.d-k){font-weight:500;font-size:13px;color:#b9c9d3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d-note{margin:0;font-weight:500;font-size:13px;color:#b9c9d3}
-.d-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.d-actions button{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.06);color:#eef5f9;font:600 13px 'Barlow',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0 4px}
-.d-actions button:active{background:rgba(255,255,255,.12)}
+.d-actions:not(.nesurf-ui-d *){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.d-actions:not(.nesurf-ui-d *) button{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.06);color:#eef5f9;font:600 13px 'Barlow',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0 4px}
+.d-actions:not(.nesurf-ui-d *) button:active{background:rgba(255,255,255,.12)}
 
 /* snow */
-.d-card{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:rgba(145,237,255,.06);border:1px solid rgba(145,237,255,.2)}
+/* the snow face's lead mountain (was .d-card, which also styled the desktop widget .nesurf-ui-d .d-card and turned its glass see-through) */
+.d-lead{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:rgba(145,237,255,.06);border:1px solid rgba(145,237,255,.2)}
 .d-card-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .d-card-text b{font-weight:800;font-size:17px}
 .d-card-text>span:last-child{font-weight:500;font-size:13px;color:#b9c9d3}
@@ -180,6 +183,10 @@ html[data-d] .nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-s
 .nesurf-map[data-d] .nesurf-spot-row[data-sel] .nesurf-spot-label{background:#f2f7fa;color:#06202b;border-color:#f2f7fa}
 .nesurf-map[data-d] .nesurf-spot-row[data-cams] .nesurf-spot-label{border-radius:999px}
 .nesurf-map[data-d] .nesurf-spot-cam{height:24px;margin-left:4px;padding:0 8px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(11,15,19,.86)}
+.nesurf-map[data-d] .nesurf-spot-cam[data-solo]{margin-left:0;border-radius:999px}
+/* a group of breaks with webcams among them: a small amber dot on the group pin (a tap zooms in to the cameras) */
+.nesurf-map[data-d] .nesurf-spot-row[data-cluster][data-anycam] .nesurf-pin-cam{display:flex!important;right:4px;bottom:4px;width:12px;height:12px;border-width:1.5px}
+.nesurf-map[data-d] .nesurf-spot-row[data-cluster][data-anycam] .nesurf-pin-cam svg{display:none}
 .d-select{min-height:44px;max-width:54%;padding:0 12px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#f2f7fa;font:600 15px 'Barlow',system-ui,sans-serif}
 /* a mountain's card (MountainPanel.tsx) or the Mountains list holds the screen: the sheet steps aside until it closes (both live
    inside the map, which stacks under the page's chrome) */
@@ -194,13 +201,13 @@ html[data-d] .nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-s
 @media (max-height:760px){
   .d-sheet-body{gap:8px}
   .d-title{font-size:20px;padding-top:6px}
-  .d-answer,.d-card{padding:10px 14px;border-radius:20px}
+  .d-answer,.d-lead{padding:10px 14px;border-radius:20px}
   .d-answer-when b{font-size:20px}
   .d-big{font-size:36px}
   .d-strip button{height:68px;padding-bottom:6px;gap:4px}
   .d-best{padding:10px 14px;gap:4px}
   .d-tile{padding:8px 10px}
-  .d-actions button,.d-also{min-height:42px}
+  .d-actions:not(.nesurf-ui-d *) button,.d-also{min-height:42px}
   .d-sheet .d-install{display:none}
   .d-install-layers{display:flex}
   .d-install-layers:empty{display:none}

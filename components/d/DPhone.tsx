@@ -38,6 +38,8 @@ export interface DBreak {
   tiles: Array<{ k: string; big: string; small: string | null }>;
   days: DStripDay[];
   water: string | null;
+  /** the full break report (components/report/BreakReport.tsx); when present it replaces the best card, tiles, strip and water line */
+  report?: ReactNode;
 }
 export interface DSnow {
   headline: string;
@@ -56,6 +58,8 @@ export interface DModel {
   face: Face; surf: DSurf | null; brk: DBreak | null; snow: DSnow | null; weather: DWeather | null;
   /** something else holds the bottom of the screen (the forecast drawer, a place or mountain panel, Places): the sheet steps aside */
   away: boolean;
+  /** the forecast failed or is missing (not still loading): said in place of the loading line, so the sheet never waits forever */
+  missing?: string | null;
   h: DHandlers;
 }
 
@@ -176,6 +180,7 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
         {b.cams > 0 && <button type="button" className="d-icon" aria-label={b.cams > 1 ? `${b.cams} webcams` : "Webcam"} onClick={h.onCams}><Glyph name="cam" size={18} /></button>}
         <button type="button" className="d-icon" aria-label={b.starred ? "Starred" : "Star this break"} aria-pressed={b.starred} onClick={h.onStar}><Glyph name="star" size={18} /></button>
       </div>
+      {b.report ? <div className="d-report">{b.report}</div> : <>
       {b.best && <div className="d-best" style={{ "--tier": TIER[b.best.tier] } as CSSProperties}>
         <span className="d-k">BEST THIS WEEK</span>
         <div className="d-best-row">
@@ -191,6 +196,7 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
       </div>}
       {b.days.length > 0 && <Strip label={`${b.name}, day by day`} days={b.days} onPick={h.onPickTime} />}
       {b.water && <p className="d-note">{b.water}</p>}
+      </>}
       <div className="d-actions">
         <button type="button" onClick={h.onHours}><Glyph name="clock" size={16} />Hours</button>
         <button type="button" onClick={h.onCharts}><Glyph name="charts" size={16} />Charts</button>
@@ -209,7 +215,7 @@ function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
         <h1 className="d-title">{s.headline}</h1>
         <button type="button" className="d-icon" aria-label="Find a mountain" onClick={h.onMountains}><Glyph name="search" size={18} /></button>
       </div>
-      {s.lead && <div className="d-card">
+      {s.lead && <div className="d-lead">
         <span className="d-card-text"><span className="d-k">{s.lead.label}</span><b>{s.lead.name}</b><span>{s.lead.where}</span></span>
         <span className="d-big">{s.lead.value}<small>in</small></span>
       </div>}
@@ -248,7 +254,7 @@ export default function DPhone({ d, status, topRef }: { d: DModel; status: React
   }, [face, h]);
   let body: ReactNode = null, label = FACE_WORD[face], key: string = face;
   if (face === "surf" && d.brk) { body = <BreakSheet b={d.brk} h={h} />; label = `${d.brk.name} forecast`; key = `brk-${d.brk.id}`; }
-  else if (face === "surf") body = d.surf ? <SurfSheet s={d.surf} h={h} phoneInstall={install} /> : <p className="d-title">Loading the forecast…</p>;
+  else if (face === "surf") body = d.surf ? <SurfSheet s={d.surf} h={h} phoneInstall={install} /> : d.missing ? <><p className="d-title">No surf forecast right now</p><p className="d-note">{d.missing}</p></> : <p className="d-title">Loading the forecast…</p>;
   else if (face === "snow") body = d.snow ? <SnowSheet s={d.snow} h={h} /> : <p className="d-title">Loading the snow forecast…</p>;
   else body = <WeatherSheet w={d.weather ?? { wind: null }} />;
   return (
