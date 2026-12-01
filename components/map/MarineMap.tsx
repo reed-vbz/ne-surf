@@ -63,6 +63,7 @@ import type { Wavefield } from "@/lib/wavefield";
 import { CollisionFilterExtension, MaskExtension, type CollisionFilterExtensionProps } from "@deck.gl/extensions";
 import { declutter, mercX, mercY, type LabelBox, type WorldBox } from "./labelDeclutter";
 import type { FeatureCollection } from "geojson";
+import { loadOutline, type OutlineData } from "./outlineData";
 import type { Color, Layer } from "@deck.gl/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -888,28 +889,36 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Land polygons at three levels of detail (the full file is 7.8 MB), each fetched once and shared by the land mask and the
   // land fill. Every ocean-only layer waits for a land mask, else the swell colour paints over the land for the first
   // seconds while it loads. The ocean mask's full outline arrives with the shore (below); its lighter copies load here.
-  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
-  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
+  // (as drawn: triangulated in a worker, outline.worker.ts; on the main thread the full outline froze a zoom-in for 0.7 s)
+  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, OutlineData>>>({});
+  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, OutlineData>>>({});
   // The detailed land outlines (0.6 MB mid, 2.1 MB full) are fetched only once the view is close enough to need them
   // (2026-10-12 critique: a 12 MB first load); the overview draws from the light outline. Each file is fetched once.
   const [lodNeed, setLodNeed] = useState<MaskLod>("lo");
   const lodFetched = useRef<Set<MaskLod>>(new Set());
+  const oceanFullAsked = useRef(false);
   useEffect(() => {
     let live = true;
     const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((g) => { if (live) put(g); }).catch(() => {});
     // the first land outline to arrive also tells the relief loader which tiles are open sea (never fetched) and gives the
     // swell its land shelter (shelter.ts: island shadows, sheltered harbours and bays)
     lodFetched.current.add("lo");
-    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, lo: g })); });
-    get(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, lo: g })));
-    get(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, mid: g })));
+    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); });
+    const draw = (url: string, put: (d: OutlineData) => void) => loadOutline(url).then((d) => { if (live) put(d); }).catch(() => {});
+    draw("/data/terrain/coastal-land-lo.geojson", (d) => setLandLods((s) => ({ ...s, lo: d })));
+    draw(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, lo: d })));
+    draw(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, mid: d })));
     return () => { live = false; };
   }, []);
   useEffect(() => {
     const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then(put).catch(() => {});
+    const draw = (url: string, put: (d: OutlineData) => void) => loadOutline(url).then(put).catch(() => {});
     // the mid outline also gives the surf zone its coast (surfZone.ts); crests need it from zoom 9.5, so it comes in at 8
-    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); setLandLods((s) => ({ ...s, mid: g })); }); }
-    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); get("/data/terrain/coastal-land.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, full: g })); }); }
+    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); }); draw("/data/terrain/coastal-land-mid.geojson", (d) => setLandLods((s) => ({ ...s, mid: d }))); }
+    // (the full outline is only drawn: the relief loader and the shelter already have the light one, and theirs is the first to arrive)
+    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); draw("/data/terrain/coastal-land.geojson", (d) => setLandLods((s) => ({ ...s, full: d }))); }
+    // the ocean's full outline as drawn; the ribbon reads the same file as GeoJSON below
+    if (lodNeed !== "lo" && !oceanFullAsked.current) { oceanFullAsked.current = true; draw(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, full: d }))); }
   }, [lodNeed]);
   // The shore close up: the ocean's full outline (6.5 MB) and the wind ribbon's paths (11 MB, chunked against that outline) are
   // drawn from zoom 9 (the ribbon) and 11.5 (the outline), so they load as the view nears the coast, not with the first map
@@ -1450,7 +1459,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const lift = Math.min(reliefExaggeration(zoom), maxLift);
       const waterZ = lift * clamp01((map.current?.getPitch() ?? 0) / 55);
       if (waterZ !== waterMatrix.current.z) waterMatrix.current = { z: waterZ, m: zScale(waterZ) };
-      const oceanSet: Partial<Record<MaskLod, FeatureCollection>> = shore ? { ...oceanLods, full: shore.ocean } : oceanLods;
+      const oceanSet = oceanLods;
       const landLod = pickLod(landLods, maskLodFor(zoom)), oceanLod = pickLod(oceanSet, maskLodFor(zoom));
       const landMaskId = `terrain-land-mask-${landLod ?? "none"}`, oceanMaskId = `ocean-mask-${oceanLod ?? "none"}`;
       const terrainClip = { ...TERRAIN_CLIP, maskId: landMaskId }, oceanClip = { ...OCEAN_CLIP, maskId: oceanMaskId };
