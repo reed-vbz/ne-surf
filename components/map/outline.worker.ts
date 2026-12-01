@@ -23,6 +23,14 @@ self.onmessage = async (ev: MessageEvent<OutlineRequest>) => {
     if (paths) { const [ocean, shore] = await Promise.all([read(url), read(paths)]); post({ id, chunks: chunkShore(shore.features, ocean) }); return; }
     const fc = await read(url);
     const data = geojsonToBinary(fc.features, { fixRingWinding: true, PositionDataType: Float64Array, triangulate: true });
+    // positions as x, y, 0: deck's mask pass frames a mask by its layer's bounds, and reads them three numbers to a vertex
+    // (with two it found no bounds and the mask came out empty: no relief, no depth contours)
+    const pg = data.polygons;
+    if (pg && pg.positions.size === 2) {
+      const xy = pg.positions.value, n = xy.length / 2, xyz = new Float64Array(n * 3);
+      for (let i = 0; i < n; i++) { xyz[3 * i] = xy[2 * i]; xyz[3 * i + 1] = xy[2 * i + 1]; }
+      pg.positions = { value: xyz, size: 3 };
+    }
     // every typed array goes over by transfer, not copy
     const buffers = new Set<ArrayBuffer>();
     const walk = (o: unknown) => {
