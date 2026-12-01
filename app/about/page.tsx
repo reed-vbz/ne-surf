@@ -40,6 +40,8 @@ export default function About() {
           <li><strong>Spot wave height</strong>: the 50/50 average of the GFS-Wave and ECMWF WAM 9 km total wave height at each spot&apos;s offshore point, ECMWF via <a href="https://open-meteo.com/">Open-Meteo</a>. Periods, directions and the swell split stay GFS-Wave, and so does the map. An hour without an ECMWF value is GFS-Wave only.</li>
           <li><strong>Wind</strong>: NOAA HRRR 10 m wind and gusts, 3 km, hourly to 48 h. Beyond 48 h the coarser GFS wind carried in the wave files is used.</li>
           <li><strong>Buoys</strong>: live observations from 36 stations, re-read every 5 minutes: NOAA NDBC realtime, Scripps CDIP and NERACOOS, including the swell / wind-sea split where the buoy reports it.</li>
+          <li><strong>Model spread</strong>: NOAA GEFS-Wave, the ensemble version of GFS-Wave, every 6 h to 240 h at each spot&apos;s offshore point. Only the spread between its members is used; its mean runs high and is not shown.</li>
+          <li><strong>Nearshore waves and rip currents</strong>: the National Weather Service&apos;s nearshore wave model (NWPS), run by the Boston and Gray, Maine offices, hourly to 144 h: wave height and period at the 5 m depth contour off each beach (20 m where there is no 5 m point), and the rip-current probability at 5 m. A few breaks inside Narragansett and Buzzards Bays have no NWPS point.</li>
           <li><strong>Tides</strong>: NOAA CO-OPS predictions and observed water level for 15 stations.</li>
           <li><strong>Bathymetry</strong>: NOAA Coastal Relief Model (Northeast, 3 arc-second) transects at each spot.</li>
           <li><strong>Snow</strong>: {SNOW_CREDITS.nbm} {SNOW_CREDITS.gfs} Snow on the ground and the past 7 days of snowfall on the mountain pages come from the NOAA and ECCC analyses credited under <Link href="#sources">All sources</Link>.</li>
@@ -58,8 +60,19 @@ export default function About() {
         <p>The score is shown as one of three words: <strong>Good</strong> (score 60 and above), <strong>Fair</strong> (30–59) and <strong>Poor</strong> (below 30). Good needs size, period, wind and tide all in their ideal zones at once.</p>
       </Fold>
 
+      <Fold title="The break report">
+        <p>Tap a break to open its report: one hour at that break, the next 72 hours, and the week. The report reads the same forecast and score as the pins and runs no model of its own. GEFS-Wave and NWPS appear in it, but they do not change the face height or the score.</p>
+        <ul>
+          <li><strong>Model spread</strong>: the ± beside the face height is the GEFS-Wave spread at the spot&apos;s offshore point for that hour. Confidence is high when the spread is under 15% of the wave height, medium under 30%, and low above that. The whisker on each bar of the 72-hour chart shows the same spread.</li>
+          <li><strong>Why it scores</strong>: each part of the score (size, period, direction, wind and tide) rated Ideal, Works, Marginal or Against it.</li>
+          <li><strong>This week</strong>: each day&apos;s best-scoring hour starting between 7 AM and 4 PM.</li>
+          <li><strong>In the water</strong>: the NWPS rip-current probability (Low under 35%, Moderate 35–69%, High 70% and above), the breaker type from the Breaking step above, the latest buoy water temperature, and the NWPS wave height near the beach.</li>
+          <li><strong>Sources</strong>: the last line names the models, buoy correction and tide station behind the hour shown.</li>
+        </ul>
+      </Fold>
+
       <Fold title="Map and time">
-        <p>Pins, radar and the hourly drawer follow the selected hour. Daily cards show each day’s best window, and buoy spectra are explicitly labeled latest observed. The regional animated field uses the nearest three-hour primary swell step; its time and the wind source appear in the map’s data disclosure.</p>
+        <p>Pins, radar and the break report follow the selected hour, and tapping an hour on the report&apos;s chart moves the map to it. Daily cards show each day’s best window, and buoy spectra are explicitly labeled latest observed. The regional animated field uses the nearest three-hour primary swell step; its time and the wind source appear in the map’s data disclosure.</p>
         <p>The dashed boundary marks detailed bathymetry coverage for the MA–NH–southern Maine map. Waves use a metric eikonal approximation with linear shoaling, empirical friction and a depth cap. This field is illustrative and independent of the empirical spot face-height calculation. Neither is validated against local surf observations. Refraction around complex headlands is not a full spectral diffraction solution.</p>
         <p>The optional surrogate identifies whether its training targets came from the physics teacher or SWAN. A teacher-trained checkpoint is an approximation of that teacher, not independent validation. Old geometry and checkpoints without matching provenance are rejected.</p>
       </Fold>
@@ -71,7 +84,8 @@ export default function About() {
       <Fold title="All sources" id="sources">
         <p>Everything on the map, with the credit each source asks for.</p>
         <ul>
-          <li><strong>Waves and wind</strong>: NOAA NCEP GFS-Wave (WAVEWATCH III), NOAA HRRR, NOAA GFS.</li>
+          <li><strong>Waves and wind</strong>: NOAA NCEP GFS-Wave (WAVEWATCH III), NOAA NCEP GEFS-Wave, NOAA HRRR, NOAA GFS.</li>
+          <li><strong>Nearshore waves and rip currents</strong>: NOAA National Weather Service Nearshore Wave Prediction System (NWPS), Boston and Gray, Maine forecast offices.</li>
           <li><strong>ECMWF wave model</strong>: ECMWF WAM 9 km. Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (free non-commercial API), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Modified: blended 50/50 with NOAA GFS-Wave for the spot wave heights; the map stays GFS-Wave.</li>
           <li><strong>Buoys</strong>: NOAA National Data Buoy Center; Coastal Data Information Program (CDIP), Scripps Institution of Oceanography; NERACOOS (Northeastern Regional Association of Coastal Ocean Observing Systems).</li>
           <li><strong>Tides</strong>: NOAA CO-OPS.</li>
