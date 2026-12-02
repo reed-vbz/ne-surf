@@ -37,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.interpolate import LinearNDInterpolator, RegularGridInterpolator
+from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import Delaunay
 
@@ -136,19 +136,44 @@ def newest_cycle(url_for, last_fh: int, now: datetime, step_h: int = 6, tries: i
 # ---------------------------------------------------------------- decoding onto the working grid
 
 class HrrrGrid:
-    """HRRR's native points → the working grid, linear between them (one triangulation, reused for every hour); NaN outside."""
+    """HRRR's native points → the working grid, linear between them (one triangulation and cached barycentric weights, reused for every hour); NaN outside."""
 
     def __init__(self) -> None:
         self.tri: Delaunay | None = None
         self.n = -1
+        self._shape: tuple[int, int] | None = None
+        self._valid: np.ndarray | None = None
+        self._verts: np.ndarray | None = None
+        self._weights: np.ndarray | None = None
+
+    def _prepare(self, lat: np.ndarray, lon: np.ndarray) -> None:
+        k = math.cos(math.radians(43.0))
+        glat, glon = grid()
+        shape = (glat.size, glon.size)
+        if self.tri is not None and self.n == lat.size and self._shape == shape:
+            return
+        tri = Delaunay(np.c_[lon * k, lat])
+        LA, LO = np.meshgrid(glat, glon, indexing="ij")
+        pts = np.c_[(LO * k).ravel(), LA.ravel()]
+        simplices = tri.find_simplex(pts)
+        valid = simplices >= 0
+        s = simplices[valid]
+        T = tri.transform[s, :2, :2]
+        r = tri.transform[s, 2, :]
+        c = np.einsum("ijk,ik->ij", T, pts[valid] - r)
+        w = np.c_[c, 1.0 - c.sum(axis=1)].astype(np.float32)
+        self.tri, self.n, self._shape = tri, lat.size, shape
+        self._valid = valid
+        self._verts = tri.simplices[s]
+        self._weights = w
 
     def put(self, lat: np.ndarray, lon: np.ndarray, values: np.ndarray) -> np.ndarray:
-        k = math.cos(math.radians(43.0))
-        if self.tri is None or self.n != lat.size:
-            self.tri, self.n = Delaunay(np.c_[lon * k, lat]), lat.size
-        glat, glon = grid()
-        LA, LO = np.meshgrid(glat, glon, indexing="ij")
-        return LinearNDInterpolator(self.tri, values.astype(np.float32))(LO * k, LA).astype(np.float32)
+        self._prepare(lat, lon)
+        assert self._shape is not None and self._valid is not None and self._verts is not None and self._weights is not None
+        vals = values.astype(np.float32, copy=False)
+        out = np.full(self._shape[0] * self._shape[1], np.nan, dtype=np.float32)
+        out[self._valid] = np.einsum("ij,ij->i", vals[self._verts], self._weights)
+        return out.reshape(self._shape)
 
 
 def decode_hrrr(data: bytes, hg: HrrrGrid) -> dict[str, np.ndarray]:

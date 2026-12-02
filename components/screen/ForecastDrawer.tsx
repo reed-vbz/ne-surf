@@ -10,8 +10,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { faceLabel, heightLabel } from "@/lib/display";
+import { compass, hourNumberWord as hourWord, M_TO_FT } from "@/lib/fmt";
 import { pickHour } from "@/lib/hourly";
-import { M_TO_FT } from "@/lib/timeline";
 import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import type { HourPoint } from "@/lib/hourly";
 import type { Unit } from "@/lib/units";
@@ -35,12 +35,9 @@ interface Props {
   /** live webcams at the break (0 = none); the mark opens the map's viewer */
   cams?: number; onCams?: () => void;
 }
-const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
 const PAD = 4;   // chart inset: room for the end arrows and the picked-hour dot
 const path = (pts: Array<[number, number]>) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 const label: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#9fb1bc" };
-/** "5 PM", as the top widget words an hour; the chart axis keeps the compact tick() form */
-const hourWord = (h: number) => (h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`);
 const tick = (h: number) => (h === 0 ? "12a" : h < 12 ? `${h}a` : h === 12 ? "12p" : `${h - 12}p`);
 /** station metres in the viewer's unit, one decimal, never "-0.0" */
 const tideLabel = (m: number, unit: Unit) => heightLabel(((Math.round(m * M_TO_FT * 10) / 10) || 0), unit);

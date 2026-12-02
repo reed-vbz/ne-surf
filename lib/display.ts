@@ -1,10 +1,9 @@
 import type { Unit } from "./units";
-import { usNumber } from "./fmt";
+import { M_TO_FT, usNumber } from "./fmt";
 
-const FT_PER_M = 3.28084;
 /** Half a foot, or a tenth of a metre: the rounding every surf height on the site prints at. */
 export function roundHeight(feet: number, unit: Unit = "ft"): number {
-  return unit === "m" ? Math.round((feet / FT_PER_M) * 10) / 10 : Math.round(feet * 2) / 2;
+  return unit === "m" ? Math.round((feet / M_TO_FT) * 10) / 10 : Math.round(feet * 2) / 2;
 }
 /** An estimate rounded to half a foot (a tenth of a metre); do not invent set-height or confidence intervals. */
 export function faceLabel(feet: number | null | undefined, unit: Unit = "ft"): string {
@@ -15,7 +14,7 @@ export function faceLabel(feet: number | null | undefined, unit: Unit = "ft"): s
 /** A height with one decimal in the viewer's unit, no tilde: swell heights, tide heights ("4.8 ft", "1.5 m"). */
 export function heightLabel(feet: number | null | undefined, unit: Unit = "ft", digits = 1): string {
   if (feet == null || !Number.isFinite(feet)) return "–";
-  const v = unit === "m" ? feet / FT_PER_M : feet;
+  const v = unit === "m" ? feet / M_TO_FT : feet;
   return `${v.toFixed(digits)} ${unit}`;
 }
 /** Just the number, for a big figure: 2.5 (ft) or 0.8 (m). */

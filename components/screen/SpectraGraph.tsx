@@ -10,6 +10,7 @@ import { area, curveMonotoneX } from "d3-shape";
 import { fresh, type NdbcBuoy } from "@/lib/cache";
 import type { SwellTrain } from "@/lib/quality/types";
 import { forecastTime } from "@/lib/display";
+import { M_TO_FT } from "@/lib/fmt";
 import { hsFromSpectrum, spectrumVariance, validSpectrum, modelledSpectrum, observedSpectrum, PERIODS, type SpectrumBin } from "@/lib/spectra";
 
 interface Props { buoy: { id: string; obs: NdbcBuoy | null } | null; trains: SwellTrain[]; spotName: string; hourLabel: string; now: number }
@@ -37,8 +38,8 @@ export default function SpectraGraph({ buoy, trains, spotName, hourLabel, now }:
   const bw = (W - PL - PR) / PERIODS.length;
   const curve = area<SpectrumBin>().x((d) => x(d.period)).y0(H - PB).y1((d) => y(d.energy)).curve(curveMonotoneX)(bins) ?? "";
   const peak = bins.reduce((b, d) => (d.energy > b.energy ? d : b), bins[0]);
-  const bandHs = hsFromSpectrum(bins) * 3.28084;
-  const hs = observed ? 4 * Math.sqrt(spectrumVariance(sp!.freqs_hz, sp!.density_m2_hz)!) * 3.28084 : Math.hypot(...trains.map((t) => t.hs)) * 3.28084;
+  const bandHs = hsFromSpectrum(bins) * M_TO_FT;
+  const hs = observed ? 4 * Math.sqrt(spectrumVariance(sp!.freqs_hz, sp!.density_m2_hz)!) * M_TO_FT : Math.hypot(...trains.map((t) => t.hs)) * M_TO_FT;
   const when = observed ? `${forecastTime(sp!.time)} · ${Math.max(0, Math.round((now - Date.parse(sp!.time)) / 60000))}m ago` : hourLabel;
   return (
     <div aria-label="Swell spectra" style={{ display: "flex", flexDirection: "column", gap: 2, height: "100%", fontFamily: "'Barlow', system-ui, sans-serif", color: "#e8eef2" }}>

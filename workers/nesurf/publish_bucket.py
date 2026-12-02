@@ -40,7 +40,7 @@ import os
 import re
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -253,47 +253,66 @@ class Publisher:
                 continue
             changed.append((l, body, h))
         up_bytes = 0
+        state_dirty = False
 
         def put(item):
             l, body, h = item
             self._put(l.key, body)
             return l, h, len(body)
 
-        with ThreadPoolExecutor(UPLOAD_WORKERS) as ex:
-            for l, h, n in ex.map(put, changed):
-                self.state[l.key] = {"size": l.size, "mtime_ns": l.mtime_ns, "md5": h}
-                up_bytes += n
-        # 3. the index files, deepest first, so a run's own index lands before the manifest that points at the run
-        idx_up = 0
-        for k in sorted(snap, key=lambda k: (-k.count("/"), k)):
-            body, l = snap[k]
-            h = md5_hex(body)
-            s = self.state.get(k)
-            if s and not s.get("gone") and s.get("md5") == h:
-                continue
-            self._put(k, body)
-            self.state[k] = {"size": len(body), "mtime_ns": l.mtime_ns, "md5": h}
-            idx_up += 1
-            up_bytes += len(body)
-        # 4. late deletes: mark what disappeared, delete what has been gone long enough
-        now = self.clock()
-        present = set(local) | set(snap)
-        due = []
-        for k, s in list(self.state.items()):
-            if k in present or not self.manages(k):
-                s.pop("gone", None)
-                continue
-            if not s.get("gone"):
-                s["gone"] = now
-            elif now - s["gone"] >= self.grace_s:
-                due.append(k)
-        if self.no_delete:
+        try:
+            with ThreadPoolExecutor(UPLOAD_WORKERS) as ex:
+                futs = [ex.submit(put, item) for item in changed]
+                first_err: BaseException | None = None
+                for fut in as_completed(futs):
+                    try:
+                        l, h, n = fut.result()
+                    except BaseException as err:
+                        if first_err is None:
+                            first_err = err
+                        continue
+                    self.state[l.key] = {"size": l.size, "mtime_ns": l.mtime_ns, "md5": h}
+                    up_bytes += n
+                    state_dirty = True
+                if first_err is not None:
+                    raise first_err
+            # 3. the index files, deepest first, so a run's own index lands before the manifest that points at the run
+            idx_up = 0
+            for k in sorted(snap, key=lambda k: (-k.count("/"), k)):
+                body, l = snap[k]
+                h = md5_hex(body)
+                s = self.state.get(k)
+                if s and not s.get("gone") and s.get("md5") == h:
+                    continue
+                self._put(k, body)
+                self.state[k] = {"size": len(body), "mtime_ns": l.mtime_ns, "md5": h}
+                state_dirty = True
+                idx_up += 1
+                up_bytes += len(body)
+            # 4. late deletes: mark what disappeared, delete what has been gone long enough
+            now = self.clock()
+            present = set(local) | set(snap)
             due = []
-        if due:
-            self._delete(due)
-            for k in due:
-                self.state.pop(k, None)
-        self._save()
+            for k, s in list(self.state.items()):
+                if k in present or not self.manages(k):
+                    if s.pop("gone", None) is not None:
+                        state_dirty = True
+                    continue
+                if not s.get("gone"):
+                    s["gone"] = now
+                    state_dirty = True
+                elif now - s["gone"] >= self.grace_s:
+                    due.append(k)
+            if self.no_delete:
+                due = []
+            if due:
+                self._delete(due)
+                for k in due:
+                    self.state.pop(k, None)
+                state_dirty = True
+        finally:
+            if state_dirty or not self.state_path.exists():
+                self._save()
         res = {"data": len(changed), "index": idx_up, "deleted": len(due), "bytes": up_bytes, "seconds": round(time.time() - t0, 2)}
         if changed or idx_up or due:
             log(f"{'(dry run) ' if self.dry_run else ''}uploaded {len(changed)} files and {idx_up} index files "

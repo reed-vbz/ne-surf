@@ -129,7 +129,7 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
                 </div>
               ))}
             </div>
-            <p className="mp-src">Heights: {SNOW_CREDITS.mountains.replace(/^Mountains and ski areas: /, "").replace(/\.$/, "")}{catalogueDate ? ` · catalogue of ${stampLabel(Date.parse(catalogueDate), tz)}` : ""}.</p>
+            <p className="mp-src">Heights: {SNOW_CREDITS.mountains.replace(/^Mountains and ski areas: /, "").replace(/\.$/, "")}{(() => { const ms = catalogueDate ? Date.parse(catalogueDate) : NaN; return Number.isFinite(ms) ? ` · catalogue of ${stampLabel(ms, tz)}` : ""; })()}.</p>
           </div>
         )}
 

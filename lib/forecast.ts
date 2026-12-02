@@ -24,26 +24,21 @@ export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
   const h = d.hrrr?.spots.spots.find((s) => s.id === spot.id)?.series;
   const tide = d.tides[spot.tide.station_id] ?? null;
   const bathy = d.bathy.spots[spot.id] ?? null;
-  // Optional layer: a malformed spot or record falls back to GFS-Wave for that spot or hour, never breaks the forecast. Sorted
-  // once; each hour hands waveAt only the bracketing pair, which gives the same answer as the whole series without
-  // re-sorting ~180 records every hour (that doubled the cost of a full recompute).
-  // served only within 12 h of the GFS cycle (acceptEcmwf, the rule the worker's calibration basis also follows)
+  // Optional layer: a malformed spot or record falls back to GFS-Wave for that spot or hour, never breaks the forecast.
+  // Passing the same filtered array each hour lets waveAt hit byValidTime's WeakMap cache (O(log n) bisection, zero per-hour
+  // allocations or re-sorts). Served only within 12 h of the GFS cycle (acceptEcmwf, the rule the worker's calibration basis also follows).
   const e = acceptEcmwf(d.ecmwf, d.ww3.index.cycle)?.spots.find((s) => s?.id === spot.id)?.series;
-  const eRows = (Array.isArray(e) ? e : []).filter((r) => typeof r?.valid_time === "string" && Number.isFinite(Date.parse(r.valid_time)))
-    .sort((a, b) => Date.parse(a.valid_time) - Date.parse(b.valid_time));
-  const eMs = eRows.map((r) => Date.parse(r.valid_time));
-  let j = 0;
+  const eRows = Array.isArray(e) ? e.filter((r) => typeof r?.valid_time === "string" && Number.isFinite(Date.parse(r.valid_time))) : undefined;
   // a correction computed for another GFS cycle is never applied (the lead it fades over is counted from the served cycle)
   const cal = d.cal?.cycle === d.ww3.index.cycle ? d.cal : null, now = d.checkedAt || Date.now();
   const steps = d.ww3.index.steps;
   if (!steps.length) return [];
   const out: ForecastPoint[] = [];
   const start = Date.parse(steps[0].valid_time), end = Date.parse(steps.at(-1)!.valid_time);
+  const cycleMs = Date.parse(d.ww3.index.cycle);
   for (let t = start; t <= end; t += 3_600_000) {
-    const valid_time = new Date(t).toISOString(), hour = (t - Date.parse(d.ww3.index.cycle)) / 3_600_000;
-    while (j < eMs.length && eMs[j] < t) j++;
-    const ecmwf = Array.isArray(e) ? eRows.slice(Math.max(0, j - 1), j + 1) : undefined;
-    const cond = conditionsFor(spot, valid_time, w, h, tide, cal, bathy, { ecmwf, leadH: hour, now });
+    const valid_time = new Date(t).toISOString(), hour = (t - cycleMs) / 3_600_000;
+    const cond = conditionsFor(spot, valid_time, w, h, tide, cal, bathy, { ecmwf: eRows, leadH: hour, now });
     if (cond.wave_status === "missing") continue;
     out.push({ hour, valid_time, cond, result: scoreSpot(spot, cond) });
   }

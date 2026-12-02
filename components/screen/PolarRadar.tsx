@@ -8,6 +8,7 @@
  */
 import { arc } from "d3-shape";
 import { rgbToHex, swellColor, swellEnergy } from "@/lib/colors";
+import { M_TO_FT } from "@/lib/fmt";
 import type { SwellTrain } from "@/lib/quality/types";
 
 interface Props { trains: SwellTrain[]; facingDeg: number; window: { from_deg: number; to_deg: number }; title: string; sub: string }
@@ -20,7 +21,7 @@ const windowArc = arc<{ from: number; to: number }>().innerRadius(R + 3).outerRa
 
 export default function PolarRadar({ trains, facingDeg, window: win, title, sub }: Props) {
   const blooms = trains.map((t, i) => {
-    const hsFt = t.hs * 3.28084, e = swellEnergy(hsFt, t.tp), col = rgbToHex(swellColor(hsFt, t.tp));
+    const hsFt = t.hs * M_TO_FT, e = swellEnergy(hsFt, t.tp), col = rgbToHex(swellColor(hsFt, t.tp));
     const r = rOf(t.tp), radius = 6 + 16 * Math.min(1, hsFt / 6);
     if (t.kind === "windsea") {   // scattered dots across a ±28° spread
       const n = 7 + Math.round(6 * Math.min(1, hsFt / 4));

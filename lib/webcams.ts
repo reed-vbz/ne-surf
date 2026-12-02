@@ -94,9 +94,13 @@ export function camPlayerSrc(c: Webcam): string | null {
 
 /** A still image URL that changes every `periodS` seconds so the browser fetches the owner's newest frame. */
 export function freshImage(url: string, nowMs: number, periodS = 60): string {
-  const u = new URL(url);
-  u.searchParams.set("nesurf", String(Math.floor(nowMs / 1000 / periodS)));
-  return u.toString();
+  try {
+    const u = new URL(url);
+    u.searchParams.set("nesurf", String(Math.floor(nowMs / 1000 / periodS)));
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 /** Other beaches with cameras within `km`, nearest first. */

@@ -10,7 +10,6 @@ import DayCards, { type TideEvent, type WaterTemp } from "@/components/screen/Da
 import SpotList, { type SpotRow } from "@/components/screen/SpotList";
 import { useWebcams } from "@/lib/useWebcams";
 import { groupCams } from "@/lib/webcams";
-import type { BuoyTrace } from "@/components/screen/SwellTimeline";
 import SpectraGraph from "@/components/screen/SpectraGraph";
 import PolarRadar from "@/components/screen/PolarRadar";
 import type { WindLabel } from "@/components/screen/WaveAvatar";
@@ -21,7 +20,7 @@ import { EcmwfCredit } from "@/components/spots/SpotPanel";
 import { taperKey } from "@/lib/conditions";
 import { byDay, correctionBuoys, dayKeyOf, forecastFor, isDaylight, representativePoint, usesEcmwf, type ForecastPoint } from "@/lib/forecast";
 import { hourlySeries, pickHour, localHourUtc, tideDay, type HourPoint } from "@/lib/hourly";
-import { M_TO_FT, timelineDays, timelineHours } from "@/lib/timeline";
+import { M_TO_FT, timelineDays, timelineHours, type BuoyTrace } from "@/lib/timeline";
 import { kmBetween, useLiveBuoys } from "@/lib/useLiveBuoys";
 import { loadWavefieldImage, loadWavefieldIndex, stepTimeScale, type Wavefield, type WavefieldIndex } from "@/lib/wavefield";
 import { TIER, TIER_WORD, tierFor, WIND_ALIGN } from "@/lib/colors";
@@ -41,10 +40,9 @@ import { nyDayKey, snowEndWord, type SnowSummary } from "@/lib/snowSummary";
 import { usePhone } from "@/lib/useMedia";
 import { coastWindWords, NE_RANGES, RANGE_WORD, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
 import { stripBar, type DBreak, type DModel, type DSnow, type DStripDay, type DSurf } from "@/components/d/DPhone";
-import { dateFmt } from "@/lib/fmt";
+import { compass, dateFmt, hourWord } from "@/lib/fmt";
 
 const MarineMap = dynamic(() => import("@/components/map/MarineMap"), { ssr: false });
-const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"]; // "Tue, Sept 22" as in ui-reference
 const NY = "America/New_York";
 const partsFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "short", month: "numeric", day: "numeric" });
@@ -261,7 +259,6 @@ function PageInner() {
   // a break's camera mark: the sheet on that camera, the map left where it is
   const openPlace = (id: string, camId: string | null) => { if (!REGION_SPOTS.some((x) => x.id === id)) return; setSelected(id); setPlaceStage("panel"); setPlaceCam(camId); setDrawerPref(false); };
 
-  const hourWord = (t: number) => { const h = Number(dateFmt({ timeZone: NY, hour: "numeric", hour12: false }).format(new Date(t))) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
   const radarPoint = focus && mapTime ? atTime(focus.points, mapTime, 1) : null;
   const nearestBuoy = useMemo(() => { if (!focus || !data.ww3) return null; const cands = (data.ww3.spots.buoys ?? []).filter((b) => focus.spot.buoys.includes(b.id));
     const b = (cands.length ? cands : data.ww3.spots.buoys ?? []).map((b) => ({ b, d: Math.hypot(b.position.lat - focus.spot.location.lat, (b.position.lon - focus.spot.location.lon) * 0.73) })).sort((a, c) => a.d - c.d)[0]?.b;

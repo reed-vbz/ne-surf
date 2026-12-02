@@ -12,6 +12,7 @@ import SpotPanel, { EcmwfCredit } from "@/components/spots/SpotPanel";
 import TopBar from "@/components/spots/TopBar";
 import { TIER, TIER_WORD, WIND_ALIGN, tierFor, type Tier } from "@/lib/colors";
 import { faceLabel, heightLabel, heightNumber } from "@/lib/display";
+import { compass, hourWord, M_TO_FT } from "@/lib/fmt";
 import { bestWindow, byDay, forecastFor, isDaylight, usesEcmwf, type ForecastPoint } from "@/lib/forecast";
 import { assessWind, type Spot } from "@/lib/quality";
 import { spotById } from "@/lib/spots";
@@ -22,9 +23,8 @@ import { useWebcams } from "@/lib/useWebcams";
 import { groupCams } from "@/lib/webcams";
 import "./spot-page.css";
 
-const NY = "America/New_York", H = 3_600_000, M_TO_FT = 3.28084;
+const NY = "America/New_York", H = 3_600_000;
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
-const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round((((d % 360) + 360) % 360) / 22.5) % 16];
 const fmtWhen = new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", timeZone: NY });
 const fmtDayName = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: NY });
 const fmtDayNum = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: NY });
@@ -34,7 +34,6 @@ const hmFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", 
 const nyMinutes = (t: number) => { const p = hmFmt.formatToParts(new Date(t)); const h = Number(p.find((x) => x.type === "hour")?.value ?? 0) % 24, m = Number(p.find((x) => x.type === "minute")?.value ?? 0); return h * 60 + m; };
 const localHour = (t: number) => Math.floor(nyMinutes(t) / 60);
 const hourLabel = (t: number) => { const h = localHour(t); return h === 0 ? "12a" : h < 12 ? `${h}a` : h === 12 ? "12p" : `${h - 12}p`; };
-const hourWord = (t: number) => { const h = localHour(t); return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
 const clockFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" });
 const clock = (t: number) => clockFmt.format(new Date(t)).replace(/\s*([AP])M$/i, (_, p: string) => p.toLowerCase());
 type WindLabel = ReturnType<typeof assessWind>["label"];
