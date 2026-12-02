@@ -34,6 +34,8 @@ export async function GET() {
   return new Response(text, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
 
+let writeQueue: Promise<void> = Promise.resolve();
+
 export async function POST(request: Request) {
   if (!isDev()) return Response.json({ error: "not found" }, { status: 404 });
   let raw: unknown;
@@ -42,12 +44,17 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ error: "expected { id, lat (-90..90), lon (-180..180), verified: true }", issues: parsed.error.issues }, { status: 400 });
   const { id, lat, lon } = parsed.data;
 
-  const file = spotsFile();
-  const text = await readFile(file, "utf8");
-  let result;
-  try { result = spliceSpot(text, { id, lat, lon, date: today(), method: METHOD }); }
-  catch (e) { return Response.json({ error: e instanceof Error ? e.message : "rewrite failed" }, { status: 500 }); }
-  if (!result) return Response.json({ error: `no spot with id ${JSON.stringify(id)}` }, { status: 404 });
-  await writeFile(file, result.text, "utf8");
-  return Response.json({ ok: true, spot: result.spot, movedM: result.movedM }, { headers: { "Cache-Control": "no-store" } });
+  const run = async () => {
+    const file = spotsFile();
+    const text = await readFile(file, "utf8");
+    let result;
+    try { result = spliceSpot(text, { id, lat, lon, date: today(), method: METHOD }); }
+    catch (e) { return Response.json({ error: e instanceof Error ? e.message : "rewrite failed" }, { status: 500 }); }
+    if (!result) return Response.json({ error: `no spot with id ${JSON.stringify(id)}` }, { status: 404 });
+    await writeFile(file, result.text, "utf8");
+    return Response.json({ ok: true, spot: result.spot, movedM: result.movedM }, { headers: { "Cache-Control": "no-store" } });
+  };
+  const next = writeQueue.then(run, run);
+  writeQueue = next.then(() => undefined, () => undefined);
+  return next;
 }

@@ -113,7 +113,8 @@ export function loadJson<T>(path: string, remember = true): Promise<T | null> {
       return value;
     }).catch(() => null)
     .then((value) => { if (value === null) memo.delete(url); return value; });
-  memo.set(url, { expires: Date.now() + 60_000, promise });
+  // 55 s (just under the 60 s poll interval) so timer/network jitter never causes alternating polls to skip a refresh
+  memo.set(url, { expires: Date.now() + 55_000, promise });
   if (memo.size > 256) memo.delete(memo.keys().next().value!);
   return promise;
 }

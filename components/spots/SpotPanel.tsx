@@ -10,13 +10,12 @@ import type { CSSProperties } from "react";
 import { buoyFresh, type BathySpot, type NdbcBuoy } from "@/lib/cache";
 import { TIER, TIER_WORD, WIND_ALIGN, tierFor } from "@/lib/colors";
 import { faceLabel, heightLabel } from "@/lib/display";
+import { compass, M_TO_FT } from "@/lib/fmt";
 import { assessWind, type ScoreBreakdown, type Spot, type Conditions } from "@/lib/quality";
 import { useUnit, type Unit } from "@/lib/units";
 import "./spot-page.css";
 
-const M_TO_FT = 3.28084;
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
-const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round((((d % 360) + 360) % 360) / 22.5) % 16];
 /** metres → a height in the viewer's unit ("3.3 ft" / "1.0 m") */
 const hm = (m: number, unit: Unit) => heightLabel(m * M_TO_FT, unit);
 type WindLabel = ReturnType<typeof assessWind>["label"];
@@ -130,7 +129,7 @@ export default function SpotPanel({ spot, result, cond, buoys, bathy, onClose, h
       {bathy && (
         <section className="sp-sec">
           <h3>Bottom · NOAA CRM</h3>
-          <p className="sp-note" style={{ color: "#c7d6de", fontWeight: 600 }}>slope {bathy.slope_tan !== null ? `1:${Math.round(1 / bathy.slope_tan)}` : "n/a"} · {bathy.quality}{bathy.has_bar ? " · sandbar" : ""}
+          <p className="sp-note" style={{ color: "#c7d6de", fontWeight: 600 }}>slope {bathy.slope_tan !== null && bathy.slope_tan > 0 ? `1:${Math.round(1 / bathy.slope_tan)}` : "n/a"} · {bathy.quality}{bathy.has_bar ? " · sandbar" : ""}
             {bathy.marker_note && bathy.marker_note !== "marker at shoreline" ? ` · ${bathy.marker_note}` : ""}</p>
           <Profile b={bathy} />
         </section>

@@ -133,13 +133,11 @@ function ecccWeather(p: Record<string, unknown>, m: { lat: number; lon: number }
     const w0 = rec((Array.isArray(winds.periods) ? winds.periods : [])[0]);
     const speed = kmh(w0.speed), gust = kmh(w0.gust);
     const nameWord = enStr(period.textForecastName) ?? enStr(period.value) ?? "";
-    const precip = rec(f.precipitation);
-    const pops = Array.isArray(precip.precipPeriods) ? (precip.precipPeriods as Record<string, unknown>[]) : [];
     periods.push({
       name: nameWord, start: 0, day: !/night|tonight/i.test(nameWord),
       tempF: tC === null ? null : Math.round((tC * 9) / 5 + 32),
       wind: speed === null ? null : `${speed}${gust ? ` gusting ${gust}` : ""} mph`, windDir: enStr(w0.direction),
-      short: enStr(ab.textSummary) ?? enStr(f.cloudPrecip) ?? "", pop: pops.length ? null : null,
+      short: enStr(ab.textSummary) ?? enStr(f.cloudPrecip) ?? "", pop: null,
     });
   }
   const hours: WxHour[] = [];

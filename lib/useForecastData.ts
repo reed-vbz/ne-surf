@@ -38,13 +38,15 @@ export function useForecastData(): LoadedData {
         if (!validGrid(wi) || !ws || ws.cycle !== wi.cycle || !Array.isArray(ws.spots)) {
           setState((s) => ({ ...s, loading: false, stale: true, checkedAt: Date.now(), error: "Forecast unavailable. Retrying shortly." })); return;
         }
-        // tide tables change a few times a day: reload the stations only when their index does
-        const sig = `${ti?.generated_at ?? ""}|${(ti?.stations ?? []).map((st) => st.id).join(",")}`;
-        const sameTides = sig === tidesSig.current;
-        const entries = sameTides ? [] : await Promise.all((ti?.stations ?? []).map(async (st) => [st.id, await loadTideStation(st.id, auxiliaryBase)] as const));
+        // tide tables change a few times a day: reload the stations only when their index does (and retry if any station failed)
+        const expectedTides = ti?.stations ?? [];
+        const sig = ti ? `${ti.generated_at ?? ""}|${expectedTides.map((st) => st.id).join(",")}` : "";
+        const sameTides = !!sig && sig === tidesSig.current;
+        const entries = sameTides ? [] : await Promise.all(expectedTides.map(async (st) => [st.id, await loadTideStation(st.id, auxiliaryBase)] as const));
         const tides = Object.fromEntries(entries.filter(([, v]) => v && Array.isArray(v.hilo) && Array.isArray(v.series))) as Record<string, TideStation>;
         if (!live) return;
-        tidesSig.current = sig;
+        const allTidesLoaded = !!sig && Object.keys(tides).length === expectedTides.length;
+        if (allTidesLoaded) tidesSig.current = sig;
         const hrrr = validGrid(hi) && fresh(hi.cycle, 8) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null;
         // a stale file is dropped here (not only inside calibrationFor) so the forecasts recompute without it; a buoy going quiet
         // inside a kept file changes taperKey(cal, checkedAt), which memoised forecasts must list in their deps (app/page.tsx)
@@ -61,7 +63,7 @@ export function useForecastData(): LoadedData {
             // ECMWF is swapped in place inside a run (newer settled run): compare cycle and generated_at; a failed read of a file
             // this run already served keeps it, so spot heights do not flip to GFS-only and back for one minute
             ecmwf: sameRun && prev.ecmwf && (es === null || (ecmwf && prev.ecmwf.cycle === ecmwf.cycle && prev.ecmwf.generated_at === ecmwf.generated_at)) ? prev.ecmwf : ecmwf,
-            tides: sameTides ? prev.tides : tides,
+            tides: sameTides ? prev.tides : allTidesLoaded ? tides : { ...prev.tides, ...tides },
             // calibrate rewrites the file every 10 min, mostly with the same factors: keep the previous object while it is younger
             // than 11 h and nothing the forecast uses changed (taperKey, judged now), so the spot forecasts are not all recomputed each time
             cal: calNow && prev.cal && prev.cal.cycle === calNow.cycle && (prev.cal.generated_at === calNow.generated_at || (fresh(prev.cal.generated_at, 11) && taperKey(prev.cal) === taperKey(calNow))) ? prev.cal : calNow,

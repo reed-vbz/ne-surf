@@ -9,9 +9,11 @@ import { tierFor, type Tier } from "./colors";
 import { faceLabel } from "./display";
 import { assessWind } from "./quality";
 import type { Spot } from "./quality/types";
+import { M_TO_FT } from "./fmt";
 import { sunTimes } from "./sun";
 
-export const M_TO_FT = 3.28084;
+export { M_TO_FT };
+export interface BuoyTrace { id: string; name: string; km: number; obs: Array<{ t: number; hsFt: number; tp: number | null; dir: number | null }> }
 const dayNameFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 export type WindLabel = ReturnType<typeof assessWind>["label"];
 

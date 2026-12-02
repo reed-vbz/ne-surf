@@ -458,13 +458,27 @@ const WATER_PX = 512;   // water mask resolution per 256-px source tile: one tex
  */
 const SPLIT = 2;
 let pool: Worker[] | null = null, seq = 0;
-const pending = new Map<number, (r: TerrainResponse) => void>();
+const pending = new Map<number, { worker: Worker; resolve: (r: TerrainResponse) => void; reject: (err: Error) => void }>();
 function workers() {
   if (!pool) {
     // a laptop overview asks for ~90 land tiles at once, each rasterising its lakes and rivers: more cores, sooner relief
     const n = Math.max(2, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
-    pool = Array.from({ length: n }, () => { const w = new Worker(new URL("./terrainTile.worker.ts", import.meta.url), { type: "module" });
-      w.onmessage = (e: MessageEvent<TerrainResponse>) => { pending.get(e.data.id)?.(e.data); pending.delete(e.data.id); }; return w; });
+    pool = Array.from({ length: n }, () => {
+      const w = new Worker(new URL("./terrainTile.worker.ts", import.meta.url), { type: "module" });
+      w.onmessage = (e: MessageEvent<TerrainResponse>) => {
+        const entry = pending.get(e.data.id);
+        if (!entry) { e.data.elev?.close(); return; }
+        pending.delete(e.data.id);
+        entry.resolve(e.data);
+      };
+      w.onerror = (ev) => {
+        const err = new Error(ev.message || "terrain tile worker error");
+        for (const [id, entry] of pending) {
+          if (entry.worker === w) { pending.delete(id); entry.reject(err); }
+        }
+      };
+      return w;
+    });
   }
   return pool;
 }
@@ -523,7 +537,11 @@ function loadTerrainTile(tile: { index: { x: number; y: number; z: number }; id:
   return new Promise((resolve, reject) => {
     const onAbort = () => { pending.delete(id); w.postMessage({ abort: id }); reject(new DOMException("aborted", "AbortError")); };
     tile.signal?.addEventListener("abort", onAbort, { once: true });
-    pending.set(id, (r) => { tile.signal?.removeEventListener("abort", onAbort); if (!r.elev) { reject(new Error(r.error ?? "terrain tile failed")); return; } resolve({ elev: r.elev, water: r.water, size: r.size, labels: r.labels, depth: r.depth, depthSize: r.depthSize, depthXform: r.depthXform }); });
+    pending.set(id, {
+      worker: w,
+      resolve: (r) => { tile.signal?.removeEventListener("abort", onAbort); if (!r.elev) { reject(new Error(r.error ?? "terrain tile failed")); return; } resolve({ elev: r.elev, water: r.water, size: r.size, labels: r.labels, depth: r.depth, depthSize: r.depthSize, depthXform: r.depthXform }); },
+      reject: (err) => { tile.signal?.removeEventListener("abort", onAbort); reject(err); },
+    });
     w.postMessage({ id, z, x, y, split: SPLIT, children, size: WATER_PX } satisfies TerrainRequest);
   });
 }
