@@ -1,0 +1,621 @@
+{
+ "version": 1,
+ "run": "2026120506-e615b7ea",
+ "origin": "2026-12-05T11:00:00Z",
+ "end": "2026-12-16T06:00:00Z",
+ "built_at": "2026-12-05T11:03:12Z",
+ "source": "NOAA NBM v5.0",
+ "inputs": {
+  "nbm": {
+   "version": "blendv5.0",
+   "cycle": "2026-12-05T06:00:00Z"
+  },
+  "gfs": {
+   "cycle": "2026-12-05T06:00:00Z",
+   "via": "nomads"
+  },
+  "fill": {
+   "source": "ecmwf",
+   "cycle": "2026-12-05T00:00:00Z",
+   "tail_from": null
+  },
+  "ground": {
+   "snodas": "2026-12-04",
+   "caldas": "2026-12-05T06:00:00Z"
+  }
+ },
+ "method": {
+  "id": "nbm_raw",
+  "config_sha256": "37bea8bd3b96ade10d51960f6adcc37ac80615bb85600c81d1614b681f067581",
+  "unscored": false
+ },
+ "grid": {
+  "west": -78.0,
+  "south": 35.0,
+  "east": -55.0,
+  "north": 50.0,
+  "nx": 1151,
+  "ny": 1001
+ },
+ "levels": {
+  "kind": "per-node",
+  "n": 9,
+  "geometry": "../../static/geometry-ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050.png",
+  "dem_hash": "ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050",
+  "zUnitM": 10
+ },
+ "code": {
+  "maxIn": 150,
+  "snowLevelStepM": 20,
+  "rateMaxMmH": 25
+ },
+ "lift": {
+  "grid": {
+   "west": -78.0,
+   "south": 35.0,
+   "east": -55.0,
+   "north": 50.0,
+   "nx": 1841,
+   "ny": 1876
+  },
+  "sMaxMmH": 20.0,
+  "shown": false
+ },
+ "steps": [
+  {
+   "h": 0,
+   "valid_time": "2026-12-05T11:00:00Z",
+   "file": "step_000.png",
+   "lift": "lift_000.png",
+   "max_in": 0.0
+  },
+  {
+   "h": 1,
+   "valid_time": "2026-12-05T12:00:00Z",
+   "file": "step_001.png",
+   "lift": "lift_001.png",
+   "max_in": 0.75
+  },
+  {
+   "h": 2,
+   "valid_time": "2026-12-05T13:00:00Z",
+   "file": "step_002.png",
+   "lift": "lift_002.png",
+   "max_in": 1.68
+  },
+  {
+   "h": 3,
+   "valid_time": "2026-12-05T14:00:00Z",
+   "file": "step_003.png",
+   "lift": "lift_003.png",
+   "max_in": 2.51
+  },
+  {
+   "h": 4,
+   "valid_time": "2026-12-05T15:00:00Z",
+   "file": "step_004.png",
+   "lift": "lift_004.png",
+   "max_in": 2.83
+  },
+  {
+   "h": 5,
+   "valid_time": "2026-12-05T16:00:00Z",
+   "file": "step_005.png",
+   "lift": "lift_005.png",
+   "max_in": 3.33
+  },
+  {
+   "h": 6,
+   "valid_time": "2026-12-05T17:00:00Z",
+   "file": "step_006.png",
+   "lift": "lift_006.png",
+   "max_in": 3.51
+  },
+  {
+   "h": 7,
+   "valid_time": "2026-12-05T18:00:00Z",
+   "file": "step_007.png",
+   "lift": "lift_007.png",
+   "max_in": 3.69
+  },
+  {
+   "h": 8,
+   "valid_time": "2026-12-05T19:00:00Z",
+   "file": "step_008.png",
+   "lift": "lift_008.png",
+   "max_in": 3.88
+  },
+  {
+   "h": 9,
+   "valid_time": "2026-12-05T20:00:00Z",
+   "file": "step_009.png",
+   "lift": "lift_009.png",
+   "max_in": 4.07
+  },
+  {
+   "h": 10,
+   "valid_time": "2026-12-05T21:00:00Z",
+   "file": "step_010.png",
+   "lift": "lift_010.png",
+   "max_in": 4.07
+  },
+  {
+   "h": 11,
+   "valid_time": "2026-12-05T22:00:00Z",
+   "file": "step_011.png",
+   "lift": "lift_011.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 12,
+   "valid_time": "2026-12-05T23:00:00Z",
+   "file": "step_012.png",
+   "lift": "lift_012.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 13,
+   "valid_time": "2026-12-06T00:00:00Z",
+   "file": "step_013.png",
+   "lift": "lift_013.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 14,
+   "valid_time": "2026-12-06T01:00:00Z",
+   "file": "step_014.png",
+   "lift": "lift_014.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 15,
+   "valid_time": "2026-12-06T02:00:00Z",
+   "file": "step_015.png",
+   "lift": "lift_015.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 16,
+   "valid_time": "2026-12-06T03:00:00Z",
+   "file": "step_016.png",
+   "lift": "lift_016.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 17,
+   "valid_time": "2026-12-06T04:00:00Z",
+   "file": "step_017.png",
+   "lift": "lift_017.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 18,
+   "valid_time": "2026-12-06T05:00:00Z",
+   "file": "step_018.png",
+   "lift": "lift_018.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 19,
+   "valid_time": "2026-12-06T06:00:00Z",
+   "file": "step_019.png",
+   "lift": "lift_019.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 20,
+   "valid_time": "2026-12-06T07:00:00Z",
+   "file": "step_020.png",
+   "lift": "lift_020.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 21,
+   "valid_time": "2026-12-06T08:00:00Z",
+   "file": "step_021.png",
+   "lift": "lift_021.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 22,
+   "valid_time": "2026-12-06T09:00:00Z",
+   "file": "step_022.png",
+   "lift": "lift_022.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 23,
+   "valid_time": "2026-12-06T10:00:00Z",
+   "file": "step_023.png",
+   "lift": "lift_023.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 24,
+   "valid_time": "2026-12-06T11:00:00Z",
+   "file": "step_024.png",
+   "lift": "lift_024.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 25,
+   "valid_time": "2026-12-06T12:00:00Z",
+   "file": "step_025.png",
+   "lift": "lift_025.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 26,
+   "valid_time": "2026-12-06T13:00:00Z",
+   "file": "step_026.png",
+   "lift": "lift_026.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 27,
+   "valid_time": "2026-12-06T14:00:00Z",
+   "file": "step_027.png",
+   "lift": "lift_027.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 28,
+   "valid_time": "2026-12-06T15:00:00Z",
+   "file": "step_028.png",
+   "lift": "lift_028.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 29,
+   "valid_time": "2026-12-06T16:00:00Z",
+   "file": "step_029.png",
+   "lift": "lift_029.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 30,
+   "valid_time": "2026-12-06T17:00:00Z",
+   "file": "step_030.png",
+   "lift": "lift_030.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 31,
+   "valid_time": "2026-12-06T18:00:00Z",
+   "file": "step_031.png",
+   "lift": "lift_031.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 32,
+   "valid_time": "2026-12-06T19:00:00Z",
+   "file": "step_032.png",
+   "lift": "lift_032.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 33,
+   "valid_time": "2026-12-06T20:00:00Z",
+   "file": "step_033.png",
+   "lift": "lift_033.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 34,
+   "valid_time": "2026-12-06T21:00:00Z",
+   "file": "step_034.png",
+   "lift": "lift_034.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 35,
+   "valid_time": "2026-12-06T22:00:00Z",
+   "file": "step_035.png",
+   "lift": "lift_035.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 36,
+   "valid_time": "2026-12-06T23:00:00Z",
+   "file": "step_036.png",
+   "lift": "lift_036.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 37,
+   "valid_time": "2026-12-07T00:00:00Z",
+   "file": "step_037.png",
+   "lift": "lift_037.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 40,
+   "valid_time": "2026-12-07T03:00:00Z",
+   "file": "step_040.png",
+   "lift": "lift_040.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 43,
+   "valid_time": "2026-12-07T06:00:00Z",
+   "file": "step_043.png",
+   "lift": "lift_043.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 46,
+   "valid_time": "2026-12-07T09:00:00Z",
+   "file": "step_046.png",
+   "lift": "lift_046.png",
+   "max_in": 4.88
+  },
+  {
+   "h": 49,
+   "valid_time": "2026-12-07T12:00:00Z",
+   "file": "step_049.png",
+   "lift": "lift_049.png",
+   "max_in": 8.03
+  },
+  {
+   "h": 55,
+   "valid_time": "2026-12-07T18:00:00Z",
+   "file": "step_055.png",
+   "lift": "lift_055.png",
+   "max_in": 12.29
+  },
+  {
+   "h": 61,
+   "valid_time": "2026-12-08T00:00:00Z",
+   "file": "step_061.png",
+   "lift": "lift_061.png",
+   "max_in": 16.28
+  },
+  {
+   "h": 67,
+   "valid_time": "2026-12-08T06:00:00Z",
+   "file": "step_067.png",
+   "lift": "lift_067.png",
+   "max_in": 17.46
+  },
+  {
+   "h": 73,
+   "valid_time": "2026-12-08T12:00:00Z",
+   "file": "step_073.png",
+   "lift": "lift_073.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 79,
+   "valid_time": "2026-12-08T18:00:00Z",
+   "file": "step_079.png",
+   "lift": "lift_079.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 85,
+   "valid_time": "2026-12-09T00:00:00Z",
+   "file": "step_085.png",
+   "lift": "lift_085.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 91,
+   "valid_time": "2026-12-09T06:00:00Z",
+   "file": "step_091.png",
+   "lift": "lift_091.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 97,
+   "valid_time": "2026-12-09T12:00:00Z",
+   "file": "step_097.png",
+   "lift": "lift_097.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 103,
+   "valid_time": "2026-12-09T18:00:00Z",
+   "file": "step_103.png",
+   "lift": "lift_103.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 109,
+   "valid_time": "2026-12-10T00:00:00Z",
+   "file": "step_109.png",
+   "lift": "lift_109.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 115,
+   "valid_time": "2026-12-10T06:00:00Z",
+   "file": "step_115.png",
+   "lift": "lift_115.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 121,
+   "valid_time": "2026-12-10T12:00:00Z",
+   "file": "step_121.png",
+   "lift": "lift_121.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 127,
+   "valid_time": "2026-12-10T18:00:00Z",
+   "file": "step_127.png",
+   "lift": "lift_127.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 133,
+   "valid_time": "2026-12-11T00:00:00Z",
+   "file": "step_133.png",
+   "lift": "lift_133.png",
+   "max_in": 18.69
+  },
+  {
+   "h": 139,
+   "valid_time": "2026-12-11T06:00:00Z",
+   "file": "step_139.png",
+   "lift": "lift_139.png",
+   "max_in": 19.1
+  },
+  {
+   "h": 145,
+   "valid_time": "2026-12-11T12:00:00Z",
+   "file": "step_145.png",
+   "lift": "lift_145.png",
+   "max_in": 19.52
+  },
+  {
+   "h": 151,
+   "valid_time": "2026-12-11T18:00:00Z",
+   "file": "step_151.png",
+   "lift": "lift_151.png",
+   "max_in": 19.52
+  },
+  {
+   "h": 157,
+   "valid_time": "2026-12-12T00:00:00Z",
+   "file": "step_157.png",
+   "lift": "lift_157.png",
+   "max_in": 19.52
+  },
+  {
+   "h": 163,
+   "valid_time": "2026-12-12T06:00:00Z",
+   "file": "step_163.png",
+   "lift": "lift_163.png",
+   "max_in": 20.82
+  },
+  {
+   "h": 169,
+   "valid_time": "2026-12-12T12:00:00Z",
+   "file": "step_169.png",
+   "lift": "lift_169.png",
+   "max_in": 21.26
+  },
+  {
+   "h": 175,
+   "valid_time": "2026-12-12T18:00:00Z",
+   "file": "step_175.png",
+   "lift": "lift_175.png",
+   "max_in": 21.26
+  },
+  {
+   "h": 181,
+   "valid_time": "2026-12-13T00:00:00Z",
+   "file": "step_181.png",
+   "lift": "lift_181.png",
+   "max_in": 22.15
+  },
+  {
+   "h": 187,
+   "valid_time": "2026-12-13T06:00:00Z",
+   "file": "step_187.png",
+   "lift": "lift_187.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 193,
+   "valid_time": "2026-12-13T12:00:00Z",
+   "file": "step_193.png",
+   "lift": "lift_193.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 199,
+   "valid_time": "2026-12-13T18:00:00Z",
+   "file": "step_199.png",
+   "lift": "lift_199.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 205,
+   "valid_time": "2026-12-14T00:00:00Z",
+   "file": "step_205.png",
+   "lift": "lift_205.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 211,
+   "valid_time": "2026-12-14T06:00:00Z",
+   "file": "step_211.png",
+   "lift": "lift_211.png",
+   "max_in": 26.41
+  },
+  {
+   "h": 217,
+   "valid_time": "2026-12-14T12:00:00Z",
+   "file": "step_217.png",
+   "lift": "lift_217.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 223,
+   "valid_time": "2026-12-14T18:00:00Z",
+   "file": "step_223.png",
+   "lift": "lift_223.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 229,
+   "valid_time": "2026-12-15T00:00:00Z",
+   "file": "step_229.png",
+   "lift": "lift_229.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 235,
+   "valid_time": "2026-12-15T06:00:00Z",
+   "file": "step_235.png",
+   "lift": "lift_235.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 241,
+   "valid_time": "2026-12-15T12:00:00Z",
+   "file": "step_241.png",
+   "lift": "lift_241.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 247,
+   "valid_time": "2026-12-15T18:00:00Z",
+   "file": "step_247.png",
+   "lift": "lift_247.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 253,
+   "valid_time": "2026-12-16T00:00:00Z",
+   "file": "step_253.png",
+   "lift": "lift_253.png",
+   "max_in": 27.41
+  },
+  {
+   "h": 259,
+   "valid_time": "2026-12-16T06:00:00Z",
+   "file": "step_259.png",
+   "lift": "lift_259.png",
+   "max_in": 28.94
+  }
+ ],
+ "ground": {
+  "valid_time": "2026-12-05T06:00:00Z",
+  "file": "ground.png",
+  "sources": [
+   "SNODAS",
+   "CaLDAS"
+  ]
+ },
+ "points": "points.json",
+ "credits": [
+  "NOAA NBM",
+  "NOAA GFS",
+  "ECMWF IFS open data (CC BY 4.0)",
+  "ECCC CaLDAS",
+  "NOAA NOHRSC SNODAS"
+ ]
+}
