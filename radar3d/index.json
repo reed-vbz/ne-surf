@@ -1,0 +1,34 @@
+{
+ "valid_time": "2026-12-06T14:12:40Z",
+ "rev": 2,
+ "source": "NOAA MRMS MergedReflectivityQC (3D mosaic, km above mean sea level), MergedReflectivityQCComposite, PrecipFlag; HRRR surface precipitation type",
+ "bounds": [
+  -82.0,
+  35.0,
+  -54.0,
+  52.0
+ ],
+ "projection": "plain latitude rows",
+ "tops": {
+  "height": "20261206T141240Z.tops.h.png",
+  "color": "20261206T141240Z.tops.c.png",
+  "encoding": "metres = (R*256 + G) * 10 - 400",
+  "size": 1025,
+  "texture_size": 2049,
+  "light": "baked into color: from 250\u00b0, 38\u00b0 up, heights \u00d72.5"
+ },
+ "tallest": [
+  [
+   -81.415,
+   48.695,
+   8500
+  ]
+ ],
+ "tallest_columns": "[lon, lat, top m]: where the rain, unbroken from near the ground, falls below 18 dBZ",
+ "types": {
+  "flag": "2026-12-06T14:12:00Z",
+  "hrrr": "2026120613f01",
+  "colours": "rain: cloud white, the radar key from its yellow up; snow, mix, ice: their keys (as the flat radar)"
+ },
+ "note": "MRMS reaches 60 W: nothing above the flat radar beyond it"
+}
