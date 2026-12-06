@@ -1,0 +1,71 @@
+{
+ "version": 1,
+ "state": "ok",
+ "checked_at": "2026-12-06T15:13:26Z",
+ "last_success": "2026-12-06T15:13:26Z",
+ "nbm_cycle": "2026-12-06T12:00:00Z",
+ "gfs_cycle": "2026-12-06T06:00:00Z",
+ "timings": {
+  "bundle": 195.4,
+  "nbm": 53.5,
+  "gfs": 40.1,
+  "fill": 101.0,
+  "encode": 45.5,
+  "points": 0.7,
+  "compose": 132.5,
+  "lt": 71.6,
+  "warp": 112.2,
+  "snowpack": 21.1,
+  "publish": 22.4,
+  "past": 5.4,
+  "total": 423.2
+ },
+ "sizes": {
+  "steps_mb": 36.3697,
+  "lifts_mb": 52.0127,
+  "points_mb": 1.2133,
+  "run_mb": 90.3434
+ },
+ "seam_ratio_median": 0.884,
+ "error": null,
+ "building_since": "2026-12-06T15:06:23Z",
+ "run": "2026120612-fa921a22",
+ "path": "/home/runner/work/ne-surf/ne-surf/public/cache/snow/runs/2026120612-fa921a22",
+ "origin": "2026-12-06T16:00:00Z",
+ "n_steps": 77,
+ "method": "nbm_raw",
+ "method_refused": null,
+ "peak_rss_mb": 2273.9,
+ "bundle_built": true,
+ "nbm_reads": {
+  "cog": 0,
+  "core": 648,
+  "cached": 0
+ },
+ "points_check": {
+  "paint_checked": 299145,
+  "paint_violations": 0,
+  "paint_max_excess_in": 0.0,
+  "paint_max_abs_in": 0.176,
+  "pct_fallback": {
+   "24h": {
+    "points": 3885,
+    "of": 3885,
+    "error": "bundle has no qpf24 percentiles"
+   },
+   "72h": {
+    "points": 3885,
+    "of": 3885,
+    "error": "bundle has no qpf72 percentiles"
+   }
+  },
+  "pct_seconds": 0.034,
+  "sample_seconds": 0.594
+ },
+ "catalogue": 1295,
+ "past": {
+  "files": 316,
+  "seconds": 5.4,
+  "bytes": 379748
+ }
+}
