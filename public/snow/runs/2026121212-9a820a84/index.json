@@ -1,0 +1,614 @@
+{
+ "version": 1,
+ "run": "2026121212-9a820a84",
+ "origin": "2026-12-12T18:00:00Z",
+ "end": "2026-12-23T12:00:00Z",
+ "built_at": "2026-12-12T17:23:51Z",
+ "source": "NOAA NBM v5.0",
+ "inputs": {
+  "nbm": {
+   "version": "blendv5.0",
+   "cycle": "2026-12-12T12:00:00Z"
+  },
+  "gfs": {
+   "cycle": "2026-12-12T12:00:00Z",
+   "via": "nomads"
+  },
+  "fill": {
+   "source": "ecmwf",
+   "cycle": "2026-12-12T00:00:00Z",
+   "tail_from": null
+  },
+  "ground": {
+   "snodas": "2026-12-12",
+   "caldas": "2026-12-12T12:00:00Z"
+  }
+ },
+ "method": {
+  "id": "nbm_raw",
+  "config_sha256": "37bea8bd3b96ade10d51960f6adcc37ac80615bb85600c81d1614b681f067581",
+  "unscored": false
+ },
+ "grid": {
+  "west": -78.0,
+  "south": 35.0,
+  "east": -55.0,
+  "north": 50.0,
+  "nx": 1151,
+  "ny": 1001
+ },
+ "levels": {
+  "kind": "per-node",
+  "n": 9,
+  "geometry": "../../static/geometry-ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050.png",
+  "dem_hash": "ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050",
+  "zUnitM": 10
+ },
+ "code": {
+  "maxIn": 150,
+  "snowLevelStepM": 20,
+  "rateMaxMmH": 25
+ },
+ "lift": {
+  "grid": {
+   "west": -78.0,
+   "south": 35.0,
+   "east": -55.0,
+   "north": 50.0,
+   "nx": 1841,
+   "ny": 1876
+  },
+  "sMaxMmH": 20.0,
+  "shown": false
+ },
+ "steps": [
+  {
+   "h": 0,
+   "valid_time": "2026-12-12T18:00:00Z",
+   "file": "step_000.png",
+   "lift": "lift_000.png",
+   "max_in": 0.0
+  },
+  {
+   "h": 1,
+   "valid_time": "2026-12-12T19:00:00Z",
+   "file": "step_001.png",
+   "lift": "lift_001.png",
+   "max_in": 0.45
+  },
+  {
+   "h": 2,
+   "valid_time": "2026-12-12T20:00:00Z",
+   "file": "step_002.png",
+   "lift": "lift_002.png",
+   "max_in": 1.02
+  },
+  {
+   "h": 3,
+   "valid_time": "2026-12-12T21:00:00Z",
+   "file": "step_003.png",
+   "lift": "lift_003.png",
+   "max_in": 1.44
+  },
+  {
+   "h": 4,
+   "valid_time": "2026-12-12T22:00:00Z",
+   "file": "step_004.png",
+   "lift": "lift_004.png",
+   "max_in": 1.56
+  },
+  {
+   "h": 5,
+   "valid_time": "2026-12-12T23:00:00Z",
+   "file": "step_005.png",
+   "lift": "lift_005.png",
+   "max_in": 1.68
+  },
+  {
+   "h": 6,
+   "valid_time": "2026-12-13T00:00:00Z",
+   "file": "step_006.png",
+   "lift": "lift_006.png",
+   "max_in": 1.68
+  },
+  {
+   "h": 7,
+   "valid_time": "2026-12-13T01:00:00Z",
+   "file": "step_007.png",
+   "lift": "lift_007.png",
+   "max_in": 1.81
+  },
+  {
+   "h": 8,
+   "valid_time": "2026-12-13T02:00:00Z",
+   "file": "step_008.png",
+   "lift": "lift_008.png",
+   "max_in": 1.94
+  },
+  {
+   "h": 9,
+   "valid_time": "2026-12-13T03:00:00Z",
+   "file": "step_009.png",
+   "lift": "lift_009.png",
+   "max_in": 2.08
+  },
+  {
+   "h": 10,
+   "valid_time": "2026-12-13T04:00:00Z",
+   "file": "step_010.png",
+   "lift": "lift_010.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 11,
+   "valid_time": "2026-12-13T05:00:00Z",
+   "file": "step_011.png",
+   "lift": "lift_011.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 12,
+   "valid_time": "2026-12-13T06:00:00Z",
+   "file": "step_012.png",
+   "lift": "lift_012.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 13,
+   "valid_time": "2026-12-13T07:00:00Z",
+   "file": "step_013.png",
+   "lift": "lift_013.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 14,
+   "valid_time": "2026-12-13T08:00:00Z",
+   "file": "step_014.png",
+   "lift": "lift_014.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 15,
+   "valid_time": "2026-12-13T09:00:00Z",
+   "file": "step_015.png",
+   "lift": "lift_015.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 16,
+   "valid_time": "2026-12-13T10:00:00Z",
+   "file": "step_016.png",
+   "lift": "lift_016.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 17,
+   "valid_time": "2026-12-13T11:00:00Z",
+   "file": "step_017.png",
+   "lift": "lift_017.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 18,
+   "valid_time": "2026-12-13T12:00:00Z",
+   "file": "step_018.png",
+   "lift": "lift_018.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 19,
+   "valid_time": "2026-12-13T13:00:00Z",
+   "file": "step_019.png",
+   "lift": "lift_019.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 20,
+   "valid_time": "2026-12-13T14:00:00Z",
+   "file": "step_020.png",
+   "lift": "lift_020.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 21,
+   "valid_time": "2026-12-13T15:00:00Z",
+   "file": "step_021.png",
+   "lift": "lift_021.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 22,
+   "valid_time": "2026-12-13T16:00:00Z",
+   "file": "step_022.png",
+   "lift": "lift_022.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 23,
+   "valid_time": "2026-12-13T17:00:00Z",
+   "file": "step_023.png",
+   "lift": "lift_023.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 24,
+   "valid_time": "2026-12-13T18:00:00Z",
+   "file": "step_024.png",
+   "lift": "lift_024.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 25,
+   "valid_time": "2026-12-13T19:00:00Z",
+   "file": "step_025.png",
+   "lift": "lift_025.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 26,
+   "valid_time": "2026-12-13T20:00:00Z",
+   "file": "step_026.png",
+   "lift": "lift_026.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 27,
+   "valid_time": "2026-12-13T21:00:00Z",
+   "file": "step_027.png",
+   "lift": "lift_027.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 28,
+   "valid_time": "2026-12-13T22:00:00Z",
+   "file": "step_028.png",
+   "lift": "lift_028.png",
+   "max_in": 2.22
+  },
+  {
+   "h": 29,
+   "valid_time": "2026-12-13T23:00:00Z",
+   "file": "step_029.png",
+   "lift": "lift_029.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 30,
+   "valid_time": "2026-12-14T00:00:00Z",
+   "file": "step_030.png",
+   "lift": "lift_030.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 31,
+   "valid_time": "2026-12-14T01:00:00Z",
+   "file": "step_031.png",
+   "lift": "lift_031.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 32,
+   "valid_time": "2026-12-14T02:00:00Z",
+   "file": "step_032.png",
+   "lift": "lift_032.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 33,
+   "valid_time": "2026-12-14T03:00:00Z",
+   "file": "step_033.png",
+   "lift": "lift_033.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 34,
+   "valid_time": "2026-12-14T04:00:00Z",
+   "file": "step_034.png",
+   "lift": "lift_034.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 35,
+   "valid_time": "2026-12-14T05:00:00Z",
+   "file": "step_035.png",
+   "lift": "lift_035.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 36,
+   "valid_time": "2026-12-14T06:00:00Z",
+   "file": "step_036.png",
+   "lift": "lift_036.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 39,
+   "valid_time": "2026-12-14T09:00:00Z",
+   "file": "step_039.png",
+   "lift": "lift_039.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 42,
+   "valid_time": "2026-12-14T12:00:00Z",
+   "file": "step_042.png",
+   "lift": "lift_042.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 45,
+   "valid_time": "2026-12-14T15:00:00Z",
+   "file": "step_045.png",
+   "lift": "lift_045.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 48,
+   "valid_time": "2026-12-14T18:00:00Z",
+   "file": "step_048.png",
+   "lift": "lift_048.png",
+   "max_in": 2.36
+  },
+  {
+   "h": 54,
+   "valid_time": "2026-12-15T00:00:00Z",
+   "file": "step_054.png",
+   "lift": "lift_054.png",
+   "max_in": 3.33
+  },
+  {
+   "h": 60,
+   "valid_time": "2026-12-15T06:00:00Z",
+   "file": "step_060.png",
+   "lift": "lift_060.png",
+   "max_in": 5.31
+  },
+  {
+   "h": 66,
+   "valid_time": "2026-12-15T12:00:00Z",
+   "file": "step_066.png",
+   "lift": "lift_066.png",
+   "max_in": 7.76
+  },
+  {
+   "h": 72,
+   "valid_time": "2026-12-15T18:00:00Z",
+   "file": "step_072.png",
+   "lift": "lift_072.png",
+   "max_in": 8.3
+  },
+  {
+   "h": 78,
+   "valid_time": "2026-12-16T00:00:00Z",
+   "file": "step_078.png",
+   "lift": "lift_078.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 84,
+   "valid_time": "2026-12-16T06:00:00Z",
+   "file": "step_084.png",
+   "lift": "lift_084.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 90,
+   "valid_time": "2026-12-16T12:00:00Z",
+   "file": "step_090.png",
+   "lift": "lift_090.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 96,
+   "valid_time": "2026-12-16T18:00:00Z",
+   "file": "step_096.png",
+   "lift": "lift_096.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 102,
+   "valid_time": "2026-12-17T00:00:00Z",
+   "file": "step_102.png",
+   "lift": "lift_102.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 108,
+   "valid_time": "2026-12-17T06:00:00Z",
+   "file": "step_108.png",
+   "lift": "lift_108.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 114,
+   "valid_time": "2026-12-17T12:00:00Z",
+   "file": "step_114.png",
+   "lift": "lift_114.png",
+   "max_in": 8.58
+  },
+  {
+   "h": 120,
+   "valid_time": "2026-12-17T18:00:00Z",
+   "file": "step_120.png",
+   "lift": "lift_120.png",
+   "max_in": 8.87
+  },
+  {
+   "h": 126,
+   "valid_time": "2026-12-18T00:00:00Z",
+   "file": "step_126.png",
+   "lift": "lift_126.png",
+   "max_in": 8.87
+  },
+  {
+   "h": 132,
+   "valid_time": "2026-12-18T06:00:00Z",
+   "file": "step_132.png",
+   "lift": "lift_132.png",
+   "max_in": 8.87
+  },
+  {
+   "h": 138,
+   "valid_time": "2026-12-18T12:00:00Z",
+   "file": "step_138.png",
+   "lift": "lift_138.png",
+   "max_in": 8.87
+  },
+  {
+   "h": 144,
+   "valid_time": "2026-12-18T18:00:00Z",
+   "file": "step_144.png",
+   "lift": "lift_144.png",
+   "max_in": 8.87
+  },
+  {
+   "h": 150,
+   "valid_time": "2026-12-19T00:00:00Z",
+   "file": "step_150.png",
+   "lift": "lift_150.png",
+   "max_in": 8.87
+  },
+  {
+   "h": 156,
+   "valid_time": "2026-12-19T06:00:00Z",
+   "file": "step_156.png",
+   "lift": "lift_156.png",
+   "max_in": 9.16
+  },
+  {
+   "h": 162,
+   "valid_time": "2026-12-19T12:00:00Z",
+   "file": "step_162.png",
+   "lift": "lift_162.png",
+   "max_in": 9.75
+  },
+  {
+   "h": 168,
+   "valid_time": "2026-12-19T18:00:00Z",
+   "file": "step_168.png",
+   "lift": "lift_168.png",
+   "max_in": 10.36
+  },
+  {
+   "h": 174,
+   "valid_time": "2026-12-20T00:00:00Z",
+   "file": "step_174.png",
+   "lift": "lift_174.png",
+   "max_in": 11.96
+  },
+  {
+   "h": 180,
+   "valid_time": "2026-12-20T06:00:00Z",
+   "file": "step_180.png",
+   "lift": "lift_180.png",
+   "max_in": 14.4
+  },
+  {
+   "h": 186,
+   "valid_time": "2026-12-20T12:00:00Z",
+   "file": "step_186.png",
+   "lift": "lift_186.png",
+   "max_in": 17.06
+  },
+  {
+   "h": 192,
+   "valid_time": "2026-12-20T18:00:00Z",
+   "file": "step_192.png",
+   "lift": "lift_192.png",
+   "max_in": 18.69
+  },
+  {
+   "h": 198,
+   "valid_time": "2026-12-21T00:00:00Z",
+   "file": "step_198.png",
+   "lift": "lift_198.png",
+   "max_in": 19.1
+  },
+  {
+   "h": 204,
+   "valid_time": "2026-12-21T06:00:00Z",
+   "file": "step_204.png",
+   "lift": "lift_204.png",
+   "max_in": 19.1
+  },
+  {
+   "h": 210,
+   "valid_time": "2026-12-21T12:00:00Z",
+   "file": "step_210.png",
+   "lift": "lift_210.png",
+   "max_in": 19.1
+  },
+  {
+   "h": 216,
+   "valid_time": "2026-12-21T18:00:00Z",
+   "file": "step_216.png",
+   "lift": "lift_216.png",
+   "max_in": 19.52
+  },
+  {
+   "h": 222,
+   "valid_time": "2026-12-22T00:00:00Z",
+   "file": "step_222.png",
+   "lift": "lift_222.png",
+   "max_in": 19.52
+  },
+  {
+   "h": 228,
+   "valid_time": "2026-12-22T06:00:00Z",
+   "file": "step_228.png",
+   "lift": "lift_228.png",
+   "max_in": 19.52
+  },
+  {
+   "h": 234,
+   "valid_time": "2026-12-22T12:00:00Z",
+   "file": "step_234.png",
+   "lift": "lift_234.png",
+   "max_in": 21.7
+  },
+  {
+   "h": 240,
+   "valid_time": "2026-12-22T18:00:00Z",
+   "file": "step_240.png",
+   "lift": "lift_240.png",
+   "max_in": 22.15
+  },
+  {
+   "h": 246,
+   "valid_time": "2026-12-23T00:00:00Z",
+   "file": "step_246.png",
+   "lift": "lift_246.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 252,
+   "valid_time": "2026-12-23T06:00:00Z",
+   "file": "step_252.png",
+   "lift": "lift_252.png",
+   "max_in": 26.91
+  },
+  {
+   "h": 258,
+   "valid_time": "2026-12-23T12:00:00Z",
+   "file": "step_258.png",
+   "lift": "lift_258.png",
+   "max_in": 28.94
+  }
+ ],
+ "ground": {
+  "valid_time": "2026-12-12T12:00:00Z",
+  "file": "ground.png",
+  "sources": [
+   "SNODAS",
+   "CaLDAS"
+  ]
+ },
+ "points": "points.json",
+ "credits": [
+  "NOAA NBM",
+  "NOAA GFS",
+  "ECMWF IFS open data (CC BY 4.0)",
+  "ECCC CaLDAS",
+  "NOAA NOHRSC SNODAS"
+ ]
+}
