@@ -157,7 +157,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     document.documentElement.style.setProperty("--nesurf-dock-h", `calc(${dockVisible ? 216 : 16}px + env(safe-area-inset-bottom))`);
   }, [dockVisible]);
   return (
-    <div className="nesurf-overview" data-places={!phone && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
+    <div className="nesurf-overview" data-places={!phone && face === "surf" && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
       {/* MAP LAYER */}
       {map}
@@ -174,8 +174,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
         : timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>)}
 
       {/* THE BREAKS: a panel at the left of the map (wide screens), a bottom sheet on phones */}
-      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!(split ? splitPlaces : spotsOpen)} hidden={!(split ? splitPlaces : spotsOpen)}>{spotList}</aside>}
-      {phone && spotList && <WeekSheet open={spotsOpen} title="Places" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
+      {!phone && face === "surf" && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!(split ? splitPlaces : spotsOpen)} hidden={!(split ? splitPlaces : spotsOpen)}>{spotList}</aside>}
+      {phone && face === "surf" && spotList && <WeekSheet open={spotsOpen} title="Places" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
 
       {/* BREAK CALLOUTS */}
       {m.callouts.map((c) => (
@@ -191,7 +191,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
           <Glyph name={face === "snow" ? "snow" : "breaks"} size={13} />
           Places
         </button>}
-        {h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
+        {face === "surf" && h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
           <Glyph name="charts" size={13} />
           Charts
         </button>}

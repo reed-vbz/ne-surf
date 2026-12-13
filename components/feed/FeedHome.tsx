@@ -1,0 +1,544 @@
+"use client";
+import { useState, useMemo, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import LogoMark from "@/components/brand/LogoMark";
+import { useForecastData } from "@/lib/useForecastData";
+import { useUnit } from "@/lib/units";
+import { useStars, readStars } from "@/lib/stars";
+import { FACES, FACE_WORD, floorHour, type Face } from "@/lib/faces";
+import { compass, M_TO_FT } from "@/lib/fmt";
+import { dayWord, hourWord, localHour } from "@/lib/report";
+import { assessWind } from "@/lib/quality";
+import { TIER_WORD, tierFor } from "@/lib/colors";
+import { tempAt, windAt } from "@/lib/useWeather";
+import { faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@/lib/display";
+import { byDay, dayKeyOf, forecastFor, isDaylight } from "@/lib/forecast";
+import { coast, feedDays, snowfall, type Place } from "./model";
+import { usePlaces, useSnowPoints, useFeedWeather } from "./useLocalData";
+import Picker, { Star, type Panel } from "./Picker";
+import Chart from "./Chart";
+import Icon from "./Icon";
+import "./feed.css";
+
+const fallback = "rye-rocks-nh",
+  hill = "cannon-mountain-nh";
+const fmt = (n: number | null) => (n == null ? "—" : String(Math.round(n * 10) / 10));
+const rating = (score: number) => TIER_WORD[tierFor(score)];
+const coastIds = new Set(coast.map((p) => p.id));
+const natural = (id: string): Face => (coastIds.has(id) ? "surf" : "snow");
+function nearest(times: number[], time: number) {
+  return times.reduce((a, b) => (Math.abs(b - time) < Math.abs(a - time) ? b : a));
+}
+export default function FeedHome() {
+  const router = useRouter(),
+    params = useSearchParams();
+  const [now, setNow] = useState(() => floorHour(Date.now()));
+  useEffect(() => {
+    const tick = () => setNow(floorHour(Date.now()));
+    const timer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  const stars = useStars(),
+    unit = useUnit(),
+    data = useForecastData();
+  const { places, mountains } = usePlaces();
+  const [panel, open] = useState<Panel | null>(null);
+  const [initial] = useState(() => params.get("place") || readStars()[0] || fallback);
+  const [chosen, choose] = useState(initial);
+  const [mode, changeMode] = useState<Face>(() =>
+    params.get("mode") === "weather" ? "weather" : natural(initial),
+  );
+  const [picked, pick] = useState(() => Number(params.get("at")));
+  const [last, remember] = useState<{ surf?: string; snow?: string }>({});
+  const index = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
+  const saved = useMemo(() => stars.flatMap((id) => index.get(id) ?? []), [index, stars]);
+  const place = index.get(chosen) ?? index.get(natural(chosen) === "snow" ? hill : fallback) ?? coast[0];
+  const wet = mode === "surf",
+    icy = mode === "snow",
+    wx = mode === "weather";
+  const { snow, failed: snowFailed } = useSnowPoints(icy || stars.some((id) => !coastIds.has(id)));
+  const days = useMemo(() => feedDays(now), [now]);
+  const time = days.some((day) => day.includes(picked)) ? picked : now;
+  const day = days.find((d) => d.includes(time))!;
+  const wxTimes = useMemo(() => (wx ? day : [time]), [day, wx, time]);
+  const weather = useFeedWeather(wxTimes);
+  const frame = weather.at(time),
+    planes = frame?.planes;
+  const nearby = useMemo(() => {
+    const dist = (p: Place) => (place.lat - p.lat) ** 2 + 0.54 * (place.lon - p.lon) ** 2;
+    return places
+      .filter((p) => p !== place && (wx || !!p.spot === wet))
+      .sort((a, b) => dist(a) - dist(b))
+      .slice(0, 4);
+  }, [places, place, wx, wet]);
+  const compare = saved.length ? saved : nearby;
+  const forecasts = useMemo(
+    () =>
+      new Map(
+        [...new Set([place, ...compare])]
+          .filter((p) => p.spot)
+          .map((p) => [p.id, forecastFor(p.spot!, data).filter((q) => Date.parse(q.valid_time) >= now)]),
+      ),
+    [compare, place, data, now],
+  );
+  const points = forecasts.get(place.id);
+  const daily = useMemo(() => points && byDay(points, place.spot?.location), [points, place]);
+  const point = (p: Place, t: number) => forecasts.get(p.id)?.find((q) => Date.parse(q.valid_time) === t);
+  const p = point(place, time),
+    dom = p?.result.dominant,
+    wind = p?.cond.wind;
+  const snowAt = (z: 0 | 1 | 2) => snowfall(snow, place.id, time, z);
+  const air = (loc: Place, t: number) => {
+    const f = weather.at(t)?.planes;
+    return f ? tempAt(f, loc.lon, loc.lat) : null;
+  };
+  const temp = (n: number | null) => (n == null ? "—" : tempLabel(n, unit));
+  const breeze = planes ? windAt(planes, place.lon, place.lat) : null;
+  const speed = breeze ? Math.round(Math.hypot(...breeze) * 2.23694) : null;
+  const dir = breeze ? compass((Math.atan2(-breeze[0], -breeze[1]) * 180) / Math.PI) : "—";
+  const snowUnit = unit === "m" ? "cm" : "in";
+  const snowText = (n: number | null) => fmt(n == null ? null : n * (unit === "m" ? 2.54 : 1));
+  const surfWind = wind && place.spot ? assessWind(place.spot, wind).label : "";
+  const number = wet
+    ? p
+      ? p.result.face_ft < 0.5
+        ? "Flat"
+        : heightNumber(p.result.face_ft, unit)
+      : "—"
+    : icy
+      ? snowText(snowAt(0))
+      : temp(air(place, time)).slice(0, -1) || "—";
+  const suffix = wet ? unit : icy ? snowUnit : unit === "m" ? "C" : "F";
+  const pending = wet
+    ? data.loading
+    : icy
+      ? !snow && !snowFailed
+      : !weather.failed && (weather.loading || (!!frame && planes === undefined));
+  const source = [
+    data.ww3 ? "Wave model run · " + forecastTime(data.ww3.index.cycle) : "Wave model unavailable",
+    snow ? "Snow forecast starts " + forecastTime(snow.origin) : "",
+    frame ? "Weather valid " + forecastTime(new Date(frame.at).toISOString()) : "",
+  ]
+    .filter(Boolean)
+    .join(". ");
+  const status = wet
+    ? data.error
+      ? "Update delayed"
+      : data.stale && !data.loading
+        ? "Older wave forecast"
+        : p && !p.cond.tide
+          ? "Tide unavailable"
+          : ""
+    : icy
+      ? snowFailed
+        ? "Snow update delayed"
+        : ""
+      : weather.failed
+        ? "Weather update delayed"
+        : "";
+  const metric = wet
+    ? [
+        ["Swell", dom ? Math.round(dom.tp) + "s · " + compass(dom.dp) : "—"],
+        ["Tide", p?.cond.tide ? heightLabel(p.cond.tide.height_m * M_TO_FT, unit) : "—"],
+        ["Air temp", temp(air(place, time))],
+      ]
+    : icy
+      ? [
+          ["Mid mountain", snowText(snowAt(1)) + " " + snowUnit],
+          ["Base", snowText(snowAt(2)) + " " + snowUnit],
+          ["Summit", place.mountain ? heightLabel(place.mountain.summit_m * M_TO_FT, unit, 0) : "—"],
+        ]
+      : [
+          ["Wind", speed == null ? "—" : speed + " mph"],
+          ["From", dir],
+          ["Model hour", frame ? hourWord(frame.at) : "—"],
+        ];
+  const times = wx ? wxTimes : day;
+  const values = times.map((t) =>
+    wet ? (point(place, t)?.result.score ?? null) : icy ? snowfall(snow, place.id, t) : air(place, t),
+  );
+  function best(d: number[]) {
+    const b = daily?.find((q) => q.day === dayKeyOf(d[0]))?.best;
+    return b && place.spot && isDaylight(Date.parse(b.valid_time), place.spot.location) ? b : null;
+  }
+  const bestPt = best(day);
+  const peak = values.indexOf(Math.max(...values.filter((v): v is number => v != null)));
+  const target = wet
+    ? bestPt
+      ? Date.parse(bestPt.valid_time)
+      : null
+    : peak < 0 || values.every((v) => v === values[peak])
+      ? null
+      : times[peak];
+  function select(next: Place, nextMode: Face = natural(next.id)) {
+    remember((prev) => ({ ...prev, [natural(place.id)]: place.id }));
+    choose(next.id);
+    changeMode(nextMode);
+    open(null);
+    window.scrollTo(0, 0);
+  }
+  function switchMode(f: Face) {
+    window.scrollTo(0, 0);
+    if (f === "weather" || natural(place.id) === f) {
+      changeMode(f);
+      return;
+    }
+    const id = last[f] ?? saved.find((p) => natural(p.id) === f)?.id ?? (f === "surf" ? fallback : hill);
+    choose(id);
+    remember((prev) => ({ ...prev, [natural(place.id)]: place.id }));
+    changeMode(f);
+  }
+  const location = place.spot ? "spot" : "m";
+  const mapUrl =
+    "/?map=1&face=" +
+    mode +
+    "&" +
+    location +
+    "=" +
+    encodeURIComponent(place.id) +
+    "&t=" +
+    encodeURIComponent(new Date(time).toISOString());
+  const detail = (place.spot ? "/spots/" : "/mountains/") + place.id + "?at=" + time;
+  function storeView() {
+    const url = new URL(window.location.href);
+    url.search = new URLSearchParams({ place: place.id, mode, at: String(time) }).toString();
+    window.history.replaceState(null, "", url);
+  }
+  const showMap = () => {
+    storeView();
+    router.push(mapUrl);
+  };
+  const regional = place.lat >= 40.7 && place.lat < 46.4 && place.lon >= -74.4 && place.lon <= -67;
+  const x = (place.lon + 74) * 76,
+    y = (46.1 - place.lat) * 107;
+  const legend = dayWord(time) + " · " + hourWord(time);
+  return (
+    <div className="forecast-home">
+      <header>
+        <div className="wrap top">
+          <div className="logo">
+            <LogoMark size={37} />
+            Nor’east
+          </div>
+          <nav aria-label="Forecast">
+            {FACES.map((f) => (
+              <button
+                key={f}
+                aria-pressed={mode === f}
+                disabled={f === "snow" && mountains?.length === 0}
+                onClick={() => switchMode(f)}
+              >
+                <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />
+                {FACE_WORD[f]}
+              </button>
+            ))}
+            <button onClick={() => open("feed")}>
+              <Icon name="Saved" />
+              My feed
+            </button>
+          </nav>
+          <div className="actions">
+            <button aria-label="Find a place" onClick={() => open("find")}>
+              <Icon name="find" />
+              <span>Find a place</span>
+            </button>
+            <button aria-label="Open map" onClick={showMap}>
+              <Icon name="map" />
+              <span>Map</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="legend">
+          <span className={status ? "notice" : ""}>{status || "New England · Eastern time"}</span>
+          <button onClick={() => open("info")}>
+            <Icon name="info" />
+            Data &amp; units
+          </button>
+        </div>
+        <div className="layout">
+          <article>
+            <div
+              className={
+                "hero arrive " +
+                (localHour(time) >= 17 || localHour(time) < 7 ? "late" : localHour(time) > 9 ? "mid" : "")
+              }
+              key={mode + place.id}
+            >
+              <div className="scene" style={{ backgroundImage: "url(/art/" + mode + ".svg)" }} />
+              <div className="loc">
+                <button onClick={() => open("find")}>
+                  <span className="place">
+                    {icy && !place.mountain ? "Mountains" : place.name}
+                    <Icon name="down" />
+                  </span>
+                  <span className="subtitle">
+                    {place.region} · {legend}
+                  </span>
+                </button>
+                <Star place={place} />
+              </div>
+              <div id="readout">
+                <div className="number" aria-live="polite">
+                  {number}
+                  {number !== "—" && number !== "Flat" && <small>{suffix}</small>}
+                </div>
+                <div className="heroDesc">
+                  {number === "—" ? (
+                    pending ? (
+                      "Loading forecast…"
+                    ) : (
+                      "Forecast unavailable"
+                    )
+                  ) : wet && p ? (
+                    <>
+                      <span className={"tag " + rating(p.result.score).toLowerCase()}>
+                        {rating(p.result.score)}
+                      </span>
+                      {wind
+                        ? compass(wind.dir_from_deg) + " " + Math.round(wind.speed_kts) + " kt · " + surfWind
+                        : "No wind reading"}
+                    </>
+                  ) : icy ? (
+                    <>
+                      <span className="tag">Next 24h</span>Summit snowfall
+                    </>
+                  ) : (
+                    <>
+                      <span className="tag">Air temp</span>
+                      {speed != null ? dir + " wind · " + speed + " mph" : "Wind unavailable"}
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="metrics">
+                {metric.map(([label, value], i) => (
+                  <div key={label} className="metric">
+                    <Icon
+                      name={wet ? (i === 2 ? "Weather" : "Surf") : icy ? "peak" : i === 2 ? "clock" : "wind"}
+                    />
+                    <div>
+                      <span>{label}</span>
+                      <strong>{value}</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <section className="paper">
+              <div className="days">
+                {days.map((d, i) => {
+                  const b = best(d),
+                    n = snowfall(snow, place.id, nearest(d, time + (i - days.indexOf(day)) * 86400000));
+                  return (
+                    <button
+                      key={d[0]}
+                      className={d === day ? "active" : ""}
+                      aria-pressed={d === day}
+                      onClick={() => pick(nearest(d, time + (i - days.indexOf(day)) * 86400000))}
+                    >
+                      {i === 0 ? "Today" : dayWord(d[0])}
+                      <b>
+                        {wet && b ? (
+                          <>
+                            <i className={rating(b.result.score).toLowerCase()} />
+                            {faceLabel(b.result.face_ft, unit).replace("~", "")}
+                          </>
+                        ) : icy && n != null ? (
+                          snowText(n) + " " + snowUnit
+                        ) : wet ? (
+                          "—"
+                        ) : (
+                          hourWord(nearest(d, time + (i - days.indexOf(day)) * 86400000))
+                        )}
+                      </b>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="head call">
+                <div>
+                  <h2>{wet ? "Surf quality" : icy ? "24h summit snow" : "Air temperature"}</h2>
+                  <div className="sub">
+                    {hourWord(time)} ·{" "}
+                    {wet
+                      ? p
+                        ? p.result.score + " / 100"
+                        : "No rating"
+                      : number === "—"
+                        ? "No reading"
+                        : number + " " + suffix}
+                  </div>
+                </div>
+                {target != null && (
+                  <button className="link" onClick={() => pick(target)}>
+                    {wet ? "Best" : icy ? "Most snow" : "Warmest"} · {hourWord(target)}
+                    <Icon name="next" />
+                  </button>
+                )}
+              </div>
+              <Chart
+                quality={wet}
+                times={times}
+                values={values}
+                index={times.indexOf(time)}
+                pick={pick}
+                label={number + " " + suffix}
+              />
+              <div className="summary">
+                <Icon name={wet ? "Surf" : icy ? "peak" : "wind"} />
+                <p>
+                  {wet ? (
+                    bestPt ? (
+                      <>
+                        <b>
+                          {rating(bestPt.result.score)} at {hourWord(Date.parse(bestPt.valid_time))}.
+                        </b>{" "}
+                        {faceLabel(bestPt.result.face_ft, unit)}
+                        {bestPt.cond.tide && bestPt.cond.tide.phase !== "any" ? " · " + bestPt.cond.tide.phase + " tide" : " · daylight window"}
+                      </>
+                    ) : (
+                      "No more daylight readings for this day."
+                    )
+                  ) : icy ? (
+                    "Each hour shows new snow expected over the following 24 hours."
+                  ) : (
+                    "Local grid forecast. Drag the chart to compare readings through the day."
+                  )}
+                </p>
+                {time !== now && (
+                  <button className="link" onClick={() => pick(now)}>
+                    Now
+                  </button>
+                )}
+              </div>
+              <Link className="see read-more" href={detail} prefetch={false} onClick={storeView}>
+                {place.spot ? "Full surf report" : "Full mountain report"}
+                <Icon name="next" />
+              </Link>
+            </section>
+          </article>
+          <aside>
+            <section className="paper feed-list">
+              <div className="head">
+                <h2>{saved.length ? "My feed" : "Compare nearby"}</h2>
+                <button className="link" onClick={() => open(saved.length ? "feed" : "find")}>
+                  {saved.length ? "Edit feed" : "Add favorites"}
+                </button>
+              </div>
+              <p className="sub">
+                {legend} · {icy && !saved.length ? "Next 24h" : "Eastern"}
+              </p>
+              {compare.map((loc) => {
+                const wave = point(loc, time),
+                  sn = snowfall(snow, loc.id, time),
+                  tn = temp(air(loc, time));
+                const localWeather = wx && !saved.length;
+                return (
+                  <button
+                    className="sideItem"
+                    key={loc.id}
+                    onClick={() => select(loc, localWeather ? "weather" : natural(loc.id))}
+                  >
+                    <Icon name={localWeather ? "Weather" : loc.spot ? "Surf" : "peak"} />
+                    <span className="grow">
+                      {loc.name}
+                      <small>
+                        {loc.region}
+                        {saved.length && tn !== "—" ? " · " + tn : ""}
+                      </small>
+                    </span>
+                    <span className="end">
+                      {localWeather
+                        ? tn
+                        : loc.spot
+                          ? wave
+                            ? faceLabel(wave.result.face_ft, unit).replace("~", "")
+                            : "—"
+                          : sn == null
+                            ? "—"
+                            : snowText(sn) + " " + snowUnit}
+                      {!localWeather && (
+                        <small>{loc.spot ? (wave ? rating(wave.result.score) : "Surf") : "Summit · 24h"}</small>
+                      )}
+                    </span>
+                    <Icon name="next" />
+                  </button>
+                );
+              })}
+              <button className="see" onClick={() => open("find")}>
+                <Icon name="find" />
+                Find a break or mountain
+              </button>
+            </section>
+            <section className="paper region">
+              <div className="head">
+                <h2>Regional map</h2>
+                <button className="link" onClick={showMap}>
+                  Explore <Icon name="next" />
+                </button>
+              </div>
+              <button className="miniMap" onClick={showMap} aria-label="Explore map layers">
+                <svg
+                  viewBox={regional ? [x - 170, y - 95, 340, 190].join(" ") : "-38 -43 570 627"}
+                  preserveAspectRatio="xMidYMid slice"
+                  aria-hidden="true"
+                >
+                  <image href="/art/coast.svg" x="-38" y="-43" width="570" height="627" />
+                  {regional && (
+                    <>
+                      <circle cx={x} cy={y} r="21" fill="#00796a33" />
+                      <circle cx={x} cy={y} r="9" fill="#00796a" stroke="white" strokeWidth="3" />
+                    </>
+                  )}
+                </svg>
+                <span>
+                  <Icon name="map" /> {wet ? "Swell & depth" : icy ? "Snow & terrain" : "Wind & radar"}
+                </span>
+              </button>
+            </section>
+          </aside>
+        </div>
+        <div className="foot">
+          Forecast estimates · NOAA · <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> · ECMWF
+          WAM blended with GFS-Wave · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> ·{" "}
+          <Link href="/about#sources" prefetch={false}>
+            All sources
+          </Link>
+        </div>
+      </main>
+      {panel && (
+        <Picker
+          key={panel}
+          panel={panel}
+          open={open}
+          places={places}
+          saved={saved}
+          select={(p) => select(p, wx && panel === "find" ? "weather" : natural(p.id))}
+          hills={mountains === null ? "Loading mountains…" : mountains.length ? "" : "Mountain list unavailable."}
+          source={source}
+          when={legend}
+          reading={(loc) => {
+            const wave = point(loc, time),
+              amount = snowfall(snow, loc.id, time);
+            const primary = loc.spot
+              ? wave
+                ? faceLabel(wave.result.face_ft, unit) + " · " + rating(wave.result.score)
+                : "Surf unavailable"
+              : amount == null
+                ? "Snow unavailable"
+                : snowText(amount) + " " + snowUnit + " / 24h";
+            const forecast = temp(air(loc, time));
+            return primary + (forecast === "—" ? "" : " · " + forecast);
+          }}
+        />
+      )}
+    </div>
+  );
+}

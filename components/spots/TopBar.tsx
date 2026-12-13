@@ -29,13 +29,13 @@ export default function TopBar({ spotId, spotName, cams = 0 }: { spotId?: string
 
   return (
     <div className="sp-top nesurf-glass">
-      <Link href={spotId ? `/?spot=${encodeURIComponent(spotId)}` : "/"} className="nesurf-glass-btn sp-back" aria-label="Back to the map">
+      <Link href={spotId ? `/?spot=${encodeURIComponent(spotId)}` : "/?map=1"} className="nesurf-glass-btn sp-back" aria-label="Back to the map">
         <span aria-hidden="true" style={{ display: "inline" }}>←</span><span>Map</span>
       </Link>
-      <span className="nesurf-brand">
+      <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
         <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’east" /></span>
-        <span className="nesurf-brand-name">Nor’east</span>
-      </span>
+        <span className="nesurf-brand-name">My feed</span>
+      </Link>
       {spotId && (
         <div className="sp-actions">
           {cams > 0 && <CamMark count={cams} name={spotName?.split(" (")[0] ?? "this break"} href={`/?spot=${encodeURIComponent(spotId)}&cams=1`} className="sp-cam" />}

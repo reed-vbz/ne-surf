@@ -6,6 +6,7 @@
  * that the wind particles and place temperatures sample. Re-read every 10 minutes while a layer wants it.
  */
 import { useEffect, useState } from "react";
+import {timeoutSignal} from "./abort";
 import { CACHE_BASE } from "./cache";
 
 export interface WeatherFrame { t: number; pic: string; data: string; src: string }
@@ -38,10 +39,10 @@ export function useWeather(enabled: boolean, base: string = CACHE_BASE): { weath
       const ac = new AbortController();
       ctrl = ac;
       try {
-        const r = await fetch(`${base}/weather/index.json`, { cache: "no-cache", signal: ac.signal });
+        const r = await fetch(`${base}/weather/index.json`, { cache: "no-cache", signal: timeoutSignal(12000,ac.signal) });
         if (!r.ok) throw Error(String(r.status));
         const j = await r.json();
-        if (!Array.isArray(j.frames) || !j.grid || !Array.isArray(j.bounds)) throw Error("weather index invalid");
+        if (!Array.isArray(j.frames) || !j.frames.length || !j.grid || !Array.isArray(j.bounds)) throw Error("weather index invalid");
         const frames: WeatherFrame[] = j.frames.map((f: { t: string; pic: string; data: string; src: string }) =>
           ({ t: Date.parse(f.t), pic: `${base}/weather/${f.pic}`, data: `${base}/weather/${f.data}`, src: f.src })).filter((f: WeatherFrame) => Number.isFinite(f.t));
         const g = j.grid;
@@ -68,7 +69,7 @@ export function weatherFrameAt(w: Weather | null, t: number): number {
   return t - w.frames[i].t <= 3 * HOUR ? i : -1;
 }
 
-/** The planes of one frame (fetched once per frame; the previous frame's stay while the next loads). None for no frame (-1: the
+/** The planes of one frame (fetched once per frame; never sample an older frame under a new timestamp). None for no frame (-1: the
  *  time is outside the run): the last frame's wind kept blowing past the run's end, at a time it was not forecast for. */
 export function useWeatherPlanes(w: Weather | null, i: number): WeatherPlanes | null {
   const url = w && i >= 0 ? w.frames[i].data : null;
@@ -80,16 +81,16 @@ export function useWeatherPlanes(w: Weather | null, i: number): WeatherPlanes | 
     const ac = new AbortController();
     (async () => {
       try {
-        const r = await fetch(url, { signal: ac.signal });
+        const r = await fetch(url, { signal: timeoutSignal(12000,ac.signal) });
         if (!r.ok) throw Error(String(r.status));
         const b = new Int8Array(await r.arrayBuffer()), n = grid.nlat * grid.nlon;
         if (b.length !== 3 * n) throw Error("weather planes have the wrong size");
         if (live && !ac.signal.aborted) setValue({ url, planes: { grid, temp: b.subarray(0, n), u: b.subarray(n, 2 * n), v: b.subarray(2 * n, 3 * n) } });
-      } catch { /* the previous frame's planes stay until one loads */ }
+      } catch { /* report no reading for a missing frame */ }
     })();
     return () => { live = false; ac.abort(); };
   }, [url, grid]);
-  return url ? value?.planes ?? null : null;
+  return url && value?.url === url && value.planes.grid === grid ? value.planes : null;
 }
 
 /** Bilinear in one plane at (lon, lat); null off the grid. */

@@ -10,6 +10,7 @@ import type { Spot, SwellTrain } from "./quality/types";
 import type { TideStation } from "./cache";
 import { gefsSpread, nwpsNearshore, type SecondOpinions } from "./secondOpinions";
 
+import { byDay, isDaylight } from "./forecast";
 export const M_FT = 3.28084;
 const C16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
 export const compass16 = (deg: number) => C16[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
@@ -117,23 +118,20 @@ export function buildReport(spot: Spot, points: ForecastPoint[], t: number | nul
     .map(([label, v]) => ({ label, v, ...componentWord(v) }));
 
   const from = opts.from ?? null, span = opts.span ?? 72;
-  const start = from != null ? Math.max(0, pointAt(points, from)) : 0;
+  const first = from != null ? Math.max(0, pointAt(points, from)) : 0;
+  const start = t != null && (idx < first || idx >= first + span)
+    ? Math.max(0, Math.min(idx - Math.floor(span / 3), points.length - span)) : first;
   const hours: ReportHour[] = points.slice(start, start + span).map((q, k) => {
     const qt = Date.parse(q.valid_time), sr = second ? gefsSpread(second.gefs, spot.id, q.valid_time) : null;
     return { t: qt, i: start + k, ft: q.result.face_ft, score: q.result.score, tier: tierFor(q.result.score), spreadFt: sr?.hs_spread != null ? sr.hs_spread * M_FT : null,
       windKts: q.cond.wind?.speed_kts ?? null, windFrom: q.cond.wind?.dir_from_deg ?? null, rel: windRel(spot, q.cond.wind), tideM: q.cond.tide?.height_m ?? null, dayStart: localHour(qt) === 0,
-      tp: q.result.dominant?.tp ?? null, swellFt: q.result.dominant ? q.result.dominant.hs * M_FT : null, swellFrom: q.result.dominant?.dp ?? null, hour: localHour(qt), light: localHour(qt) >= 7 && localHour(qt) <= 16 };
+      tp: q.result.dominant?.tp ?? null, swellFt: q.result.dominant ? q.result.dominant.hs * M_FT : null, swellFrom: q.result.dominant?.dp ?? null, hour: localHour(qt), light: isDaylight(qt, spot.location) };
   });
 
-  // the week: each local day's best daylight hour (7 AM to 4 PM starts), from the clock's day on
-  const byDay = new Map<string, ForecastPoint>();
-  for (const q of points) {
-    const qt = Date.parse(q.valid_time), h = localHour(qt);
-    if (h < 7 || h > 16) continue;
-    const k = localDay(qt), cur = byDay.get(k);
-    if (!cur || q.result.score > cur.result.score) byDay.set(k, q);
-  }
-  const days: ReportDay[] = [...byDay.entries()].slice(0, 7).map(([key, q]) => {
+  const cutoff = from == null ? -Infinity : Math.floor(from / 3600000) * 3600000;
+  const days: ReportDay[] = byDay(points.filter(q => Date.parse(q.valid_time) >= cutoff), spot.location)
+    .filter(day => isDaylight(Date.parse(day.best.valid_time), spot.location))
+    .slice(0, 7).map(({day:key, best:q}) => {
     const qt = Date.parse(q.valid_time), d = q.result.dominant, ww = q.cond.wind;
     const bits = [d ? `${(d.hs * M_FT).toFixed(1)} ft · ${Math.round(d.tp)} s ${compass16(d.dp)}` : null, ww ? `${Math.round(ww.speed_kts)} kt ${compass16(ww.dir_from_deg)}` : null].filter(Boolean);
     return { key, label: dayWord(qt), t: qt, ft: q.result.face_ft, score: q.result.score, tier: tierFor(q.result.score), detail: bits.join(" · ") };

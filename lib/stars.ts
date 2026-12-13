@@ -16,6 +16,16 @@ export function readStars(): string[] {
 export function toggleStar(id: string) {
   const cur = readStars();
   const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+  writeStars(next);
+}
+export function moveStar(id:string, direction: -1 | 1) {
+  const next = readStars().slice();
+  const i = next.indexOf(id), j = i + direction;
+  if (i < 0 || j < 0 || j >= next.length) return;
+  [next[i],next[j]] = [next[j],next[i]];
+  writeStars(next);
+}
+function writeStars(next:string[]) {
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* per-viewer convenience only */ }
   window.dispatchEvent(new Event(EVENT));
 }

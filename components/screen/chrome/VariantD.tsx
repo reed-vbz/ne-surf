@@ -13,6 +13,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { hsCss, PALETTES, SWELL_THEMES, type PaletteId } from "@/components/map/swellChartLook";
 import { FACES, FACE_WORD } from "@/lib/faces";
+import Link from "next/link";
+import { useRadarWords } from "@/lib/useRadarWords";
 import SnowCardBody from "./SnowCardBody";
 import LogoMark from "@/components/brand/LogoMark";
 import type { ChromeProps } from "./types";
@@ -106,6 +108,14 @@ const StarIcon = ({ on }: { on: boolean }) => (
   </svg>
 );
 
+function WeatherCard(){
+  const radar=useRadarWords(true);
+  return <div style={{padding:"16px 4px",lineHeight:1.45}}>
+    <strong style={{fontSize:19}}>Weather across New England</strong>
+    <p style={{marginTop:8}} aria-live="polite">{radar?.sentence ?? "Checking the latest radar scan…"}</p>
+    <p style={{marginTop:10,color:"#bcd2da",fontSize:14}}>Use Layers for wind, temperature and radar. The timeline changes the forecast hour.</p>
+  </div>;
+}
 export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace, snow }: ChromeProps) {
   // while the forecast sheet is open the graph folds away (the sheet carries the hours) and the card is the compact one, so
   // the tapped beach stays visible between the card and the sheet; asking for the graph then closes the sheet
@@ -174,12 +184,12 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
       <div className="nesurf-glass d-card" onClickCapture={onClickCapture} onClick={onCardClick}>
         <div className="d-main" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
           <div className="d-bar">
-            <div className="nesurf-brand">
+            <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
               <span className="nesurf-brand-mark" aria-hidden="true"><LogoMark size={26} /></span>
-              <span className="nesurf-brand-name">Nor’east</span>
-            </div>
+              <span className="nesurf-brand-name">‹ Feed</span>
+            </Link>
             <div className="d-status">{status ?? <span className="nesurf-status-pill">{m.dateLabel}</span>}</div>
-            <div className="d-actions">
+            {face==="surf" && <div className="d-actions">
               <div className="d-colors" ref={colorsRef}>
                 <button type="button" className="nesurf-glass-btn d-icon hit44" aria-expanded={colorsOpen} aria-haspopup="true" aria-label={`Swell chart colours: ${PALETTES[pal].label}`} title="Swell chart colours" onClick={() => setColorsOpen((v) => !v)}>
                   <Glyph name="colours" size={15} />
@@ -199,7 +209,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
               <button type="button" className="nesurf-glass-btn d-icon hit44" aria-pressed={!!forecastOpen} aria-label="Spot forecast" title="Spot forecast" onClick={h.onForecast}>
                 <Glyph name="panel" size={15} />
               </button>
-            </div>
+            </div>}
           </div>
           {/* the three faces ("C · Three faces, one map", Reed 2026-10-14): text tabs in the card's cyan signal; the map, the
               places and the clock are shared, so switching never moves anything but the layers. Stays when the card is folded. */}
@@ -208,7 +218,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
           </div>
 
           <div className="d-collapse" inert={collapsed}><div className="d-collapse-clip">
-          {face === "snow" && snow ? <SnowCardBody snow={snow} /> : <div className="d-body">
+          {face === "weather" ? <WeatherCard /> : face === "snow" ? snow ? <SnowCardBody snow={snow} /> : <div style={{padding:16}}>Checking mountain snow…</div> : <div className="d-body">
             <div className="d-hero">
               <span className="d-accent" style={vars({ "--c": heroFt != null ? hsCss(heroFt, pal) : "rgba(255,255,255,.2)" })} aria-hidden="true" />
               <div className="d-size" aria-label={`Estimated face height ${read?.size ?? day?.range ?? "unavailable"}`}>

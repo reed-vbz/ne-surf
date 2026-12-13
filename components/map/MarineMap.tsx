@@ -339,7 +339,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Offshore source of truth: the backend metric eikonal (workers/nesurf/wide_wavefield.py) — plane waves injected from the
   // deep-ocean boundary along NOAA's swell direction, so crests propagate from the open sea toward the coast and no level set
   // can close on itself. The client worker now solves only the coastal nest (wantWide: false).
-  const { field: wideWavefield } = useWideWavefield(forecastBase, forecastTime);
+  const { field: wideWavefield } = useWideWavefield(forecastBase, needField || process.env.NEXT_PUBLIC_OCEAN_CACHE_BASE ? forecastTime : null);
   // The backend travel time, decoded once per frame, is the coastal solver's boundary condition: the nest and the CRM
   // refinement continue the same wavefronts the offshore texture draws, so the collar blend joins one field to itself.
   const boundary = useMemo(() => { if (!needField || !wideWavefield) return null; const d = decodeTravelTime(wideWavefield.image, wideWavefield.tScale); return d ? { ...d, bounds: wideWavefield.bounds } : null; }, [needField, wideWavefield]);
@@ -447,25 +447,6 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const [radarImages, setRadarImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
   const radarRequested = useRef(new Set<string>());
   const redrawRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    if (!radar) return;
-    const keep = new Set(radar.frames.map((f) => f.url));
-    for (const url of radarRequested.current) if (!keep.has(url)) radarRequested.current.delete(url);
-    for (const f of radar.frames) {
-      if (radarRequested.current.has(f.url)) continue;
-      radarRequested.current.add(f.url);
-      // CORS-enabled: from the data host (another origin in production) a plain image taints the map's WebGL and cannot be drawn
-      const img = new Image(); img.decoding = "async"; img.crossOrigin = "anonymous";
-      // each arrival also drops frames that have aged out of the 2-hour window. decode() unpacks the PNG off the main thread
-      // first; drawn undecoded, a 2800x2368 frame is decoded inside the texture upload, a long stall on a phone in the loop
-      const arrived = () => setRadarImages((prev) => new Map([...prev].filter(([u]) => radarRequested.current.has(u))).set(f.url, img));
-      img.src = f.url;
-      img.decode().then(arrived, () => {
-        if (img.complete && img.naturalWidth > 0) arrived();
-        else radarRequested.current.delete(f.url);
-      });
-    }
-  }, [radar]);
   const radarIndex = radar ? Math.min(radarPick ?? radar.frames.length - 1, radar.frames.length - 1) : -1;
   const radarFrameT = radarLive ? radarLive.frames[radarIndex].t : null;
   // One timeline for the radar and the snow forecast (WeatherBar.tsx, lib/weatherTimeline.ts; "B · One timeline, one Now", Reed
@@ -479,6 +460,32 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const side: "radar" | "forecast" = radarShown ? wxSide : "forecast";
   const [wxPlaying, setWxPlaying] = useState(false);   // Play runs whichever side the thumb is on
   const radarPlaying = wxPlaying && side === "radar", fcPlaying = wxPlaying && side === "forecast";
+  // A decoded full-size frame is tens of MB. Start with the selected scan, and
+  // keep only its neighbours and a short look-ahead for a playing loop.
+  useEffect(() => {
+    const frames = radarLive && side === "radar" ? radarLive.frames : [];
+    const offsets = radarPlaying ? [0,1,2,3,4,-1] : [0,1,-1];
+    const wanted = new Set(offsets.flatMap(offset => {
+      const f = frames[(radarIndex + offset + frames.length) % frames.length];
+      return f ? [f.url] : [];
+    }));
+    for (const u of radarRequested.current) if (!wanted.has(u)) radarRequested.current.delete(u);
+    // Batch evictions with image arrivals and release the last window on switch-off.
+    queueMicrotask(()=>setRadarImages(prev=>[...prev.keys()].every(u=>wanted.has(u))?prev:new Map([...prev].filter(([u])=>wanted.has(u)))));
+    for (const url of wanted) {
+      if (radarRequested.current.has(url)) continue;
+      radarRequested.current.add(url);
+      const img = new Image(); img.crossOrigin = "anonymous"; img.decoding = "async"; img.src = url;
+      const arrived = () => {
+        if (radarRequested.current.has(url)) setRadarImages(prev => new Map(prev).set(url,img));
+      };
+      img.decode().then(arrived, () => {
+        if (img.complete && img.naturalWidth > 0) arrived();
+        else radarRequested.current.delete(url);
+      });
+    }
+  }, [radarLive, radarIndex, side, radarPlaying]);
+
   // The one clock ("B · One clock for everything", Reed 2026-10-14). The page owns it (clockTime: the hour the swell and the pins are
   // on); this bar's forecast side shows it and sets it (onPickTime). While scrubbing or playing, snowPick is the thumb's own
   // hour so the picture never waits for the round trip; the hour this bar sent up is not taken back from the echo, and any
@@ -633,7 +640,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // the mountain the peek card / panel shows (MountainPanel.tsx); the catalogue loads for it even outside snow mode
   const [mtnSel, setMtnSel] = useState<{ id: string; stage: "peek" | "panel"; cam: string | null } | null>(null);
   useEffect(() => {
-    if ((!snowOn && !mtnSel && !mtnsOpen) || mountains) return;
+    if ((!snowOn && !mtnSel && !mtnsOpen && !new URLSearchParams(window.location.search).has("m")) || mountains) return;
     let live = true;
     loadMountains().then((ms) => { if (live) setMountains(ms); }).catch(() => { /* chips and the list stay empty; the paint still shows */ });
     return () => { live = false; };
@@ -659,7 +666,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // a face change (the top card's Surf · Snow · Weather) sets that face's starting layers; nothing else moves (lib/faces.ts)
   const [prevFace, setPrevFace] = useState(face);
   if (face !== prevFace) {
-    setPrevFace(face);
+    setPrevFace(face); setMtnSel(null); setWxSide("forecast");
     const L = faceLayers(face);
     setSwellOn(L.swell); setSnowOn(L.snow); setRadarOn(L.radar); setWindOn(L.wind); setTempOn(L.temp); setWxPlaying(false); setMtnsOpen(false);
   }
@@ -1265,7 +1272,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   }, [ready, peekHost, narrow, peekLon, peekLat, peekUp, peekFlip, layoutLabels]);
   const flownTo = useRef(false);
   useEffect(() => {   // ?snow=1&m=<id>: fly to the mountain once the catalogue is in
-    if (!snowOn || !mountains || !ready || flownTo.current) return;
+    if (!mountains || !ready || flownTo.current) return;
     const id = new URLSearchParams(window.location.search).get("m"), mt = id ? mountains.find((x) => x.id === id) : null; if (!mt) return;
     flownTo.current = true; flyToMountain(mt);
   }, [snowOn, mountains, ready, flyToMountain]);

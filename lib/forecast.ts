@@ -86,14 +86,17 @@ export function windowScores(points: ForecastPoint[]): Map<ForecastPoint, number
 
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 
-export function byDay(points: ForecastPoint[], loc?: { lat: number; lon: number }): Array<{ day: string; points: ForecastPoint[]; best: ForecastPoint }> {
+export function byDay(points: ForecastPoint[], loc?: { lat: number; lon: number }, from = -Infinity): Array<{ day: string; points: ForecastPoint[]; best: ForecastPoint }> {
   const groups = new Map<string, ForecastPoint[]>();
   for (const p of points) {
     const k = dayKey.format(new Date(p.valid_time));
     const group = groups.get(k);
     if (group) group.push(p); else groups.set(k, [p]);
   }
-  return [...groups.entries()].map(([day, pts]) => ({ day, points: pts, best: bestWindow(pts, loc)! }));
+  return [...groups.entries()].map(([day, pts]) => {
+    const remaining = from === -Infinity ? pts : pts.filter(p => Date.parse(p.valid_time) >= from);
+    return {day, points:pts, best:bestWindow(remaining.length ? remaining : pts,loc)!};
+  });
 }
 
 const localHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });

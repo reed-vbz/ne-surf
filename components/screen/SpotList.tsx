@@ -1,7 +1,7 @@
 "use client";
 /**
  * The spot list (2026-10-12 "coast hero"): every forecast break with its rating, size and webcams, grouped by state north to
- * south, searchable, with Near me (sorted by distance once the browser gives a position), Starred, Best now and With cams.
+ * south, searchable, with Near me (sorted by distance once the browser gives a position), Starred, Top rated and With cams.
  * A row selects the break (the page opens its forecast and frames it); the star beside it stars the break.
  * On wide screens OverviewScreen stands it at the left of the map; on phones it is a bottom sheet.
  */
@@ -88,7 +88,7 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
         {query && <button type="button" className="sl-clear" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
       </div>
       <div className="sl-chips" role="group" aria-label="Filter">
-        {chip("near", "Near me", onNearMe)}{chip("starred", "Starred")}{chip("best", "Best now")}{chip("cams", "With cams")}
+        {chip("near", "Near me", onNearMe)}{chip("starred", "Starred")}{chip("best", "Top rated")}{chip("cams", "With cams")}
       </div>
       {mode === "near" && !located && <p className="sl-hint">Allow location to sort the breaks by distance.</p>}
       <div className="sl-body">
