@@ -111,13 +111,13 @@
   height: 70px;
 }
 .forecast-home .logo {
-  font-weight: 640;
+  font-weight: 765;
   font-size: 25px;
   letter-spacing: -1.35px;
   gap: 9px;
 }
 .forecast-home .logo svg {
-  color: var(--orange);
+  color: var(--light);
   width: 34px;
   height: 34px;
 }

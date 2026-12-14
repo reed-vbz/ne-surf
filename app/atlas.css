@@ -74,13 +74,13 @@
   justify-self: start;
   align-items: center;
   gap: 9px;
-  font: 640 24px var(--display);
+  font: 765 24px var(--display);
   letter-spacing: -.05em;
   color: var(--light);
   text-decoration: none;
 }
 .atlas-mast .nesurf-brand svg,
-.nesurf-overview .map-home svg { color: var(--orange) }
+.nesurf-overview .map-home svg { color: var(--light) }
 .atlas-modes, .atlas-return, .atlas-modes button, .atlas-mode { display: flex; align-items: center; gap: 9px }
 .atlas-modes { height: 100% }
 .atlas-modes button {

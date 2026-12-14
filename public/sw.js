@@ -9,7 +9,7 @@
  * the worker away for good, ship a version whose "activate" calls self.registration.unregister().
  */
 const OFFLINE_CACHE = "nesurf-offline-1";
-const OFFLINE_URL = "/offline.html";
+const OFFLINE_URL = "/offline.html?v=breakline";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
