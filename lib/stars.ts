@@ -75,7 +75,7 @@ export async function accountRequest(body?: object) {
   return data as Member | { name: null };
 }
 const message = (e: unknown) =>
-  e instanceof Error && e.name === "Error" ? e.message : "Couldn’t reach Nor’east. Try again.";
+  e instanceof Error && e.name === "Error" ? e.message : "Couldn’t reach Nor’easter. Try again.";
 export async function refreshAccount(force = false) {
   if (!force && (writing || (state.status === "error" && state.user))) return;
   const id = ++requestId;

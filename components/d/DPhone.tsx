@@ -7,6 +7,7 @@
  * radar in words (lib/useRadarWords.ts). The map's Layers and Locate buttons, the Layers sheet and the time bar are MarineMap's
  * own (components/d/DLayers.tsx, the sheet's slot). Wider screens keep the full layout (OverviewScreen).
  */
+import ForecastNav, {openSaved} from "@/components/feed/ForecastNav";
 import Icon from "@/components/feed/Icon";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -254,7 +255,7 @@ function WeatherSheet({ w }: { w: DWeather }) {
   );
 }
 
-export default function DPhone({ d, status, topRef }: { d: DModel; status: ReactNode; topRef: (el: HTMLElement | null) => void }) {
+export default function DPhone({ d, status, topRef, feedHref }: { feedHref?:string; d: DModel; status: ReactNode; topRef: (el: HTMLElement | null) => void }) {
   // html[data-d]: the panels that live outside this tree (the mountain peek, the Places sheet, the toast) sit above the tab bar
   useEffect(() => { const r = document.documentElement; r.setAttribute("data-d", ""); return () => r.removeAttribute("data-d"); }, []);
   const { face, h } = d;
@@ -274,14 +275,7 @@ export default function DPhone({ d, status, topRef }: { d: DModel; status: React
     <>
       <div ref={topRef} className="d-top">{status}</div>
       <Sheet compact={d.compact} label={label} k={key} away={d.away}>{body}</Sheet>
-      <nav className="d-tabs" aria-label="Surf, snow or weather" onKeyDown={onKeyTabs}>
-        {FACES.map((f) => (
-          <button key={f} type="button" data-face={f} aria-pressed={face === f} tabIndex={face === f ? 0 : -1} onClick={() => h.onFace(f)}>
-            <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />
-            <span>{FACE_WORD[f]}</span>
-          </button>
-        ))}
-      </nav>
+      <ForecastNav className="d-tabs" face={face} select={h.onFace} onKeyDown={onKeyTabs} openFeed={()=>openSaved(feedHref)} />
     </>
   );
 }

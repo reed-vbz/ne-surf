@@ -231,7 +231,7 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
       <footer className="sp-card nesurf-glass mp-credits">
         <p><strong>{PAGE_FOOTER}</strong> {PAGE_FOOTER_ENDORSE}</p>
         <Credits pastFile={pastFile} lowConfidence={lowConfidence} fill={index?.inputs.fill.source} />
-        <p><Link href="/about#sources">All sources and licences</Link> · <Link href="/about">How Nor’east works</Link></p>
+        <p><Link href="/about#sources">All sources and licences</Link> · <Link href="/about">How Nor’easter works</Link></p>
       </footer>
     </main>
   );
@@ -246,7 +246,7 @@ function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: numb
   const starred=useStars().includes(id);
   const mapHref = `/?snow=1&m=${encodeURIComponent(id)}`;
   const share = async () => {
-    const url = window.location.href, title = name ? `${name} snow forecast — Nor’east` : document.title;
+    const url = window.location.href, title = name ? `${name} snow forecast — Nor’easter` : document.title;
     try {
       if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
       await navigator.clipboard.writeText(url); say("Link copied");
@@ -258,7 +258,7 @@ function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: numb
         <span aria-hidden="true" style={{ display: "inline" }}>←</span><span>Map</span>
       </Link>
       <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
-        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’east" /></span>
+        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’easter" /></span>
         <span className="nesurf-brand-name">My feed</span>
       </Link>
       <div className="sp-actions">

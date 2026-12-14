@@ -1332,3 +1332,63 @@
 .forecast-home .ne-members .ne-import input { width:18px; height:18px; margin:0; accent-color:var(--orange) }
 .forecast-home .ne-members .ne-submit { width:100%; color:#130f0a; background:#ff9868; min-height:44px; border-radius:5px; font-size:15px; font-weight:600; justify-content:center; margin:4px 0 }
 .forecast-home .ne-members button:disabled { opacity:.6 }
+
+.forecast-home .ne-side {
+  grid-area: 2 / 2;
+  align-self: start;
+  display:grid;
+  gap:18px;
+  min-width:0;
+}
+.forecast-home .ne-side .feed-list { grid-area:auto }
+.forecast-home .feed-cam .cam-toggle {
+  width:100%; padding:13px 17px; gap:10px; text-align:left;
+}
+.cam-toggle span { flex:1; min-width:0; display:grid; gap:3px }
+.cam-toggle small { font:500 10px var(--numbers); text-transform:uppercase; letter-spacing:.085em; color:#adc1d0 }
+.cam-toggle strong { font-size:17px; font-weight:540; letter-spacing:-.025em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.cam-toggle svg:first-child { width:21px; height:21px; color:var(--orange) }
+.cam-toggle b,.cam-credit a { font-size:13px; font-weight:500; color:var(--trace) }
+.forecast-home .cam-toggle:hover { background:#1a252f }
+.feed-cam select { margin:0 12px 12px; width:calc(100% - 24px); padding:8px; background:#10161b; color:var(--light); border:1px solid var(--rule); border-radius:5px; font-size:14px }
+.feed-cam iframe,.feed-cam img { width:100%; display:block; border:none; aspect-ratio:16/9; background:#070c0f; object-fit:contain }
+.cam-credit { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; font-size:12px; color:#a8b9c4 }
+.forecast-home .cam-credit a {color:var(--trace); text-align:right}
+.forecast-home .actions button.profile-start {
+  min-width:auto; width:auto; justify-content:center; color:#ffaf84; padding:0 9px; font-size:13px; white-space:nowrap;
+  border-color:#704c3b; background:#261d19;
+}
+.forecast-home .ne-line .ne-submit { width:auto; padding:0 16px }
+.forecast-home .ne-members form > .link { margin-right:14px }
+@media(max-width:1160px){
+  .forecast-home .actions .profile-start + button span {display:none}
+  .forecast-home .actions .profile-start + button {width:38px; padding:0}
+}
+@media(max-width:820px){
+  .forecast-home .ne-side {display:contents}
+  .forecast-home .feed-cam {order:1}
+}
+@media(max-width:744px) and (min-width:681px){
+  .forecast-home nav button { padding-inline:6px; font-size:13px; gap:4px }
+  .forecast-home .logo { font-size:20px }
+}
+@media(max-width:390px){
+  .forecast-home .actions button.profile-start { font-size:12px; padding:0 7px; min-height:34px }
+  .forecast-home .actions {gap:3px}
+  .forecast-home .logo {font-size:19px;gap:5px}
+}
+@media(max-width:355px){
+  .forecast-home .actions button:not(.profile-start){width:33px}
+  .forecast-home .logo {font-size:17px}
+  .forecast-home .logo svg {width:21px}
+  .forecast-home .wrap.top {padding-inline:8px; gap:3px}
+}
+@media(min-width:961px){
+  .forecast-home .wrap.top {display:grid;grid-template-columns:1fr auto 1fr}
+  .forecast-home .actions {justify-self:end}
+  .forecast-home .actions button[aria-label="Find a place"] {min-width:0}
+}
+@media(min-width:961px) and (max-width:1240px) {
+  .forecast-home .actions .profile-start + button span {display:none}
+  .forecast-home .actions .profile-start + button {width:38px; padding:0}
+}

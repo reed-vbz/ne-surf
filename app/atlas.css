@@ -3,8 +3,7 @@
   position: fixed;
   z-index: 200;
   inset: 0;
-  background: var(--graphite);
-  transition: opacity .18s ease-out;
+  transition: opacity .20s ease-out;
   pointer-events: none;
 }
 .atlas-entry[data-leaving] { opacity: 0 }
@@ -16,7 +15,7 @@
   place-items: center;
   background: #102636;
   overflow: hidden;
-  animation: chart-open .34s cubic-bezier(.18,.7,.18,1) both;
+  animation: chart-open .31s cubic-bezier(.18,.7,.18,1) both;
 }
 .atlas-sheet .cartography { opacity: .85 }
 .atlas-sheet .cartography text { display: none }
@@ -236,4 +235,75 @@
   color:var(--accent);
   font: 550 17px var(--numbers);
   white-space:nowrap;
+}
+
+/* The feed stays painted beneath the expanding map until its first frame. */
+.atlas-origin {
+  position:fixed; left:0; right:0; z-index:190;
+  pointer-events:none;
+  animation:origin-fade .31s ease-in both;
+}
+@keyframes origin-fade { 65% { opacity:1 } to { opacity:0 } }
+.atlas-sheet .entry-crop { position:absolute; inset:0; z-index:-1; animation:entry-crop .31s cubic-bezier(.18,.7,.18,1) both }
+@keyframes entry-crop {
+  from {transform:translate3d(var(--entry-dx,0),var(--entry-dy,0),0) scale(var(--entry-scale,1))}
+  to {transform:none}
+}
+.atlas-sheet .entry-name, .atlas-sheet .entry-progress { animation:entry-label .24s ease-out both }
+@keyframes entry-label { from {opacity:0} to {opacity:1} }
+.nesurf-map .atlas-credit-intro .atlas-credits-extra {display:none}
+.nesurf-map .maplibregl-ctrl-attrib.atlas-credit-intro.maplibregl-compact-show {
+  max-width:min(262px,calc(100vw - 24px)); padding:5px 32px 5px 10px;
+  border-radius:6px; background:#10161ded; font-family:var(--display)
+}
+html[data-d] { --d-tabs-h:calc(64px + env(safe-area-inset-bottom)) }
+.nesurf-overview .d-tabs {
+  background:#101419; border-top:1px solid #36404a; box-shadow:none; gap:0;
+  padding:0 0 env(safe-area-inset-bottom);
+}
+.nesurf-overview .d-tabs button {
+  width:25%; height:100%; flex:1; padding:0; letter-spacing:normal; color:#9aa8b4;
+  font:500 12px/1.4 var(--display);
+}
+.nesurf-overview .d-tabs button svg {height:20px;width:20px}
+.nesurf-overview .d-tabs button[aria-pressed=true] svg { color:var(--orange) }
+.nesurf-overview .d-tabs button[aria-pressed=true] {background:linear-gradient(#ff884417,transparent 80%)}
+.nesurf-overview .d-sheet[data-folded] {
+  border-radius:10px 10px 0 0; background-color:#12191f;
+
+}
+.nesurf-overview .atlas-compact span {font-family:var(--display);font-size:19px;letter-spacing:-.045em}
+@media(min-width:744px) and (max-width:880px) {
+  .atlas-mast {grid-template-columns:auto 1fr auto}
+  .atlas-modes {justify-content:center;gap:1px}
+  .atlas-modes button {padding:0 7px;font-size:13px;gap:5px}
+  .nesurf-overview .atlas-mast .nesurf-brand {font-size:19px;gap:4px}
+  .atlas-return {padding:9px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .atlas-origin {display:none}
+  .atlas-sheet .entry-crop,.atlas-sheet .entry-name,.atlas-sheet .entry-progress {animation:none}
+}
+.nesurf-overview .d-sheet {--compact-scene:url(/atlas/surf.webp)}
+.nesurf-overview:has(.nesurf-map[data-face="snow"]) .d-sheet {--compact-scene:url(/atlas/snow.webp)}
+.nesurf-overview:has(.nesurf-map[data-face="weather"]) .d-sheet {--compact-scene:url(/atlas/weather.webp)}
+@media(min-width:961px){
+  .atlas-mast {padding-inline:max(4%,calc(50% - 620px))}
+  .nesurf-overview {--mast:calc(70px + env(safe-area-inset-top))}
+  .nesurf-overview .atlas-mast .nesurf-brand {font-size:25px;letter-spacing:-1.35px}
+  .atlas-modes {gap:5px}
+  .atlas-modes button {gap:8px}
+  .atlas-modes button svg {width:18px;height:18px}
+}
+@media(min-width:961px) and (max-width:1100px) {
+  .atlas-mast {padding-inline:2.5%}
+  .atlas-modes button {padding-inline:11px}
+}
+.nesurf-overview .d-sheet[data-folded] {
+  background:linear-gradient(90deg,#12191f 18%,#12191f80),var(--compact-scene) right -6px top -12px / 190px auto no-repeat,#12191f !important;
+}
+
+.atlas-entry .entry-navigation {display:none}
+@media(max-width:680px) {
+  .atlas-entry .entry-navigation {display:block;min-height:0;background:none}
 }

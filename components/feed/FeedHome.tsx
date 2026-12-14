@@ -7,7 +7,9 @@ import { warmMap, type Launch } from "./MapEntry";
 import type { LoadedData } from "@/lib/useForecastData";
 import { useUnit } from "@/lib/units";
 import { useAccount, useStars, readStars } from "@/lib/stars";
-import { FACES, FACE_WORD, floorHour, type Face } from "@/lib/faces";
+import ForecastNav from "./ForecastNav";
+import Webcam from "./Webcam";
+import { FACE_WORD, floorHour, type Face } from "@/lib/faces";
 import { compass, M_TO_FT } from "@/lib/fmt";
 import { dayWord, hourWord } from "@/lib/report";
 import { assessWind } from "@/lib/quality";
@@ -51,13 +53,14 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const account=useAccount();
   const [invite,setInvite]=useState(()=>window.location.hash.match(/^#join=([\w.-]+)$/)?.[1]??"");
   const [showLogin,setShowLogin]=useState(()=>params.has("account"));
-  const [panel, open] = useState<Panel | null>(invite||showLogin?"feed":null);
+  const [create, setCreate] = useState(false);
+  const [panel, open] = useState<Panel | null>(invite||showLogin||params.has("saved")?"feed":null);
   useEffect(()=>{
     function onJoin(){
       const match=window.location.hash.match(/^#join=([\w.-]+)$/);
       if(match){setInvite(match[1]);setShowLogin(false);open("feed")}
-      if(match||new URLSearchParams(window.location.search).has("account")){
-        const u=new URL(window.location.href);u.hash="";u.searchParams.delete("account");
+      if(match||new URLSearchParams(window.location.search).has("account")||new URLSearchParams(window.location.search).has("saved")){
+        const u=new URL(window.location.href);u.hash="";u.searchParams.delete("account");u.searchParams.delete("saved");
         window.history.replaceState(null,"",u);
       }
     }
@@ -264,10 +267,18 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     url.search = new URLSearchParams({ place: place.id, mode, at: String(time) }).toString();
     window.history.replaceState(null, "", url);
   }
+  useEffect(() => {
+    const connection = (navigator as Navigator & {connection?: {saveData?:boolean; effectiveType?:string}}).connection;
+    if (connection?.saveData || /2g/.test(connection?.effectiveType ?? "")) return;
+    const id = window.setTimeout(() => {
+      if (!document.hidden) warmMap();
+    }, 1400);
+    return () => window.clearTimeout(id);
+  }, []);
   const showMap = () => {
     storeView();
     const from = document.querySelector(".miniMap")?.getBoundingClientRect();
-    launch({ place, places, mode, time, from });
+    launch({ place, places, mode, time, from, scroll: window.scrollY });
     warmMap();
     window.history.pushState(null, "", mapUrl);
   };
@@ -278,26 +289,11 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         <div className="wrap top">
           <div className="logo">
             <LogoMark size={37} />
-            Nor’east
+            Nor’easter
           </div>
-          <nav aria-label="Forecast">
-            {FACES.map((f) => (
-              <button
-                key={f}
-                aria-pressed={mode === f}
-                disabled={f === "snow" && mountains?.length === 0}
-                onClick={() => switchMode(f)}
-              >
-                <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />
-                {FACE_WORD[f]}
-              </button>
-            ))}
-            <button onClick={() => open("feed")}>
-              <Icon name="Saved" />
-              My feed
-            </button>
-          </nav>
+          <ForecastNav face={mode} select={switchMode} noSnow={mountains?.length===0} openFeed={()=>open("feed")} />
           <div className="actions">
+            {!account.user && <button className="profile-start" aria-hidden={panel!==null} onClick={()=>{setCreate(true);setShowLogin(false);open("feed")}}>Create profile</button>}
             <button aria-label="Find a place" onClick={() => open("find")}>
               <Icon name="find" />
               <span>Find a place</span>
@@ -536,6 +532,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
           </article>
           <aside>
             <MapInset place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + hourWord(time)} />
+            <div className="ne-side">
+            <Webcam key={place.id} place={place} />
             <section className="paper feed-list">
               <div className="head">
                 <h2>{saved.length ? "My feed" : "Compare nearby"}</h2>
@@ -603,6 +601,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 Find a break or mountain
               </button>
             </section>
+            </div>
           </aside>
         </div>
         <div className="foot">
@@ -616,10 +615,10 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         </div>
       </main>
       {panel && (
-        <Picker invite={invite} clearInvite={()=>{setInvite("");setShowLogin(false)}} showLogin={showLogin}
+        <Picker create={create} invite={invite} clearInvite={()=>{setInvite("");setShowLogin(false);setCreate(false)}} showLogin={showLogin}
           key={panel}
           panel={panel}
-          open={open}
+          open={next=>{setCreate(false);open(next)}}
           places={places}
           saved={saved}
           select={(p) => select(p, wx && panel === "find" ? "weather" : natural(p.id))}

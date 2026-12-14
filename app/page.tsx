@@ -8,7 +8,7 @@ const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
   ssr: false,
   loading: () => (
     <div className="grid h-full place-items-center bg-[#0b0e11] text-[#ebf2fa]" role="status">
-      Nor’east
+      Nor’easter
     </div>
   ),
 });
@@ -56,7 +56,10 @@ function Start() {
   ].some((k) => query.has(k));
   return (
     <>
-      {map ? <MapExperience data={data} /> : <FeedHome data={data} launch={setLaunch} />}
+      {(!map || launch) && <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>
+        <FeedHome data={data} launch={setLaunch} />
+      </div>}
+      {map && <MapExperience data={data} />}
       {launch && <MapEntry launch={launch} close={close} />}
     </>
   );
@@ -67,7 +70,7 @@ export default function Page() {
     <Suspense
       fallback={
         <div className="grid h-full place-items-center" role="status">
-          Nor’east
+          Nor’easter
         </div>
       }
     >

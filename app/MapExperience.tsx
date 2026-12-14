@@ -346,7 +346,7 @@ function PageInner({ data }: { data: LoadedData }) {
     return () => window.clearTimeout(id);
   }, [face, mountainId, selected, day, activeTime, refMode, days.length]);
   const share = async () => {
-    const url = window.location.href, title = focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "Nor’east";
+    const url = window.location.href, title = focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "Nor’easter";
     try {
       if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
     } catch (e) { if ((e as Error)?.name === "AbortError") return; }
