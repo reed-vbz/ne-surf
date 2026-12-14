@@ -1,3 +1,4 @@
+import { stateCode, regions } from "@/lib/mountainBrowser";
 import { dayKeyOf } from "@/lib/forecast";
 import { HOUR_MS } from "@/lib/faces";
 import { snowPointValue, type SnowPoints } from "@/lib/snow";
@@ -30,7 +31,7 @@ export function mountainPlaces(mountains: Mountain[]): Place[] {
       mountain: m,
       id: m.id,
       name: m.name,
-      region: m.region + " · " + m.id.slice(-2).toUpperCase(),
+      region: m.region === "Other" ? regions[stateCode(m.id)] || m.region : m.region + " · " + stateCode(m.id),
       lat: m.lat,
       lon: m.lon,
     }));

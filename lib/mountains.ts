@@ -80,7 +80,16 @@ export function parseMountainCatalogue(x: unknown, onDrop?: (id: string, problem
     const bad = !isRec(m) ? "entry" : entryProblem(m) ?? (seen.has(id) ? "duplicate id" : null);
     if (bad) { onDrop?.(id, bad); return; }
     seen.add(id);
-    mountains.push(m as unknown as Mountain);
+    const entry = m as unknown as Mountain;
+    // The legacy 3 km elevation search picked a hill east of the resort.
+    // Anchor this catalogue revision to the upper terminal, midpoint and lower terminal
+    // along the west double chair (OpenSkiMap lifts, Dec 2026).
+    if (entry.id === "mcintyre-ski-area-nh" && entry.lon === -71.42075 && entry.lat === 43.00967) {
+      mountains.push({ ...entry, lon: -71.43888, lat: 43.00377,
+        summit: [-71.43888, 43.00377, entry.summit_m],
+        mid: [-71.43942, 43.00438, entry.mid_m],
+        base: [-71.44092, 43.00602, entry.base_m] });
+    } else mountains.push(entry);
   });
   return { ...(x as unknown as MountainCatalogue), mountains };
 }

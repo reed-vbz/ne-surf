@@ -1,6 +1,8 @@
 // Offline artwork builder. Run with node scripts/relief.mjs [cache dir] [mountain id ...].
 // Mapzen Terrain Tiles (Terrarium), https://registry.opendata.aws/terrain-tiles/
-// The camera faces uphill from the base. Vertical relief is exaggerated to fit the card.
+// For ski areas, put runs.geojson and lifts.geojson from OpenSkiMap in SKI_GEOMETRY.
+// The camera faces the lift-served aspect. Vertical relief is exaggerated to fit the card.
+import { skiProfiles, skiFrame, overlay } from "./skiProfiles.mjs";
 import sharp from "sharp";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +13,8 @@ await Promise.all([cache, output].map((p) => mkdir(p, { recursive: true })));
 const catalogue = JSON.parse(await readFile("public/data/mountains.json", "utf8")).mountains;
 const ids = process.argv.slice(3);
 const mountains = catalogue.filter((m) => m.page && (!ids.length || ids.includes(m.id)));
+const refs = JSON.parse(await readFile("data/ski-maps.json", "utf8"));
+const profiles = await skiProfiles(mountains, process.env.SKI_GEOMETRY ?? cache);
 const inflight = new Map();
 async function load(key) {
   const path = join(cache, key.replaceAll("/", "-") + ".png");
@@ -36,9 +40,12 @@ async function load(key) {
   return raw;
 }
 async function render(m) {
-  const [lon, lat] = m.summit;
+  const routes = profiles.get(m.id);
+  const frame = routes && skiFrame(routes, m, refs[m.id]);
+  if (m.kind === "ski" && !frame && refs[m.id]?.geometry) throw Error("Missing geometry for " + m.id);
+  const [lon, lat] = frame?.centre ?? m.summit;
   const rad = Math.PI / 180;
-  const zoom = m.summit_m - m.base_m < 360 ? 12 : 11;
+  const zoom = frame?.zoom ?? (m.summit_m - m.base_m < 360 ? 12 : 11);
   const scale = 256 * 2 ** zoom;
   const project = ([x, y]) => [
     ((x + 180) * scale) / 360,
@@ -46,7 +53,7 @@ async function render(m) {
   ];
   const [cx, cy] = project([lon, lat]),
     [bx, by] = project(m.base);
-  const angle = Math.atan2(cx - bx, by - cy);
+  const angle = frame?.angle ?? Math.atan2(cx - bx, by - cy);
   const co = Math.cos(angle),
     si = Math.sin(angle);
   const span = Math.min(260, Math.max(108, Math.hypot(bx - cx, by - cy) * 3.5));
@@ -57,8 +64,9 @@ async function render(m) {
   for (let i = -44; i <= 64; i++) {
     const row = [];
     for (let j = 0; j <= 200; j++) {
-      const u = (j / 200 - 0.56) * span,
-        v = (i * span) / 177;
+      const metres = (40075016.686 * Math.cos(lat * rad)) / scale;
+      const u = frame ? ((j / 200 - 0.52) * frame.width) / metres : (j / 200 - 0.56) * span,
+        v = frame ? (((i + 44) / 108 - 0.5) * frame.depth) / metres : (i * span) / 177;
       const x = cx + u * co - v * si - 0.5,
         y = cy + u * si + v * co - 0.5;
       for (const dx of [0, 1]) for (const dy of [0, 1]) tiles.set(at(x + dx, y + dy), null);
@@ -103,10 +111,10 @@ async function render(m) {
     let d = "",
       grid = "",
       points = [];
-    const alpha = Math.min(1, (i + 2) / 28, (lines.length - i) / 17);
+    const alpha = Math.min(1, (i + 2) / 28, (lines.length - i) / 17) * (frame ? 0.64 : 1);
     for (const [j, p] of row.entries()) {
       const z = (p.z - low) / (high - low);
-      const y = 321 + (i - 44) * 1.84 - z * 221;
+      const y = frame ? frame.y(i / 108 - 0.5, p.z) : 321 + (i - 44) * 1.84 - z * 221;
       const xy = (j * W) / 200 + "," + y.toFixed(1);
       points.push({ xy, y });
       d += (j ? " " : "M") + xy;
@@ -132,8 +140,9 @@ async function render(m) {
       '"/>';
     prev = points;
   }
-  svg +=
-    '<path d="' + dust + '" stroke="#d9f3ff" stroke-linecap="round" stroke-width="1.75" opacity=".65"/></svg>';
+  svg += '<path d="' + dust + '" stroke="#d9f3ff" stroke-linecap="round" stroke-width="1.75" opacity=".65"/>';
+  if (frame) svg += overlay(frame, refs[m.id]);
+  svg += "</svg>";
   await sharp(Buffer.from(svg))
     .resize(W, H)
     .webp({ quality: 84 })

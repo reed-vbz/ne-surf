@@ -36,7 +36,8 @@ export function surfStyle(point: ForecastPoint | undefined, spot?: Spot): ArtSty
 }
 
 export function mountainStyle(id: string | undefined, inches: number | null | undefined): ArtStyle {
-  if (!id) return { "--art-image": "none" };
+  // Indoor slopes have no usable outdoor relief.
+  if (!id || id === "big-snow-american-dream-nj") return { "--art-image": "none" };
   const known = inches != null && Number.isFinite(inches) && inches >= 0;
   const snow = known ? Math.sqrt(clamp(inches / 12)) : 0;
   return {
