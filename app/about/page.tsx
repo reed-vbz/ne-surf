@@ -61,11 +61,11 @@ export default function About() {
       </Fold>
 
       <Fold title="The break report">
-        <p>Tap a break to open its report: one hour at that break, the next 72 hours, and the week. The report reads the same forecast and score as the pins and runs no model of its own. GEFS-Wave and NWPS appear in it, but they do not change the face height or the score.</p>
+        <p>Tap a break to open its report: one hour at that break, an hour-by-hour chart with a tab for each day, and the week. The report reads the same forecast and score as the pins and runs no model of its own. GEFS-Wave and NWPS appear in it, but they do not change the face height or the score.</p>
         <ul>
-          <li><strong>Model spread</strong>: the ± beside the face height is the GEFS-Wave spread at the spot&apos;s offshore point for that hour. Confidence is high when the spread is under 15% of the wave height, medium under 30%, and low above that. The whisker on each bar of the 72-hour chart shows the same spread.</li>
-          <li><strong>Why it scores</strong>: each part of the score (size, period, direction, wind and tide) rated Ideal, Works, Marginal or Against it.</li>
-          <li><strong>This week</strong>: each day&apos;s best-scoring hour starting between 7 AM and 4 PM.</li>
+          <li><strong>Conditions &amp; model agreement</strong>: open this section under the face height for the verdict, the buoy correction and the ± model spread. The ± is the GEFS-Wave spread at the spot&apos;s offshore point for that hour. Confidence is high when the spread is under 15% of the wave height, medium under 30%, and low above that. The whisker on each bar of the hour-by-hour chart shows the same spread.</li>
+          <li><strong>Why it scores</strong>: open this section for each part of the score (size, period, direction, wind and tide) rated Ideal, Works, Marginal or Against it.</li>
+          <li><strong>This week</strong>: each day&apos;s best-scoring hour between sunrise and sunset at the break.</li>
           <li><strong>In the water</strong>: the NWPS rip-current probability (Low under 35%, Moderate 35–69%, High 70% and above), the breaker type from the Breaking step above, the latest buoy water temperature, and the NWPS wave height near the beach.</li>
           <li><strong>Sources</strong>: the last line names the models, buoy correction and tide station behind the hour shown.</li>
         </ul>

@@ -110,7 +110,7 @@ and breaking loss. It does not replace the spot-level estimated surf-face calcul
 On tablets and desktops, wide windows included, the drawer starts closed to expose the ocean and opens on spot
 selection. Its Forecast tab, like the phone's break sheet, shows the break report (`components/report/BreakReport.tsx`).
 A wide-screen split layout (`components/report/SplitPanel.tsx`) stays in the code but is switched off by
-`SPLIT_VIEW` in `app/page.tsx`. Both report views read their numbers from `lib/report.ts`, which words
+`SPLIT_VIEW` in `app/MapExperience.tsx`. Both report views read their numbers from `lib/report.ts`, which words
 the score `forecastFor` already computed and runs no model of its own. Forecast-time changes use the
 labeled slider; clicking the illustration does not scrub time. Hidden tabs and reduced motion stop animation.
 Static deck layers are reused; animation updates are limited to 30/s and rendering density to 1.5 device pixels
