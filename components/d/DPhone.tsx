@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Glyph from "@/components/ui/Glyph";
 import InstallButton from "@/components/app/InstallButton";
-import AccountButton, { ACCOUNTS_PREVIEW, AccountSheet } from "@/components/app/AccountButton";
+import AccountButton from "@/components/app/AccountButton";
 import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import { FACE_WORD, FACES, type Face } from "@/lib/faces";
 import { useRadarWords } from "@/lib/useRadarWords";
@@ -225,7 +225,6 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
 }
 
 function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
-  const [alert, setAlert] = useState(false);
   return (
     <>
       <div className="d-head">
@@ -237,9 +236,6 @@ function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
         <span className="d-big">{s.lead.value}<small>in</small></span>
       </div>}
       {s.days && <Strip label="New snow, day by day" days={s.days} onPick={h.onPickTime} />}
-      {/* a heads-up needs an account: preview builds only, like Sign up (AccountButton.tsx) */}
-      {ACCOUNTS_PREVIEW && <button type="button" className="d-wide" onClick={() => setAlert(true)}><Glyph name="bell" size={18} />Tell me when it&rsquo;s coming</button>}
-      {alert && <AccountSheet onClose={() => setAlert(false)} />}
       <button type="button" className="d-also d-row" onClick={h.onMountains}>
         <span className="d-row-text"><span className="d-k">MOUNTAINS</span><span>New snow at each one, and its webcams</span></span>
         <Glyph name="chevron" size={16} />

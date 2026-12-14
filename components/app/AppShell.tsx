@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { isChunkError, parseVersion, POLL_MS, STALE_EVENT, updateAction, type ReloadGuard, type UpdateMoment } from "@/lib/appUpdate";
+import { followAccount } from "@/lib/stars";
 import { standalone } from "./installState";
 import "./app.css";
 
@@ -26,6 +27,7 @@ const readGuard = (): ReloadGuard | null => {
 };
 
 export default function AppShell() {
+  useEffect(followAccount, []);
   const [note, setNote] = useState<{ id: number; text: string } | null>(null);
   useEffect(() => {
     if (!LIVE) return;

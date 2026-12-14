@@ -199,7 +199,6 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
         </button>}
         {/* Install: puts Nor’east on the home screen (components/app/InstallButton.tsx); absent once installed */}
         <InstallButton />
-        {/* Sign up: the free-account placeholder, preview builds only; in Install's place once that is gone (AccountButton.tsx) */}
         <AccountButton />
       </div>}
 

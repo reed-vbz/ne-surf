@@ -1313,3 +1313,22 @@
     transition: none !important;
   }
 }
+.forecast-home .ne-members {
+  margin: 2px 0 15px;
+  padding: 9px 15px;
+  border-radius: 6px;
+  background: #101820;
+  border: 1px solid var(--rule);
+}
+.forecast-home .ne-members h3 { margin:6px 0; font-size:19px; letter-spacing:-.03em }
+.forecast-home .ne-line { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.forecast-home .ne-line strong { font-size:15px; overflow-wrap:anywhere }
+.forecast-home .ne-members .link { min-height:40px; font-weight:520; font-size:14px }
+.forecast-home .ne-members label { font:500 13px var(--display); color:#bccdd8; display:block }
+.forecast-home .ne-members label input { margin-top:6px }
+.forecast-home .ne-members small { font-size:13px; color:#9dc5d7 }
+.forecast-home .ne-members [role=alert], .forecast-home .ne-warning { color:#ffb287; font-size:14px }
+.forecast-home .ne-members .ne-import { display:flex; align-items:center; gap:8px; margin-bottom:12px }
+.forecast-home .ne-members .ne-import input { width:18px; height:18px; margin:0; accent-color:var(--orange) }
+.forecast-home .ne-members .ne-submit { width:100%; color:#130f0a; background:#ff9868; min-height:44px; border-radius:5px; font-size:15px; font-weight:600; justify-content:center; margin:4px 0 }
+.forecast-home .ne-members button:disabled { opacity:.6 }
