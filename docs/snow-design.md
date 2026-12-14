@@ -391,7 +391,7 @@ New package, own CLI and loop (`python -m nesurf.snow.run`), own lock (`W/.scrat
 | `encode.py` | PNG encode/decode (geometry, step, lift, ground) and `eval_levels()`, the exact shader mirror (CONTRACTS C3) |
 | `sample.py` | `points(source, [(lon, lat, z)], hours, path="float"|"paint")` |
 | `mountains.py` | catalogue from OpenSkiMap + Overpass peaks (at most one download per day) -> `public/data/mountains.json` |
-| `products.py` | `points.json`, `past/<id>.json` |
+| `products.py` | `points.json`, `past/<id>.json`, `recent.json` |
 | `publish.py` | stage -> `validate_run` -> atomic rename -> `manifest.json` -> prune to 3; replay writer (never pruned) |
 | `run.py` | CLI, watch loop, lock, `status.json`, provenance guard |
 | `fixture.py` | writes the golden vectors and the small client fixture (CONTRACTS C13) |
@@ -435,7 +435,8 @@ public/cache/snow/
   static/geometry-<dem_hash>.png     1151 x 1001 RGBA8 (O1)
   runs/<YYYYMMDDHH-xxxxxxxx>/        keep 3
     index.json  step_HHH.png  lift_HHH.png  ground.png  points.json
-  past/<id>.json                     last 7 days per page mountain, rebuilt daily
+  past/<id>.json                     last 7 days per page mountain, rebuilt once per 12Z cycle
+  recent.json                        summit snowfall for the same 7 days, page mountains with sfav2 readings (CONTRACTS C7)
   replay/<event_id>/                 same layout + replay.json + obs.json; never pruned, never in the manifest
 public/data/mountains.json  public/data/mountains-ATTRIBUTION.txt
 ```

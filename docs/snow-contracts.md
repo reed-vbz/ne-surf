@@ -5,12 +5,17 @@ nobody edits a contract unilaterally.
 
 **Change after freeze (B1 adversarial review, 2026-10-02):** C1 `ranges (Froude)` definition changed from `G(h_E, 20 km FWHM) >= 500 m`,
 area >= 400 km^2 to `G(h_E, 10 km FWHM) >= 450 m`, area >= 150 km^2 (reason in the C1 row; `ranges.npz` rebuilt, 15 -> 41 ranges;
-`dem_hash` and every other static unchanged). No other contract text changed. Version fields start at 1 and are checked by every reader.
+`dem_hash` and every other static unchanged). No other contract text changed in that revision.
+
+**Change after freeze (resort profiles, 2026-12-14):** C7 now ends at the latest completed 12Z window. It adds `recent.json`, the
+summit snowfall index for the Mountains list. C15 lists its URLs.
+
+Version fields start at 1 and are checked by every reader.
 Labels as in DESIGN.md ([V]/[K]/[I]/[G]); values marked [G] are defaults that the first live build or the backtest may tune
 through a new contract version.
 
 Contents: C1 grids - C2 byte codes - C3 evaluation formula (shader mirror) - C4 `index.json` - C5 `manifest.json`, `status.json`,
-geometry - C6 `points.json` - C7 `past/<id>.json` - C8 `mountains.json` - C9 replay files - C10 `SnowConfig` + `method.json` -
+geometry - C6 `points.json` - C7 `past/<id>.json` and `recent.json` - C8 `mountains.json` - C9 replay files - C10 `SnowConfig` + `method.json` -
 C11 `InputBundle` - C12 `StepFields`, GLSL uniforms/samplers, TS types - C13 golden vectors + client fixture - C14 credit strings -
 C15 paths, URLs and query flags.
 
@@ -170,7 +175,7 @@ int16, C order) concatenated.
 - `flag` = source flag at the summit point (C2).
 - Every catalogue mountain is present. Budget <= 3 MB raw.
 
-## C7. `past/<id>.json` (pages; rebuilt daily for `page: true` mountains)
+## C7. `past/<id>.json` and `recent.json` (pages; rebuilt once per 12Z cycle for `page: true` mountains)
 ```json
 {"version": 1, "id": "mt-washington-nh", "tz": "America/New_York", "generated_at": "2026-10-02T13:00:00Z",
  "days": [{"date": "2026-09-26", "window": "24 h ending 2026-09-26T12:00Z",
@@ -179,6 +184,21 @@ int16, C order) concatenated.
 ```
 7 days, oldest first; `new_in`/`depth_in` = [summit, mid, base] inches (one decimal) or null; `new_source` null in Canada (sfav2 masked
 [V]); `depth_source` in {"SNODAS", "CaLDAS", "blend", null}. Snowfall days follow the observation convention (24 h ending 12Z [V protocol §1]).
+The last day is the latest completed 12Z window: before 12:00Z the newest day is yesterday. A past file is current while its
+`generated_at` falls in the current 12Z-to-12Z cycle. The worker rebuilds C7 once after each 12:00Z.
+
+`recent.json` (written next to `past/` on each rebuild) is the summit snowfall index the Snow feed's Mountains list ranks by:
+```json
+{"dates": ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"],
+ "summit_in": {"mt-washington-nh": [0.9, 0.1, 0.5, 0.0, 0.0, 0.4, null]}}
+```
+- `dates` = the C7 days, oldest first; `summit_in[id][k]` = the summit `new_in` for `dates[k]` in inches, or null.
+- Only NOHRSC sfav2 readings are used. A mountain with no sfav2 summit reading is left out (Canada). A missing day stays null.
+  Pack depth and model forecasts are never substituted. The file is not written when no mountain has a reading.
+- Reader (`lib/mountainBrowser.ts`): requires 7 consecutive dates. It drops trailing days that are in the future or have no valid
+  value for any mountain. It rejects the index when its last usable day is more than 72 h old.
+- A 24 h, 3-day or 7-day total ranks a mountain only when every day in the period has a value. Unranked mountains sort
+  after the ranked ones, by name.
 
 ## C8. `public/data/mountains.json` (static catalogue, ODbL)
 ```json
@@ -553,5 +573,6 @@ node with flag 0. Lon/lat in the file are relative to the full grid (C1), so eva
 | fixture (dev) | `?snowFixture=1` -> `/snow-fixture/index.json` |
 | snow mode deep link | `/?snow=1`, with a mountain: `/?snow=1&m=<id>` (fly to it on load) |
 | mountain page | `/mountains/<id>` (static, `page: true` only) |
+| recent snow index | `/cache/snow/recent.json`; until the worker first publishes it, the dated fallback `/data/summit-history.json` (same shape, same 72 h limit) |
 | engine caches | `W/.scratch/snow/{dem,cache,archive,ops}/`; backtest `W/.scratch/snow-backtest/` |
 | lock / log | `W/.scratch/snow-refresh.lock`; `W/.scratch/snow-watch.log` |
