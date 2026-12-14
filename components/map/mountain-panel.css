@@ -65,16 +65,18 @@
 .nesurf-mfacts i{color:#4b5c66;font-style:normal}
 .nesurf-mpill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;background:rgba(255,196,64,.14);color:#ffc440;font-size:12px;font-weight:700}
 .nesurf-mpill i{width:7px;height:7px;border-radius:50%;background:#ffc440;color:inherit}
-.nesurf-mhero{position:relative;margin:0;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#0e171f;border:1px solid rgba(255,255,255,.06)}
-.nesurf-mhero iframe,.nesurf-mhero>img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.nesurf-camera-media{position:relative;aspect-ratio:16/9;width:100%}
+.nesurf-mhero{position:relative;margin:0;width:100%;flex-shrink:0;border-radius:14px;overflow:hidden;background:#0e171f;border:1px solid rgba(255,255,255,.06)}
+.nesurf-mhero iframe,.nesurf-camera-media>img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
 .nesurf-mhero svg.nesurf-mridge{position:absolute;inset:0;width:100%;height:100%}
 .nesurf-mhero .nesurf-mlive{left:12px;top:12px;padding:4px 10px;font-size:11.5px}
 .nesurf-mhero .nesurf-mlive i{width:7px;height:7px}
-.nesurf-mhero figcaption{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 12px;background:linear-gradient(to top,rgba(9,16,22,.86),rgba(9,16,22,0));display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
-.nesurf-mhero figcaption>span{display:flex;flex-direction:column;gap:2px;min-width:0}
-.nesurf-mhero figcaption b{font-size:15px;font-weight:700;color:#fff}
-.nesurf-mhero figcaption small{font-size:12px;font-weight:600;color:#b9cad4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nesurf-mhero figcaption a{pointer-events:auto;color:#dbe7ee}
+.nesurf-mhero figcaption{padding:8px 12px;background:#131c23;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nesurf-mhero figcaption>span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.nesurf-mhero figcaption b{font-size:14px;font-weight:600;line-height:1.4;color:#edf4fa;overflow-wrap:anywhere}
+.nesurf-mhero figcaption small{font-size:12px;line-height:1.4;color:#acbfce}
+.nesurf-mhero figcaption a{display:flex;align-items:center;min-height:44px;color:#9fcef0}
+.nesurf-mhero figcaption .nesurf-mlive{white-space:nowrap}
 .nesurf-mout{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;color:#b9cad4}
 .nesurf-mout p{margin:0;max-width:320px}
 .nesurf-mout a{padding:9px 14px;border-radius:9px;background:#255c73;color:#fff;font-weight:700;text-decoration:none}
@@ -143,3 +145,49 @@
 
 /* the hero's LIVE pill sits in the caption, not over the player (YouTube's own title bar lives top-left while paused) */
 .nesurf-mhero figcaption .nesurf-mlive{position:static;display:inline-flex;margin-left:8px;vertical-align:middle}
+
+/* Keep the active camera and snow totals in view. Reveal other views on demand. */
+.nesurf-mpanel.mountain-sheet {
+  background:#0f151b;
+  font:500 14px/1.45 var(--display,system-ui),sans-serif;
+  gap:0;
+}
+.mountain-sheet .nesurf-mpanel-head {padding:15px 0 20px}
+.mountain-sheet .nesurf-mkick {font:500 11px/1.4 var(--mono,ui-monospace),monospace;letter-spacing:.1em}
+.mountain-sheet .nesurf-mpanel-name {font-size:clamp(24px,6vw,30px);letter-spacing:-.04em;font-weight:600;overflow-wrap:anywhere}
+.mountain-sheet .nesurf-mhero {border:1px solid #2b3944;border-radius:9px}
+.mountain-sheet .nesurf-mhero figcaption {padding:16px;align-items:flex-start;flex-wrap:wrap;gap:10px}
+.mountain-sheet .nesurf-mhero figcaption>span {flex:1 1 175px;overflow-wrap:anywhere}
+.mountain-sheet .nesurf-mhero figcaption b {font-size:17px;letter-spacing:-.02em}
+.mountain-sheet .nesurf-mhero figcaption a {color:#bedff3;background:#1d2b36;padding:0 13px;border:1px solid #344857;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px}
+.mountain-sheet summary {
+  min-height:52px;display:flex;align-items:center;gap:8px;cursor:pointer;
+  list-style:none;font-weight:550;font-size:14px;color:#e1edf4;
+}
+.mountain-sheet summary::-webkit-details-marker {display:none}
+.mountain-sheet summary span,.mountain-sheet .nesurf-msec-head small {color:#a1b6c6;font-size:12px;font-weight:450;margin-left:auto}
+.mountain-sheet summary::after {content:"";width:7px;height:7px;border:solid #9db4c4;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 4px 0 8px}
+.mountain-sheet summary:not(:has(span))::after {margin-left:auto}
+.mountain-sheet details[open]>summary::after {transform:rotate(225deg);margin-top:4px}
+.mountain-sheet details[open] {padding-bottom:15px}
+.mountain-sheet .camera-list {display:grid;gap:6px}
+.mountain-sheet .camera-list button {
+  display:flex;align-items:center;gap:12px;min-width:0;text-align:left;border:1px solid #2c3945;
+  padding:8px;background:#131d26;border-radius:7px;color:#eef6fa;font:inherit;cursor:pointer;overflow-wrap:anywhere;
+}
+.mountain-sheet .camera-list [aria-pressed=true] {border-color:#f89563}
+.mountain-sheet .camera-list button>span:first-child {width:74px;flex:none;display:grid;place-items:center}
+.mountain-sheet .camera-list img {width:100%;height:44px;object-fit:cover;border-radius:4px}
+.mountain-sheet .camera-list small {display:block;color:#a1b6c6;font:11px/1.5 var(--mono,ui-monospace),monospace}
+.mountain-sheet .mountain-snow {gap:0;padding-top:20px;border-top:1px solid #2d3943}
+.mountain-sheet .mountain-snow h2 {font-size:18px;letter-spacing:-.03em;font-weight:600;margin:0}
+.mountain-sheet .mountain-snow .ne-trio {margin:15px 0 9px}
+.mountain-sheet .ne-trio button {padding:13px 8px}
+.mountain-sheet .ne-trio b {font-size:clamp(19px,5vw,23px);font-weight:550;line-height:1.5;font-variant-numeric:tabular-nums}
+.mountain-sheet .mountain-snow details,.mountain-sheet .mountain-more {border-top:1px solid #29333c}
+.mountain-sheet .nesurf-mpanel-foot {padding-top:16px;justify-content:flex-end}
+.mountain-sheet .nesurf-mbtn {font-family:inherit;border-radius:7px}
+
+@media (max-width:900px) {
+  body:has(.mountain-sheet) .d-mapbtns button:nth-child(2) {visibility:hidden}
+}

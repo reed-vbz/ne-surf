@@ -24,6 +24,8 @@ import MapInset from "./MapInset";
 import Signal from "./Signal";
 import Chart from "./Chart";
 import Icon from "./Icon";
+import { mountainStyle, surfStyle } from "@/lib/forecastArt";
+import "../forecast-art.css";
 import "./feed.css";
 
 const fallback = "rye-rocks-nh",
@@ -141,7 +143,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const points = forecasts.get(place.id);
   const daily = useMemo(() => points && byDay(points, place.spot?.location), [points, place]);
   const point = (p: Place, t: number) => forecasts.get(p.id)?.find((q) => Date.parse(q.valid_time) === t);
-  const p = point(place, time),
+  const selectedPoint = point(place,time);
+  const p = selectedPoint?.result.available === false ? undefined : selectedPoint,
     dom = p?.result.dominant,
     wind = p?.cond.wind;
   const snowAt = (z: 0 | 1 | 2) => snowfall(snow, place.id, time, z);
@@ -344,7 +347,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         <div className="layout">
           <article>
             <div className="hero" key={mode + place.id}>
-              <div className="scene" aria-hidden="true" />
+              <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true"
+                style={wet ? surfStyle(p,place.spot) : icy ? mountainStyle(place.mountain?.id, snowAt(0)) : undefined} />
               <div className="coordinates" aria-hidden="true">
                 {place.lat.toFixed(3)}°N &nbsp; {Math.abs(place.lon).toFixed(3)}°W
               </div>

@@ -123,7 +123,7 @@
 .rp .fs { margin-top: 2px; }
 .rp .fs + .rp-legend { margin-top: 12px; }
 
-.rp .rp-hero{padding:18px 12px;background:linear-gradient(90deg,#12171c 12%,#12171c55 65%,#12171cdd),url(/atlas/surf.webp) center right/auto 120% no-repeat}
+.rp .rp-hero{padding:18px 12px;background:linear-gradient(90deg,#12171c 12%,#12171c55 65%,#12171cdd),url(/atlas/breaker.webp) center right/auto 120% no-repeat}
 .rp .rp-hero-num span{font:550 60px/1 var(--display);letter-spacing:-.065em}
 .rp-more summary{cursor:pointer;padding:14px 0;border-block-start:1px solid var(--rule);color:#afc0ce;font:500 12px/1.45 var(--numbers);text-transform:uppercase;letter-spacing:.045em}
 .rp .rp-sec{margin-top:12px}

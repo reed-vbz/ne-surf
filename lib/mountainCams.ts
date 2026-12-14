@@ -5,12 +5,16 @@
  * published). One report per mountain: every camera on it is a tab in the viewer (Reed, 2026-10-12: "one location can open two cam
  * options"), the same CamViewer, marks and census as the ocean ones.
  */
-import { camPos, type CamGroup, type Webcam } from "./webcams";
+import { playOrder, camPos, type CamGroup, type Webcam } from "./webcams";
 import { kmBetween } from "./useLiveBuoys";
 
 export interface MountainCam extends Webcam {
   /** the catalogue mountain (public/data/mountains.json) the camera belongs to; null for a camera on a mountain the catalogue lacks */
   mountainId: string | null;
+  /** Published instrument elevation, metres above sea level. */
+  siteElevation?: number;
+  siteLabel?: string;
+  siteSource?: string;
   /** what the camera is on: summit, mid-mountain, the base area, a notch or pass road, or a view toward the mountain */
   where?: "summit" | "mid" | "base" | "pass" | "view";
 }
@@ -20,7 +24,7 @@ export const MOUNTAIN_CAMS_URL = "/data/mountain-cams.json";
 export const MOUNTAIN_GROUP_PREFIX = "mtn:";
 export const isMountainGroup = (g: Pick<CamGroup, "id">) => g.id.startsWith(MOUNTAIN_GROUP_PREFIX);
 
-const playOrder = (c: Webcam) => (c.status === "offline" ? 2 : c.kind === "link" ? 1 : 0);
+
 /** the summit, mid, base, pass order of the tabs */
 const WHERE_ORDER: Record<NonNullable<MountainCam["where"]>, number> = { summit: 0, mid: 1, base: 2, pass: 3, view: 4 };
 const whereOrder = (c: MountainCam) => (c.where ? WHERE_ORDER[c.where] : 5);

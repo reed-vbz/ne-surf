@@ -117,7 +117,6 @@ export default function BeachPanel({ place, group, cam, palette, onPickCam, onPi
     return () => clearInterval(id);
   }, []);
   const cams = group?.cams ?? [];
-  const live = cams.filter((c) => c.status !== "offline" && c.kind !== "link").length;
   const n = Math.max(1, place.days.length);
   const cols = { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` };
   const top = Math.max(1, BIG_FT, ...place.days.map((d) => d.ft ?? 0));
@@ -131,7 +130,7 @@ export default function BeachPanel({ place, group, cam, palette, onPickCam, onPi
           <h1 className="nesurf-mpanel-name">{place.name}</h1>
           <div className="nesurf-mfacts">
             {place.facts.map((f, i) => <span key={f}>{i > 0 && <i aria-hidden="true" style={{ marginRight: 10 }}>·</i>}{f}</span>)}
-            {cams.length > 0 && <><i aria-hidden="true">·</i><span className="nesurf-mpill"><i aria-hidden="true" />{live > 0 ? `${live} ${live === 1 ? "cam" : "cams"} live` : `${cams.length} ${cams.length === 1 ? "cam" : "cams"}`}</span></>}
+            {cams.length > 0 && <><i aria-hidden="true">·</i><span className="nesurf-mpill"><i aria-hidden="true" />{`${cams.length} ${cams.length === 1 ? "cam" : "cams"}`}</span></>}
           </div>
         </div>
         <button type="button" className="nesurf-mx" aria-label="Close the beach panel" onClick={onClose}><CloseIcon /></button>
@@ -141,7 +140,7 @@ export default function BeachPanel({ place, group, cam, palette, onPickCam, onPi
         <HeroPlayer key={cam.id} cam={cam} now={now} />
         <figcaption>
           <span><b>{viewOf(cam)}<LivePill cam={cam} /></b><small>{cam.provider}{cam.views ? ` · ${cam.views}` : ""}</small></span>
-          <a href={cam.page} target="_blank" rel="noopener noreferrer" aria-label={`Watch on ${cam.provider}`} style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>{cam.provider} ↗</a>
+          <a href={cam.page} target="_blank" rel="noopener noreferrer" aria-label={`Watch on ${cam.provider}`} style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>Source ↗</a>
         </figcaption>
       </figure>}
       {cams.length > 1 && <div className="nesurf-mstrip" role="tablist" aria-label={`Cameras at ${place.name}`}>

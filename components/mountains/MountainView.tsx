@@ -1,12 +1,12 @@
 "use client";
 /** A single elevation drives the headline and daily chart. Keep source timestamps and all three series available. */
+import { mountainStyle } from "@/lib/forecastArt";
+import "../forecast-art.css";
 import "../report.css";
 import SnowDays from "./SnowDays";
 import Link from "next/link";
-import { toggleStar, useStars } from "@/lib/stars";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import LogoMark from "@/components/brand/LogoMark";
-import CamMark from "@/components/screen/CamMark";
+import TopBar from "@/components/spots/TopBar";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { SNOW_ROOT, type SnowIndex, type SnowPointSeries } from "@/lib/snow";
@@ -145,7 +145,7 @@ export default function MountainView({
   if (live === null && !initial) {
     return (
       <main className="sp mp ne-report">
-        <TopRow id={id} />
+        <TopBar mountainId={id} />
         <div className="sp-card nesurf-glass sp-doc-intro">
           <h1>Unknown mountain</h1>
           <p>
@@ -159,10 +159,10 @@ export default function MountainView({
 
   return (
     <main className="sp mp ne-report">
-      <TopRow id={id} name={mountain?.name} cams={cams} />
+      <TopBar mountainId={id} place={mountain?.name} cams={cams} />
 
       <header className="sp-card ne-hero ne-snow">
-        <div className="ne-landscape">
+        <div className="ne-landscape forecast-art" style={mountainStyle(mountain?.page ? mountain.id : undefined, lastDay?.cumIn[level])}>
           <h1>{mountain?.name ?? "Loading the mountain…"}</h1>
           <span className="ne-meta">{mountain && [mountain.region, kindWord(mountain.kind)].join(" · ")}</span>
           <div className="ne-kicker">{ELEV_WORD[level]} · New snow</div>
@@ -276,6 +276,7 @@ export default function MountainView({
       )}
       <details className="sp-card mp-credits">
         <summary>Sources, forecast times &amp; metric values</summary>
+        <p>Relief from <a href="/about#sources">Mapzen Terrain Tiles</a>, viewed from the base with vertical exaggeration. Brightness reflects forecast snowfall, not existing cover.</p>
         {mountain &&
           [mountain.summit_m, mountain.mid_m, mountain.base_m].map((m, i) => (
             <p key={i}>
@@ -311,99 +312,6 @@ export default function MountainView({
         </p>
       </details>
     </main>
-  );
-}
-
-/** ← Map (snow mode on this mountain, C15), the brand, the camera mark slot and share. */
-function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: number }) {
-  const [toast, setToast] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const say = (msg: string) => {
-    setToast(msg);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(""), 2200);
-  };
-  const starred = useStars().includes(id);
-  const mapHref = `/?snow=1&m=${encodeURIComponent(id)}`;
-  const share = async () => {
-    const url = window.location.href,
-      title = name ? `${name} snow forecast — Nor’easter` : document.title;
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ title, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      say("Link copied");
-    } catch (e) {
-      if ((e as { name?: string })?.name !== "AbortError") say("Could not share");
-    }
-  };
-  return (
-    <div className="sp-top nesurf-glass">
-      <Link href={mapHref} className="nesurf-glass-btn sp-back hit44" aria-label="Back to the snow map">
-        <span aria-hidden="true" style={{ display: "inline" }}>
-          ←
-        </span>
-        <span>Map</span>
-      </Link>
-      <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
-        <span className="nesurf-brand-mark">
-          <LogoMark size={22} title="Nor’easter" />
-        </span>
-        <span className="nesurf-brand-name">My feed</span>
-      </Link>
-      <div className="sp-actions">
-        {cams > 0 && (
-          <CamMark count={cams} name={name ?? "this mountain"} href={`${mapHref}&cams=1`} className="sp-cam" />
-        )}
-        <button
-          type="button"
-          className="nesurf-glass-btn sp-icon hit44"
-          style={{ fontSize: 23 }}
-          aria-pressed={starred}
-          aria-label={starred ? "Remove mountain from my feed" : "Save mountain to my feed"}
-          onClick={() => toggleStar(id)}
-        >
-          {starred ? "★" : "☆"}
-        </button>
-        <button
-          type="button"
-          className="nesurf-glass-btn sp-icon hit44"
-          aria-label="Share this forecast"
-          title="Share"
-          onClick={share}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 3v12" />
-            <path d="M8 7l4-4 4 4" />
-            <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
-          </svg>
-        </button>
-      </div>
-      <div
-        className="sp-toast nesurf-glass"
-        role="status"
-        aria-live="polite"
-        data-show={toast ? "" : undefined}
-      >
-        {toast}
-      </div>
-    </div>
   );
 }
 
