@@ -75,6 +75,56 @@ and the workers run free on GitHub Actions.
   The site reads the cache from `raw.githubusercontent.com/reed-vbz/ne-surf/data/public/cache` via
   `NEXT_PUBLIC_CACHE_BASE` (see `.env.example`). Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
 - `public/cache/` is git-ignored on `main` for that reason.
+- **Accounts**: `app/api/account` keeps members and their saved places in a private Vercel Blob store. See
+  [Accounts and invitations](#accounts-and-invitations).
+
+## Accounts and invitations
+
+Guests star spots and mountains in one browser. A member signs in with a username and password and gets the same saved
+places on every device. Membership is by invitation only: there are 11 single-use invitations (slots `0` to `10`), no
+public sign-up, and no email or password reset. The **Sign in** button (**My feed** once signed in)
+opens the account panel in the feed.
+
+Production stores everything under `v1/` in the Blob store. Preview deployments and `npm run dev` write under a separate
+`testing/` prefix, and those test files expire a day after their last write. Without both variables below, guest
+favourites still work and signing in reports that account sync is unavailable.
+
+### Set up accounts
+
+1. In the Vercel project, open **Storage**, select **Create Storage**, choose **Blob**, and set its access to **Private**.
+2. Select **Add a read-write token env var to this connection**. The account route reads `BLOB_READ_WRITE_TOKEN`, which
+   the dashboard adds only when this option is selected.
+3. Generate the account secret, at least 43 characters:
+
+   ```sh
+   openssl rand -base64 48
+   ```
+
+4. Add it to the project's environment variables as `NOREAST_ACCOUNT_SECRET` for Production and Preview.
+5. Optional. To use accounts in `npm run dev`, add both variables to `.env.local`, or connect the store to Development and
+   run `vercel env pull`.
+
+Keep `NOREAST_ACCOUNT_SECRET` unchanged once members exist. Passwords, sign-ins and invitations are all derived from it,
+so a new secret locks every member out and invalidates every invitation.
+
+### Send invitations
+
+Each invitation is a link to the site whose `#join=` fragment holds the slot and its signature. With the production secret
+in your shell, print all 11 links:
+
+```sh
+NOREAST_ACCOUNT_SECRET='<production secret>' node -e '
+const { createHmac } = require("node:crypto");
+for (let slot = 0; slot <= 10; slot++) {
+  const signature = createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET).update("invite:" + slot).digest("base64url");
+  console.log(`https://ne-surf.vercel.app/#join=${slot}.${signature}`);
+}'
+```
+
+Send each link privately to one person, and keep the links out of the repository. Opening a link shows **Create your
+account**. A username is 3–30 letters, digits, underscores or hyphens, and a password is at least 15 characters.
+A guest who registers can copy the places saved in that browser into the new account. Once someone registers, that slot
+is spent: the link then reports that the invitation was used and offers sign-in.
 
 ## Run it
 
