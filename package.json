@@ -37,11 +37,11 @@
     "@vercel/blob": "^2.9.0",
     "d3-shape": "^3.2.0",
     "maplibre-gl": "^6.10.0",
-    "next": "16.3.5",
+    "next": "16.5.1",
     "pbf": "5.1.2",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "zod": "^4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -50,13 +50,25 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.5",
+    "eslint-config-next": "16.5.1",
     "pixelmatch": "^7.2.0",
     "playwright-core": "^1.63.0",
     "pngjs": "^7.0.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    },
+    "@loaders.gl/textures": "4.5.2",
+    "@loaders.gl/compression": {
+      "fflate": "0.7.5"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.13"
+    }
   }
 }
