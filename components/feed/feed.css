@@ -459,7 +459,10 @@
 }
 .forecast-home .days {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 25%;
+  overflow-x: auto;
+  scrollbar-width: thin;
   margin: 0 -23px;
   border-bottom: 1px solid var(--rule);
 }

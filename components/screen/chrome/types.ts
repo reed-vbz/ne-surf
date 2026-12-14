@@ -14,6 +14,7 @@ export interface ChromeProps {
    *  dateLabel ("TUE, SEPT 29") */
   m: ScreenModel;
   feedHref?: string;
+  localPlace?: { name: string; value: string };
   /** onPrev / onNext / onPickDay(i) choose the day; onForecast toggles the spot forecast drawer; onStar stars the break */
   h: ScreenHandlers;
   /** the selected time as a <details className="nesurf-status"> pill whose popover holds the data details (render it once, anywhere) */

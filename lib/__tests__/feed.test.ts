@@ -12,6 +12,16 @@ describe("personal forecast", () => {
     expect(fall.map((d) => d.length)).toEqual([1, 25, 24, 24]);
     for (const day of [...spring, ...fall]) expect(new Set(day.map(dayKeyOf)).size).toBe(1);
   });
+  it("keeps the map hour when returning beyond the first four days", () => {
+    const now = Date.parse("2026-12-14T15:00Z");
+    const sunday = Date.parse("2026-12-20T21:00Z");
+    const strip = feedDays(now, sunday);
+    expect(strip).toHaveLength(7);
+    expect(strip[6]).toContain(sunday);
+    expect(feedDays(now, now + HOUR_MS)).toHaveLength(4);
+    expect(feedDays(now, now + 240 * HOUR_MS)).toHaveLength(4);
+    expect(feedDays(now, NaN)).toHaveLength(4);
+  });
   it("subtracts accumulated snow and declines incomplete totals", () => {
     const origin = "2026-01-04T13:00:00Z",
       t = Date.parse(origin);

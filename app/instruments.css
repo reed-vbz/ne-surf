@@ -86,12 +86,10 @@ html body {
   background: #101419 !important;
   border-color: var(--rule) !important;
 }
-.nesurf-overview .d-tabs [aria-pressed="true"],
-.nesurf-overview .d-faces [aria-checked="true"] {
+.nesurf-overview .d-tabs [aria-pressed="true"] {
   color: var(--orange) !important;
 }
-.nesurf-overview .d-tabs [aria-pressed="true"]::before,
-.nesurf-overview .d-faces [aria-checked="true"]::after {
+.nesurf-overview .d-tabs [aria-pressed="true"]::before {
   background-color: var(--orange) !important;
 }
 .nesurf-overview .nesurf-rail,

@@ -55,6 +55,7 @@ export const LAND_PALETTES = {
   toon: { label: "Toon forest", bands: ["#cfe8b8", "#b7dd9c", "#9fd281", "#86c56b", "#74b45f", "#7aa35c", "#8e9660", "#9a8468", "#a28a85", "#ffffff"], ink: "#3e5a34", shadow: "#cfdcff", light: "#12100a", water: "#8fd0ea", waterEdge: "#4c9ec0", waterText: "#1f6788" },
   // dark bands barely show multiplied shading, so Midnight leans on the additive highlight (moonlit ridges), a deep
   // blue shadow tint, wide teal→moss→bronze band steps and bright mint contour ink
+  graphite: { label: "Graphite", bands: ["#1b272f", "#223039", "#293a43", "#31454e", "#3e545d", "#526a75", "#65808d", "#859da5", "#a3b8c2", "#d9e4e8"], ink: "#a3c0ce", shadow: "#8299b3", light: "#58636e", dark: true, water: "#112f46", waterEdge: "#6697af", waterText: "#acd4ed" },
   midnight: { label: "Midnight", bands: ["#1f3137", "#274245", "#2f514b", "#375d4a", "#3f6943", "#5a7647", "#7e874f", "#988857", "#a2876d", "#c7cbd1"], ink: "#9ff0d6", shadow: "#8595cc", light: "#4e5a5e", dark: true, water: "#17506a", waterEdge: "#4fb2d6", waterText: "#a6dcf0" },
 } satisfies Record<string, LandPalette>;
 export type LandPaletteId = keyof typeof LAND_PALETTES;

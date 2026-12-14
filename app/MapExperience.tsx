@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { usePlaces } from "@/components/feed/useLocalData";
+import LogoMark from "@/components/brand/LogoMark";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PALETTES } from "@/components/map/swellChartLook";
@@ -33,7 +35,7 @@ import { assessWind } from "@/lib/quality";
 import { OCEAN_BBOX, loadDepth, loadRibbon, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import { SPOTS } from "@/lib/spots";
 import type { FlowField } from "@/lib/streamlines";
-import { useForecastData } from "@/lib/useForecastData";
+import type { LoadedData } from "@/lib/useForecastData";
 import { REFERENCE_MODEL } from "@/lib/referenceFixture";
 import { faceFromSearch, roundHour, type Face } from "@/lib/faces";
 import type { BeachPlace } from "@/components/map/BeachPanel";
@@ -78,11 +80,10 @@ function partitionFlow(ww3: { index: GridIndex; step: Ww3Step }, dirKeys: string
 const readTheme = () => { try { return localStorage.getItem("ne-surf-theme") === "contrast" ? "contrast" : "standard"; } catch { return "standard"; } };
 /** Swell chart colours: ?palette= wins, else the viewer's last pick, else the default ramp. */
 // "classic" is no longer offered: anyone who had it picked gets its replacement
-const readPalette = () => { try { const q = new URLSearchParams(window.location.search).get("palette") ?? localStorage.getItem("ne-surf-palette"); return q === "classic" ? "bands" : q && q in PALETTES ? q : "forecast"; } catch { return "forecast"; } };
+const readPalette = () => { try { const q = new URLSearchParams(window.location.search).get("palette") ?? localStorage.getItem("ne-surf-palette"); return q === "classic" ? "bands" : q && q in PALETTES ? q : "atlantic"; } catch { return "atlantic"; } };
 const subscribePalette = (fn: () => void) => { window.addEventListener("ne-surf-palette", fn); return () => window.removeEventListener("ne-surf-palette", fn); };
 const subscribeTheme = (cb: () => void) => { window.addEventListener("storage", cb); window.addEventListener("ne-surf-theme", cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener("ne-surf-theme", cb); }; };
-function PageInner() {
-  const data = useForecastData();
+function PageInner({ data }: { data: LoadedData }) {
   const router = useRouter();
   const params = useSearchParams();
   // pixel-diff hook (development only): reference chrome content over the live map; in production it showed made-up forecasts
@@ -109,7 +110,8 @@ function PageInner() {
   // the place sheet ("A · One sheet, two data shapes", Reed 2026-10-14; BeachPanel.tsx): a tap on a break opens it in the
   // mountain panel's shape; the drawer (hours, days, charts) opens from it and takes its place, one surface at a time
   // peek = the small card on the pin (a tap on a break, a shared ?spot= link); panel = the full sheet (Open, a camera mark)
-  const [placeStage, setPlaceStage] = useState<"peek" | "panel" | null>(() => (urlSpot ? "peek" : null));
+  const [fromFeed] = useState(() => params.get("map") === "1");
+  const [placeStage, setPlaceStage] = useState<"peek" | "panel" | null>(() => (urlSpot && (!fromFeed || window.matchMedia("(max-width: 743px)").matches) ? "peek" : null));
   const [placeCam, setPlaceCam] = useState<string | null>(null);
   const placeOpen = placeStage !== null;
   const closePlace = () => setPlaceStage(null);
@@ -128,6 +130,8 @@ function PageInner() {
       () => say("Location unavailable. Allow it in the browser to sort by distance."),
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
   };
+  const { places } = usePlaces();
+  const [mountainId, setMountainId] = useState(() => params.get("m"));
   const [selected, setSelected] = useState<string | null>(urlSpot);
   const [hover, setHover] = useState<MapHover | null>(null);
   const palette = useSyncExternalStore(subscribePalette, readPalette, () => "forecast");   // the server renders the default; the pick applies after hydration
@@ -262,7 +266,7 @@ function PageInner() {
 
   const hotWind = hot?.best?.cond.wind ? assessWind(hot.spot, hot.best.cond.wind) : null;
   const windWord = !hotWind ? "" : hotWind.label === "offshore" || hotWind.label === "glassy" ? "Optimal" : hotWind.label === "onshore" || hotWind.label === "cross-on" ? "Onshore" : "Cross-shore";
-  const go = (id: string) => { const s = REGION_SPOTS.find((x) => x.id === id); if (!s) { router.push(`/spots/${id}`); return; } setSelected(id); setPlaceStage("peek"); setPlaceCam(null); setDrawerPref(false); setFlyTo({ lon: s.location.lon, lat: s.location.lat, key: ++flyKey.current }); };
+  const go = (id: string) => { setMountainId(null); const s = REGION_SPOTS.find((x) => x.id === id); if (!s) { router.push(`/spots/${id}`); return; } setSelected(id); setPlaceStage("peek"); setPlaceCam(null); setDrawerPref(false); setFlyTo({ lon: s.location.lon, lat: s.location.lat, key: ++flyKey.current }); };
   // a break's camera mark: the sheet on that camera, the map left where it is
   const openPlace = (id: string, camId: string | null) => { if (!REGION_SPOTS.some((x) => x.id === id)) return; setSelected(id); setPlaceStage("panel"); setPlaceCam(camId); setDrawerPref(false); };
 
@@ -302,11 +306,26 @@ function PageInner() {
   // on a phone (the D layout) Surf keeps its own time across a visit to another face, and Snow opens on the end of its run: the
   // sentence and the chip say "by Wed Oct 28", so the map paints the snow through then
   const surfClock = useRef<number | null>(null);
+  const lastMountain = useRef(mountainId);
   const pickFace = (f: Face) => {
+    if (f === face) return;
     if (phoneRef.current && face === "surf") surfClock.current = activeTime;
-    if (face !== f) { setDrawerPref(false); setPlaceStage(null); setPlaceCam(null); }
+    setDrawerPref(false); setPlaceStage(null); setPlaceCam(null);
+    if (mountainId) lastMountain.current = mountainId;
+    if (fromFeed && f === "snow") setMountainId(mountainId ?? lastMountain.current ?? stars.find(id => places.some(p => !p.spot && p.id === id)) ?? "cannon-mountain-nh");
+    if (fromFeed && f === "surf") {
+      setMountainId(null);
+      const id = selected ?? stars.find(id => REGION_SPOTS.some(s => s.id === id)) ?? focus?.spot.id;
+      const target = REGION_SPOTS.find(s => s.id === id);
+      if (target) {
+        setSelected(target.id);
+        setPlaceStage(phoneRef.current ? "peek" : null);
+        if (mountainId || !selected) setFlyTo({ lon: target.location.lon, lat: target.location.lat, key: ++flyKey.current });
+      }
+    }
     setFace(f);
-    if (f === "weather") pickTime(roundHour(Date.now()));
+    if (fromFeed && activeTime != null) pickTime(activeTime);
+    else if (f === "weather") pickTime(roundHour(Date.now()));
     else if (phoneRef.current && f === "snow" && snowSum) pickTime(snowSum.runEnd);
     else if (phoneRef.current && f === "surf" && surfClock.current != null) pickTime(surfClock.current);
     try { const u = new URL(window.location.href); u.searchParams.set("face", f); u.searchParams.delete("snow"); window.history.replaceState(null, "", u); } catch { /* convenience only */ } };
@@ -317,14 +336,15 @@ function PageInner() {
     const id = window.setTimeout(() => {
       try {
         const u = new URL(window.location.href);
-        if (focusId && selected) u.searchParams.set("spot", focusId); else u.searchParams.delete("spot");
+        if (mountainId && face !== "surf") u.searchParams.set("m", mountainId); else u.searchParams.delete("m");
+        if (selected && (face === "surf" || !mountainId)) u.searchParams.set("spot", selected); else u.searchParams.delete("spot");
         if (day) u.searchParams.set("day", day); else u.searchParams.delete("day");
         if (activeTime != null) u.searchParams.set("t", new Date(activeTime).toISOString().replace(".000", "")); else u.searchParams.delete("t");
         window.history.replaceState(null, "", u);
       } catch { /* convenience only */ }
     }, 150);
     return () => window.clearTimeout(id);
-  }, [focusId, selected, day, activeTime, refMode, days.length]);
+  }, [face, mountainId, selected, day, activeTime, refMode, days.length]);
   const share = async () => {
     const url = window.location.href, title = focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "Nor’east";
     try {
@@ -461,7 +481,7 @@ function PageInner() {
   const [snowTimed, setSnowTimed] = useState<number | null>(null);
   if (phone && face === "snow" && snowSum && snowTimed !== snowSum.origin) {
     setSnowTimed(snowSum.origin);
-    if (linkT == null || snowTimed !== null) { const i = days.findIndex((d) => d.key === dayKeyOf(snowSum.runEnd)); if (i >= 0) setDayPick(i); setActiveTime(snowSum.runEnd); }
+    if (!fromFeed && (linkT == null || snowTimed !== null)) { const i = days.findIndex((d) => d.key === dayKeyOf(snowSum.runEnd)); if (i >= 0) setDayPick(i); setActiveTime(snowSum.runEnd); }
   }
   const num = (ft: number) => heightNumber(ft, unit);
   const span = (lo: number, hi: number) => (num(lo) === num(hi) ? num(hi) : `${num(lo)}–${num(hi)}`);
@@ -536,7 +556,14 @@ function PageInner() {
     : face === "snow" ? (snowSum ? `New snow by ${snowEndWord(Math.min(snowSum.runEnd, Math.max(snowSum.origin, mapTime ? Date.parse(mapTime) : snowSum.runEnd)), snowSum.origin)}` : "Snow")
     : mapTime ? (Math.abs(Date.parse(mapTime) - nowMs) < 45 * 60_000 ? `Now · ${hourWord(Date.parse(mapTime))}` : `${parts(mapTime).wd} ${parts(mapTime).day} · ${hourWord(Date.parse(mapTime))}`)
     : null;
+  const mapPlace = places.find(p => p.id === (face === "surf" ? selected : mountainId ?? selected));
+  const [reading, setReading] = useState<{ id: string; time: string; face: Face; value: string } | null>(null);
+  const localValue = reading && reading.face === face && reading.id === mapPlace?.id && reading.time === mapTime ? reading.value : "";
   const dModel: DModel | null = !phone ? null : {
+    compact: face === "surf" && selected && focus?.spot.id === selected
+      ? { title: spotTitle(focus.spot.name), value: curHour ? faceLabel(curHour.faceFt, unit) : "Surf" }
+      : { title: mapPlace?.name ?? (face === "snow" ? "Mountain snow" : face === "weather" ? "Regional weather" : "Surf forecast"),
+          value: localValue || (mapTime ? hourWord(Date.parse(mapTime)) : "") },
     face, surf: dSurf, brk: dBreak, snow: dSnow, weather: dWeather, away: drawerOpen || placeStage === "panel",
     missing: data.loading ? null : data.error ?? (data.ww3 ? null : "The latest forecast isn’t available yet. This page checks again on its own."),
     h: {
@@ -579,10 +606,13 @@ function PageInner() {
   // what the spot numbers are made of: GFS-Wave alone or blended 50/50 with ECMWF (at the shown hour, credited whenever any height
   // is blended), and which buoys' fading correction these heights carry
   const ecmwfRun = data.ecmwf ? forecastTime(data.ecmwf.cycle) : null;
-  const feedPlace = face === "surf" ? selected : params.get("m") ?? selected;
-  const feedHref = feedPlace ? "/?place="+encodeURIComponent(feedPlace)+"&mode="+face+(activeTime ? "&at="+activeTime : "") : "/";
+  const feedPlace = face === "surf" ? selected ?? focusId
+    : face === "snow" ? mountainId ?? stars.find(id => !REGION_SPOTS.some(s => s.id === id)) ?? "cannon-mountain-nh"
+    : mountainId ?? selected ?? focusId;
+  const feedTime = activeTime ?? (mapTime ? Date.parse(mapTime) : null);
+  const feedHref = feedPlace ? "/?place="+encodeURIComponent(feedPlace)+"&mode="+face+(feedTime ? "&at="+feedTime : "") : "/";
   const status = refMode ? undefined : <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0}}>
-    {phone && <Link prefetch={false} className="map-home" href={feedHref}>‹ Feed</Link>}
+    {phone && <Link prefetch={false} className="map-home" href={feedHref} aria-label="Back to my feed"><LogoMark size={21} /> Feed</Link>}
     <details className="nesurf-status" style={phone?{position:"static"}:undefined} data-alert={data.error || late ? true : undefined}>
     <summary><span>{data.error ?? chipText ?? (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</span></summary>
     <div className="nesurf-status-pop nesurf-glass">
@@ -629,11 +659,11 @@ function PageInner() {
       <div className={split ? "sv sv-frame" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
         {split && <SplitTopBar key="top" face={face} onFace={pickFace} placesOpen={placesOpen} onPlaces={() => setPlacesOpen((v) => !v)} status={status} />}
         <div key="map" className={split ? "sv-mapcol" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
-      <OverviewScreen feedHref={feedHref} palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={face === "surf" ? timeline : null} spotList={face === "weather" ? null : spotList} status={split ? undefined : status} split={split} splitPlaces={placesOpen} loading={!refMode && (data.loading || stepLoading)}
-        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode && !split} d={dModel}
+      <OverviewScreen localPlace={mapPlace && face !== "surf" ? { name: mapPlace.name, value: localValue } : undefined} feedHref={feedHref} palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={face === "surf" ? timeline : null} spotList={face === "weather" ? null : spotList} status={split ? undefined : status} split={split} splitPlaces={placesOpen} loading={!refMode && (data.loading || stepLoading)}
+        forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode && !split && !fromFeed} d={dModel}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MapBoundary><MarineMap palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={split || face !== "surf" ? null : place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={!split && drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
+        map={<MapBoundary><MarineMap readingPlace={mapPlace} onReading={setReading} snowTarget={mountainId} onMountainFocus={setMountainId} palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={split || face !== "surf" ? null : place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={!split && drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (
@@ -660,4 +690,4 @@ function PageInner() {
   );
 }
 
-export default function Page() { return <Suspense fallback={null}><PageInner /></Suspense>; }
+export default function Page({ data }: { data: LoadedData }) { return <Suspense fallback={null}><PageInner data={data} /></Suspense>; }

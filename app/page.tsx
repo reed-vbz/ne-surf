@@ -1,5 +1,7 @@
 "use client";
-import { Suspense } from "react";
+import { useForecastData } from "@/lib/useForecastData";
+import { MapEntry, type Launch } from "@/components/feed/MapEntry";
+import { Suspense, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
@@ -21,6 +23,11 @@ const MapExperience = dynamic(() => import("./MapExperience"), {
 });
 
 function Start() {
+  // Keep the publication, station fetches and refresh clock alive across
+  // both views. The selected hour must use the same forecast run.
+  const data = useForecastData();
+  const [launch, setLaunch] = useState<Launch | null>(null);
+  const close = useCallback(() => setLaunch(null), []);
   const query = useSearchParams();
   // Preserve saved map URLs and camera, replay and diagnostic links.
   const map = [
@@ -47,7 +54,12 @@ function Start() {
     "ocean",
     "chart",
   ].some((k) => query.has(k));
-  return map ? <MapExperience /> : <FeedHome />;
+  return (
+    <>
+      {map ? <MapExperience data={data} /> : <FeedHome data={data} launch={setLaunch} />}
+      {launch && <MapEntry launch={launch} close={close} />}
+    </>
+  );
 }
 
 export default function Page() {

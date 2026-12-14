@@ -1,9 +1,10 @@
 "use client";
 import { useState, useMemo, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import LogoMark from "@/components/brand/LogoMark";
-import { useForecastData } from "@/lib/useForecastData";
+import { warmMap, type Launch } from "./MapEntry";
+import type { LoadedData } from "@/lib/useForecastData";
 import { useUnit } from "@/lib/units";
 import { useStars, readStars } from "@/lib/stars";
 import { FACES, FACE_WORD, floorHour, type Face } from "@/lib/faces";
@@ -32,9 +33,8 @@ const natural = (id: string): Face => (coastIds.has(id) ? "surf" : "snow");
 function nearest(times: number[], time: number) {
   return times.reduce((a, b) => (Math.abs(b - time) < Math.abs(a - time) ? b : a));
 }
-export default function FeedHome() {
-  const router = useRouter(),
-    params = useSearchParams();
+export default function FeedHome({ data, launch }: { data: LoadedData; launch: (view: Launch) => void }) {
+  const params = useSearchParams();
   const [now, setNow] = useState(() => floorHour(Date.now()));
   useEffect(() => {
     const tick = () => setNow(floorHour(Date.now()));
@@ -46,8 +46,7 @@ export default function FeedHome() {
     };
   }, []);
   const stars = useStars(),
-    unit = useUnit(),
-    data = useForecastData();
+    unit = useUnit();
   const { places, mountains } = usePlaces();
   const [panel, open] = useState<Panel | null>(null);
   const [initial] = useState(() => params.get("place") || readStars()[0] || fallback);
@@ -55,7 +54,8 @@ export default function FeedHome() {
   const [mode, changeMode] = useState<Face>(() =>
     params.get("mode") === "weather" ? "weather" : natural(initial),
   );
-  const [picked, pick] = useState(() => Number(params.get("at")));
+  const [linkedHour] = useState(() => Number(params.get("at")));
+  const [picked, pick] = useState(linkedHour);
   const [last, remember] = useState<{ surf?: string; snow?: string }>({});
   const index = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const saved = useMemo(() => stars.flatMap((id) => index.get(id) ?? []), [index, stars]);
@@ -64,9 +64,20 @@ export default function FeedHome() {
     icy = mode === "snow",
     wx = mode === "weather";
   const { snow, failed: snowFailed } = useSnowPoints(icy || stars.some((id) => !coastIds.has(id)));
-  const days = useMemo(() => feedDays(now), [now]);
+  const days = useMemo(() => feedDays(now, linkedHour), [now, linkedHour]);
   const time = days.some((day) => day.includes(picked)) ? picked : now;
   const day = days.find((d) => d.includes(time))!;
+  useEffect(() => {
+    if (days.length <= 4) return;
+    const strip = document.querySelector<HTMLElement>(".forecast-home .days");
+    const active = strip?.querySelector<HTMLElement>(".active");
+    if (strip && active) {
+      const offset = active.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+      if (offset < 0 || offset + active.offsetWidth > strip.clientWidth) {
+        strip.scrollLeft += offset - (strip.clientWidth - active.offsetWidth) / 2;
+      }
+    }
+  }, [day, days.length]);
   // Keep an evening reading useful even at 11 PM. A drag across midnight
   // keeps the same axis until the viewer explicitly picks another day.
   const [carry, setCarry] = useState(false);
@@ -232,7 +243,10 @@ export default function FeedHome() {
   }
   const showMap = () => {
     storeView();
-    router.push(mapUrl);
+    const from = document.querySelector(".miniMap")?.getBoundingClientRect();
+    launch({ place, places, mode, time, from });
+    warmMap();
+    window.history.pushState(null, "", mapUrl);
   };
   const legend = dayWord(time) + " · " + hourWord(time);
   return (
@@ -265,7 +279,7 @@ export default function FeedHome() {
               <Icon name="find" />
               <span>Find a place</span>
             </button>
-            <button aria-label="Open map" onClick={showMap}>
+            <button aria-label="Open map" onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap}>
               <Icon name="map" />
               <span>Map</span>
             </button>
@@ -497,7 +511,7 @@ export default function FeedHome() {
             </section>
           </article>
           <aside>
-            <MapInset place={place} places={places} showMap={showMap} />
+            <MapInset place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + hourWord(time)} />
             <section className="paper feed-list">
               <div className="head">
                 <h2>{saved.length ? "My feed" : "Compare nearby"}</h2>

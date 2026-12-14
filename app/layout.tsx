@@ -4,6 +4,7 @@ import { PROMPT_EVENT } from "@/lib/install";
 import "./globals.css";
 import "./refine.css";
 import "./instruments.css";
+import "./atlas.css";
 
 /** Chromium's install dialog can arrive before React runs: keep it for the Install button (components/app/installState.ts), and
  *  keep Chrome's own mini-bar away, since the map has its button */

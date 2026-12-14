@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { hsCss, PALETTES, SWELL_THEMES, type PaletteId } from "@/components/map/swellChartLook";
 import { FACES, FACE_WORD } from "@/lib/faces";
 import Link from "next/link";
+import Icon from "@/components/feed/Icon";
 import { useRadarWords } from "@/lib/useRadarWords";
 import SnowCardBody from "./SnowCardBody";
 import LogoMark from "@/components/brand/LogoMark";
@@ -116,7 +117,7 @@ function WeatherCard(){
     <p style={{marginTop:10,color:"#bcd2da",fontSize:14}}>Use Layers for wind, temperature and radar. The timeline changes the forecast hour.</p>
   </div>;
 }
-export default function VariantD({ m, h, feedHref, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace, snow }: ChromeProps) {
+export default function VariantD({ m, h, feedHref, localPlace, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace, snow }: ChromeProps) {
   // while the forecast sheet is open the graph folds away (the sheet carries the hours) and the card is the compact one, so
   // the tapped beach stays visible between the card and the sheet; asking for the graph then closes the sheet
   const folded = useSyncExternalStore(subscribeSheet, sheetLayout, () => false) && forecastOpen;
@@ -180,14 +181,27 @@ export default function VariantD({ m, h, feedHref, status, timeline, hasWeek, ph
   const atStart = sel <= 0, atEnd = sel >= m.days.length - 1;
 
   return (
-    <header ref={topRef} className="nesurf-ui-d" data-graph={showGraph ? "" : undefined} data-collapsed={collapsed ? "" : undefined}>
+    <>
+    <div className="atlas-mast">
+      <Link className="nesurf-brand" href={feedHref ?? "/"} prefetch={false} aria-label="Back to my feed">
+        <LogoMark size={34} /> Nor’east
+      </Link>
+      <nav aria-label="Forecast" className="atlas-modes">
+        {FACES.map(f => (
+          <button key={f} type="button" aria-pressed={face === f} onClick={() => onFace(f)}>
+            <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />{FACE_WORD[f]}
+          </button>
+        ))}
+      </nav>
+      <Link href={feedHref ?? "/"} prefetch={false} className="atlas-return">
+        <Chevron dir="left" /> Back to feed
+      </Link>
+    </div>
+    <header data-mode={face} ref={topRef} className="nesurf-ui-d" data-graph={showGraph ? "" : undefined} data-collapsed={collapsed ? "" : undefined}>
       <div className="nesurf-glass d-card" onClickCapture={onClickCapture} onClick={onCardClick}>
         <div className="d-main" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
           <div className="d-bar">
-            <Link className="nesurf-brand" href={feedHref ?? "/"} prefetch={false} aria-label="Back to my feed">
-              <span className="nesurf-brand-mark" aria-hidden="true"><LogoMark size={26} /></span>
-              <span className="nesurf-brand-name">‹ Feed</span>
-            </Link>
+            <span className="atlas-mode"><Icon name="map" /> {FACE_WORD[face]} map</span>
             <div className="d-status">{status ?? <span className="nesurf-status-pill">{m.dateLabel}</span>}</div>
             {face==="surf" && <div className="d-actions">
               <div className="d-colors" ref={colorsRef}>
@@ -211,13 +225,8 @@ export default function VariantD({ m, h, feedHref, status, timeline, hasWeek, ph
               </button>
             </div>}
           </div>
-          {/* the three faces ("C · Three faces, one map", Reed 2026-10-14): text tabs in the card's cyan signal; the map, the
-              places and the clock are shared, so switching never moves anything but the layers. Stays when the card is folded. */}
-          <div className="d-faces" role="radiogroup" aria-label="Surf, snow or weather">
-            {FACES.map((f) => <button key={f} type="button" role="radio" aria-checked={f === face} className="hit44" onClick={() => onFace(f)}>{FACE_WORD[f]}</button>)}
-          </div>
-
           <div className="d-collapse" inert={collapsed}><div className="d-collapse-clip">
+          {localPlace && <div className="atlas-local"><strong>{localPlace.name}</strong><span>{localPlace.value}</span></div>}
           {face === "weather" ? <WeatherCard /> : face === "snow" ? snow ? <SnowCardBody snow={snow} /> : <div style={{padding:16}}>Checking mountain snow…</div> : <div className="d-body">
             <div className="d-hero">
               <span className="d-accent" style={vars({ "--c": heroFt != null ? hsCss(heroFt, pal) : "rgba(255,255,255,.2)" })} aria-hidden="true" />
@@ -294,5 +303,6 @@ export default function VariantD({ m, h, feedHref, status, timeline, hasWeek, ph
         {loading && <div className="nesurf-top-progress" aria-hidden="true" />}
       </div>
     </header>
+    </>
   );
 }

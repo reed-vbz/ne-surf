@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import type { Place } from "./model";
 import Icon from "./Icon";
+import { relief } from "@/lib/atlasRelief";
 import towns from "@/public/data/terrain/towns.json";
 
 // Web Mercator, at 240 drawing units per degree of longitude. basin.svg is
@@ -55,7 +56,7 @@ function Relief({ x, y }: { x: number; y: number }) {
       p.putImageData(pixels, 0, 0);
       ctx.drawImage(tmp, (i - sx) * span * 2, (j - sy) * span * 2, span * 2 + 1, span * 2 + 1);
     };
-    const id = setTimeout(() => {
+    const tiles = () => {
       for (let j = Math.floor(sy); j <= Math.floor(sy + H / span); j++)
         for (let i = Math.floor(sx); i <= Math.floor(sx + W / span); i++) {
           const tile = new Image();
@@ -65,7 +66,18 @@ function Relief({ x, y }: { x: number; y: number }) {
           tile.onload = () => paint(tile, i, j);
           tile.src = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/8/" + i + "/" + j + ".png";
         }
-    }, 180);
+    };
+    const px = sx * 256 - relief.x, py = sy * 256 - relief.y;
+    const width = W * 256 / span, height = H * 256 / span;
+    const local = px >= 0 && py >= 0 && px + width <= relief.w && py + height <= relief.h;
+    const id = setTimeout(() => {
+      if (!local) return tiles();
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => { if (live) ctx.drawImage(img, px, py, width, height, 0, 0, c.width, c.height); };
+      img.onerror = () => { if (live) tiles(); };
+      img.src = relief.url;
+    }, local ? 0 : 180);
     return () => {
       live = false;
       clearTimeout(id);
@@ -73,7 +85,7 @@ function Relief({ x, y }: { x: number; y: number }) {
   }, [x, y]);
   return <canvas width={W * 2} height={H * 2} ref={canvas} />;
 }
-const PositionMap = memo(function PositionMap({ place, places }: { place: Place; places: Place[] }) {
+export const PositionMap = memo(function PositionMap({ place, places }: { place: Place; places: Place[] }) {
   const [x, y] = project(place.lon, place.lat);
   const dots = places
     .filter((l) => l.id !== place.id && Boolean(l.spot) === Boolean(place.spot))
@@ -141,18 +153,22 @@ export default function MapInset({
   place,
   places,
   showMap,
+  warmMap,
+  label,
 }: {
   place: Place;
   places: Place[];
   showMap: () => void;
+  warmMap: () => void;
+  label: string;
 }) {
   return (
     <section className="region paper">
-      <button className="miniMap" onClick={showMap} aria-label={"Explore map layers at " + place.name}>
+      <button className="miniMap" onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap} aria-label={"Explore map layers at " + place.name}>
         <PositionMap place={place} places={places} />
         <span className="miniHeading">
           <Icon name="map" />
-          Regional map
+          {label}
         </span>
         <span className="north">
           N
