@@ -92,6 +92,7 @@ export default function Picker({
               ))}
             </div>
             <p>{source}</p>
+            <p>Wave illustrations respond to height, period and wind. Mountain profiles use elevation data with exaggerated relief. Brighter ridges indicate more forecast snow.</p>
             <p>
               Times are Eastern. Surf ratings favor daylight and conditions that hold across adjacent hours. Snow
               is the next 24 hours at each elevation. Air temperature and wind use a regional grid, which may

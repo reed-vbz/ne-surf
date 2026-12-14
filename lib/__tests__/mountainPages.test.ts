@@ -329,7 +329,10 @@ describe("MountainView static HTML (what the prerender carries before any fetch)
       expect(html, m.id).toContain("Estimated snow on the ground");
       expect(html, m.id).toContain(PAGE_FOOTER);
       expect(html, m.id).toContain(SNOW_CREDITS.mountains.replace("©", "©"));
-      expect(html, m.id).toContain("2 live webcams");
+      expect(html, m.id).toContain("2 webcams");
+      expect(html, m.id).toContain("More forecast options");
+      expect(html, m.id).toContain("Back to my feed");
+      expect(html, m.id).toContain("Share this forecast");
       expect(html, m.id).not.toContain("next 24");
     }
     // an id the catalogue does not know (the build never emits it, but the client guards it too)

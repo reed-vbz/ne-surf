@@ -48,8 +48,10 @@ export function camThumb(c: Webcam, now: number): string | null {
   if (c.kind === "image" && c.embed) return c.bust === false ? c.embed : freshImage(c.embed, now, 300);
   return null;
 }
-const liveKind = (c: Webcam): "live" | "still" | "offline" | "link" => (c.status === "offline" ? "offline" : c.kind === "link" ? "link" : c.kind === "image" ? "still" : "live");
-const liveWord = (c: Webcam) => ({ live: "LIVE", still: "STILL", offline: "NOT LIVE NOW", link: "OWNER'S SITE" }[liveKind(c)]);
+const liveKind = (c: Webcam) =>
+  c.status === "offline" ? "offline" : c.kind === "link" ? "link" :
+    c.status === "unknown" ? "unknown" : c.kind === "image" ? "still" : "live";
+const liveWord = (c: Webcam) => ({ live: "VIDEO", still: "STILL", unknown: "UNCONFIRMED", offline: "UNAVAILABLE", link: "OWNER'S SITE" }[liveKind(c)]);
 const where = (c: Webcam) => (c as MountainCam).where;
 const whereWord = (c: Webcam) => ({ summit: "summit", mid: "mid-mountain", base: "base", pass: "pass road", view: "view of the mountain" }[where(c) ?? "view"] ?? "");
 
@@ -146,17 +148,17 @@ export function HeroPlayer({ cam, now }: { cam: Webcam; now: number }) {
   const offline = cam.status === "offline";
   const src = offline ? null : camPlayerSrc(cam);
   return (
-    <>
+    <div className="nesurf-camera-media">
       {src && !broken && (cam.kind === "youtube" || cam.kind === "iframe") &&
-        <iframe src={src} title={`${cam.name} live camera from ${cam.provider}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
+        <iframe src={src} title={`${cam.name} camera from ${cam.provider}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
       {src && !broken && cam.kind === "image" &&
         // eslint-disable-next-line @next/next/no-img-element -- the owner's live still, not a static asset
         <img src={cam.bust === false ? src : freshImage(src, now)} alt={`Latest still from the ${cam.name} camera`} onError={() => setBroken(true)} />}
       {(!src || broken) && <><Ridge /><div className="nesurf-mout">
-        <p>{offline ? "This camera was not broadcasting at the last check." : broken ? "The owner's image isn't loading right now." : `This camera plays on ${cam.provider}'s own site.`}</p>
-        <a href={cam.page} target="_blank" rel="noopener noreferrer">Watch on {cam.provider} ↗</a>
+        <p>{offline ? "This view was unavailable at the last check." : broken ? "The owner's image isn't loading right now." : `This camera opens on the operator’s site.`}</p>
+        <a href={cam.page} target="_blank" rel="noopener noreferrer">Open camera ↗</a>
       </div></>}
-    </>
+    </div>
   );
 }
 
@@ -180,7 +182,6 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
     return () => clearInterval(id);
   }, []);
   const cams = group?.cams ?? [];
-  const live = cams.filter((c) => c.status !== "offline" && c.kind !== "link").length;
   const rows = useMemo<ChartDay[]>(() => {
     const all = joinDays(h.past, h.fdays);
     const fc = all.filter((r) => r.kind === "forecast"), fcDates = new Set(fc.map((r) => r.date));
@@ -193,77 +194,87 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
   const near = group ? nearbyGroups(group, groups) : [];
   const built = h.series && snow.run.state === "ok" ? dateFmt({ timeZone: mountain.tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(snow.run.data.index.built_at)) : null;
   return (
-    <section ref={panel} tabIndex={-1} className="nesurf-mpanel" role="dialog" aria-label={mountain.name}>
+    <section ref={panel} tabIndex={-1} className="nesurf-mpanel mountain-sheet" role="dialog" aria-label={mountain.name}>
       <div className="nesurf-mpanel-head">
         <div>
           <span className="nesurf-mkick">{kindWord(mountain.kind)} · {mountain.region}</span>
           <h1 className="nesurf-mpanel-name">{mountain.name}</h1>
-          <div className="nesurf-mfacts">
-            <span>{feet(mountain.summit_m)} ft summit</span><i aria-hidden="true">·</i><span>{feet(mountain.base_m)} ft base</span>
-            {cams.length > 0 && <><i aria-hidden="true">·</i><span className="nesurf-mpill"><i aria-hidden="true" />{live > 0 ? `${live} ${live === 1 ? "cam" : "cams"} live` : `${cams.length} ${cams.length === 1 ? "cam" : "cams"}`}</span></>}
-          </div>
         </div>
         <button type="button" className="nesurf-mx" aria-label="Close the mountain panel" onClick={onClose}><CloseIcon /></button>
       </div>
 
       {cam && <figure className="nesurf-mhero">
-        <HeroPlayer key={cam.id} cam={cam} now={now} />
+        {cam.kind !== "link" && cam.status !== "offline" && <HeroPlayer key={cam.id} cam={cam} now={now} />}
         <figcaption>
-          <span><b>{viewOf(cam)}<LivePill cam={cam} /></b><small>{cam.provider} · {whereWord(cam)} · Approximate site{cam.views ? ` · ${cam.views}` : ""}</small></span>
-          <a href={cam.page} target="_blank" rel="noopener noreferrer" aria-label={`Watch on ${cam.provider}`} style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>{cam.provider} ↗</a>
+          <span>
+            <b>{viewOf(cam).replace(/\s*\((?:ipcamlive|Brownrice|HDRelay|Angelcam)\)$/i, "")}</b>
+            <small>{cam.status === "offline" ? "Unavailable at last check" : cam.kind === "link" ? cam.provider : liveWord(cam) + " · " + cam.provider}</small>
+            <small>{(cam as MountainCam).siteLabel ?? (whereWord(cam) + " · Approximate site")}</small>
+          </span>
+          <a href={cam.page} target="_blank" rel="noopener noreferrer" aria-label={`Open ${viewOf(cam)} on ${cam.provider}`}>
+            {cam.kind === "link" ? "Open camera" : "Source"} ↗
+          </a>
         </figcaption>
       </figure>}
-      {cams.length > 1 && <div className="nesurf-mstrip" role="tablist" aria-label={`Cameras at ${mountain.name}`}>
-        {cams.map((c) => {
-          const src = camThumb(c, now), off = c.status === "offline" || c.kind === "link";
-          return <button key={c.id} type="button" role="tab" aria-selected={cam?.id === c.id} data-off={off ? "" : undefined} onClick={() => onPickCam(c)}>
-            <span>{src ? <Thumb src={src} /> : off ? (c.kind === "link" ? "OWNER'S SITE" : "NOT LIVE") : <Ridge />}{!off && !src && <LivePill cam={c} />}</span>
-            <span>{viewOf(c)}</span>
-          </button>;
-        })}
-      </div>}
-      {cams.length === 0 && <p className="nesurf-mnote">No public camera on this mountain yet. The nearest ones are below.</p>}
+      {cams.length > 1 && <details className="mountain-views">
+        <summary>Switch camera <span>{cams.length} views</span></summary>
+        <div className="camera-list" role="group" aria-label={`Cameras at ${mountain.name}`}>
+          {cams.map(c => {
+            const src=camThumb(c, now);
+            return <button key={c.id} type="button" aria-pressed={cam?.id === c.id}
+              onClick={event=>{
+                const chooser=event.currentTarget.closest("details");
+                if(chooser){chooser.open=false;chooser.querySelector("summary")?.focus({preventScroll:true})}
+                onPickCam(c);
+                panel.current?.scrollTo({top:0});
+              }}>
+              <span>{src ? <Thumb src={src}/> : <CamIcon/>}</span>
+              <span>{viewOf(c)}<small>{liveWord(c)}</small></span>
+            </button>
+          })}
+        </div>
+      </details>}
+      {cams.length === 0 && <p className="nesurf-mnote">No public camera here. Nearby views are below.</p>}
 
-      <div className="nesurf-msec">
-        <div className="nesurf-msec-head"><span className="nesurf-mkick">Snow report</span><small>{built ? `NOAA NBM · built ${built}` : h.loading ? "loading…" : "forecast unavailable"}</small></div>
-        <div className="ne-kicker">{h.endWord ? `New through ${h.endWord}` : "New snow"} · in</div>
+      <div className="nesurf-msec mountain-snow">
+        <div className="nesurf-msec-head"><h2>New snow</h2><small>{h.endWord ? `Through ${h.endWord}` : h.loading ? "Loading…" : "Forecast unavailable"}</small></div>
         <div className="ne-trio" role="group" aria-label="Choose elevation">
           {["Summit","Mid","Base"].map((name,i)=><button type="button" key={name} aria-pressed={i===level} onClick={()=>setLevel(i)}>
             <span>{name}</span><b>{h.total?inches(h.total[i])+" in":"—"}</b>
-            <small>{feet([mountain.summit_m,mountain.mid_m,mountain.base_m][i])} ft</small>
           </button>)}
         </div>
-        <div className="ne-line"><span>Estimated depth{h.depth && " · "+dateLabel(h.depth.date)}</span>
-        <b title={h.depth?depthSourceWord(h.depth.depth_source):undefined}>{ground!=null?inches(ground)+" in":"—"}</b></div>
-        {h.level&&<div className="ne-line"><span>Snow level</span><b>{snowLevelWord(h.level)}</b></div>}
+        <details>
+          <summary>Snow details <span>{["Summit","Mid","Base"][level]} · {feet([mountain.summit_m,mountain.mid_m,mountain.base_m][level])} ft</span></summary>
+          <div className="ne-line"><span>Estimated depth{h.depth && " · "+dateLabel(h.depth.date)}</span>
+            <b title={h.depth?depthSourceWord(h.depth.depth_source):undefined}>{ground!=null?inches(ground)+" in":"—"}</b></div>
+          {h.level&&<div className="ne-line"><span>Snow level</span><b>{snowLevelWord(h.level)}</b></div>}
+          {built && <p className="nesurf-mnote">NOAA NBM · Updated {built}</p>}
+        </details>
+        {rows.length > 0 && <details>
+          <summary>Daily snowfall <span>{["Summit","Mid","Base"][level]} · in</span></summary>
+          <SnowDays rows={rows} tz={mountain.tz} level={level}/>
+        </details>}
       </div>
 
-      {rows.length > 0 && <div className="nesurf-msec">
-        <span className="nesurf-mkick">Daily snow · {["Summit","Mid","Base"][level]} · in</span>
-        <SnowDays rows={rows} tz={mountain.tz} level={level}/>
-      </div>}
-
-      {mountain.kind === "ski" && rr.state === "ok" && rr.data.entry && <div className="nesurf-msec">
-        <div className="nesurf-msec-head"><span className="nesurf-mkick">Resort report</span><small>{rr.data.report ? "the resort's own numbers" : ""}</small></div>
+      {mountain.kind === "ski" && rr.state === "ok" && rr.data.entry && <details className="mountain-more"><summary>Resort report</summary>
         <ResortReportBlock mountain={mountain} st={rr} now={now} />
-      </div>}
+      </details>}
 
-      <div className="nesurf-msec">
-        <div className="nesurf-msec-head"><span className="nesurf-mkick">Weather</span><small>{wx.state === "ok" ? (wx.data.source === "nws" ? "NWS point forecast" : "Environment Canada") : ""}</small></div>
+      <details className="mountain-more">
+        <summary>Weather <span>{wx.state === "ok" ? (wx.data.source === "nws" ? "NWS" : "Environment Canada") : ""}</span></summary>
         <WeatherBlock mountain={mountain} wx={wx} now={now} compact />
-      </div>
+      </details>
 
-      {near.length > 0 && <div className="nesurf-msec">
-        <span className="nesurf-mkick">Nearby mountains with cameras</span>
+      {near.length > 0 && <details className="mountain-more"><summary>Nearby cameras</summary>
         <div className="nesurf-mnear">
           {near.map(({ group: g, km }) => <button key={g.id} type="button" onClick={() => onNearby(g)} aria-label={`${g.title}, ${g.cams.length} ${g.cams.length === 1 ? "camera" : "cameras"}, ${km < 1 ? "under 1" : Math.round(km)} km`}>
             <i aria-hidden="true" style={groupPlays(g) ? undefined : { background: "transparent", boxShadow: "inset 0 0 0 1.5px #ffc440" }} />{g.title}{g.cams.length > 1 && <b>{g.cams.length}</b>}<span>{km < 1 ? "<1" : Math.round(km)} km</span>
           </button>)}
         </div>
-      </div>}
+      </details>}
 
       <div className="nesurf-mpanel-foot">
-        <small>Cameras by their owners · Snow: NOAA NBM, SNODAS</small>
+
         <span>
           <button type="button" className="nesurf-mbtn" onClick={onFly}>Fly here</button>
           {mountain.page && <a className="nesurf-mbtn" data-primary="" href={`/mountains/${mountain.id}`}>Forecast page<Chevron /></a>}

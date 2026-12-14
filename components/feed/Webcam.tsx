@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { camPlayerSrc, freshImage, type Webcam as Camera } from "@/lib/webcams";
+import { camPlayerSrc, freshImage, playOrder, type Webcam as Camera } from "@/lib/webcams";
 import { kmBetween } from "@/lib/useLiveBuoys";
 import { useWebcams } from "@/lib/useWebcams";
 import { useMountainCams } from "@/lib/useMountainCams";
@@ -39,7 +39,13 @@ function Player({ cam }: { cam: Camera }) {
           />
         ))}
       <div className="cam-credit">
-        {broken ? "Image unavailable" : cam.kind === "image" ? "Checks every minute" : "Webcam source"}
+        {broken
+          ? "Image unavailable"
+          : cam.status === "unknown"
+            ? "Playback unconfirmed"
+            : cam.kind === "image"
+              ? "Checks every minute"
+              : "Webcam source"}
         <a href={cam.page} target="_blank" rel="noopener noreferrer">
           {cam.provider} ↗
         </a>
@@ -62,7 +68,10 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
         .filter((c) => c.exact || c.miles <= 25)
         .sort(
           (a, b) =>
-            Number(b.exact) - Number(a.exact) || Number(b.summit) - Number(a.summit) || a.miles - b.miles,
+            Number(b.exact) - Number(a.exact) ||
+            playOrder(a.cam) - playOrder(b.cam) ||
+            Number(b.summit) - Number(a.summit) ||
+            a.miles - b.miles,
         ),
     [cams, place],
   );
@@ -86,7 +95,7 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
                 ? " · ~" + miles.toFixed(1) + " mi away"
                 : ""}
           </small>
-          <strong>{exact ? cam.name.split(" — ").at(-1) : cam.name.split(" — ")[0]}</strong>
+          <strong>{exact ? cam.name.split(" — ").at(-1)?.replace(/\s*\((?:ipcamlive|Brownrice|HDRelay|Angelcam|official)\)$/i, "") : cam.name.split(" — ")[0]}</strong>
         </span>
         <b>{open ? "Close" : "Watch"}</b>
         <Icon name={open ? "close" : "next"} />

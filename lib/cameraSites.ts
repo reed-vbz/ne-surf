@@ -29,6 +29,7 @@ export function cameraSites(groups: CamGroup[], mountains: Mountain[] = []): Sit
       const c = cameraLocation(original as MountainCam);
       const m = c.mountainId ? index.get(c.mountainId) : undefined;
       const { lat, lon } = c;
+      if (c.status === "offline") continue;
       const station = stations[c.id];
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
       const key = lon + "," + lat;
@@ -42,7 +43,8 @@ export function cameraSites(groups: CamGroup[], mountains: Mountain[] = []): Sit
         continue;
       }
       const elevation =
-        station && station.lon === lon && station.lat === lat
+        c.siteElevation ??
+        (station && station.lon === lon && station.lat === lat
           ? station.elevation
           : m && c.where === "summit"
             ? m.summit_m
@@ -50,7 +52,7 @@ export function cameraSites(groups: CamGroup[], mountains: Mountain[] = []): Sit
               ? m.mid_m
               : m && c.where === "base"
                 ? m.base_m
-                : 0;
+                : 0);
       byPosition.set(key, { ...group, lon, lat, elevation, faces: c.faces ?? null, cams: [c] });
     }
     sites.push(...byPosition.values());

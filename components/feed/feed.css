@@ -268,19 +268,15 @@
   background-size: 42px 42px;
   mask-image: linear-gradient(90deg, transparent 6%, black 48%);
 }
-.forecast-home .scene:after {
+.forecast-home[data-mode="weather"] .scene:after {
   content: "";
   position: absolute;
   inset: 0 0 0 17%;
-  background: url(/atlas/surf.webp) center 51% / cover no-repeat;
+  background: url(/atlas/weather.webp) center 51% / cover no-repeat;
   mix-blend-mode: screen;
   mask-image: linear-gradient(90deg, transparent 0%, #0002 12%, #000 37%);
 }
-.forecast-home[data-mode="snow"] .scene:after {
-  background-image: url(/atlas/snow.webp);
-}
 .forecast-home[data-mode="weather"] .scene:after {
-  background-image: url(/atlas/weather.webp);
   opacity: 0.74;
 }
 .forecast-home .coordinates {
@@ -977,7 +973,7 @@
   .forecast-home .heroDesc svg {
     display: none;
   }
-  .forecast-home .scene:after {
+  .forecast-home[data-mode="weather"] .scene:after {
     inset-inline-start: 23%;
     background-position: 51% 50%;
     mask-image: linear-gradient(90deg, transparent 2%, #0006 36%, #000 65%);
@@ -1130,7 +1126,7 @@
   .forecast-home .scene {
     bottom: 66px;
   }
-  .forecast-home .scene:after {
+  .forecast-home[data-mode="weather"] .scene:after {
     inset: 12px -30px 0 23%;
     background-position: 56% 50%;
     mask-image: linear-gradient(90deg, transparent, #0006 23%, black 58%);

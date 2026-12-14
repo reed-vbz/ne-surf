@@ -1,5 +1,7 @@
 "use client";
 /** The selected forecast hour drives both the hero and the interactive week. */
+import { surfStyle } from "@/lib/forecastArt";
+import "../forecast-art.css";
 import "../report.css";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -122,9 +124,9 @@ export default function SpotView({ id }: { id: string }) {
 
   return (
     <main className="sp ne-report">
-      <TopBar spotId={spot.id} spotName={spot.name} cams={camCount} />
+      <TopBar spotId={spot.id} place={spot.name} cams={camCount} />
       <header className="sp-card ne-hero">
-        <div className="ne-landscape">
+        <div className="ne-landscape forecast-art" style={surfStyle(cur, spot)}>
           <h1>{spot.name}</h1>
           <span className="ne-meta">
             {spot.area ?? spot.state} · {spot.break_type} · {compass(spot.facing_deg)}

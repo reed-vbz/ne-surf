@@ -55,3 +55,26 @@ it("splits the Observatory, Waumbek, Marshfield and a remote view without moving
  expect(pins.find(p=>p.lat===44.27047)?.lon).toBe(-71.35067);
  expect(pins.find(p=>p.lat===43.98)?.cams[0].id).toBe("conway");
 });
+
+it("uses a published instrument elevation and keeps unavailable and unlocated views off the map", () => {
+  const mt = { id: "test", summit: [-71.2, 44.26, 1340], summit_m: 1340 } as Mountain;
+  const group = groupMountainCams([
+    cam({ id: "offline", mountainId: mt.id, status: "offline" }),
+    cam({ id: "unplaced", mountainId: mt.id, lat: 44.26, lon: -71.2, where: "base" }),
+    cam({ id: "station", mountainId: mt.id, lat: 44.24908, lon: -71.2246, where: "view", siteElevation: 1216, kind: "link", embed: null }),
+  ], mountains);
+  expect(group[0].cams).toHaveLength(3);
+  const pins = cameraSites(group, [mt]);
+  expect(pins).toHaveLength(1);
+  expect(pins[0]).toMatchObject({lat: 44.24908, lon: -71.2246, elevation: 1216});
+  expect(pins[0].cams.map(c => c.id)).toEqual(["station"]);
+});
+
+it("prefers confirmed streams over unconfirmed and offline views", () => {
+  const group = groupMountainCams([
+    cam({id: "offline", mountainId: "same", status: "offline", where: "summit"}),
+    cam({id: "waiting", mountainId: "same", status: "unknown", where: "summit"}),
+    cam({id: "verified", mountainId: "same", status: "live", where: "base"}),
+  ], mountains);
+  expect(group[0].cams.map(c => c.id)).toEqual(["verified", "waiting", "offline"]);
+});
