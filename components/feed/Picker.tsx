@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { moveStar, toggleStar, useStars } from "@/lib/stars";
+import Account from "./Account";
+import { useAccount, moveStar, toggleStar, useStars } from "@/lib/stars";
 import { setUnit, useUnit } from "@/lib/units";
 import Icon from "./Icon";
 import type { Place } from "./model";
@@ -18,6 +19,7 @@ export function Star({ place }: { place: Place }) {
   );
 }
 export default function Picker({
+  invite,clearInvite,showLogin,
   panel,
   open,
   places,
@@ -28,6 +30,7 @@ export default function Picker({
   reading,
   when,
 }: {
+  invite:string;clearInvite:()=>void;showLogin:boolean;
   panel: Panel;
   open: (next: Panel | null) => void;
   places: Place[];
@@ -47,6 +50,7 @@ export default function Picker({
     d.showModal();
     return () => d.close();
   }, []);
+  const {user}=useAccount();
   const editing = panel === "feed";
   const [limit, show] = useState(40);
   const results = editing
@@ -104,10 +108,11 @@ export default function Picker({
           <>
             {editing ? (
               <>
+                <Account invite={invite} clearInvite={clearInvite} showLogin={showLogin} />
                 <p className="sub">
                   <b>{when} ET</b>
                   <br />
-                  Your first place opens on your next visit. Saved in this browser.
+                  Your first place opens on your next visit. {!user&&"Guest favorites stay in this browser."}
                 </p>
                 <button className="see" onClick={() => open("find")}>
                   Add places <Icon name="find" />

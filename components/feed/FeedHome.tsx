@@ -6,7 +6,7 @@ import LogoMark from "@/components/brand/LogoMark";
 import { warmMap, type Launch } from "./MapEntry";
 import type { LoadedData } from "@/lib/useForecastData";
 import { useUnit } from "@/lib/units";
-import { useStars, readStars } from "@/lib/stars";
+import { useAccount, useStars, readStars } from "@/lib/stars";
 import { FACES, FACE_WORD, floorHour, type Face } from "@/lib/faces";
 import { compass, M_TO_FT } from "@/lib/fmt";
 import { dayWord, hourWord } from "@/lib/report";
@@ -48,12 +48,35 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const stars = useStars(),
     unit = useUnit();
   const { places, mountains } = usePlaces();
-  const [panel, open] = useState<Panel | null>(null);
+  const account=useAccount();
+  const [invite,setInvite]=useState(()=>window.location.hash.match(/^#join=([\w.-]+)$/)?.[1]??"");
+  const [showLogin,setShowLogin]=useState(()=>params.has("account"));
+  const [panel, open] = useState<Panel | null>(invite||showLogin?"feed":null);
+  useEffect(()=>{
+    function onJoin(){
+      const match=window.location.hash.match(/^#join=([\w.-]+)$/);
+      if(match){setInvite(match[1]);setShowLogin(false);open("feed")}
+      if(match||new URLSearchParams(window.location.search).has("account")){
+        const u=new URL(window.location.href);u.hash="";u.searchParams.delete("account");
+        window.history.replaceState(null,"",u);
+      }
+    }
+    onJoin();window.addEventListener("hashchange",onJoin);
+    return ()=>window.removeEventListener("hashchange",onJoin);
+  },[]);
   const [initial] = useState(() => params.get("place") || readStars()[0] || fallback);
   const [chosen, choose] = useState(initial);
   const [mode, changeMode] = useState<Face>(() =>
     params.get("mode") === "weather" ? "weather" : natural(initial),
   );
+  // Only change the landing spot on a new session, never on reorder.
+  const [identity,setIdentity]=useState(account.user?.name);
+  if(identity!==account.user?.name){
+    setIdentity(account.user?.name);
+    if(!params.has("place")&&chosen===initial&&account.user?.stars[0]){
+      const id=account.user.stars[0];choose(id);changeMode(natural(id));
+    }
+  }
   const [linkedHour] = useState(() => Number(params.get("at")));
   const [picked, pick] = useState(linkedHour);
   const [last, remember] = useState<{ surf?: string; snow?: string }>({});
@@ -298,6 +321,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
               </>
             )}
           </span>
+          {account.status==="error"&&<button className="ne-warning" onClick={()=>open("feed")}>Check sync</button>}
           <button onClick={() => open("info")}>
             <Icon name="adjust" />
             Data &amp; units
@@ -592,7 +616,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         </div>
       </main>
       {panel && (
-        <Picker
+        <Picker invite={invite} clearInvite={()=>{setInvite("");setShowLogin(false)}} showLogin={showLogin}
           key={panel}
           panel={panel}
           open={open}
