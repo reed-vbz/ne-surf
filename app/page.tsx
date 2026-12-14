@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
   ssr: false,
   loading: () => (
-    <div className="grid h-full place-items-center bg-[#f1f5f5] text-[#00716a]" role="status">
+    <div className="grid h-full place-items-center bg-[#0b0e11] text-[#ebf2fa]" role="status">
       Nor’east
     </div>
   ),
@@ -42,7 +42,8 @@ function Start() {
     "land",
     "chips",
     "r3dsrc",
-    "snowbase",
+    "snowFixture",
+    "snowReplay",
     "ocean",
     "chart",
   ].some((k) => query.has(k));

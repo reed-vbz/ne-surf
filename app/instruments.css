@@ -1,0 +1,119 @@
+@font-face {
+  font-family: Geist;
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("/atlas/geist.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("/atlas/mono.woff2") format("woff2");
+  font-display: swap;
+}
+:root {
+  --graphite: #0b0e11;
+  --plate: #12171c;
+  --rule: #2b333b;
+  --faint: #94a2ae;
+  --light: #eff4f8;
+  --orange: #ff925d;
+  --display: Geist, system-ui, sans-serif;
+  --numbers: "Geist Mono", monospace;
+}
+html body {
+  background: var(--graphite);
+  font-family: var(--display);
+}
+.sp:not(.sp-about),
+.sp.sp-about {
+  font-family: var(--display);
+  color: var(--light);
+}
+.sp.sp .sp-top,
+.sp.sp .sp-card,
+.nesurf-overview .nesurf-glass,
+.nesurf-overview .d-sheet {
+  background: var(--plate) !important;
+  border: 1px solid var(--rule) !important;
+  border-radius: 9px !important;
+  box-shadow: 0 4px 12px #0002 !important;
+}
+.nesurf-overview .d-sheet {
+  border-radius: 12px 12px 0 0 !important;
+}
+.sp.sp .nesurf-brand-mark,
+.nesurf-overview .nesurf-brand-mark {
+  background: transparent !important;
+  color: var(--orange) !important;
+}
+.sp.sp .sp-top .nesurf-brand,
+.nesurf-overview .map-home {
+  color: var(--light);
+  font-weight: 550;
+}
+.sp.sp .sp-size,
+.sp.sp .mp-val b,
+.sp.sp .mp-tile b,
+.sp.sp .sp-facts,
+.sp.sp .sp-day,
+.sp.sp .sp-hour,
+.sp.sp .mp-label,
+.sp.sp .sp-label {
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.sp.sp .sp-label,
+.sp.sp .mp-label,
+.nesurf-overview .d-k,
+.nesurf-overview .sl-head {
+  font: 500 11px/1.4 var(--numbers) !important;
+  letter-spacing: 0.08em;
+}
+.sp.sp .sp-top .sp-back,
+.sp.sp .sp-top .sp-actions button {
+  border-radius: 5px !important;
+  background: #1b2229 !important;
+}
+.nesurf-overview .map-home {
+  background: #10151b;
+  border-radius: 6px;
+  border-color: #3c464e;
+}
+.nesurf-overview .d-tabs,
+.nesurf-overview .d-layers {
+  background: #101419 !important;
+  border-color: var(--rule) !important;
+}
+.nesurf-overview .d-tabs [aria-pressed="true"],
+.nesurf-overview .d-faces [aria-checked="true"] {
+  color: var(--orange) !important;
+}
+.nesurf-overview .d-tabs [aria-pressed="true"]::before,
+.nesurf-overview .d-faces [aria-checked="true"]::after {
+  background-color: var(--orange) !important;
+}
+.nesurf-overview .nesurf-rail,
+.nesurf-overview .d-mapbtns button,
+.nesurf-overview .d-top summary {
+  border-radius: 7px !important;
+  background-color: #11171cf0 !important;
+}
+.nesurf-overview .d-opts,
+.nesurf-overview .d-answer,
+.nesurf-overview .d-layer,
+.nesurf-overview .d-wind {
+  border-radius: 6px !important;
+}
+.nesurf-overview .d-title {
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.nesurf-overview .d-layers-head h2 {
+  letter-spacing: -0.035em;
+}
+.nesurf-overview .nesurf-layers-row[aria-checked="true"],
+.nesurf-overview .d-layer[aria-pressed="true"] {
+  background-color: #202931 !important;
+}

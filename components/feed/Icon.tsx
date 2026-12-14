@@ -1,4 +1,13 @@
 const icons = {
+  expand: "M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5",
+  tide: "M7 3v11m-4-4 4 4 4-4M17 15V4m-4 4 4-4 4 4M2 20Q4 18 7 20T12 20T17 20T22 20",
+  gauge: "M4 18a10 10 0 1 1 16 0M12 13l4-5M5 12H3M21 12h-2M12 4V2M7 7 5 5M17 7l2-2",
+  thermo: "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 10v8M18 5h3M18 9h2",
+  adjust: "M3 7h10M17 7h4M3 17h4M11 17h10M17 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  target: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6M12 17v6M1 12h6M17 12h6",
+  layers: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+  plus: "M12 5v14M5 12h14",
+
   Surf: "M2 8Q4 6 7 8T12 8T17 8T22 8M2 13Q4 11 7 13T12 13T17 13T22 13M2 18Q4 16 7 18T12 18T17 18T22 18",
   Snow: "M12 2V22M3.34 7L20.66 17M3.34 17L20.66 7M9 4L12 7L15 4M9 20L12 17L15 20M4 11L8 9L8 5M16 5V9L20 11M4 13L8 15V19M16 19V15L20 13",
   Weather:
@@ -21,7 +30,7 @@ export default function Icon({ name }: { name: keyof typeof icons }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.85"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
     >

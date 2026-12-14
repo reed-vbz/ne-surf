@@ -74,13 +74,13 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null, split = false, splitPlaces = false }: {
+export default function OverviewScreen({ m, h, feedHref, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null, split = false, splitPlaces = false }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
   /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
   /** a place sheet (a break's or a mountain's) is open: on a phone it takes the bottom of the screen, so the other sheets close */ placeOpen?: boolean;
   /** the Snow face's card headline (SnowCardBody.tsx), when the snow run is in */ snowCard?: SnowCard | null;
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
-  /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
+  /** the selected time + data details (page.tsx), shown in the widget bar */ feedHref?: string; status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
   /** the split view (page.tsx): the page draws its own top bar and forecast panel, so the card and the pills are not shown here;
    *  splitPlaces = the Places list is open (the top bar's search opens it) */ split?: boolean; splitPlaces?: boolean;
@@ -163,7 +163,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
       {map}
 
       {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
-      {!dOn && !split && <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
+      {!dOn && !split && <TopWidget feedHref={feedHref} m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
         graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />}
       {/* THE PHONE LAYOUT: the time chip, one sheet with the face's answer, the tab bar (the Places search opens the sheet below) */}
       {dOn && <DPhone d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}

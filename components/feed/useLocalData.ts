@@ -105,8 +105,17 @@ export function useFeedWeather(times: number[]) {
     function publish() {
       scheduled = undefined;
       const snapshot = new Map(results);
-      if (!c.signal.aborted) set((prev) => new Map([...prev, ...snapshot].slice(-64)));
+      if (c.signal.aborted) return;
+      // Only mark frames as cached once they are published. A fast swipe
+      // may cancel a pending batch before the next chart is displayed.
+      for (const [url, value] of snapshot) {
+        if (value) cache.current.set(url, value);
+      }
+      results.clear();
+      while (cache.current.size > 48) cache.current.delete(cache.current.keys().next().value!);
+      set((prev) => new Map([...prev, ...snapshot].slice(-64)));
     }
+    let first = true;
     async function worker() {
       while (queue.length && !c.signal.aborted) {
         const url = queue.shift()!;
@@ -122,13 +131,11 @@ export function useFeedWeather(times: number[]) {
           /* Leave a gap. Retry on the next visit or weather refresh. */
         }
         if (c.signal.aborted) return;
-        if (value) {
-          cache.current.set(url, value);
-          if (cache.current.size > 48) cache.current.delete(cache.current.keys().next().value!);
-        }
         results.set(url, value);
-        if (results.size === 1) publish();
-        else scheduled ??= setTimeout(publish, 80);
+        if (first) {
+          first = false;
+          publish();
+        } else scheduled ??= setTimeout(publish, 80);
       }
     }
     const timer = setTimeout(() => {

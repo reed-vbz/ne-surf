@@ -116,7 +116,7 @@ function WeatherCard(){
     <p style={{marginTop:10,color:"#bcd2da",fontSize:14}}>Use Layers for wind, temperature and radar. The timeline changes the forecast hour.</p>
   </div>;
 }
-export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace, snow }: ChromeProps) {
+export default function VariantD({ m, h, feedHref, status, timeline, hasWeek, phone, weekOpen, onWeek, graphOpen, toggleGraph, forecastOpen, loading, topRef, palette, onPalette, face, onFace, snow }: ChromeProps) {
   // while the forecast sheet is open the graph folds away (the sheet carries the hours) and the card is the compact one, so
   // the tapped beach stays visible between the card and the sheet; asking for the graph then closes the sheet
   const folded = useSyncExternalStore(subscribeSheet, sheetLayout, () => false) && forecastOpen;
@@ -184,7 +184,7 @@ export default function VariantD({ m, h, status, timeline, hasWeek, phone, weekO
       <div className="nesurf-glass d-card" onClickCapture={onClickCapture} onClick={onCardClick}>
         <div className="d-main" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
           <div className="d-bar">
-            <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
+            <Link className="nesurf-brand" href={feedHref ?? "/"} prefetch={false} aria-label="Back to my feed">
               <span className="nesurf-brand-mark" aria-hidden="true"><LogoMark size={26} /></span>
               <span className="nesurf-brand-name">‹ Feed</span>
             </Link>

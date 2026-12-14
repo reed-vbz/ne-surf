@@ -579,7 +579,7 @@ function PageInner() {
   // what the spot numbers are made of: GFS-Wave alone or blended 50/50 with ECMWF (at the shown hour, credited whenever any height
   // is blended), and which buoys' fading correction these heights carry
   const ecmwfRun = data.ecmwf ? forecastTime(data.ecmwf.cycle) : null;
-  const feedPlace = face === "snow" ? params.get("m") : selected;
+  const feedPlace = face === "surf" ? selected : params.get("m") ?? selected;
   const feedHref = feedPlace ? "/?place="+encodeURIComponent(feedPlace)+"&mode="+face+(activeTime ? "&at="+activeTime : "") : "/";
   const status = refMode ? undefined : <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0}}>
     {phone && <Link prefetch={false} className="map-home" href={feedHref}>‹ Feed</Link>}
@@ -629,7 +629,7 @@ function PageInner() {
       <div className={split ? "sv sv-frame" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
         {split && <SplitTopBar key="top" face={face} onFace={pickFace} placesOpen={placesOpen} onPlaces={() => setPlacesOpen((v) => !v)} status={status} />}
         <div key="map" className={split ? "sv-mapcol" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
-      <OverviewScreen palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={face === "surf" ? timeline : null} spotList={face === "weather" ? null : spotList} status={split ? undefined : status} split={split} splitPlaces={placesOpen} loading={!refMode && (data.loading || stepLoading)}
+      <OverviewScreen feedHref={feedHref} palette={palette} onPalette={pickPalette} face={face} onFace={pickFace} placeOpen={placeOpen} snowCard={face === "snow" && snowSum && !refMode ? { summary: snowSum, activeKey: mapTime ? nyDayKey(Date.parse(mapTime)) : null, onPick: pickClock } : null} collapsibleDock={!refMode} m={refMode ? REFERENCE_MODEL : model} timeline={face === "surf" ? timeline : null} spotList={face === "weather" ? null : spotList} status={split ? undefined : status} split={split} splitPlaces={placesOpen} loading={!refMode && (data.loading || stepLoading)}
         forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode && !split} d={dModel}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}

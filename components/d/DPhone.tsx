@@ -88,9 +88,20 @@ const Pill = ({ tier }: { tier: Tier }) => <span className="d-pill" style={{ "--
  */
 function Sheet({ label, k, away, children }: { label: string; k: string; away: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  const [folded, setFolded] = useState(false);
+  // Opening the inset is a request to see the map. Keep the sheet low
+  // during the initial transition from regional to spot data.
+  const [entry] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    return query.has("map") && (query.has("spot") || query.has("m")) ? query : null;
+  });
+  const [folded, setFolded] = useState(!!entry);
   const [prevK, setPrevK] = useState(k);
-  if (k !== prevK) { setPrevK(k); setFolded(false); }   // a new answer opens unfolded
+  const [opening, setOpening] = useState(!!entry);
+  if (k !== prevK) {
+    setPrevK(k);
+    if (!opening || prevK !== "surf" || k !== "brk-" + entry?.get("spot")) setFolded(false);
+    setOpening(false);
+  }
   // glide: from the old top edge to the new one (FLIP on the sheet's own translate, so nothing lays out twice). The settled top
   // is kept by the measure below; while gliding, the measure waits for the glide to land
   const lastTop = useRef<number | null>(null), gliding = useRef(0), awayRef = useRef(away);
