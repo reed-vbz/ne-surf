@@ -2,7 +2,7 @@
  * Mountain webcams: public cameras on the ski areas and summits of the map (public/data/mountain-cams.json, written by
  * `node scripts/check-webcams.mjs --mountains` from the verified census in data/mountain-cams.json, the same rules as the beach
  * cameras: the owner's own player, still or stream, else a link to the owner's site; only cameras that play inside the app are
- * published). One marker per mountain: every camera on it is a tab in the viewer (Reed, 2026-10-12: "one location can open two cam
+ * published). One report per mountain: every camera on it is a tab in the viewer (Reed, 2026-10-12: "one location can open two cam
  * options"), the same CamViewer, marks and census as the ocean ones.
  */
 import { camPos, type CamGroup, type Webcam } from "./webcams";
@@ -45,11 +45,11 @@ export function groupMountainCams(cams: MountainCam[], mountains: ReadonlyArray<
     else rest.push(c);
   }
   const make = (members: MountainCam[], id: string, title: string): CamGroup => {
-    const pts = members.map(camPos);
+
     let sx = 0, sy = 0, nf = 0;
     for (const c of members) if (c.faces != null) { sx += Math.sin((c.faces * Math.PI) / 180); sy += Math.cos((c.faces * Math.PI) / 180); nf++; }
     return { id, spotId: null, title, cams: members,
-      lon: pts.reduce((a, p) => a + p[0], 0) / pts.length, lat: pts.reduce((a, p) => a + p[1], 0) / pts.length,
+      lon: members[0].lon, lat: members[0].lat,
       faces: nf ? ((Math.atan2(sx, sy) * 180) / Math.PI + 360) % 360 : null };
   };
   const out: CamGroup[] = [];

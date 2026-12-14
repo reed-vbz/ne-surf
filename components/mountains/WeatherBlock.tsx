@@ -38,14 +38,14 @@ export default function WeatherBlock({ mountain, wx, now, compact }: { mountain:
         <span className="nesurf-wxb-temp">{degF(cur.tempF)}<small>F</small></span>
         <span className="nesurf-wxb-cond"><b>{cur.short || "—"}</b><small>{[windWord(cur) && `wind ${windWord(cur)}`, cur.pop !== null && cur.pop > 0 ? `${cur.pop}% precip` : null, `at ${when(cur.t)}`].filter(Boolean).join(" · ")}</small></span>
       </div>}
-      {periods.length > 0 && <ul className="nesurf-wxb-periods">
+      {periods.length > 0 && <details className="ne-periods"><summary>Upcoming weather</summary><ul className="nesurf-wxb-periods">
         {periods.map((p, i) => <li key={`${p.name}-${p.start}-${i}`} data-night={p.day ? undefined : ""}>
           <span className="nesurf-wxb-pname">{p.name || when(p.start)}</span>
           <span className="nesurf-wxb-ptemp">{degF(p.tempF)}</span>
           <span className="nesurf-wxb-pshort">{p.short}{p.pop !== null && p.pop >= 20 ? <i> · {p.pop}%</i> : null}</span>
           <span className="nesurf-wxb-pwind">{windWord(p) ?? ""}</span>
         </li>)}
-      </ul>}
+      </ul></details>}
       <p className="nesurf-wxb-note">
         {forWord}{w.updated ? ` · issued ${when(w.updated)}` : ""} · <a href={w.page} target="_blank" rel="noopener noreferrer">Full forecast ↗</a>
       </p>

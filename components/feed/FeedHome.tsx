@@ -73,16 +73,19 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     params.get("mode") === "weather" ? "weather" : natural(initial),
   );
   // Only change the landing spot on a new session, never on reorder.
+  const [last, remember] = useState<{ surf?: string; snow?: string }>({});
   const [identity,setIdentity]=useState(account.user?.name);
   if(identity!==account.user?.name){
     setIdentity(account.user?.name);
-    if(!params.has("place")&&chosen===initial&&account.user?.stars[0]){
-      const id=account.user.stars[0];choose(id);changeMode(natural(id));
+    remember({});
+    if (!params.has("place") && (identity || account.user?.stars[0])) {
+      const id=account.user?.stars[0] ?? readStars()[0] ?? fallback;
+      choose(id);
+      changeMode(natural(id));
     }
   }
   const [linkedHour] = useState(() => Number(params.get("at")));
   const [picked, pick] = useState(linkedHour);
-  const [last, remember] = useState<{ surf?: string; snow?: string }>({});
   const index = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const saved = useMemo(() => stars.flatMap((id) => index.get(id) ?? []), [index, stars]);
   const place = index.get(chosen) ?? index.get(natural(chosen) === "snow" ? hill : fallback) ?? coast[0];
@@ -323,6 +326,21 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
             Data &amp; units
           </button>
         </div>
+        {account.user && <div className="member-places" role="group" aria-label="Your forecast shortcuts">
+          <button className="member-name" onClick={()=>open("feed")}>
+           <b>{account.user.name}</b><small>My feed ↗</small>
+          </button>
+          {saved.map((loc,i)=>{
+            const wave=loc.spot?point(loc,time):null;
+            const snowIn=loc.spot?null:snowfall(snow,loc.id,time);
+            const value=loc.spot?(wave && wave.result.available!==false?faceLabel(wave.result.face_ft,unit).replace("~",""):"—"):snowIn==null?"—":snowText(snowIn)+" "+snowUnit+" · 24h";
+            return <button key={loc.id} aria-pressed={loc.id===place.id} onClick={()=>select(loc,wx?"weather":natural(loc.id))}>
+              <b>{i===0&&<span aria-label="Home">★ </span>}{loc.name}</b>
+              <small>{loc.spot?"Surf":"Snow"} · {value}</small>
+            </button>
+          })}
+          <button onClick={()=>open("find")}>{saved.length?"+ Add place":"+ Find your first break or mountain"}</button>
+        </div>}
         <div className="layout">
           <article>
             <div className="hero" key={mode + place.id}>
