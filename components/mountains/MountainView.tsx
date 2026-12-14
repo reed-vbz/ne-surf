@@ -12,6 +12,7 @@
  * in the mountain's `tz`. Text never drops below 12 px; the controls have 44 px targets.
  */
 import Link from "next/link";
+import { toggleStar,useStars } from "@/lib/stars";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import LogoMark from "@/components/brand/LogoMark";
 import CamMark from "@/components/screen/CamMark";
@@ -118,6 +119,26 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
           <div className="sp-skel" aria-busy="true" aria-label="Loading the mountain"><i /><i /></div>
         )}
 
+        <div className="mp-block">
+          <div className="mp-block-head"><span className="mp-label">New snow · full forecast</span></div>
+          {run.state === "loading" ? (
+            <div className="sp-skel" aria-busy="true" aria-label="Loading the forecast"><i /><i /></div>
+          ) : lastDay && index ? (
+            <>
+              <div className="mp-vals">
+                {lastDay.cumIn.map((v, e) => (
+                  <div key={e} className="mp-val" data-e={e} style={vars({ "--c": ELEV_VAR[e] })}>
+                    <b>{inches(v)}<small>in</small></b>
+                    <span>{ELEV_WORD[e]} · {cm(v)}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mp-src">{whenLabel(series!.times[0], tz)} to {whenLabel(lastDay.end, tz)} · {index.source} · NBM cycle {stampLabel(Date.parse(index.inputs.nbm.cycle), tz)} · built {stampLabel(Date.parse(index.built_at), tz)}.</p>
+            </>
+          ) : (
+            <p className="mp-src">{run.state === "missing" ? "No snow forecast yet." : run.state === "error" ? `Snow forecast: ${run.message}.` : "No point forecast for this mountain in the current run."}</p>
+          )}
+        </div>
         {mountain && (
           <div className="mp-block">
             <div className="mp-heights" role="group" aria-label="Heights">
@@ -129,7 +150,7 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
                 </div>
               ))}
             </div>
-            <p className="mp-src">Heights: {SNOW_CREDITS.mountains.replace(/^Mountains and ski areas: /, "").replace(/\.$/, "")}{catalogueDate ? ` · catalogue of ${stampLabel(Date.parse(catalogueDate), tz)}` : ""}.</p>
+            <p className="mp-src">Heights: {SNOW_CREDITS.mountains.replace(/^Mountains and ski areas: /, "").replace(/\.$/, "")}{(() => { const ms = catalogueDate ? Date.parse(catalogueDate) : NaN; return Number.isFinite(ms) ? ` · catalogue of ${stampLabel(ms, tz)}` : ""; })()}.</p>
           </div>
         )}
 
@@ -157,26 +178,6 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
           )}
         </div>
 
-        <div className="mp-block">
-          <div className="mp-block-head"><span className="mp-label">New snow in the forecast</span></div>
-          {run.state === "loading" ? (
-            <div className="sp-skel" aria-busy="true" aria-label="Loading the forecast"><i /><i /></div>
-          ) : lastDay && index ? (
-            <>
-              <div className="mp-vals">
-                {lastDay.cumIn.map((v, e) => (
-                  <div key={e} className="mp-val" data-e={e} style={vars({ "--c": ELEV_VAR[e] })}>
-                    <b>{inches(v)}<small>in</small></b>
-                    <span>{ELEV_WORD[e]} · {cm(v)}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="mp-src">{whenLabel(series!.times[0], tz)} to {whenLabel(lastDay.end, tz)} · {index.source} · NBM cycle {stampLabel(Date.parse(index.inputs.nbm.cycle), tz)} · built {stampLabel(Date.parse(index.built_at), tz)}.</p>
-            </>
-          ) : (
-            <p className="mp-src">{run.state === "missing" ? "No snow forecast yet." : run.state === "error" ? `Snow forecast: ${run.message}.` : "No point forecast for this mountain in the current run."}</p>
-          )}
-        </div>
       </header>
 
       {lowConfidence && index && (
@@ -230,7 +231,7 @@ export default function MountainView({ id, mountain: initial, catalogueDate, cam
       <footer className="sp-card nesurf-glass mp-credits">
         <p><strong>{PAGE_FOOTER}</strong> {PAGE_FOOTER_ENDORSE}</p>
         <Credits pastFile={pastFile} lowConfidence={lowConfidence} fill={index?.inputs.fill.source} />
-        <p><Link href="/about#sources">All sources and licences</Link> · <Link href="/about">How Nor’east works</Link></p>
+        <p><Link href="/about#sources">All sources and licences</Link> · <Link href="/about">How Nor’easter works</Link></p>
       </footer>
     </main>
   );
@@ -242,9 +243,10 @@ function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: numb
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const say = (msg: string) => { setToast(msg); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setToast(""), 2200); };
+  const starred=useStars().includes(id);
   const mapHref = `/?snow=1&m=${encodeURIComponent(id)}`;
   const share = async () => {
-    const url = window.location.href, title = name ? `${name} snow forecast — Nor’east` : document.title;
+    const url = window.location.href, title = name ? `${name} snow forecast — Nor’easter` : document.title;
     try {
       if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
       await navigator.clipboard.writeText(url); say("Link copied");
@@ -255,12 +257,13 @@ function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: numb
       <Link href={mapHref} className="nesurf-glass-btn sp-back hit44" aria-label="Back to the snow map">
         <span aria-hidden="true" style={{ display: "inline" }}>←</span><span>Map</span>
       </Link>
-      <span className="nesurf-brand">
-        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’east" /></span>
-        <span className="nesurf-brand-name">Nor’east</span>
-      </span>
+      <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
+        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’easter" /></span>
+        <span className="nesurf-brand-name">My feed</span>
+      </Link>
       <div className="sp-actions">
         {cams > 0 && <CamMark count={cams} name={name ?? "this mountain"} href={`${mapHref}&cams=1`} className="sp-cam" />}
+        <button type="button" className="nesurf-glass-btn sp-icon hit44" style={{fontSize:23}} aria-pressed={starred} aria-label={starred?"Remove mountain from my feed":"Save mountain to my feed"} onClick={()=>toggleStar(id)}>{starred?"★":"☆"}</button>
         <button type="button" className="nesurf-glass-btn sp-icon hit44" aria-label="Share this forecast" title="Share" onClick={share}>
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12" /><path d="M8 7l4-4 4 4" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />

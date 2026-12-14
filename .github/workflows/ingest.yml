@@ -48,6 +48,18 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # workers/.venv is tracked as a symlink to a path on the Mac that runs the local jobs; `uv venv` refuses to replace it
       - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
+      # Keep the previous successful runner's verification samples available to calibration.
+      # Only default-branch jobs may read or extend this rolling history.
+      - name: Carry forward buoy observations and prior forecast runs
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v4
+        with:
+          path: |
+            workers/.verification
+            public/cache/calibration/history.jsonl
+          key: forecast-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            forecast-history-v1-
       - name: build one forecast run (waves, wind, ECMWF, buoys, tides)
         run: cd workers && .venv/bin/python -u -m nesurf.refresh_forecast
       # The map's other layers. Each is best-effort: a failure leaves that layer as the branch last had it, never blocks the surf.

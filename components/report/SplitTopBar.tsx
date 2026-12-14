@@ -7,7 +7,7 @@ import "./split.css";
 export default function SplitTopBar({ face, onFace, placesOpen, onPlaces, status }: { face: Face; onFace: (f: Face) => void; placesOpen: boolean; onPlaces: () => void; status?: ReactNode }) {
   return (
     <header className="sv sv-top">
-      <div className="sv-logo">NOR’EAST</div>
+      <div className="sv-logo">NOR’EASTER</div>
       <div className="sv-tabs" role="radiogroup" aria-label="Forecast type">
         {FACES.map((f) => <button key={f} type="button" role="radio" aria-checked={f === face} onClick={() => onFace(f)}>{FACE_WORD[f].charAt(0) + FACE_WORD[f].slice(1).toLowerCase()}</button>)}
       </div>

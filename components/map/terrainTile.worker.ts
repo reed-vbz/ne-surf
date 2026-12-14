@@ -14,7 +14,9 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { repairElevation } from "@/lib/terrainTiles";
 
-export interface TerrainRequest { id: number; z: number; x: number; y: number; elevUrl: string; size: number }
+/** One land tile (z, x, y) drawn from its `split`×`split` Terrarium children at zoom z + log2(split), row by row; a child
+ *  whose url is null is open sea (filled at 0 m, never fetched). `size` is the water mask's resolution per child. */
+export interface TerrainRequest { id: number; z: number; x: number; y: number; split: number; children: Array<{ z: number; x: number; y: number; url: string | null }>; size: number }
 export interface LakeLabel { name: string; lon: number; lat: number; elev: number; z: number }
 export interface TerrainResponse {
   id: number; elev: ImageBitmap | null; water: Uint8Array | null; size: number; labels: LakeLabel[];
@@ -111,43 +113,75 @@ function drawTile(ctx: OffscreenCanvasRenderingContext2D, vt: VectorTile, ox: nu
  * up as a column through the whole map, so every tile is checked here, off the main thread, and the rare bad one is
  * filled from the ground around the block. Elevation pixels are opaque, so the canvas keeps their bytes exactly.
  */
-let scan: { c: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null = null;
-async function repairTile(bmp: ImageBitmap): Promise<ImageBitmap> {
-  try {
-    const w = bmp.width, h = bmp.height;
-    if (!scan || scan.c.width !== w || scan.c.height !== h) { const c = new OffscreenCanvas(w, h); scan = { c, ctx: c.getContext("2d", { willReadFrequently: true })! }; }
-    scan.ctx.clearRect(0, 0, w, h); scan.ctx.drawImage(bmp, 0, 0);
-    const img = scan.ctx.getImageData(0, 0, w, h);
-    if (!repairElevation(img.data, w, h)) return bmp;
-    const fixed = await createImageBitmap(img, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+const SEA = "rgb(128,0,0)";   // Terrarium 0 m
+/**
+ * The children's elevation images side by side in one bitmap (one draw per land tile instead of four: the per-tile draw
+ * cost, not the pixels, is what held the frame rate). Every pixel is opaque, so the canvas keeps the bytes exactly.
+ */
+async function elevation(q: TerrainRequest, signal: AbortSignal): Promise<ImageBitmap> {
+  const T = 256, n = q.split, W = T * n;
+  const bmps = await Promise.all(q.children.map((c) => c.url === null ? null : fetch(c.url, { signal })
+    .then((r) => { if (!r.ok) throw Error(`elevation ${r.status}`); return r.blob(); })
+    .then((b) => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }))));
+  const c = new OffscreenCanvas(W, W), ctx = c.getContext("2d")!;
+  ctx.fillStyle = SEA; ctx.fillRect(0, 0, W, W);
+  // each source tile is checked on its own, as before the stitching (the repair judges a tile by its own ground), and only
+  // a repaired one goes in as read-back pixels: a good tile is drawn straight from its decoded image
+  const check = new OffscreenCanvas(T, T).getContext("2d", { willReadFrequently: true })!;
+  bmps.forEach((bmp, k) => {
+    if (!bmp) return;
+    const x = (k % n) * T, y = Math.floor(k / n) * T;
+    check.drawImage(bmp, 0, 0, T, T);
+    const img = check.getImageData(0, 0, T, T);
+    if (repairElevation(img.data, T, T) > 0) ctx.putImageData(img, x, y); else ctx.drawImage(bmp, x, y, T, T);
     bmp.close();
-    return fixed;
-  } catch { return bmp; }
+  });
+  return createImageBitmap(c, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+}
+
+/** The vector tiles that cover one child, and where each lands on the canvas (the child's square at (ox, oy), `S` wide). */
+function waterParts(z: number, x: number, y: number, S: number, ox: number, oy: number) {
+  const parts: Array<{ z: number; x: number; y: number; ox: number; oy: number; cell: number }> = [];
+  if (z > 14) {
+    const k = 2 ** (z - 14), px = Math.floor(x / k), py = Math.floor(y / k);
+    parts.push({ z: 14, x: px, y: py, ox: ox - (x - px * k) * S, oy: oy - (y - py * k) * S, cell: S * k });
+  } else if (z >= 6) parts.push({ z, x, y, ox, oy, cell: S });
+  else if (z >= 4) {
+    const n = 2 ** (6 - z), cell = S / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) parts.push({ z: 6, x: x * n + i, y: y * n + j, ox: ox + i * cell, oy: oy + j * cell, cell });
+  }
+  return parts;
+}
+
+/** Lake depth for the whole land tile: one shared ancestor's tile when the children have one, else the children's own
+ *  depth tiles side by side (unsurveyed and missing ones transparent). */
+async function tileDepth(q: TerrainRequest, signal: AbortSignal): Promise<{ px: Uint8Array; size: number; xform: [number, number, number] } | null> {
+  const idx = await lakeDepthIndex(); if (!idx) return null;
+  const cz = q.children[0].z;
+  if (q.split === 1 || cz > idx.zooms[1]) return lakeDepth(q.z, q.x, q.y, signal);   // above the finest depth zoom: one ancestor covers the tile
+  const parts = await Promise.all(q.children.map((c) => lakeDepth(c.z, c.x, c.y, signal).catch(() => null)));
+  if (!parts.some(Boolean)) return null;
+  const W = parts.find(Boolean)!.size, n = q.split, out = new Uint8Array(W * n * W * n * 4);
+  parts.forEach((d, k) => { if (!d || d.size !== W) return; const ox = (k % n) * W, oy = Math.floor(k / n) * W;
+    for (let j = 0; j < W; j++) out.set(d.px.subarray(j * W * 4, (j + 1) * W * 4), ((oy + j) * W * n + ox) * 4); });
+  return { px: out, size: W * n, xform: [0, 0, 1] };
 }
 
 async function build(q: TerrainRequest, signal: AbortSignal): Promise<TerrainResponse> {
-  const elevReq = fetch(q.elevUrl, { signal }).then((r) => { if (!r.ok) throw Error(`elevation ${r.status}`); return r.blob(); })
-    .then((b) => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(repairTile);
-  const S = q.size;
-  // the vector tiles that cover this land tile, and where each lands on the canvas
-  const parts: Array<{ z: number; x: number; y: number; ox: number; oy: number; cell: number }> = [];
-  if (q.z > 14) {
-    const k = 2 ** (q.z - 14), px = Math.floor(q.x / k), py = Math.floor(q.y / k);
-    parts.push({ z: 14, x: px, y: py, ox: -(q.x - px * k) * S, oy: -(q.y - py * k) * S, cell: S * k });
-  } else if (q.z >= 6) parts.push({ z: q.z, x: q.x, y: q.y, ox: 0, oy: 0, cell: S });
-  else if (q.z >= 4) {
-    const n = 2 ** (6 - q.z), cell = S / n;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) parts.push({ z: 6, x: q.x * n + i, y: q.y * n + j, ox: i * cell, oy: j * cell, cell });
-  }
+  const elevReq = elevation(q, signal);
+  const C = q.size, n = q.split, S = C * n;
+  // the vector tiles that cover this land tile, child by child
+  // (above zoom 14 the children share one magnified vector tile, at the same place on the canvas: drawn once)
+  const parts = [...new Map(q.children.flatMap((c, k) => waterParts(c.z, c.x, c.y, C, (k % n) * C, Math.floor(k / n) * C)).map((p) => [`${p.z}/${p.x}/${p.y}`, p])).values()];
   const waterReq = Promise.all(parts.map((p) => vectorTile(p.z, p.x, p.y, signal).then((vt) => ({ p, vt }))));
-  const [elev, tiles, depth] = await Promise.all([elevReq, waterReq.catch(() => null), lakeDepth(q.z, q.x, q.y, signal).catch(() => null)]);
+  const [elev, tiles, depth] = await Promise.all([elevReq, waterReq.catch(() => null), tileDepth(q, signal).catch(() => null)]);
   let water: Uint8Array | null = null;
   const labels: LakeLabel[] = [];
   if (tiles && tiles.some((t) => t.vt)) {
     const canvas = new OffscreenCanvas(S, S), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff";
     const raw: Array<{ name: string; px: number; py: number; lon: number; lat: number; z: number }> = [];
-    for (const { p, vt } of tiles) if (vt) for (const l of drawTile(ctx, vt, p.ox, p.oy, p.cell, p.z, p.x, p.y, Math.max(1, S / 320))) raw.push({ ...l, z: p.z });
+    for (const { p, vt } of tiles) if (vt) for (const l of drawTile(ctx, vt, p.ox, p.oy, p.cell, p.z, p.x, p.y, Math.max(1, C / 320))) raw.push({ ...l, z: p.z });
     const img = ctx.getImageData(0, 0, S, S).data;
     water = new Uint8Array(S * S);
     for (let i = 0; i < water.length; i++) water[i] = img[i * 4 + 3];   // coverage = alpha (antialiased edges)

@@ -29,22 +29,46 @@ export function useForecastData(): LoadedData {
         const source = await resolveDataSource();
         const auxiliaryBase=source.base.startsWith(`${CACHE_BASE}/runs/`)?CACHE_BASE:source.base;
         // ECMWF is optional and read from the SAME immutable run folder as ww3 (a missing file = GFS-Wave only)
-        const [wi, ws, hi, hs, es, cal, ndbc, ti, refreshStatus] = await Promise.all([
-          loadWw3Index(source.base), loadWw3Spots(source.base), loadHrrrIndex(source.base), loadHrrrSpots(source.base), loadEcmwfSpots(source.base),
-          loadCalibration(auxiliaryBase), loadNdbc(auxiliaryBase), loadTidesIndex(auxiliaryBase),
-          loadJson<RefreshStatus>(`${CACHE_BASE}/refresh-status.json`),
-        ]);
+        const core = Promise.all([loadWw3Index(source.base), loadWw3Spots(source.base)]);
+        const extras = Promise.all([loadHrrrIndex(source.base), loadHrrrSpots(source.base), loadEcmwfSpots(source.base),
+          loadCalibration(auxiliaryBase), loadNdbc(auxiliaryBase), loadJson<RefreshStatus>(CACHE_BASE + "/refresh-status.json")]);
+        // Let a fast batch arrive together, but never hold the coast hostage to a single slow station.
+        const stations = loadTidesIndex(auxiliaryBase).then(async ti => {
+          if (!live || !ti?.stations.length) return;
+          const sig = [ti.generated_at, ...ti.stations.map(st => st.id)].join("|");
+          if (sig === tidesSig.current) return;
+          const tides: Record<string,TideStation> = {};
+          let flushTimer: ReturnType<typeof setTimeout> | undefined;
+          const flush = () => {
+            flushTimer = undefined;
+            if (!live) return;
+            const snapshot = {...tides};
+            const complete = Object.keys(snapshot).length === ti.stations.length;
+            if (complete) tidesSig.current = sig;
+            setState(prev => ({...prev, tides: complete ? snapshot : {...prev.tides, ...snapshot}}));
+          };
+          await Promise.all(ti.stations.map(async st => {
+            const v = await loadTideStation(st.id, auxiliaryBase);
+            if (!live || !v || !Array.isArray(v.hilo) || !Array.isArray(v.series)) return;
+            tides[st.id] = v;
+            flushTimer ??= setTimeout(flush, 100);
+          }));
+          if (flushTimer) { clearTimeout(flushTimer); flush(); }
+        });
+        const [wi,ws] = await core;
         if (!live) return;
         if (!validGrid(wi) || !ws || ws.cycle !== wi.cycle || !Array.isArray(ws.spots)) {
-          setState((s) => ({ ...s, loading: false, stale: true, checkedAt: Date.now(), error: "Forecast unavailable. Retrying shortly." })); return;
+          setState(s => ({...s,loading:false,stale:true,checkedAt:Date.now(),error:"Forecast unavailable. Retrying shortly."}));
+          await stations;
+          return;
         }
-        // tide tables change a few times a day: reload the stations only when their index does
-        const sig = `${ti?.generated_at ?? ""}|${(ti?.stations ?? []).map((st) => st.id).join(",")}`;
-        const sameTides = sig === tidesSig.current;
-        const entries = sameTides ? [] : await Promise.all((ti?.stations ?? []).map(async (st) => [st.id, await loadTideStation(st.id, auxiliaryBase)] as const));
-        const tides = Object.fromEntries(entries.filter(([, v]) => v && Array.isArray(v.hilo) && Array.isArray(v.series))) as Record<string, TideStation>;
+        const early = setTimeout(() => {
+          if (live) setState(prev => prev.ww3 ? prev : ({...prev, ...source, ww3:{index:wi,spots:ws},
+            loading:false, checkedAt:Date.now(), stale:!fresh(wi.cycle,18) || !fresh(wi.generated_at,12), error:null}));
+        }, 80);
+        const [hi,hs,es,cal,ndbc,refreshStatus] = await extras;
+        clearTimeout(early);
         if (!live) return;
-        tidesSig.current = sig;
         const hrrr = validGrid(hi) && fresh(hi.cycle, 8) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null;
         // a stale file is dropped here (not only inside calibrationFor) so the forecasts recompute without it; a buoy going quiet
         // inside a kept file changes taperKey(cal, checkedAt), which memoised forecasts must list in their deps (app/page.tsx)
@@ -61,7 +85,7 @@ export function useForecastData(): LoadedData {
             // ECMWF is swapped in place inside a run (newer settled run): compare cycle and generated_at; a failed read of a file
             // this run already served keeps it, so spot heights do not flip to GFS-only and back for one minute
             ecmwf: sameRun && prev.ecmwf && (es === null || (ecmwf && prev.ecmwf.cycle === ecmwf.cycle && prev.ecmwf.generated_at === ecmwf.generated_at)) ? prev.ecmwf : ecmwf,
-            tides: sameTides ? prev.tides : tides,
+            tides: prev.tides,
             // calibrate rewrites the file every 10 min, mostly with the same factors: keep the previous object while it is younger
             // than 11 h and nothing the forecast uses changed (taperKey, judged now), so the spot forecasts are not all recomputed each time
             cal: calNow && prev.cal && prev.cal.cycle === calNow.cycle && (prev.cal.generated_at === calNow.generated_at || (fresh(prev.cal.generated_at, 11) && taperKey(prev.cal) === taperKey(calNow))) ? prev.cal : calNow,
@@ -69,6 +93,7 @@ export function useForecastData(): LoadedData {
             bathy: BATHY, error: null, loading: false,
             ...source, stale: !fresh(wi.cycle, 18) || !fresh(wi.generated_at, 12), checkedAt: Date.now() };
         });
+        await stations;
       } catch { if (live) setState((s) => ({ ...s, error: "Forecast refresh failed. Retrying shortly.", loading: false, stale: true })); } finally { busy = false; }
     };
     void refresh();

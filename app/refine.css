@@ -76,3 +76,30 @@
 .sl-star{width:24px!important}
 .sl-name{white-space:nowrap;display:block!important;text-overflow:ellipsis;letter-spacing:-.005em}
 }
+
+/* the date pill shows its whole label ("Nov 30, 10 PM EST"), not an ellipsis */
+.nesurf-status > summary{padding:0 9px!important;gap:6px!important}
+
+/* Shared controls for the map and the long reports. */
+.map-home {
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  min-height:36px; padding:0 13px; border-radius:24px; background:#0c1820;
+  border:1px solid #ffffff30; color:#f1f8f9; font-size:14px; font-weight:600;
+}
+.sp:not(.sp-about) {font-family:Geist,system-ui,sans-serif; font-variant-numeric:tabular-nums}
+.sp .sp-card {border-radius:20px; border:1px solid #ffffff14; box-shadow:none}
+.sp .sp-top {border-radius:18px; background:#102833}
+.sp .sp-top .nesurf-brand {color:#d4f8ef; text-decoration:none; min-height:40px}
+.sp .sp-title h1 {letter-spacing:-.04em; font-size:clamp(23px,3vw,32px)}
+.sp .sp-top .nesurf-brand-mark {background:#104e4e; color:#c3f2e4}
+.sp .sp-top .sp-actions [aria-pressed=true].sp-icon {color:#ffdf9e}
+.sp .sp-top .sp-back {height:40px}
+.sp a:focus-visible,.sp button:focus-visible,.map-home:focus-visible {outline:3px solid #91e8d5;outline-offset:2px}
+@media(max-width:450px){
+ .sp .sp-top {padding:6px;gap:4px}
+ .sp .sp-actions {gap:4px}
+ .sp .sp-top .sp-back {width:auto; padding:0 9px}
+}
+@media(prefers-reduced-motion:reduce){
+ .sp *, .nesurf-overview * {transition-duration:0s!important;scroll-behavior:auto!important}
+}

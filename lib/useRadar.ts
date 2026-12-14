@@ -5,6 +5,7 @@
  * (lib/radarMotion.ts). Re-read every minute while the radar is on and the tab is visible.
  */
 import { useEffect, useState } from "react";
+import { timeoutSignal } from "./abort";
 import { RADAR_BASE } from "./cache";
 
 export interface RadarFrame {
@@ -55,7 +56,7 @@ export function useRadar(enabled: boolean, base: string = RADAR_BASE): { radar: 
     const load = async () => {
       if (document.hidden) return;
       try {
-        const r = await fetch(`${base}/radar/index.json`, { cache: "no-cache" });
+        const r = await fetch(`${base}/radar/index.json`, { cache: "no-cache", signal: timeoutSignal(12000) });
         if (!r.ok) throw Error(String(r.status));
         const j = await r.json();
         if (!Array.isArray(j.frames) || !Array.isArray(j.bounds) || j.bounds.length !== 4) throw Error("radar index invalid");
@@ -70,7 +71,10 @@ export function useRadar(enabled: boolean, base: string = RADAR_BASE): { radar: 
           ? { ...prev, ageMin: (Date.now() - (frames.at(-1)?.t ?? 0)) / 60000 }
           : { frames, bounds: j.bounds, legend, generatedAt: j.generated_at, ageMin: (Date.now() - (frames.at(-1)?.t ?? 0)) / 60000 }));
         setFailed(false);
-      } catch { if (live) setFailed(true); /* keep the last good frames */ }
+      } catch { if (live) {
+        setFailed(true);
+        setValue(prev => prev && ({ ...prev, ageMin: (Date.now() - (prev.frames.at(-1)?.t ?? 0)) / 60000 }));
+      } }
     };
     void load();
     const id = setInterval(load, 60_000);

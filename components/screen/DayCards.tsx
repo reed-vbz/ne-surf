@@ -12,9 +12,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { TIER, TIER_WORD, WIND_ALIGN } from "@/lib/colors";
 import { faceLabel, heightLabel, heightNumber, tempLabel } from "@/lib/display";
-import type { TimelineDay, TimelineHour, WindLabel } from "@/lib/timeline";
+import { compass, hourWord, M_TO_FT } from "@/lib/fmt";
+import type { BuoyTrace, TimelineDay, TimelineHour, WindLabel } from "@/lib/timeline";
 import type { Unit } from "@/lib/units";
-import type { BuoyTrace } from "./SwellTimeline";
 import "./day-cards.css";
 import CamMark from "./CamMark";
 
@@ -37,14 +37,12 @@ interface Props {
 
 const NY = "America/New_York";
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
-const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round((((d % 360) + 360) % 360) / 22.5) % 16];
 const hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", hour12: false });
 const localHour = (t: number) => Number(hourFmt.format(new Date(t))) % 24;
 const hourLabel = (t: number) => { const h = localHour(t); return h === 0 ? "12a" : h < 12 ? `${h}a` : h === 12 ? "12p" : `${h - 12}p`; };
 const clockFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" });
 /** "7:07 AM" → "7:07a" */
 const clock = (t: number) => clockFmt.format(new Date(t)).replace(/\s*([AP])M$/i, (_, p: string) => p.toLowerCase());
-const hourWord = (t: number) => { const h = localHour(t); return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`; };
 const longFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "long", month: "short", day: "numeric" });
 /** The rating palette: the app's TIER tokens (Good green, Fair amber, Poor slate; Reed, 2026-10-12), so the cards, the pins
  *  and every chip agree. */
@@ -94,7 +92,7 @@ export default function DayCards({ spotId, spotName, hours, days, selectedDay, a
     const id = window.setTimeout(() => centre(sc, target, false), 30);   // after the fold animation has given the strip its width
     return () => window.clearTimeout(id);
   }, [openKey, activeTime, spotId]);
-  const num = (ft: number | null | undefined) => (ft == null ? "–" : (unit === "m" ? ft / 3.28084 : ft).toFixed(1));
+  const num = (ft: number | null | undefined) => (ft == null ? "–" : (unit === "m" ? ft / M_TO_FT : ft).toFixed(1));
   const others = stars.filter((s) => s.id !== spotId);
 
   return (
@@ -173,8 +171,19 @@ export default function DayCards({ spotId, spotName, hours, days, selectedDay, a
             const tideVals = hs.map((h) => h.tideFt).filter((v): v is number => v != null);
             const tLo = tideVals.length ? Math.min(...tideVals, ...ev.map((e) => e.ft)) : 0, tHi = tideVals.length ? Math.max(...tideVals, ...ev.map((e) => e.ft)) : 1;
             const tideY = (ft: number) => 27 - ((ft - tLo) / Math.max(0.1, tHi - tLo)) * 22;
-            const tidePath = hs.map((h, k) => (h.tideFt == null ? "" : `${k ? "L" : "M"}${(k + 0.5).toFixed(2)},${tideY(h.tideFt).toFixed(2)}`)).join("");
-            const tideArea = tidePath ? `${tidePath}L${(N - 0.5).toFixed(2)},30L0.5,30Z` : "";
+            let tidePath = "", tideArea = "", segStart = -1, segEnd = -1, segPath = "";
+            for (let k = 0; k < hs.length; k++) {
+              const ft = hs[k].tideFt;
+              if (ft == null) {
+                if (segPath) { tideArea += `${segPath}L${(segEnd + 0.5).toFixed(2)},30L${(segStart + 0.5).toFixed(2)},30Z`; segPath = ""; }
+                continue;
+              }
+              const pt = `${(k + 0.5).toFixed(2)},${tideY(ft).toFixed(2)}`;
+              if (!segPath) { segStart = k; segPath = `M${pt}`; tidePath += `M${pt}`; }
+              else { segPath += `L${pt}`; tidePath += `L${pt}`; }
+              segEnd = k;
+            }
+            if (segPath) tideArea += `${segPath}L${(segEnd + 0.5).toFixed(2)},30L${(segStart + 0.5).toFixed(2)},30Z`;
             const obs = (buoy?.obs ?? []).filter((o) => o.t >= start && o.t < start + N * 3_600_000);
             return (
               <div className="dc-detail-in">

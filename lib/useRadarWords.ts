@@ -6,7 +6,8 @@
  * A scan older than RADAR_STALE_MIN is not described as now: the sentence says how old the newest scan is instead.
  */
 import { useEffect, useState } from "react";
-import { CACHE_BASE } from "./cache";
+import { timeoutSignal } from "./abort";
+import { RADAR_BASE } from "./cache";
 import { RADAR_STALE_MIN } from "./useRadar";
 import { cropFor, makeClassifier, radarSentence, wetGrid, type Town } from "./radarWords";
 
@@ -20,7 +21,7 @@ const SCALE = 4;
 
 const ageWords = (min: number) => min < 90 ? `${Math.round(min)} minutes` : min < 36 * 60 ? `${Math.round(min / 60)} hours` : `${Math.round(min / 1440)} days`;
 
-export function useRadarWords(enabled: boolean, base: string = CACHE_BASE): RadarWords | null {
+export function useRadarWords(enabled: boolean, base: string = RADAR_BASE): RadarWords | null {
   const [value, setValue] = useState<RadarWords | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -30,7 +31,7 @@ export function useRadarWords(enabled: boolean, base: string = CACHE_BASE): Rada
       if (document.hidden || busy) return;
       busy = true;
       try {
-        const r = await fetch(`${base}/radar/index.json`, { cache: "no-cache" });
+        const r = await fetch(`${base}/radar/index.json`, { cache: "no-cache", signal: timeoutSignal(12000) });
         if (!r.ok) throw Error(String(r.status));
         const j = await r.json();
         const f = Array.isArray(j.frames) ? j.frames.at(-1) : null;
@@ -38,7 +39,7 @@ export function useRadarWords(enabled: boolean, base: string = CACHE_BASE): Rada
         if (!f || !Number.isFinite(t) || !Array.isArray(j.bounds) || j.bounds.length !== 4 || !j.legend?.ramps) throw Error("radar index invalid");
         const ageMin = (Date.now() - t) / 60_000;
         if (ageMin > RADAR_STALE_MIN) {
-          if (live) setValue({ sentence: `No live radar right now: the newest scan is ${ageWords(ageMin)} old.`, t, stale: true });
+          if (live) setValue({ sentence: `No live radar right now. The newest scan is ${ageWords(ageMin)} old.`, t, stale: true });
           return;
         }
         if (f.file === lastFile) return;
@@ -60,7 +61,8 @@ export function useRadarWords(enabled: boolean, base: string = CACHE_BASE): Rada
         lastFile = f.file;
         if (live) setValue({ sentence, t, stale: false });
       } catch {
-        // keep the last sentence; with none, the face shows the wind alone
+        lastFile = "";
+        if (live) setValue({sentence:"Radar unavailable. Checking again in a minute.",t:0,stale:true});
       } finally { busy = false; }
     };
     void load();

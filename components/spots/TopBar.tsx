@@ -1,6 +1,6 @@
 "use client";
 /**
- * The glass pill row at the top of the long pages (spot page, About): ← Map, the Nor’east mark and wordmark, and for a spot
+ * The glass pill row at the top of the long pages (spot page, About): ← Map, the Nor’easter mark and wordmark, and for a spot
  * its star (favourite), share and the ft | m unit switch. The map opens on the break when it is given ?spot=<id>.
  */
 import Link from "next/link";
@@ -19,7 +19,7 @@ export default function TopBar({ spotId, spotName, cams = 0 }: { spotId?: string
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const say = (msg: string) => { setToast(msg); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setToast(""), 2200); };
   const share = async () => {
-    const url = window.location.href, title = spotName ? `${spotName} surf forecast — Nor’east` : document.title;
+    const url = window.location.href, title = spotName ? `${spotName} surf forecast — Nor’easter` : document.title;
     try {
       if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
       await navigator.clipboard.writeText(url); say("Link copied");
@@ -29,13 +29,13 @@ export default function TopBar({ spotId, spotName, cams = 0 }: { spotId?: string
 
   return (
     <div className="sp-top nesurf-glass">
-      <Link href={spotId ? `/?spot=${encodeURIComponent(spotId)}` : "/"} className="nesurf-glass-btn sp-back" aria-label="Back to the map">
+      <Link href={spotId ? `/?spot=${encodeURIComponent(spotId)}` : "/?map=1"} className="nesurf-glass-btn sp-back" aria-label="Back to the map">
         <span aria-hidden="true" style={{ display: "inline" }}>←</span><span>Map</span>
       </Link>
-      <span className="nesurf-brand">
-        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’east" /></span>
-        <span className="nesurf-brand-name">Nor’east</span>
-      </span>
+      <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
+        <span className="nesurf-brand-mark"><LogoMark size={22} title="Nor’easter" /></span>
+        <span className="nesurf-brand-name">My feed</span>
+      </Link>
       {spotId && (
         <div className="sp-actions">
           {cams > 0 && <CamMark count={cams} name={spotName?.split(" (")[0] ?? "this break"} href={`/?spot=${encodeURIComponent(spotId)}&cams=1`} className="sp-cam" />}

@@ -29,6 +29,7 @@ import Glyph from "@/components/ui/Glyph";
 import { swellLayer, clampSnowTime, mountainBounds, snowPlayNext, snowRunRange, SNOW_PLAY_MS } from "./snowMode";
 import { useSnowField } from "@/lib/useSnowField";
 import { DEFAULT_SNOW_VIEW, snowSourceBase, type SnowIndex, type SnowView } from "@/lib/snow";
+import { relief } from "@/lib/atlasRelief";
 import { loadMountains, type Mountain } from "@/lib/mountains";
 import { setSnowFrame } from "./snowGpu";
 import { fadeOpacities, shiftBounds, RADAR_FRAME_MS, RADAR_HOLD_FRAMES, RADAR_OPACITY } from "@/lib/radarMotion";
@@ -63,6 +64,8 @@ import type { Wavefield } from "@/lib/wavefield";
 import { CollisionFilterExtension, MaskExtension, type CollisionFilterExtensionProps } from "@deck.gl/extensions";
 import { declutter, mercX, mercY, type LabelBox, type WorldBox } from "./labelDeclutter";
 import type { FeatureCollection } from "geojson";
+import { loadOutline, loadShore, type OutlineData } from "./outlineData";
+import { chunkShore, type RibbonChunk } from "./shoreChunks";
 import type { Color, Layer } from "@deck.gl/core";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -70,7 +73,8 @@ import DLayers, { DMapButtons } from "@/components/d/DLayers";
 import { useSheetSlot } from "@/components/d/slot";
 import { NE_RANGES } from "@/lib/answers";
 import { ribbonColor, windAlignment, windTier, TIER, TIER_WORD, type Tier } from "@/lib/colors";
-import { faceLabel, forecastTime as whenWord, heightNumber } from "@/lib/display";
+import { snowfall, type Place } from "@/components/feed/model";
+import { faceLabel, tempLabel, forecastTime as whenWord, heightNumber } from "@/lib/display";
 import type { Unit } from "@/lib/units";
 import { OCEAN_BBOX, REGION_ID, type DepthGrid, type RibbonFeature } from "@/lib/region";
 import type { FlowField } from "@/lib/streamlines";
@@ -103,8 +107,6 @@ const tenths = (d: ArrayLike<number>) => { const out = new Float32Array(d.length
 
 export interface MapSpot { id: string; name: string; state: string; lat: number; lon: number; tier: Tier; score: number; face_ft: number; tp: number | null; dp: number | null; hs_m: number; windKts: number | null; windFrom: number | null; callout?: string }
 export interface MapBuoy { id: string; lat: number; lon: number; ok: boolean; label: string }
-interface ShorePath { geometry: { coordinates: [number, number][] }; properties: { normals: number[] } }
-interface RibbonChunk { path: [number, number][]; normal: number; mid: [number, number] }
 interface DepthContour { geometry: { coordinates: [number, number][] }; properties: { depth_m: number; major: boolean; label: [number, number] | null } }
 export type MapHover = { kind: "spot"; spot: MapSpot; x: number; y: number; ribbonAngle: number | null; ribbonTier: string | null } | { kind: "buoy"; buoy: MapBuoy; x: number; y: number };
 interface Props {
@@ -112,6 +114,10 @@ interface Props {
   spots: MapSpot[]; buoys: MapBuoy[]; wind: FlowField | null; windSea: FlowField | null; swell: FlowField | null; waves?: RegionalWaves | null; wavefield: Wavefield | null; depth: DepthGrid | null; ribbon: RibbonFeature[];
   /** swell chart colour ramp (PALETTES id), chosen in the top widget */
   palette?: string;
+  readingPlace?: Place;
+  onReading?: (reading: { id: string; time: string; face: Face; value: string } | null) => void;
+  snowTarget?: string | null;
+  onMountainFocus?: (id: string) => void;
   onHover: (h: MapHover | null) => void; selectedId: string | null; onSelect: (id: string | null) => void; flyTo: { lon: number; lat: number; key: number } | null; drawerOpen: boolean; onOverview: () => void;
   /** the break the top widget features (the selected one, else the day's best): the one pin named at the overview zoom */
   featuredId?: string | null;
@@ -293,52 +299,6 @@ setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 const CAM_BADGE = `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1c1204" d="${CAM_PATH}"/></svg>`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-/** Water lookup rasterised once from the ocean mask polygons (~150 m cells); outside the mask's extent reads as water. */
-function waterLookup(ocean: FeatureCollection): (lon: number, lat: number) => boolean {
-  const rings = ocean.features.flatMap((f) => f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : []);
-  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
-  for (const poly of rings) for (const [x, y] of poly[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
-  const dx = 0.002, dy = 0.00135, nx = Math.ceil((e - w) / dx), ny = Math.ceil((n - s) / dy);
-  const ctx = nx > 0 && ny > 0 ? Object.assign(document.createElement("canvas"), { width: nx, height: ny }).getContext("2d", { willReadFrequently: true }) : null;
-  if (!ctx) return () => true;
-  ctx.fillStyle = "#fff";
-  for (const poly of rings) {
-    const p = new Path2D();
-    for (const ring of poly) ring.forEach(([x, y], i) => (i ? p.lineTo((x - w) / dx, (n - y) / dy) : p.moveTo((x - w) / dx, (n - y) / dy)));
-    ctx.fill(p, "evenodd");
-  }
-  const px = ctx.getImageData(0, 0, nx, ny).data;
-  return (lon, lat) => {
-    const i = Math.floor((lon - w) / dx), j = Math.floor((n - lat) / dy);
-    return i < 0 || j < 0 || i >= nx || j >= ny || px[(j * nx + i) * 4 + 3] > 127;
-  };
-}
-// Open-water test for a ribbon chunk: rays out to sea along its normal and 30° either side; at least two must stay on water
-// for the whole PROBE_KM. Marsh banks, river mouths closed by a straight mapped edge, sounds and harbours fail it.
-const PROBE_KM = [0.6, 1.2, 2, 3, 4, 5], PROBE_FAN = [-30, 0, 30];
-const facesOpenSea = (c: RibbonChunk, water: (lon: number, lat: number) => boolean) => {
-  const [lon, lat] = c.mid, kx = 111.32 * Math.cos((lat * Math.PI) / 180);
-  return PROBE_FAN.filter((d) => { const a = ((c.normal + d) * Math.PI) / 180; return PROBE_KM.every((km) => water(lon + (km * Math.sin(a)) / kx, lat + (km * Math.cos(a)) / 110.54)); }).length >= 2;
-};
-/** The wind ribbon as ~800 m chunks with one colour each (per-vertex colours on a 140k-vertex path rendered as two parallel
- *  bands), kept only where the shore faces open sea (the ribbon is for beaches). */
-function chunkShore(paths: ShorePath[], ocean: FeatureCollection, every = 40, minExtentKm = 4): RibbonChunk[] {
-  const out: RibbonChunk[] = [], water = waterLookup(ocean);
-  for (const f of paths) {
-    const c = f.geometry.coordinates, n = f.properties.normals;
-    // islets and ledges only read as coloured blobs; the ribbon is for beaches. Judge by extent, not vertex count:
-    // a 1 km island ring has hundreds of vertices at OSM resolution.
-    let w = Infinity, e = -Infinity, so = Infinity, no = -Infinity; for (const [x, y] of c) { if (x < w) w = x; if (x > e) e = x; if (y < so) so = y; if (y > no) no = y; }
-    if (Math.hypot((e - w) * 111.32 * Math.cos(((so + no) / 2) * Math.PI / 180), (no - so) * 110.54) < minExtentKm) continue;
-    for (let s = 0; s < c.length - 1; s += every) {
-      const e = Math.min(c.length - 1, s + every), path = c.slice(s, e + 1);
-      let sx = 0, sy = 0; for (let i = s; i <= e; i++) { const a = ((n[i] ?? 0) * Math.PI) / 180; sx += Math.sin(a); sy += Math.cos(a); }
-      const chunk = { path, normal: (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360, mid: path[Math.floor(path.length / 2)] };
-      if (facesOpenSea(chunk, water)) out.push(chunk);
-    }
-  }
-  return out;
-}
 const STREAK_LOOP = 36, STREAK_TRAIL = 7;   // points between streak heads on one line · streak length in points
 type Comet<T extends { path: [number, number][]; phase: number }> = T & { shift: number; times: number[] };
 /** Emit each line in LOOP-spaced copies so streaks flow seamlessly as currentTime wraps (a copy's head lands where the next started). */
@@ -366,7 +326,7 @@ const pingProps = (t: number) => ({
 /** Per-train tint by period class: wind sea white, mid-period cyan, long-period groundswell blue (mixed 40 % into the Hs colour). */
 const trainTint = (tp: number): [number, number, number, number] => tp < 7 ? [0.96, 0.98, 1.0, 0.4] : tp < 11 ? [0.2, 0.9, 1.0, 0.35] : [0.45, 0.6, 1.0, 0.45];
 
-export default function MarineMap({ palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null, place=null, onPlace, onOpenPlace, onSnowSummary, phoneD = false, litIds = null, onPalette }: Props) {
+export default function MarineMap({ readingPlace, onReading, snowTarget, onMountainFocus, palette: paletteProp, forecastTime=null, forecastBase="/cache", forecastCycle=null, spots, buoys, wind, swell, waves=null, wavefield, depth, ribbon, onHover, selectedId, onSelect, flyTo, drawerOpen, onOverview, featuredId=null, unit="ft", here=null, onNearMe, openCamsFor=null, face="surf", clockTime=null, onPickTime, swellRange=null, place=null, onPlace, onOpenPlace, onSnowSummary, phoneD = false, litIds = null, onPalette }: Props) {
   const { chart } = useSwellChart(forecastBase, forecastTime, forecastCycle);
   // Overview look: "chart" (default) = Hs colour field + flowing swell trails refracted over the bathymetry, as on surf charts;
   // "streaks" (?look=streaks) = the earlier direction streaks over the bathymetry.
@@ -385,7 +345,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Offshore source of truth: the backend metric eikonal (workers/nesurf/wide_wavefield.py) — plane waves injected from the
   // deep-ocean boundary along NOAA's swell direction, so crests propagate from the open sea toward the coast and no level set
   // can close on itself. The client worker now solves only the coastal nest (wantWide: false).
-  const { field: wideWavefield } = useWideWavefield(forecastBase, forecastTime);
+  const { field: wideWavefield } = useWideWavefield(forecastBase, needField || process.env.NEXT_PUBLIC_OCEAN_CACHE_BASE ? forecastTime : null);
   // The backend travel time, decoded once per frame, is the coastal solver's boundary condition: the nest and the CRM
   // refinement continue the same wavefronts the offshore texture draws, so the collar blend joins one field to itself.
   const boundary = useMemo(() => { if (!needField || !wideWavefield) return null; const d = decodeTravelTime(wideWavefield.image, wideWavefield.tScale); return d ? { ...d, bounds: wideWavefield.bounds } : null; }, [needField, wideWavefield]);
@@ -421,7 +381,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Colour ramp for the swell chart: the top widget's colour option (page.tsx), so the widget and the map always match
   const palette: PaletteId = paletteProp && paletteProp in PALETTES ? paletteProp : "forecast";   // chosen in the top widget, shared with it
   // Land colours: ?land=<id> (URL only)
-  const [landId] = useState<LandPaletteId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("land") : null; return q && q in LAND_PALETTES ? (q as LandPaletteId) : "midnight"; });
+  const [landId] = useState<LandPaletteId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("land") : null; return q && q in LAND_PALETTES ? (q as LandPaletteId) : "graphite"; });
   const land = LAND_PALETTES[landId] as (typeof LAND_PALETTES)[LandPaletteId] & { dark?: boolean };
   const stops = PALETTES[palette].stops;
   // How the swell moves over the colour: ?anim=<id> (URL only)
@@ -484,7 +444,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // the forecast side's own clock (epoch ms) while this bar is scrubbing or playing ahead of the page; null = the page's clock
   const [snowPick, setSnowPick] = useState<number | null>(null);
   const [mtnsOpen, setMtnsOpen] = useState(false);
-  // Radar overlay: NOAA MRMS in Nor’east’s colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
+  // Radar overlay: NOAA MRMS in Nor’easter’s colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
   // Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
   const { radar, failed: radarFailed } = useRadar(radarOn);
   const radarLive = radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN ? radar : null;   // fresh frames, or null
@@ -493,22 +453,6 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const [radarImages, setRadarImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
   const radarRequested = useRef(new Set<string>());
   const redrawRef = useRef<() => void>(() => {});
-  useEffect(() => {
-    if (!radar) return;
-    const keep = new Set(radar.frames.map((f) => f.url));
-    for (const url of radarRequested.current) if (!keep.has(url)) radarRequested.current.delete(url);
-    for (const f of radar.frames) {
-      if (radarRequested.current.has(f.url)) continue;
-      radarRequested.current.add(f.url);
-      // CORS-enabled: from the data host (another origin in production) a plain image taints the map's WebGL and cannot be drawn
-      const img = new Image(); img.decoding = "async"; img.crossOrigin = "anonymous";
-      // each arrival also drops frames that have aged out of the 2-hour window. decode() unpacks the PNG off the main thread
-      // first; drawn undecoded, a 2800x2368 frame is decoded inside the texture upload, a long stall on a phone in the loop
-      const arrived = () => setRadarImages((prev) => new Map([...prev].filter(([u]) => radarRequested.current.has(u))).set(f.url, img));
-      img.src = f.url;
-      img.decode().then(arrived, () => { if (img.complete && img.naturalWidth > 0) arrived(); });
-    }
-  }, [radar]);
   const radarIndex = radar ? Math.min(radarPick ?? radar.frames.length - 1, radar.frames.length - 1) : -1;
   const radarFrameT = radarLive ? radarLive.frames[radarIndex].t : null;
   // One timeline for the radar and the snow forecast (WeatherBar.tsx, lib/weatherTimeline.ts; "B · One timeline, one Now", Reed
@@ -522,6 +466,32 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const side: "radar" | "forecast" = radarShown ? wxSide : "forecast";
   const [wxPlaying, setWxPlaying] = useState(false);   // Play runs whichever side the thumb is on
   const radarPlaying = wxPlaying && side === "radar", fcPlaying = wxPlaying && side === "forecast";
+  // A decoded full-size frame is tens of MB. Start with the selected scan, and
+  // keep only its neighbours and a short look-ahead for a playing loop.
+  useEffect(() => {
+    const frames = radarLive && side === "radar" ? radarLive.frames : [];
+    const offsets = radarPlaying ? [0,1,2,3,4,-1] : [0,1,-1];
+    const wanted = new Set(offsets.flatMap(offset => {
+      const f = frames[(radarIndex + offset + frames.length) % frames.length];
+      return f ? [f.url] : [];
+    }));
+    for (const u of radarRequested.current) if (!wanted.has(u)) radarRequested.current.delete(u);
+    // Batch evictions with image arrivals and release the last window on switch-off.
+    queueMicrotask(()=>setRadarImages(prev=>[...prev.keys()].every(u=>wanted.has(u))?prev:new Map([...prev].filter(([u])=>wanted.has(u)))));
+    for (const url of wanted) {
+      if (radarRequested.current.has(url)) continue;
+      radarRequested.current.add(url);
+      const img = new Image(); img.crossOrigin = "anonymous"; img.decoding = "async"; img.src = url;
+      const arrived = () => {
+        if (radarRequested.current.has(url)) setRadarImages(prev => new Map(prev).set(url,img));
+      };
+      img.decode().then(arrived, () => {
+        if (img.complete && img.naturalWidth > 0) arrived();
+        else radarRequested.current.delete(url);
+      });
+    }
+  }, [radarLive, radarIndex, side, radarPlaying]);
+
   // The one clock ("B · One clock for everything", Reed 2026-10-14). The page owns it (clockTime: the hour the swell and the pins are
   // on); this bar's forecast side shows it and sets it (onPickTime). While scrubbing or playing, snowPick is the thumb's own
   // hour so the picture never waits for the round trip; the hour this bar sent up is not taken back from the echo, and any
@@ -569,6 +539,25 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const wxT = side === "radar" ? (radarFrameT ?? nowT) : fcT;
   const wxFrame = weatherFrameAt(weather, wxT);
   const wxPlanes = useWeatherPlanes(weather, wxFrame);
+  // Use the same grids already drawn by the map. Label the local
+  // rolling 24h total separately from the regional accumulation layer.
+  useEffect(() => {
+    if (!readingPlace || !clockTime || face === "surf" || side === "radar") {
+      onReading?.(null);
+      return;
+    }
+    const { id, lon, lat } = readingPlace;
+    let value = "";
+    if (face === "weather" && wxPlanes) {
+      const f = tempAt(wxPlanes, lon, lat);
+      if (f !== null) value = tempLabel(f, unit);
+    }
+    if (face === "snow" && snowPoints) {
+      const n = snowfall(snowPoints, id, Date.parse(clockTime));
+      if (n !== null) value = Math.round(n * (unit === "m" ? 25.4 : 10)) / 10 + (unit === "m" ? " cm" : " in") + " · next 24h";
+    }
+    onReading?.(value ? { id, time: clockTime, face, value } : null);
+  }, [readingPlace, clockTime, face, side, onReading, unit, wxPlanes, snowPoints]);
   const tempUrl = tempOn && weather && wxFrame >= 0 ? weather.frames[wxFrame].pic : null;
   // what the radar and the weather say when they cannot show (the bar's notice, or on their own when the bar is not up): a Radar or
   // Wind switch that is on and draws nothing says why
@@ -676,7 +665,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // the mountain the peek card / panel shows (MountainPanel.tsx); the catalogue loads for it even outside snow mode
   const [mtnSel, setMtnSel] = useState<{ id: string; stage: "peek" | "panel"; cam: string | null } | null>(null);
   useEffect(() => {
-    if ((!snowOn && !mtnSel && !mtnsOpen) || mountains) return;
+    if ((!snowOn && !mtnSel && !mtnsOpen && !new URLSearchParams(window.location.search).has("m")) || mountains) return;
     let live = true;
     loadMountains().then((ms) => { if (live) setMountains(ms); }).catch(() => { /* chips and the list stay empty; the paint still shows */ });
     return () => { live = false; };
@@ -702,7 +691,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // a face change (the top card's Surf · Snow · Weather) sets that face's starting layers; nothing else moves (lib/faces.ts)
   const [prevFace, setPrevFace] = useState(face);
   if (face !== prevFace) {
-    setPrevFace(face);
+    setPrevFace(face); setMtnSel(null); setWxSide("forecast");
     const L = faceLayers(face);
     setSwellOn(L.swell); setSnowOn(L.snow); setRadarOn(L.radar); setWindOn(L.wind); setTempOn(L.temp); setWxPlaying(false); setMtnsOpen(false);
   }
@@ -728,6 +717,9 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // opens the PEEK on the mountain's point; Open (or the list's camera mark) brings the full PANEL. The map never moves for either.
   const mtnSnow = useMountainSnow(mtnSel?.id ?? null);
   const mtnSelM = mtnSel && mountains ? mountains.find((x) => x.id === mtnSel.id) ?? null : null;
+  useEffect(() => {
+    if (mtnSelM?.page) onMountainFocus?.(mtnSelM.id);
+  }, [mtnSelM, onMountainFocus]);
   const mtnSelGroup = mtnSel ? mountainGroups.find((g) => g.id === `${MOUNTAIN_GROUP_PREFIX}${mtnSel.id}`) ?? null : null;
   const mtnSelCam = mtnSelGroup ? mtnSelGroup.cams.find((c) => c.id === mtnSel?.cam) ?? mtnSelGroup.cams[0] : null;
   const closeMtn = useCallback(() => setMtnSel(null), []);
@@ -854,6 +846,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   /** snow mode, read by the map's own handlers (zoom-out and resize never snap back to the overview there) */
   const snowRef = useRef(false);
   const hereMarker = useRef<Marker | null>(null);
+  const submittedLand = useRef(false);
   const [ready, setReady] = useState(false);
   const windFlowRef = useRef<WindFlow | null>(null);
   useEffect(() => {
@@ -876,11 +869,20 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // forecast sheet opens, so the top widget shrinks after the fly has started); a drag or pinch cancels it
   const reframe = useRef<{ run: () => void; until: number } | null>(null);
   const [animationPaused, setAnimationPaused] = useState(false);
-  const [geometry, setGeometry] = useState<{ offshoreBounds: [number, number, number, number]; depthDisplay: [number, number, number, number] | null; regionalLabels: DepthContour[]; beachViews: Record<string, [number, number, number, number]>; contours: DepthContour[]; regionalContours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
+  // Framing uses a 1.6 KB index. A late or missing bathymetry file must
+  // never prevent the initial camera from going to the selected break.
+  const [beachViews, setBeachViews] = useState<Record<string, [number, number, number, number]> | null>(null);
   useEffect(() => {
     let live = true;
-    Promise.all([readRegion("beach-views.json"), readRegion("depth-contours.geojson"), readRegion("offshore-depth.json"), readRegion("offshore-contours.geojson").catch(() => ({ features: [] })), readRegion("depth-display.json").catch(() => null)]).then(([beachViews, contours, offshore, regionalContours, depthDisplay]) => {
-      if (live) setGeometry({ offshoreBounds: offshore.bounds, depthDisplay: depthDisplay?.bounds ?? null, regionalLabels: regionalContours.features.filter((f: DepthContour) => f.properties.label), beachViews, contours: contours.features, regionalContours: regionalContours.features,
+    readRegion("beach-views.json").then(v => { if (live) setBeachViews(v); })
+      .catch(() => { if (live) setBeachViews({}); });
+    return () => { live = false; };
+  }, []);
+  const [geometry, setGeometry] = useState<{ offshoreBounds: [number, number, number, number]; depthDisplay: [number, number, number, number] | null; regionalLabels: DepthContour[]; contours: DepthContour[]; regionalContours: DepthContour[]; contourLabels: DepthContour[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([readRegion("depth-contours.geojson"), readRegion("offshore-depth.json"), readRegion("offshore-contours.geojson").catch(() => ({ features: [] })), readRegion("depth-display.json").catch(() => null)]).then(([contours, offshore, regionalContours, depthDisplay]) => {
+      if (live) setGeometry({ offshoreBounds: offshore.bounds, depthDisplay: depthDisplay?.bounds ?? null, regionalLabels: regionalContours.features.filter((f: DepthContour) => f.properties.label), contours: contours.features, regionalContours: regionalContours.features,
         contourLabels: contours.features.filter((f: DepthContour) => f.properties.label) });
     }).catch(() => {});
     return () => { live = false; };
@@ -888,39 +890,49 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   // Land polygons at three levels of detail (the full file is 7.8 MB), each fetched once and shared by the land mask and the
   // land fill. Every ocean-only layer waits for a land mask, else the swell colour paints over the land for the first
   // seconds while it loads. The ocean mask's full outline arrives with the shore (below); its lighter copies load here.
-  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
-  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, FeatureCollection>>>({});
+  // (as drawn: triangulated in a worker, outline.worker.ts; on the main thread the full outline froze a zoom-in for 0.7 s)
+  const [landLods, setLandLods] = useState<Partial<Record<MaskLod, OutlineData>>>({});
+  const [oceanLods, setOceanLods] = useState<Partial<Record<MaskLod, OutlineData>>>({});
   // The detailed land outlines (0.6 MB mid, 2.1 MB full) are fetched only once the view is close enough to need them
   // (2026-10-12 critique: a 12 MB first load); the overview draws from the light outline. Each file is fetched once.
   const [lodNeed, setLodNeed] = useState<MaskLod>("lo");
   const lodFetched = useRef<Set<MaskLod>>(new Set());
+  const oceanFullAsked = useRef(false);
   useEffect(() => {
     let live = true;
     const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((g) => { if (live) put(g); }).catch(() => {});
     // the first land outline to arrive also tells the relief loader which tiles are open sea (never fetched) and gives the
     // swell its land shelter (shelter.ts: island shadows, sheltered harbours and bays)
     lodFetched.current.add("lo");
-    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, lo: g })); });
-    get(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, lo: g })));
-    get(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (g) => setOceanLods((s) => ({ ...s, mid: g })));
+    get("/data/terrain/coastal-land-lo.geojson", (g) => { setLandCoverage(g); setShelterLand(g); });
+    const draw = (url: string, put: (d: OutlineData) => void) => loadOutline(url).then((d) => { if (live) put(d); }).catch(() => {});
+    draw("/data/terrain/coastal-land-lo.geojson", (d) => setLandLods((s) => ({ ...s, lo: d })));
+    draw(`/data/${REGION_ID}/ocean-mask-lo.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, lo: d })));
+    draw(`/data/${REGION_ID}/ocean-mask-mid.geojson?v=${O.version}`, (d) => setOceanLods((s) => ({ ...s, mid: d })));
     return () => { live = false; };
   }, []);
   useEffect(() => {
     const get = (url: string, put: (g: FeatureCollection) => void) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then(put).catch(() => {});
+    const draw = (url: string, put: (d: OutlineData) => void) => loadOutline(url).then(put).catch(() => {});
     // the mid outline also gives the surf zone its coast (surfZone.ts); crests need it from zoom 9.5, so it comes in at 8
-    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); setLandLods((s) => ({ ...s, mid: g })); }); }
-    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); get("/data/terrain/coastal-land.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setLandLods((s) => ({ ...s, full: g })); }); }
+    if (lodNeed !== "lo" && !lodFetched.current.has("mid")) { lodFetched.current.add("mid"); get("/data/terrain/coastal-land-mid.geojson", (g) => { setLandCoverage(g); setShelterLand(g); setSurfCoast(g); }); draw("/data/terrain/coastal-land-mid.geojson", (d) => setLandLods((s) => ({ ...s, mid: d }))); }
+    // (the full outline is only drawn: the relief loader and the shelter already have the light one, and theirs is the first to arrive)
+    if (lodNeed === "full" && !lodFetched.current.has("full")) { lodFetched.current.add("full"); draw("/data/terrain/coastal-land.geojson", (d) => setLandLods((s) => ({ ...s, full: d }))); }
+    // the ocean's full outline as drawn; the ribbon reads the same file as GeoJSON below
+    if (lodNeed !== "lo" && !oceanFullAsked.current) { oceanFullAsked.current = true; loadOutline(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`).then((d) => setOceanLods((s) => ({ ...s, full: d }))).catch(() => { oceanFullAsked.current = false; }); }   // tried again at the next zoom
   }, [lodNeed]);
   // The shore close up: the ocean's full outline (6.5 MB) and the wind ribbon's paths (11 MB, chunked against that outline) are
   // drawn from zoom 9 (the ribbon) and 11.5 (the outline), so they load as the view nears the coast, not with the first map
   // (on a phone they were most of the first visit's download and a second of its startup)
-  const [shore, setShore] = useState<{ ocean: FeatureCollection; chunks: RibbonChunk[] } | null>(null);
+  const [shore, setShore] = useState<{ chunks: RibbonChunk[] } | null>(null);
   const shoreFetched = useRef(false);
   useEffect(() => {
     if (lodNeed === "lo" || shoreFetched.current) return;
     shoreFetched.current = true;
-    Promise.all([readRegion("ocean-mask.geojson"), readRegion("ribbon-paths.geojson")])
-      .then(([ocean, paths]) => setShore({ ocean, chunks: chunkShore(paths.features, ocean) }))
+    loadShore(`/data/${REGION_ID}/ocean-mask.geojson?v=${O.version}`, `/data/${REGION_ID}/ribbon-paths.geojson?v=${O.version}`)
+      // (no worker, or no canvas in it, as on Safari before 16.4: the same work on the main thread, as it was)
+      .catch(async () => { const [ocean, paths] = await Promise.all([readRegion("ocean-mask.geojson"), readRegion("ribbon-paths.geojson")]); return chunkShore(paths.features, ocean); })
+      .then((chunks) => setShore({ chunks }))
       .catch(() => { shoreFetched.current = false; });   // tried again at the next zoom
   }, [lodNeed]);
   // The finer mask outlines are triangulated (deck.gl, on the main thread) once the first map is up and the page is idle,
@@ -981,7 +993,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const { spots: S, selectedId: sel, freeCams, spotCams, unit: u, litIds: lit, phoneD: dMode } = propsRef.current;
     // the phone layout: the answer's breaks lead and carry names; a group led by one says so ("Ogunquit + 2"), else "4 breaks"
     const isLit = (x: MapSpot) => !!lit?.has(x.id);
-    const groupWord = (lead: MapSpot, n: number) => (dMode && (isLit(lead) || lead.id === sel) ? `${lead.name.split(" (")[0]} + ${n - 1}` : `${n} breaks`);
+    const groupWord = (lead: MapSpot, n: number) => ((dMode && isLit(lead)) || lead.id === sel ? `${lead.name.split(" (")[0]} + ${n - 1}` : `${n} breaks`);
     const css = (e: HTMLElement, k: "display" | "visibility" | "zIndex" | "height", v: string) => { if (e.style[k] !== v) e.style[k] = v; };
     const text = (e: HTMLElement, v: string) => { if (e.textContent !== v) e.textContent = v; };
     const attr = (e: Element, k: string, v: string) => { if (e.getAttribute(k) !== v) e.setAttribute(k, v); };
@@ -1026,10 +1038,10 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       if (row && btn && count && name) {
         if (n > 1) {
           const best = g.members.reduce((a, b) => (b.score > a.score ? b : a));
-          attr(row, "data-cluster", String(n)); tier(row, TIER[best.tier]); text(count, String(n));
+          attr(row, "data-cluster", String(n)); tier(row, TIER[s.id === sel ? s.tier : best.tier]); text(count, String(n));
           row.toggleAttribute("data-anycam", g.members.some((x) => spotCams.has(x.id)));
           text(name, groupWord(s, n));
-          attr(btn, "aria-label", `${n} breaks here, best ${best.name} ${faceLabel(best.face_ft, u)} ${TIER_WORD[best.tier]}, zoom in`);
+          attr(btn, "aria-label", s.id === sel ? `${s.name}, ${faceLabel(s.face_ft, u)}, ${n} breaks here, zoom in` : `${n} breaks here, best ${best.name} ${faceLabel(best.face_ft, u)} ${TIER_WORD[best.tier]}, zoom in`);
         } else {
           row.removeAttribute("data-cluster"); tier(row, TIER[s.tier]); row.removeAttribute("data-anycam");
           text(name, name.dataset.name ?? ""); attr(btn, "aria-label", btn.dataset.label ?? s.name);
@@ -1077,11 +1089,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     if (!el.current || map.current) return;
     // pixelRatio 1: this canvas only paints the background colour (deck draws the map over it), so it gains nothing from the
     // screen's 2-3× but its size: a full-screen buffer to clear and composite on every camera frame
-    const m = new MLMap({ container: el.current, style: STYLE, pixelRatio: 1, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Water: OpenFreeMap © OpenMapTiles · ${TERRAIN_CREDIT_DEM}; Canada terrain data contains information licensed under the Open Government Licence – Canada · ${TERRAIN_CREDIT} · Depth: NOAA ETOPO1, ETOPO 2022, CRM · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · Radar: NOAA MRMS, Environment and Climate Change Canada, NOAA RAP · Wind and temperature: NOAA HRRR, GFS · Snow: NOAA NBM, SNODAS, ECCC · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) · <a href="/about#sources">About &amp; all sources</a>` } });
+    const m = new MLMap({ container: el.current, style: STYLE, pixelRatio: 1, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Water: OpenFreeMap © OpenMapTiles <span class="atlas-credits-extra">· ${TERRAIN_CREDIT_DEM}; Canada terrain data contains information licensed under the Open Government Licence – Canada · ${TERRAIN_CREDIT} · Depth: NOAA ETOPO1, ETOPO 2022, CRM · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · Radar: NOAA MRMS, Environment and Climate Change Canada, NOAA RAP · Wind and temperature: NOAA HRRR, GFS · Snow: NOAA NBM, SNODAS, ECCC · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) </span>· <a href="/about#sources">All sources</a>` } });
     // The credits open in full at every width, then fold behind the (i) after five seconds or at the first pan, zoom or tap (the
     // OSM Foundation's attribution guidelines: shown to anyone who views the map, collapsed only on interaction or after five
     // seconds; folded from the start, as before, they were never shown). Every source is also on /about#sources.
     const credits = m.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    // Keep the opening attribution readable without covering the timeline.
+    // The full interactive source list remains available via the info button.
+    credits?.classList.add("atlas-credit-intro");
     credits?.classList.add("maplibregl-compact-show"); credits?.setAttribute("open", "");
     let creditsFolded = false, creditsTimer = 0;
     // the viewer's own pan or zoom (an event with the input that caused it), not the map framing itself on load
@@ -1089,9 +1104,15 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     const foldCredits = () => {
       if (creditsFolded) return;
       creditsFolded = true; window.clearTimeout(creditsTimer); m.off("movestart", onViewerMove);
-      credits?.classList.remove("maplibregl-compact-show"); credits?.removeAttribute("open");
+      credits?.classList.remove("maplibregl-compact-show","atlas-credit-intro"); credits?.removeAttribute("open");
       requestAnimationFrame(() => layoutLabels());   // the pins and names the open credits covered come back
     };
+    credits?.querySelector("summary")?.addEventListener("click", () => {
+      credits.classList.remove("atlas-credit-intro");
+      creditsFolded = true;
+      window.clearTimeout(creditsTimer);
+      m.off("movestart", onViewerMove);
+    }, {once:true});
     creditsTimer = window.setTimeout(foldCredits, 5000);
     m.on("movestart", onViewerMove); m.once("click", foldCredits);
     // Set the minimum from the constrained fit, never from an arbitrary zoom.
@@ -1151,10 +1172,17 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // the overlay draws at the screen's own pixel density up to 2× (overlayPixelRatio: capped at 1.5× phones got a half-sharp,
       // upscaled map with the relief in visible blocks; at a phone's full 3× the land shader ran on 2.25 times the pixels of 2×)
       const dpr = overlayPixelRatio();
-      let shown = false;
+      let shown = false, announced = false;
+      const announce = () => {
+        if (announced || !shown || !submittedLand.current || map.current !== m) return;
+        announced = true;
+        m.getContainer().setAttribute("data-chart-ready", "");
+        window.dispatchEvent(new Event("noreast-chart-ready"));
+      };
       const reveal = () => {
+        announce();
         const c = overlay.current?.getCanvas(); if (shown || !c || !c.clientWidth) return;
-        if (c.width >= Math.floor(c.clientWidth * dpr) - 2 && c.height >= Math.floor(c.clientHeight * dpr) - 2) { shown = true; c.style.transition = "opacity 250ms ease-out"; c.style.opacity = "1"; }
+        if (c.width >= Math.floor(c.clientWidth * dpr) - 2 && c.height >= Math.floor(c.clientHeight * dpr) - 2) { shown = true; c.style.transition = "opacity 250ms ease-out"; c.style.opacity = "1"; announce(); }
       };
       // preserveDrawingBuffer off (luma.gl turns it on): deck clears and redraws the whole canvas on every draw and nothing reads
       // it back, so the browser can swap the buffer instead of copying it on every frame
@@ -1188,13 +1216,14 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
 
   const framedKey = useRef<number | null>(null);
   useEffect(() => {
-    if (!flyTo || !map.current || !ready || !geometry) return;
+    if (!flyTo || !map.current || !ready || !beachViews) return;
     // a new pick, or the drawer opening, frames the beach; closing the drawer leaves the map where the user has moved it
     if (!drawerOpen && framedKey.current === flyTo.key) { reframe.current = null; return; }
+    const initial = framedKey.current == null && new URLSearchParams(window.location.search).has("map");
     framedKey.current = flyTo.key;
     modeRef.current = "custom"; setView("beach");
     const spot = propsRef.current.spots.find((s) => s.lon === flyTo.lon && s.lat === flyTo.lat);
-    const b = (spot && geometry.beachViews[spot.id]) || [flyTo.lon - .006, flyTo.lat - .004, flyTo.lon + .006, flyTo.lat + .004];
+    const b = (spot && beachViews[spot.id]) || [flyTo.lon - .006, flyTo.lat - .004, flyTo.lon + .006, flyTo.lat + .004];
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const frame = (duration: number) => {
       const m = map.current; if (!m) return;
@@ -1204,13 +1233,13 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // offsets before framing a different area.
       m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
       m.fitBounds([[b[0], b[1]], [b[2], b[3]]], {
-        maxZoom: 14.2, padding: { top, bottom: !wide && drawerOpen ? Math.max(0, Math.min(Math.round(height * .56), height - top - 60)) : Math.max(216, Math.min(dFoot() + 30, height - top - 80)), left: 30, right: wide && drawerOpen ? 420 : 30 },
+        maxZoom: initial && !drawerOpen ? 11.65 : 14.2, padding: { top, bottom: !wide && drawerOpen ? Math.max(0, Math.min(Math.round(height * .56), height - top - 60)) : Math.max(216, Math.min(dFoot() + 30, height - top - 80)), left: 30, right: wide && drawerOpen ? 420 : 30 },
         duration: reduced ? 0 : duration,
       });
     };
-    frame(750);
+    frame(initial ? 0 : 520);
     reframe.current = { run: () => frame(300), until: performance.now() + 1000 };
-  }, [flyTo, ready, geometry, drawerOpen]);
+  }, [flyTo, ready, beachViews, drawerOpen]);
 
   // Snow mode on: the whole extent opens up (the maxBounds become the zoom-out floor); off: back to the surf overview
   useEffect(() => {
@@ -1225,9 +1254,23 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
   const faceFramed = useRef<Face | null>(null);
   useEffect(() => {
     const m = map.current;
-    if (!phoneD || !ready || !m || faceFramed.current === face) return;
+    if (!ready || !m || faceFramed.current === face) return;
+    // The feed has a specific position. Carry it into Weather. Return to
+    // the remembered resort when entering Snow from another layer.
+    if (new URLSearchParams(window.location.search).get("map") === "1") {
+      if (face === "snow" && !mountains) return;
+      const previous = faceFramed.current;
+      faceFramed.current = face;
+      if (previous && face === "snow") {
+        const mt = mountains?.find(x => x.id === snowTarget);
+        if (mt) flyToMountainRef.current(mt);
+      }
+      return;
+    }
+    if (!phoneD) return;
     if (face === "snow" && !mountains) return;
     const first = faceFramed.current === null; faceFramed.current = face;
+    if (first && (new URLSearchParams(window.location.search).has("spot") || new URLSearchParams(window.location.search).has("m"))) return;
     if (face === "surf") { if (!first) fitCoastRef.current?.(true); return; }
     if (face === "weather") { fitRegionRef.current?.(); return; }
     const ne = mountains!.filter((x) => x.region in NE_RANGES);
@@ -1238,13 +1281,13 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     modeRef.current = "custom"; requestAnimationFrame(() => setView("custom"));
     m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     m.fitBounds([[w, so], [e, n]], { padding: { top: headerTop() + 24, bottom: Math.max(130, dFoot() + 24), left: 24, right: 72 }, duration: first || reduced ? 0 : 700 });
-  }, [phoneD, ready, face, mountains]);
-  const flyToMountain = useCallback((mt: Mountain) => {
+  }, [phoneD, ready, face, mountains, snowTarget]);
+  const flyToMountain = useCallback((mt: Mountain, initial = false) => {
     const m = map.current; if (!m) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     modeRef.current = "custom"; setView("custom");
     m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    m.fitBounds(mountainBounds(mt), { maxZoom: 11, padding: { top: headerTop() + 40, bottom: Math.max(130, dFoot() + 30), left: 40, right: 40 }, duration: reduced ? 0 : 700 });
+    m.fitBounds(mountainBounds(mt), { maxZoom: initial ? 10 : 11, padding: { top: headerTop() + 40, bottom: Math.max(130, dFoot() + 30), left: 40, right: 40 }, duration: reduced || initial ? 0 : 520 });
   }, []);
   useEffect(() => { flyToMountainRef.current = flyToMountain; }, [flyToMountain]);
   // a chip tap: the mountain's peek card (a second tap on the same chip closes it)
@@ -1296,11 +1339,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     // the names the card held off come back once it closes (the map may not move again for a while)
     return () => { cancelAnimationFrame(raf); m.off("moveend", place); k.remove(); peekBox.current = null; requestAnimationFrame(() => layoutLabels()); };
   }, [ready, peekHost, narrow, peekLon, peekLat, peekUp, peekFlip, layoutLabels]);
-  const flownTo = useRef(false);
+  const flownTo = useRef(!new URLSearchParams(window.location.search).has("m"));
   useEffect(() => {   // ?snow=1&m=<id>: fly to the mountain once the catalogue is in
-    if (!snowOn || !mountains || !ready || flownTo.current) return;
+    if (!mountains || !ready || flownTo.current) return;
     const id = new URLSearchParams(window.location.search).get("m"), mt = id ? mountains.find((x) => x.id === id) : null; if (!mt) return;
-    flownTo.current = true; flyToMountain(mt);
+    flownTo.current = true; flyToMountain(mt, true);
   }, [snowOn, mountains, ready, flyToMountain]);
 
   // Diorama tilt: 3D view for the terrain relief and the extruded storm cells; the overview stays top-down by default
@@ -1347,7 +1390,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         });
         // the hover card is for a mouse: a tap also fires the emulated mouseenter, which left the card stuck open over the map
         root.addEventListener("pointerenter", (ev) => {
-          if (ev.pointerType !== "mouse" || clusters.current.has(s.id) || !(ev.target as Element).closest?.("[data-spot]")) return;
+          if (ev.pointerType !== "mouse" || !window.matchMedia("(hover: hover)").matches || clusters.current.has(s.id) || !(ev.target as Element).closest?.("[data-spot]")) return;
           const r = map.current?.getContainer().getBoundingClientRect(); if (!r) return;
           spotHoverRef.current?.(propsRef.current.spots.find((x) => x.id === s.id) ?? s, ev.clientX - r.left, ev.clientY - r.top);
         }, true);
@@ -1401,12 +1444,16 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     m.easeTo({ center: [here.lon, here.lat], zoom: Math.max(m.getZoom(), 9.6), padding: { top: 0, bottom: 0, left: 0, right: 0 }, offset: [leftPanelEdge() / 2, headerTop() / 2], duration: reduced ? 0 : 700 });
   }, [here, ready]);
 
+  // camId selection updates cam highlight without tearing down the RAF loop
+  const camIdRef = useRef(camId);
+  useEffect(() => { camIdRef.current = camId; redrawRef.current(); }, [camId]);
+
   // deck.gl frame loop: update animated layers at up to 30 fps (animation state lives here)
   useEffect(() => {
     if (!ready) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let last = 0, paused = performance.now();
-    let cachedLayers: Layer[] | null = null, cachedZoom = -1;
+    let cachedLayers: Layer[] | null = null, cachedZoom = -1, cachedCamId: string | null = null;
     // a trial swell style (swellStyles/): its layers replace a marker in the stack every frame; its cache lives with the loop
     const ext = anim in EXTRA_STYLES ? EXTRA_STYLES[anim as keyof typeof EXTRA_STYLES] : null;
     if (extRef.current.anim !== anim || extRef.current.at !== flowAt || extRef.current.stops !== stops) extRef.current = { anim, at: flowAt, stops, cache: {} };
@@ -1450,7 +1497,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const lift = Math.min(reliefExaggeration(zoom), maxLift);
       const waterZ = lift * clamp01((map.current?.getPitch() ?? 0) / 55);
       if (waterZ !== waterMatrix.current.z) waterMatrix.current = { z: waterZ, m: zScale(waterZ) };
-      const oceanSet: Partial<Record<MaskLod, FeatureCollection>> = shore ? { ...oceanLods, full: shore.ocean } : oceanLods;
+      const oceanSet = oceanLods;
       const landLod = pickLod(landLods, maskLodFor(zoom)), oceanLod = pickLod(oceanSet, maskLodFor(zoom));
       const landMaskId = `terrain-land-mask-${landLod ?? "none"}`, oceanMaskId = `ocean-mask-${oceanLod ?? "none"}`;
       const terrainClip = { ...TERRAIN_CLIP, maskId: landMaskId }, oceanClip = { ...OCEAN_CLIP, maskId: oceanMaskId };
@@ -1524,8 +1571,9 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           getWidth: 1.7, widthUnits: "pixels", capRounded: true, jointRounded: true, trailLength: f.trail, currentTime: (t * f.rate) % f.loop, fadeTrail: true, pickable: false,
           parameters: tilted ? { depthCompare: "always", depthWriteEnabled: false } : undefined });
       };
+      const curCamId = camIdRef.current;
       let out: Layer[];
-      if (cachedLayers && cachedZoom === zoom) {
+      if (cachedLayers && cachedZoom === zoom && cachedCamId === curCamId) {
         let radarPlaced = false;   // the radar's place in the stack: its first layer there becomes this frame's radar layers
         out = cachedLayers.flatMap((layer) => layer.id.startsWith(RADAR_ID) ? (radarPlaced ? [] : (radarPlaced = true, radarLayers())) : layer.id === "wind-flow" ? [] : [(layer.id === "wide-swell" || layer.id === "wide-swell-local" || layer.id === "wavefronts" || layer.id.startsWith("swell-train-")) ? (layer as RollingWavefrontsLayer).clone({time:t})
           : layer.id === "swell-flow" ? flowLayer()
@@ -1539,10 +1587,15 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
           : layer.id === "swell-streaks-1" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[1]) % STREAK_LOOP })
           : layer.id === "lake-names" && layer.props.modelMatrix !== waterMatrix.current.m ? layer.clone({ modelMatrix: waterMatrix.current.m })
           : layer]);
+        const insertUnder = (ls: Layer[]) => {
+          let k = out.findIndex((l) => l.id === "terrain-towns");
+          if (k < 0) k = out.findIndex((l) => l.id === "depth-labels" || l.id === "buoy-pings" || l.id === "buoys" || l.id === "cams");
+          if (k < 0) out.push(...ls); else out.splice(k, 0, ...ls);
+        };
         // the radar's first frame arrives after this cache was built: it goes in under the names
-        if (radarDrawRef.current && !out.some((l) => l.id.startsWith(RADAR_ID))) { const k = out.findIndex((l) => l.id === "terrain-towns"), rl = radarLayers(); if (k < 0) out.push(...rl); else out.splice(k, 0, ...rl); }
+        if (radarDrawRef.current && !out.some((l) => l.id.startsWith(RADAR_ID))) insertUnder(radarLayers());
         // the wind's comets move every frame (and its lines are rebuilt when the camera settles): always fresh, under the names
-        const wl = windLayer(); if (wl) { const k = out.findIndex((l) => l.id === "terrain-towns"); if (k < 0) out.push(wl); else out.splice(k, 0, wl); }
+        const wl = windLayer(); if (wl) insertUnder([wl]);
       } else {
       out = [];
       // every loaded detail level stays tessellated (hidden ones cost nothing to draw), so crossing a zoom threshold never stalls
@@ -1550,7 +1603,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       for (const k of MASK_LODS) if (oceanSet[k] && (k === oceanLod || lodsWarm)) out.push(new GeoJsonLayer({ id: `ocean-mask-${k}`, data: oceanSet[k], operation: "mask", visible: k === oceanLod, filled: true, stroked: false }));
       if (geometry) {
         if (!bathy) out.push(new BitmapLayer({id:"wide-seabed",...terrainClip,image:"/data/wide-ocean/depth.png",bounds:[-78-1/120,35-1/120,-55+1/120,50+1/120],_imageCoordinateSystem:"lnglat",textureParameters:{minFilter:"linear",magFilter:"linear"}}));
-        if (!bathy) out.push(new GeoJsonLayer({id:"wide-isobaths",...terrainClip,data:"/data/wide-ocean/contours.geojson",filled:false,stroked:true,getLineColor:bathy?[150,208,220,180]:[115,179,190,90],getLineWidth:bathy?1.1:.8,lineWidthUnits:"pixels",pickable:false,updateTriggers:{getLineColor:bathy,getLineWidth:bathy}}));
+        if (!bathy) out.push(new GeoJsonLayer({id:"wide-isobaths",...terrainClip,data:"/data/wide-ocean/contours.geojson",filled:false,stroked:true,getLineColor:[115,179,190,90],getLineWidth:.8,lineWidthUnits:"pixels",pickable:false}));
         // The regional CRM depth shading fades out over its outer 12 % so it never ends on a rectangle against the ETOPO seabed.
         // (The former box-shaped water tint over the ocean domain is gone for the same reason.)
         // the 3601×2401 regional depth (46 MB on the GPU with its mips) loads once the view first nears its zoom, then stays
@@ -1585,9 +1638,9 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // the beaches always; the mountains in snow mode (where the beaches sit out) and on the surf map once the hills are in view
       const mountainShown = snowOn || zoom >= MOUNTAIN_CAM_ZOOM ? mountainGroups : NO_GROUPS;
       const shownCams = keep("shown-cams", [snowOn, mountainShown, freeCamGroups], () => snowOn ? mountainShown : mountainShown.length ? [...freeCamGroups, ...mountainShown] : freeCamGroups);
-      if (zoom >= 9) out.push(new IconLayer<CamGroup>({ id: "cam-cones", data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
+      out.push(new IconLayer<CamGroup>({ id: "cam-cones", visible: zoom >= 9, data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
         getAngle: (g) => -(g.faces as number), getSize: 1300, sizeUnits: "meters", sizeMinPixels: 30, sizeMaxPixels: 130,
-        getColor: (g) => [255, 238, 196, g.id === camId ? 200 : 130], pickable: false, updateTriggers: { getColor: camId } }));
+        getColor: (g) => [255, 238, 196, g.id === curCamId ? 200 : 130], pickable: false, updateTriggers: { getColor: curCamId } }));
       if (flowAt && anim === "trails") out.push(flowLayer());
       if (flowAt && anim === "lines") out.push(baseLinesLayer(), pulseLayer());
       if (flowAt && anim === "arrows") out.push(arrowHaloLayer(), arrowLayer());
@@ -1600,17 +1653,21 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // Land after the flat ocean layers: lifted in the 3D view it is depth-tested, so hills hide the water behind them.
       if (landLod) {
         for (const k of MASK_LODS) if (landLods[k]) out.push(new GeoJsonLayer({id:`terrain-land-base-${k}`,data:landLods[k],visible:k===landLod,filled:true,stroked:false,getFillColor:[...hexRgb(land.bands[3]),255] /* placeholder under tiles still loading: the 80-150 m band, New England's typical ground, so arriving tiles blend in instead of filling dark holes */,updateTriggers:{getFillColor:landId}}));
+        if (!tilted && landId === "graphite") out.push(new BitmapLayer({
+          id: "terrain-relief-preview", image: relief.url, bounds: relief.bounds, _imageCoordinateSystem: "cartesian",
+          extensions: [maskExtension], maskId: landMaskId, maskByInstance: false, pickable: false,
+        }));
         // stylized land: stepped elevation tint, cel-shaded relief and antialiased contours (StylizedTerrainLayer.ts)
         out.push(stylizedTerrain(landMaskId, zoom, land, snowOn, maxLift, tilted));
         if (tempLayer) { out.push(tempLayer); tempDrawn = true; }
         // state lines lie at sea level; over the lifted relief they would float off the hills, so they sit out the 3D view
         // a dark casing under a bright line, so the border reads over every relief tone and band edge; a touch wider as you zoom in
         if (!tilted) {
-          const bw = 1.6 + 0.8 * clamp01((zoom - 6) / 4);
+          const bw = 1 + 0.5 * clamp01((zoom - 6) / 4);
           // the width rides lineWidthScale (a uniform): as getLineWidth it rebuilt the width of every border vertex each zoom frame
           const border = (id: string, color: [number, number, number, number], w: number) => new GeoJsonLayer({ id, data: "/data/terrain/borders.geojson", extensions: [maskExtension], maskId: landMaskId, maskByInstance: false /* land only: the NH–ME line otherwise runs out to sea from Plaice Cove */,
             filled: false, stroked: true, getLineColor: color, getLineWidth: 1, lineWidthScale: w, lineWidthUnits: "pixels", lineJointRounded: true, lineCapRounded: true, updateTriggers: { getLineColor: landId } });
-          out.push(border("terrain-borders-casing", land.dark ? [6, 14, 18, 150] : [255, 255, 255, 170], bw + 2.4), border("terrain-borders", land.dark ? [232, 240, 236, 225] : [70, 82, 78, 220], bw));
+          out.push(border("terrain-borders-casing", land.dark ? [6, 14, 18, 150] : [255, 255, 255, 170], bw + 2.4), border("terrain-borders", land.dark ? [167, 193, 209, 170] : [70, 82, 78, 220], bw));
         }
       }
       if (tempLayer && !tempDrawn) out.push(tempLayer);   // no land drawn yet: still under the radar
@@ -1680,7 +1737,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       // site; the count is the cameras under the marker. No other text on the map. Built here, drawn after the snow layers below.
       // one set per ⅛ zoom below 9, where neighbours merge (none merge above it). Snow mode moves its marks per frame (below):
       // it works on copies
-      const baseMarks = keep("cam-marks", [shownCams, camId, zoom >= 9 ? 9 : Math.round(zoom * 8) / 8], () => camMarks(shownCams, zoom, camId));
+      const baseMarks = keep("cam-marks", [shownCams, curCamId, zoom >= 9 ? 9 : Math.round(zoom * 8) / 8], () => camMarks(shownCams, zoom, curCamId));
       const marks = snowOn ? baseMarks.map((m) => ({ ...m })) : baseMarks, camR = zoom < 8 ? 5.5 : zoom < 10 ? 6.5 : 8.5;
       // snow "poi": the pin IS the mountain's mark, exactly on the summit; the name or snow chip reads beside it (placePoiChips)
       if (snowOn && chipStyle === "poi" && mountains) for (const m of marks) if (isMountainGroup(m.lead)) {
@@ -1753,9 +1810,10 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       const depthLabel = { extensions: [contourCollision], getText: (f: DepthContour) => `${f.properties.depth_m} m`, getPosition: (f: DepthContour) => f.properties.label!,
         getSize: bathy ? 12 : 11, getColor: (bathy ? [196, 230, 240, 250] : [174, 209, 219, 240]) as Color, fontFamily: "Barlow, system-ui, sans-serif", fontWeight: 600, characterSet: "0123456789 m",
         background: true, getBackgroundColor: [10, 34, 47, 225] as Color, backgroundPadding: [4, 2] as [number, number], getTextAnchor: "middle" as const, getAlignmentBaseline: "center" as const, updateTriggers: { getSize: bathy, getColor: bathy } };
-      if (geometry) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels, visible: zoom >= (bathy ? 9.5 : 12), ...depthLabel }));
+      if (geometry?.contourLabels.length) out.push(new TextLayer<DepthContour>({ id: "depth-labels", data: geometry.contourLabels, visible: zoom >= (bathy ? 9.5 : 12), ...depthLabel }));
       // Wind ribbon: one continuous stroke along the shoreline, one wind-alignment colour per ~800 m chunk, fades in from zoom 9
-      if (shore && ribbonBlend > 0) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", data: shore.chunks, getPath: (f) => f.path,
+      // (built as soon as the shore is in, hidden until then: its first frame used to land on the zoom-in, with the tiles)
+      if (shore) out.push(new PathLayer<RibbonChunk>({ id: "ribbon", visible: ribbonBlend > 0, data: shore.chunks, getPath: (f) => f.path,
         getColor: (f): Color => {
           const w = Wf?.at(f.mid[1], f.mid[0]); if (!w) return [180,180,180,160];
           const c = ribbonColor(Math.atan2(w.u,w.v)*180/Math.PI, w.speed*1.944, f.normal);
@@ -1791,15 +1849,15 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         }
       }
       if (marks.length) {
-        const open = (c: CamMark) => c.lead.id === camId;
+        const open = (c: CamMark) => c.lead.id === curCamId;
         const setCursor = (on: boolean) => { const c = map.current?.getCanvasContainer(); if (c) c.style.cursor = on ? "pointer" : ""; };
         out.push(new ScatterplotLayer<CamMark>({ id: "cams", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], radiusUnits: "pixels",
           getRadius: (c) => (open(c) ? camR + 2 : camR), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: (c) => (open(c) ? 2.2 : 1.5),
           getFillColor: (c) => (groupPlays(c.lead) ? [255, 196, 64, 255] : [18, 26, 30, 240]), getLineColor: (c) => (open(c) ? [255, 255, 255, 255] : groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]),
-          pickable: false, updateTriggers: { getRadius: [camId, camR], getLineWidth: camId, getLineColor: camId } }));
+          pickable: false, updateTriggers: { getRadius: [curCamId, camR], getLineWidth: curCamId, getLineColor: curCamId } }));
         out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], getIcon: () => CAM_ICON,
           getSize: (c) => (open(c) ? camR + 2 : camR) * 1.5, sizeUnits: "pixels", getColor: (c) => (groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]), pickable: false,
-          updateTriggers: { getSize: [camId, camR] } }));
+          updateTriggers: { getSize: [curCamId, camR] } }));
         // TRAP (deck 9.4, verified 2026-10-13): a TextLayer with EMPTY data blanks every other TextLayer on the map (towns, lakes,
         // snow labels all vanish, no error logged) — never push a text layer without rows
         const counted = marks.filter((c) => c.cams > 1 && !(snowOn && chipStyle === "poi" && isMountainGroup(c.lead)));
@@ -1816,10 +1874,11 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
       }
       if (!landLod || !oceanLod) out = out.filter((l) => !String((l.props as { maskId?: string }).maskId ?? "").endsWith("-none"));
       if (!swellOn) out = out.filter((l) => !swellLayer(l.id));   // the Swell switch (snowMode.ts): snow hides nothing
-      cachedLayers = out; cachedZoom = zoom;
+      cachedLayers = out; cachedZoom = zoom; cachedCamId = curCamId;
       }
       if (ext) { const k = out.indexOf(extMarker), ok = landLod && oceanLod ? extLayers : [];
         if (k >= 0) out = [...out.slice(0, k), ...ok, ...out.slice(k + 1)]; }
+      if (landLod && oceanLod) submittedLand.current = true;
       ov.setProps({ layers: fontsReady ? out : out.filter((l) => !(l instanceof TextLayer)) });
       if (profiling) {
         samples.push(performance.now() - now);
@@ -1838,7 +1897,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
     map.current?.on("movestart", gestureOn); map.current?.on("moveend", gestureOff);
     resume();
     return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); map.current?.off("movestart", gestureOn); map.current?.off("moveend", gestureOff); };
-    }, [ready, fontsReady, geometry, shore, lodsWarm, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, buoys, animationPaused, radar3d, r3dDemo, r3dSync, tempUrl, weather, wxPlanes, towns, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, camId, phaseMode, streakComets, incoming, tilted, look, heightField, peaks, stops, flowAt, anim, land, landId, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain, phoneD]);
+    }, [ready, fontsReady, geometry, shore, lodsWarm, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, buoys, animationPaused, radar3d, r3dDemo, r3dSync, tempUrl, weather, wxPlanes, towns, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, phaseMode, streakComets, incoming, tilted, look, heightField, peaks, stops, flowAt, anim, land, landId, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain, phoneD]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);
@@ -1931,7 +1990,7 @@ export default function MarineMap({ palette: paletteProp, forecastTime=null, for
         ? <div className="nesurf-radar nesurf-glass" role="status"><div className="nesurf-radar-time"><b>{radarNote ? "Radar" : "Weather"}</b><span>{mapNote}</span></div></div> : null;
       if (!phoneD) return <>{bar}{note}</>;
       // the phone layout: the Weather face's radar switch, then the bar, at the foot of the sheet; elsewhere the bar comes only with the radar
-      const showBar = face === "weather" || radarOn;
+      const showBar = !!fcRange || radarOn;
       return sheetSlot ? createPortal(<>
         {face === "weather" && <button type="button" className="d-radar-btn" aria-pressed={radarOn} onClick={toggleRadar}><Glyph name="radar" size={18} />{radarOn ? "Hide the radar" : "Show the radar"}</button>}
         {showBar && bar}{showBar && note}

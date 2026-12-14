@@ -7,10 +7,13 @@
  * radar in words (lib/useRadarWords.ts). The map's Layers and Locate buttons, the Layers sheet and the time bar are MarineMap's
  * own (components/d/DLayers.tsx, the sheet's slot). Wider screens keep the full layout (OverviewScreen).
  */
+import ForecastNav, {openSaved} from "@/components/feed/ForecastNav";
+import Icon from "@/components/feed/Icon";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Glyph from "@/components/ui/Glyph";
 import InstallButton from "@/components/app/InstallButton";
-import AccountButton, { ACCOUNTS_PREVIEW, AccountSheet } from "@/components/app/AccountButton";
+import AccountButton from "@/components/app/AccountButton";
 import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import { FACE_WORD, FACES, type Face } from "@/lib/faces";
 import { useRadarWords } from "@/lib/useRadarWords";
@@ -55,6 +58,7 @@ export interface DHandlers {
   onMountains: () => void;
 }
 export interface DModel {
+  compact?: { title: string; value: string };
   face: Face; surf: DSurf | null; brk: DBreak | null; snow: DSnow | null; weather: DWeather | null;
   /** something else holds the bottom of the screen (the forecast drawer, a place or mountain panel, Places): the sheet steps aside */
   away: boolean;
@@ -86,11 +90,22 @@ const Pill = ({ tier }: { tier: Tier }) => <span className="d-pill" style={{ "--
  * It publishes --d-foot (window bottom to its top edge) for the map's framing and the toast, and glides to a new height when
  * its content changes (a face, a break) instead of jumping.
  */
-function Sheet({ label, k, away, children }: { label: string; k: string; away: boolean; children: ReactNode }) {
+function Sheet({ label, k, away, compact, children }: { compact?: DModel["compact"]; label: string; k: string; away: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  const [folded, setFolded] = useState(false);
+  // Opening the inset is a request to see the map. Keep the sheet low
+  // during the initial transition from regional to spot data.
+  const query = useSearchParams();
+  const [entry] = useState(() => {
+    return query.has("map") && (query.has("spot") || query.has("m")) ? query : null;
+  });
+  const [folded, setFolded] = useState(!!entry);
   const [prevK, setPrevK] = useState(k);
-  if (k !== prevK) { setPrevK(k); setFolded(false); }   // a new answer opens unfolded
+  const [opening, setOpening] = useState(!!entry);
+  if (k !== prevK) {
+    setPrevK(k);
+    if (!entry || (!opening && prevK.startsWith("brk-") && k.startsWith("brk-"))) setFolded(false);
+    setOpening(false);
+  }
   // glide: from the old top edge to the new one (FLIP on the sheet's own translate, so nothing lays out twice). The settled top
   // is kept by the measure below; while gliding, the measure waits for the glide to land
   const lastTop = useRef<number | null>(null), gliding = useRef(0), awayRef = useRef(away);
@@ -141,9 +156,12 @@ function Sheet({ label, k, away, children }: { label: string; k: string; away: b
     <section ref={ref} className="d-sheet" aria-label={label} data-folded={folded || undefined} data-away={away || undefined} inert={away}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <button type="button" className="d-grab" aria-label={folded ? `Show ${label}` : `Fold ${label} away`} aria-expanded={!folded} onClick={() => setFolded((v) => !v)}><span /></button>
-      <div key={k} className="d-sheet-body">{children}</div>
+      {folded && compact && <button type="button" className="atlas-compact" onClick={() => setFolded(false)}>
+        <strong>{compact.title}</strong><span>{compact.value}</span><Icon name="down" />
+      </button>}
+      <div key={k} className="d-sheet-body" inert={folded}>{children}</div>
       {/* the map's own pieces (the radar switch, the time bar) arrive here: MarineMap portals into the registered slot */}
-      <div ref={setSheetSlot} className="d-slot" />
+      <div ref={setSheetSlot} className="d-slot" inert={folded} />
     </section>
   );
 }
@@ -208,7 +226,6 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
 }
 
 function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
-  const [alert, setAlert] = useState(false);
   return (
     <>
       <div className="d-head">
@@ -220,9 +237,6 @@ function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
         <span className="d-big">{s.lead.value}<small>in</small></span>
       </div>}
       {s.days && <Strip label="New snow, day by day" days={s.days} onPick={h.onPickTime} />}
-      {/* a heads-up needs an account: preview builds only, like Sign up (AccountButton.tsx) */}
-      {ACCOUNTS_PREVIEW && <button type="button" className="d-wide" onClick={() => setAlert(true)}><Glyph name="bell" size={18} />Tell me when it&rsquo;s coming</button>}
-      {alert && <AccountSheet onClose={() => setAlert(false)} />}
       <button type="button" className="d-also d-row" onClick={h.onMountains}>
         <span className="d-row-text"><span className="d-k">MOUNTAINS</span><span>New snow at each one, and its webcams</span></span>
         <Glyph name="chevron" size={16} />
@@ -241,7 +255,7 @@ function WeatherSheet({ w }: { w: DWeather }) {
   );
 }
 
-export default function DPhone({ d, status, topRef }: { d: DModel; status: ReactNode; topRef: (el: HTMLElement | null) => void }) {
+export default function DPhone({ d, status, topRef, feedHref }: { feedHref?:string; d: DModel; status: ReactNode; topRef: (el: HTMLElement | null) => void }) {
   // html[data-d]: the panels that live outside this tree (the mountain peek, the Places sheet, the toast) sit above the tab bar
   useEffect(() => { const r = document.documentElement; r.setAttribute("data-d", ""); return () => r.removeAttribute("data-d"); }, []);
   const { face, h } = d;
@@ -260,15 +274,8 @@ export default function DPhone({ d, status, topRef }: { d: DModel; status: React
   return (
     <>
       <div ref={topRef} className="d-top">{status}</div>
-      <Sheet label={label} k={key} away={d.away}>{body}</Sheet>
-      <nav className="d-tabs" aria-label="Surf, snow or weather" onKeyDown={onKeyTabs}>
-        {FACES.map((f) => (
-          <button key={f} type="button" data-face={f} aria-pressed={face === f} tabIndex={face === f ? 0 : -1} onClick={() => h.onFace(f)}>
-            <Glyph name={f === "surf" ? "swell" : f === "snow" ? "snow" : "cloud"} size={22} stroke={face === f ? 1.9 : 1.6} />
-            <span>{FACE_WORD[f]}</span>
-          </button>
-        ))}
-      </nav>
+      <Sheet compact={d.compact} label={label} k={key} away={d.away}>{body}</Sheet>
+      <ForecastNav className="d-tabs" face={face} select={h.onFace} onKeyDown={onKeyTabs} openFeed={()=>openSaved(feedHref)} />
     </>
   );
 }

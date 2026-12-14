@@ -14,15 +14,22 @@ describe("breaking", () => {
     expect(shapeFactor(steep)).toBeGreaterThan(shapeFactor(flat));
   });
   it("reported faces sit below Komar-Gaughan, most for wind sea (fit to Surfline + NWS surf zone, NH, 2026-10-11)", () => {
-    expect(faceCalibration(5)).toBeCloseTo(0.45, 5);
-    expect(faceCalibration(7)).toBeCloseTo(0.55, 5);
-    expect(faceCalibration(12)).toBe(0.8);
-    expect(faceCalibration(3)).toBeGreaterThanOrEqual(0.4);
+    const seedCal = { seed: { a: 0.2, b: 0.05, lo: 0.4, hi: 0.8 }, fitted: [], min_pairs: 10, min_days: 7 };
+    expect(faceCalibration(5, seedCal)).toBeCloseTo(0.45, 5);
+    expect(faceCalibration(7, seedCal)).toBeCloseTo(0.55, 5);
+    expect(faceCalibration(12, seedCal)).toBe(0.8);
+    expect(faceCalibration(3, seedCal)).toBeGreaterThanOrEqual(0.4);
     // 1.5 m at 7 s E wind sea (Tue 2026-10-13 at The Wall): 6.1 ft before, Surfline 3-4 ft, NWS 3 ft
-    expect(nearshore(1.5, 7, { slope_tan: 0.012, quality: "ok" }).face_m * 3.281).toBeGreaterThan(3.0);
-    expect(nearshore(1.5, 7, { slope_tan: 0.012, quality: "ok" }).face_m * 3.281).toBeLessThan(4.0);
+    expect(nearshore(1.5, 7, { slope_tan: 0.012, quality: "ok" }, 1, seedCal).face_m * 3.281).toBeGreaterThan(3.0);
+    expect(nearshore(1.5, 7, { slope_tan: 0.012, quality: "ok" }, 1, seedCal).face_m * 3.281).toBeLessThan(4.0);
     // 1.3 m at 5 s S wind sea (Fri 2026-10-16): Surfline 1-2 ft, NWS 2 ft
-    expect(nearshore(1.3, 5, { slope_tan: 0.012, quality: "ok" }).face_m * 3.281).toBeLessThan(2.5);
+    expect(nearshore(1.3, 5, { slope_tan: 0.012, quality: "ok" }, 1, seedCal).face_m * 3.281).toBeLessThan(2.5);
+    // live calibration file stays within valid bounds
+    for (const tp of [3, 5, 7, 10, 12, 16]) {
+      const k = faceCalibration(tp);
+      expect(k).toBeGreaterThanOrEqual(0.3);
+      expect(k).toBeLessThanOrEqual(1.2);
+    }
     // a fitted bin with enough evidence replaces the seed for its period range only
     const cal = { seed: { a: 0.2, b: 0.05, lo: 0.4, hi: 0.8 }, fitted: [{ tp_lo: 5.5, tp_hi: 7.5, k: 0.7, n: 12, days: 8 }, { tp_lo: 7.5, tp_hi: 9.5, k: 0.9, n: 3, days: 2 }], min_pairs: 10, min_days: 7 };
     expect(faceCalibration(6, cal)).toBe(0.7);
