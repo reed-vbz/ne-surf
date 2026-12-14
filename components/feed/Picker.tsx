@@ -19,7 +19,7 @@ export function Star({ place }: { place: Place }) {
   );
 }
 export default function Picker({
-  invite,clearInvite,showLogin,
+  create,invite,clearInvite,showLogin,
   panel,
   open,
   places,
@@ -30,7 +30,7 @@ export default function Picker({
   reading,
   when,
 }: {
-  invite:string;clearInvite:()=>void;showLogin:boolean;
+  create:boolean;invite:string;clearInvite:()=>void;showLogin:boolean;
   panel: Panel;
   open: (next: Panel | null) => void;
   places: Place[];
@@ -108,7 +108,7 @@ export default function Picker({
           <>
             {editing ? (
               <>
-                <Account invite={invite} clearInvite={clearInvite} showLogin={showLogin} />
+                <Account create={create} invite={invite} clearInvite={clearInvite} showLogin={showLogin} />
                 <p className="sub">
                   <b>{when} ET</b>
                   <br />

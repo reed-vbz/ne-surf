@@ -1,17 +1,23 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { invitationCode } from "@/lib/invitation";
 import { accountRequest, authenticate, guestStars, refreshAccount, retrySave, useAccount } from "@/lib/stars";
 
 export default function Account({
-  invite,
+  create,
+  invite: incoming,
   clearInvite,
   showLogin,
 }: {
+  create: boolean;
   invite: string;
   clearInvite: () => void;
   showLogin: boolean;
 }) {
   const { user, status, error } = useAccount();
+  const [entered, setInvite] = useState("");
+  const invite = entered || incoming;
+  const [joining, setJoining] = useState(create && !incoming);
   const [signIn, setSignIn] = useState(showLogin);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -19,7 +25,7 @@ export default function Account({
   const [importStars, setImportStars] = useState(false);
   const registering = !!invite && !signIn;
   useEffect(() => {
-    if (!registering || user) return;
+    if (!registering || user || joining) return;
     let live = true;
     accountRequest({ action: "check", invite })
       .then(() => {
@@ -27,12 +33,14 @@ export default function Account({
       })
       .catch((e) => {
         if (live)
-          setFailure(e.name === "Error" ? e.message : "Unable to check this invitation. Reopen the link to try again.");
+          setFailure(
+            e.name === "Error" ? e.message : "Unable to check this invitation. Reopen the link to try again.",
+          );
       });
     return () => {
       live = false;
     };
-  }, [invite, registering, user]);
+  }, [invite, registering, user, joining]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -55,6 +63,7 @@ export default function Account({
           ? { action: "register", name, password, invite, stars: importStars ? guestStars() : [] }
           : { action: "login", name, password },
       );
+      setInvite("");
       clearInvite();
       setSignIn(false);
     } catch (e) {
@@ -64,7 +73,7 @@ export default function Account({
     }
   }
   return (
-    <section className="ne-members" aria-label="Nor’east account">
+    <section className="ne-members" aria-label="Nor’easter account">
       {user ? (
         <form onSubmit={submit}>
           <div className="ne-line">
@@ -84,9 +93,55 @@ export default function Account({
         </form>
       ) : status === "checking" ? (
         <small>Checking sign-in…</small>
+      ) : joining ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const link = String(new FormData(event.currentTarget).get("link")).trim();
+            const code = invitationCode(link);
+            if (!code) {
+              setFailure("Paste the complete invitation link or code.");
+              return;
+            }
+            setFailure("");
+            setInvite(code);
+            setAvailable(false);
+            setJoining(false);
+            setSignIn(false);
+          }}
+        >
+          <h3>Create profile</h3>
+          <p>Profiles are invite-only. Paste the link you received to sync your saved breaks and mountains.</p>
+          <label>
+            Invitation link
+            <input
+              type="text"
+              name="link"
+              required
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Paste your invitation"
+            />
+          </label>
+          <button type="submit" className="ne-submit">
+            Continue
+          </button>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setJoining(false);
+              setSignIn(true);
+              setFailure("");
+            }}
+          >
+            Already registered? Sign in
+          </button>
+        </form>
       ) : signIn || registering ? (
         <form onSubmit={submit} key={registering ? "register" : "login"}>
-          <h3>{registering ? "Create your account" : "Sign in to Nor’east"}</h3>
+          <h3>{registering ? "Create your profile" : "Sign in to Nor’easter"}</h3>
           <p>
             {registering
               ? "Choose a username and save your password in your password manager. This invitation works once. There’s no email reset."
@@ -131,12 +186,16 @@ export default function Account({
               )}
               {registering && guestStars().length > 0 && (
                 <label className="ne-import">
-                  <input type="checkbox" checked={importStars} onChange={(e) => setImportStars(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={importStars}
+                    onChange={(e) => setImportStars(e.target.checked)}
+                  />
                   Copy saved places from this browser
                 </label>
               )}
               <button className="ne-submit" disabled={busy} type="submit">
-                {busy ? "Please wait…" : registering ? "Create account" : "Sign in"}
+                {busy ? "Please wait…" : registering ? "Create profile" : "Sign in"}
               </button>
             </>
           )}
@@ -147,15 +206,30 @@ export default function Account({
             onClick={() => {
               setFailure("");
               setSignIn(registering);
+              setInvite("");
               clearInvite();
             }}
           >
             {registering ? "Already registered? Sign in" : "Continue as guest"}
           </button>
+          {(!registering || (failure && !available)) && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setJoining(true);
+                setFailure("");
+              }}
+            >
+              {registering ? "Try another invitation" : "Create profile"}
+            </button>
+          )}
         </form>
       ) : (
         <div className="ne-line">
-          <strong>Sync across devices</strong>
+          <button className="ne-submit" onClick={() => setJoining(true)}>
+            Create profile
+          </button>
           <button className="link" onClick={() => setSignIn(true)}>
             Sign in
           </button>

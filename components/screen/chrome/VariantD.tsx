@@ -12,7 +12,8 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { hsCss, PALETTES, SWELL_THEMES, type PaletteId } from "@/components/map/swellChartLook";
-import { FACES, FACE_WORD } from "@/lib/faces";
+import ForecastNav, {openSaved} from "@/components/feed/ForecastNav";
+import { FACE_WORD } from "@/lib/faces";
 import Link from "next/link";
 import Icon from "@/components/feed/Icon";
 import { useRadarWords } from "@/lib/useRadarWords";
@@ -184,15 +185,9 @@ export default function VariantD({ m, h, feedHref, localPlace, status, timeline,
     <>
     <div className="atlas-mast">
       <Link className="nesurf-brand" href={feedHref ?? "/"} prefetch={false} aria-label="Back to my feed">
-        <LogoMark size={34} /> Nor’east
+        <LogoMark size={34} /> Nor’easter
       </Link>
-      <nav aria-label="Forecast" className="atlas-modes">
-        {FACES.map(f => (
-          <button key={f} type="button" aria-pressed={face === f} onClick={() => onFace(f)}>
-            <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />{FACE_WORD[f]}
-          </button>
-        ))}
-      </nav>
+      <ForecastNav className="atlas-modes" face={face} select={onFace} openFeed={()=>openSaved(feedHref)} />
       <Link href={feedHref ?? "/"} prefetch={false} className="atlas-return">
         <Chevron dir="left" /> Back to feed
       </Link>

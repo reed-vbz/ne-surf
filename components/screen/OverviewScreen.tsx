@@ -168,7 +168,7 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
       {!dOn && !split && <TopWidget localPlace={localPlace} feedHref={feedHref} m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
         graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />}
       {/* THE PHONE LAYOUT: the time chip, one sheet with the face's answer, the tab bar (the Places search opens the sheet below) */}
-      {dOn && <DPhone d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}
+      {dOn && <DPhone feedHref={feedHref} d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}
 
       {/* THE WEEK ON A PHONE: a bottom sheet under the compact card */}
       {phone && !dOn && (face === "snow" && snowCard
@@ -197,7 +197,7 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
           <Glyph name="charts" size={13} />
           Charts
         </button>}
-        {/* Install: puts Nor’east on the home screen (components/app/InstallButton.tsx); absent once installed */}
+        {/* Install: puts Nor’easter on the home screen (components/app/InstallButton.tsx); absent once installed */}
         <InstallButton />
         <AccountButton />
       </div>}

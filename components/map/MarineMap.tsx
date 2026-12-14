@@ -444,7 +444,7 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   // the forecast side's own clock (epoch ms) while this bar is scrubbing or playing ahead of the page; null = the page's clock
   const [snowPick, setSnowPick] = useState<number | null>(null);
   const [mtnsOpen, setMtnsOpen] = useState(false);
-  // Radar overlay: NOAA MRMS in Nor’east’s colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
+  // Radar overlay: NOAA MRMS in Nor’easter’s colours, a frame every 2 minutes for the last 2 hours (workers/nesurf/fetch_radar.py).
   // Frames are preloaded; the newest shows unless the loop plays or a frame is picked.
   const { radar, failed: radarFailed } = useRadar(radarOn);
   const radarLive = radar && radar.frames.length > 0 && radar.ageMin <= RADAR_STALE_MIN ? radar : null;   // fresh frames, or null
@@ -1089,11 +1089,14 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
     if (!el.current || map.current) return;
     // pixelRatio 1: this canvas only paints the background colour (deck draws the map over it), so it gains nothing from the
     // screen's 2-3× but its size: a full-screen buffer to clear and composite on every camera frame
-    const m = new MLMap({ container: el.current, style: STYLE, pixelRatio: 1, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Water: OpenFreeMap © OpenMapTiles · ${TERRAIN_CREDIT_DEM}; Canada terrain data contains information licensed under the Open Government Licence – Canada · ${TERRAIN_CREDIT} · Depth: NOAA ETOPO1, ETOPO 2022, CRM · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · Radar: NOAA MRMS, Environment and Climate Change Canada, NOAA RAP · Wind and temperature: NOAA HRRR, GFS · Snow: NOAA NBM, SNODAS, ECCC · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) · <a href="/about#sources">About &amp; all sources</a>` } });
+    const m = new MLMap({ container: el.current, style: STYLE, pixelRatio: 1, bounds: BOUNDS, fitBoundsOptions: fitOpts(), pitch: 0, bearing: 0, maxPitch: 60, dragRotate: false, pitchWithRotate: false, touchPitch: false, minZoom: 0, maxZoom: 15, maxBounds: [[-78, 35], [-55, 50]], dragPan: true, keyboard: false, boxZoom: false, renderWorldCopies: false, attributionControl: { compact: true, customAttribution: `<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · Water: OpenFreeMap © OpenMapTiles <span class="atlas-credits-extra">· ${TERRAIN_CREDIT_DEM}; Canada terrain data contains information licensed under the Open Government Licence – Canada · ${TERRAIN_CREDIT} · Depth: NOAA ETOPO1, ETOPO 2022, CRM · Lake depth: NOAA NCEI, CHS (not for navigation), NYSDEC, UVM/VCGI, MA DCR, NHDES, Maine IF&W · Radar: NOAA MRMS, Environment and Climate Change Canada, NOAA RAP · Wind and temperature: NOAA HRRR, GFS · Snow: NOAA NBM, SNODAS, ECCC · Spot heights: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (ECMWF WAM, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, blended with NOAA GFS-Wave) </span>· <a href="/about#sources">All sources</a>` } });
     // The credits open in full at every width, then fold behind the (i) after five seconds or at the first pan, zoom or tap (the
     // OSM Foundation's attribution guidelines: shown to anyone who views the map, collapsed only on interaction or after five
     // seconds; folded from the start, as before, they were never shown). Every source is also on /about#sources.
     const credits = m.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    // Keep the opening attribution readable without covering the timeline.
+    // The full interactive source list remains available via the info button.
+    credits?.classList.add("atlas-credit-intro");
     credits?.classList.add("maplibregl-compact-show"); credits?.setAttribute("open", "");
     let creditsFolded = false, creditsTimer = 0;
     // the viewer's own pan or zoom (an event with the input that caused it), not the map framing itself on load
@@ -1101,9 +1104,15 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
     const foldCredits = () => {
       if (creditsFolded) return;
       creditsFolded = true; window.clearTimeout(creditsTimer); m.off("movestart", onViewerMove);
-      credits?.classList.remove("maplibregl-compact-show"); credits?.removeAttribute("open");
+      credits?.classList.remove("maplibregl-compact-show","atlas-credit-intro"); credits?.removeAttribute("open");
       requestAnimationFrame(() => layoutLabels());   // the pins and names the open credits covered come back
     };
+    credits?.querySelector("summary")?.addEventListener("click", () => {
+      credits.classList.remove("atlas-credit-intro");
+      creditsFolded = true;
+      window.clearTimeout(creditsTimer);
+      m.off("movestart", onViewerMove);
+    }, {once:true});
     creditsTimer = window.setTimeout(foldCredits, 5000);
     m.on("movestart", onViewerMove); m.once("click", foldCredits);
     // Set the minimum from the constrained fit, never from an arbitrary zoom.

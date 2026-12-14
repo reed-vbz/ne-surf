@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
     origin !== scheme + "//" + req.headers.get("host") ||
     req.headers.get("content-type")?.split(";")[0] !== "application/json"
   )
-    return error("Please open Nor’east directly.", 403);
+    return error("Please open Nor’easter directly.", 403);
   if (!ready()) return unavailable();
   if (Number(req.headers.get("content-length")) > 32768) return error("Request too large.", 413);
   const raw = await req.text();
