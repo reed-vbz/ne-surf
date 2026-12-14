@@ -162,7 +162,7 @@ export default function SpotView({ id }: { id: string }) {
           <div className="ne-kicker">Best surf by day · {unit}</div>
           {best && best.result.available !== false && (
             <button className="ne-best" onClick={() => choose(points.indexOf(best))}>
-              <span>Best window</span>
+              <span>Best of the week</span>
               <b>
                 {fmtWhen.format(new Date(best.valid_time))} · {faceLabel(best.result.face_ft, unit)} ↗
               </b>
