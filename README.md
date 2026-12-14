@@ -82,8 +82,8 @@ and the workers run free on GitHub Actions.
 
 Guests star spots and mountains in one browser. A member signs in with a username and password and gets the same saved
 places on every device. Membership is by invitation only: there are 11 single-use invitations (slots `0` to `10`), no
-public sign-up, and no email or password reset. The **Sign in** button (**My feed** once signed in)
-opens the account panel in the feed.
+public sign-up, and no email or password reset. Until someone signs in, the feed header shows **Create profile**. It and
+**My feed** open the account panel, which offers **Create profile** and **Sign in**.
 
 Production stores everything under `v1/` in the Blob store. Preview deployments and `npm run dev` write under a separate
 `testing/` prefix, and those test files expire a day after their last write. Without both variables below, guest
@@ -122,8 +122,9 @@ for (let slot = 0; slot <= 10; slot++) {
 ```
 
 Send each link privately to one person, and keep the links out of the repository. Opening a link shows **Create your
-account**. A username is 3–30 letters, digits, underscores or hyphens, and a password is at least 15 characters.
-A guest who registers can copy the places saved in that browser into the new account. Once someone registers, that slot
+profile**. To register somewhere else, such as in the app installed on a home screen, select **Create profile** and
+paste the link or the code after `#join=`. A username is 3–30 letters, digits, underscores or hyphens, and a password
+is at least 15 characters. A guest who registers can copy the places saved in that browser into the new profile. Once someone registers, that slot
 is spent: the link then reports that the invitation was used and offers sign-in.
 
 ## Run it
