@@ -1,5 +1,6 @@
 "use client";
 /** A single elevation drives the headline and daily chart. Keep source timestamps and all three series available. */
+import resortMaps from "@/data/ski-maps.json";
 import { mountainStyle } from "@/lib/forecastArt";
 import "../forecast-art.css";
 import "../report.css";
@@ -137,6 +138,7 @@ export default function MountainView({
   const fdays = useMemo(() => (series ? forecastDays(series, tz) : []), [series, tz]);
   const rows = useMemo(() => joinDays(pastFile, fdays), [pastFile, fdays]);
   const depth = latestDepth(pastFile);
+  const resort = (resortMaps as Record<string, { map?:string; geometry?:boolean; matches?:string[] }>)[id];
   const lastDay = fdays.length ? fdays[fdays.length - 1] : null;
   const [level, setLevel] = useState(0);
   const ground = depth?.depth_in?.[level];
@@ -162,9 +164,9 @@ export default function MountainView({
       <TopBar mountainId={id} place={mountain?.name} cams={cams} />
 
       <header className="sp-card ne-hero ne-snow">
-        <div className="ne-landscape forecast-art" style={mountainStyle(mountain?.page ? mountain.id : undefined, lastDay?.cumIn[level])}>
+        <div className="ne-landscape forecast-art" data-ski={mountain?.kind === "ski" ? "" : undefined} style={mountainStyle(mountain?.page ? mountain.id : undefined, lastDay?.cumIn[level])}>
           <h1>{mountain?.name ?? "Loading the mountain…"}</h1>
-          <span className="ne-meta">{mountain && [mountain.region, kindWord(mountain.kind)].join(" · ")}</span>
+          <span className="ne-meta">{mountain && [mountain.id === "mcintyre-ski-area-nh" ? "Manchester, NH" : mountain.region, kindWord(mountain.kind)].join(" · ")}</span>
           <div className="ne-kicker">{ELEV_WORD[level]} · New snow</div>
           {lastDay && series ? (
             <>
@@ -204,6 +206,11 @@ export default function MountainView({
           </span>
           <b>{ground == null ? "—" : inches(ground) + " in"}</b>
         </div>
+        {resort?.map && (
+          <a className="ne-line resort-map-link" href={resort.map} target="_blank" rel="noopener noreferrer">
+            Resort trail map <span aria-hidden="true">↗</span>
+          </a>
+        )}
       </header>
 
       {lowConfidence && index && (
@@ -276,7 +283,14 @@ export default function MountainView({
       )}
       <details className="sp-card mp-credits">
         <summary>Sources, forecast times &amp; metric values</summary>
-        <p>Relief from <a href="/about#sources">Mapzen Terrain Tiles</a>, viewed from the base with vertical exaggeration. Brightness reflects forecast snowfall, not existing cover.</p>
+        <p>Illustrated relief from <a href="/about#sources">Mapzen Terrain Tiles</a>. Vertical scale is exaggerated. Brightness reflects forecast snowfall.</p>
+        {resort?.geometry && (
+          <p>Blue and white lines show runs. Orange marks lifts. Geometry from{" "}
+            <a href="https://openskimap.org/">OpenSkiMap</a> and © OpenStreetMap contributors.
+            {resort.matches && " Selected names matched to the resort’s published map or trail information."}
+            {" "}Use the resort’s current map for navigation and open trails.
+          </p>
+        )}
         {mountain &&
           [mountain.summit_m, mountain.mid_m, mountain.base_m].map((m, i) => (
             <p key={i}>

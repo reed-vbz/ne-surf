@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import MountainFilters, { useSummitHistory } from "./MountainFilters";
+import { compareMountains, regions, stateCode, totals, type SnowDays } from "@/lib/mountainBrowser";
 import Account from "./Account";
 import { useAccount, moveStar, toggleStar, useStars } from "@/lib/stars";
 import { setUnit, useUnit } from "@/lib/units";
 import Icon from "./Icon";
 import type { Place } from "./model";
-export type Panel = "find" | "feed" | "info";
+export type Panel = "mountains" | "find" | "feed" | "info";
 export function Star({ place }: { place: Place }) {
   const saved = useStars().includes(place.id);
   return (
@@ -19,7 +21,12 @@ export function Star({ place }: { place: Place }) {
   );
 }
 export default function Picker({
-  create,invite,clearInvite,showLogin,
+  browse,
+  setBrowse,
+  create,
+  invite,
+  clearInvite,
+  showLogin,
   panel,
   open,
   places,
@@ -30,7 +37,12 @@ export default function Picker({
   reading,
   when,
 }: {
-  create:boolean;invite:string;clearInvite:()=>void;showLogin:boolean;
+  browse: { area: string; days: SnowDays };
+  setBrowse: (next: { area: string; days: SnowDays }) => void;
+  create: boolean;
+  invite: string;
+  clearInvite: () => void;
+  showLogin: boolean;
   panel: Panel;
   open: (next: Panel | null) => void;
   places: Place[];
@@ -44,22 +56,40 @@ export default function Picker({
   const dialog = useRef<HTMLDialogElement>(null),
     unit = useUnit();
   const [q, query] = useState(""),
-    [kind, filter] = useState("All");
+    [kind, filter] = useState(panel === "mountains" ? "Mountains" : "All");
   useEffect(() => {
     const d = dialog.current!;
     d.showModal();
     return () => d.close();
   }, []);
-  const {user}=useAccount();
+  const { user } = useAccount();
   const editing = panel === "feed";
   const [limit, show] = useState(40);
+  const mountains = kind === "Mountains";
+  const { area, days } = browse;
+  const history = useSummitHistory(mountains && days > 0);
+  const amounts = totals(history, days);
+  const search = q.trim().toLowerCase();
+  const hidden = new Set<string>();
+  if (mountains) {
+    for (const p of places) {
+      if (!p.mountain || !p.id.endsWith("-2")) continue;
+      const original = p.id.slice(0, -2);
+      if (!places.some((other) => other.id === original && other.name === p.name)) continue;
+      hidden.add(saved.some((s) => s.id === p.id) ? original : p.id);
+    }
+  }
   const results = editing
     ? saved
-    : places.filter(
-        (p) =>
-          (kind === "All" || (kind === "Breaks" ? !!p.spot : !!p.mountain)) &&
-          (p.name + " " + p.region + " " + p.id).toLowerCase().includes(q.trim().toLowerCase()),
-      );
+    : places.filter((p) => {
+        if (kind === "Breaks" && !p.spot) return false;
+        const state = p.mountain ? stateCode(p.id) : "";
+        if (mountains && (!p.mountain || (area && state !== area))) return false;
+        // The catalog includes four legacy duplicate resorts. Preserve any existing favorite.
+        if (mountains && hidden.has(p.id)) return false;
+        return [p.name, p.region, p.id, state, regions[state]].join(" ").toLowerCase().includes(search);
+      });
+  if (mountains) results.sort(compareMountains(amounts));
   return (
     <dialog
       ref={dialog}
@@ -71,7 +101,15 @@ export default function Picker({
     >
       <div className="modal">
         <div className="head">
-          <h2 id="title">{editing ? "My feed" : panel === "find" ? "Find a place" : "Forecast settings"}</h2>
+          <h2 id="title">
+            {editing
+              ? "My feed"
+              : panel === "info"
+                ? "Forecast settings"
+                : mountains
+                  ? "Mountains"
+                  : "Find a place"}
+          </h2>
           <button className="close" aria-label="Close" onClick={() => open(null)}>
             <Icon name="close" />
           </button>
@@ -92,11 +130,15 @@ export default function Picker({
               ))}
             </div>
             <p>{source}</p>
-            <p>Wave illustrations respond to height, period and wind. Mountain profiles use elevation data with exaggerated relief. Brighter ridges indicate more forecast snow.</p>
             <p>
-              Times are Eastern. Surf ratings favor daylight and conditions that hold across adjacent hours. Snow
-              is the next 24 hours at each elevation. Air temperature and wind use a regional grid, which may
-              differ from summit conditions.
+              Wave illustrations respond to height, period and wind. Mountain profiles use elevation data with
+              exaggerated relief. Brighter ridges indicate more forecast snow. Where available, pale lines show
+              ski runs and orange marks lifts. Check the resort map in the full report for trail details.
+            </p>
+            <p>
+              Times are Eastern. Surf ratings favor daylight and conditions that hold across adjacent hours.
+              Snow is the next 24 hours at each elevation. Air temperature and wind use a regional grid, which
+              may differ from summit conditions.
             </p>
             <p>
               NOAA GFS-Wave, HRRR, GFS and NBM.{" "}
@@ -113,7 +155,7 @@ export default function Picker({
                 <p className="sub">
                   <b>{when} ET</b>
                   <br />
-                  Your first place opens on your next visit. {!user&&"Guest favorites stay in this browser."}
+                  Your first place opens on your next visit. {!user && "Guest favorites stay in this browser."}
                 </p>
                 <button className="see" onClick={() => open("find")}>
                   Add places <Icon name="find" />
@@ -124,8 +166,11 @@ export default function Picker({
                 <input
                   type="search"
                   value={q}
-                  onChange={(e) => query(e.target.value)}
-                  placeholder="Search by name, state or region"
+                  onChange={(e) => {
+                    query(e.target.value);
+                    show(40);
+                  }}
+                  placeholder={mountains ? "Search mountains" : "Search by name, state or region"}
                   aria-label="Search places"
                 />
                 <div className="filter">
@@ -134,14 +179,34 @@ export default function Picker({
                       key={k}
                       aria-pressed={kind === k}
                       className={kind === k ? "active" : ""}
-                      onClick={() => filter(k)}
+                      onClick={() => {
+                        filter(k);
+                        show(40);
+                      }}
                     >
                       {k}
                     </button>
                   ))}
                 </div>
+                {mountains && (
+                  <MountainFilters
+                    area={area}
+                    days={days}
+                    change={(area, days) => {
+                      setBrowse({ area, days });
+                      show(40);
+                    }}
+                    count={results.length}
+                    through={history && history.dates.at(-1)}
+                    available={results.filter((p) => amounts.has(p.id)).length}
+                  />
+                )}
                 <div className="tight">
-                  <span className="muted">Star places to save them</span>
+                  <span className="muted">
+                    {mountains && days > 0 && results.some((p) => !amounts.has(p.id))
+                      ? "— No estimate"
+                      : "Star places to save them"}
+                  </span>
                   <button className="link" onClick={() => open("feed")}>
                     My feed ({saved.length})
                   </button>
@@ -164,6 +229,14 @@ export default function Picker({
                     {p.name}
                     <small>{editing ? reading(p) : p.region}</small>
                   </span>
+                  {mountains && days > 0 && (
+                    <span className="end snow-amount">
+                      {amounts.has(p.id)
+                        ? (amounts.get(p.id)! * (unit === "m" ? 2.54 : 1)).toFixed(1) +
+                          (unit === "m" ? " cm" : " in")
+                        : "—"}
+                    </span>
+                  )}
                 </button>
                 {editing &&
                   ([-1, 1] as const).map((dir) => (

@@ -15,7 +15,7 @@
   both windows with integer triples for every point, so a missing value is never written as null.
 
 `write_past` writes C7 files for `page: true` mountains: NOHRSC sfav2 24-h snowfall (US; Canada masked -> null) and SNODAS
-(US) / CaLDAS (Canada) snow depth at the three points for the 7 days ending today (24 h ending 12Z).
+(US) / CaLDAS (Canada) snow depth at the three points for the 7 days through the latest completed 12Z window.
 """
 from __future__ import annotations
 
@@ -248,20 +248,37 @@ def past_documents(mountains: list[dict], end_day: datetime | None = None, days:
     return out
 
 
+def summit_history(docs: dict[str, dict]) -> dict:
+    """One index for the browser. Keep gaps explicit and never substitute pack depth or model predictions."""
+    dates = sorted({r["date"] for doc in docs.values() for r in doc["days"]})
+    readings = {}
+    for mid, doc in docs.items():
+        by_day = {r["date"]: r["new_in"][0] for r in doc["days"]
+                  if r["new_source"] == "NOHRSC sfav2" and r["new_in"]}
+        if any(v is not None for v in by_day.values()):
+            readings[mid] = [by_day.get(day) for day in dates]
+    return {"dates": dates, "summit_in": readings}
+
+
 def write_past(mountains: list[dict], root: str | Path, end_day: datetime | None = None, log=print, with_depth: bool = True) -> dict:
     """Write `root/past/<id>.json` for every page mountain; returns {"files", "seconds", "bytes"}."""
     from .publish import write_json_atomic
     t = time.time()
-    docs = past_documents(mountains, end_day, log=log, with_depth=with_depth)
+    # Before noon UTC today's analysis is still in the future.
+    end = end_day or (datetime.now(timezone.utc) - timedelta(hours=12))
+    docs = past_documents(mountains, end, log=log, with_depth=with_depth)
     d = Path(root) / "past"
     nbytes = 0
     for mid, doc in docs.items():
         nbytes += write_json_atomic(d / f"{mid}.json", doc)
+    history = summit_history(docs)
+    if history["summit_in"]:
+        nbytes += write_json_atomic(Path(root) / "recent.json", history)
     return {"files": len(docs), "seconds": round(time.time() - t, 1), "bytes": nbytes}
 
 
 def past_is_current(root: str | Path, mountains: list[dict], now: datetime | None = None) -> bool:
-    """True when the first page mountain's past file was generated today (UTC): C7 is rebuilt once a day."""
+    """True when the first page mountain's past file was generated this 12Z cycle: C7 is rebuilt once a day."""
     now = utc(now or datetime.now(timezone.utc))
     pages = [m for m in mountains if m.get("page")]
     if not pages:
@@ -271,7 +288,11 @@ def past_is_current(root: str | Path, mountains: list[dict], now: datetime | Non
         g = json.loads(p.read_text()).get("generated_at", "")
     except (OSError, ValueError):
         return False
-    return g[:10] == f"{now:%Y-%m-%d}"
+    try:
+        generated = datetime.fromisoformat(g.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return False
+    return (generated - timedelta(hours=12)).date() == (now - timedelta(hours=12)).date()
 
 
 __all__ = ["PointsBuilder", "catalogue_points", "past_documents", "write_past", "past_is_current", "ELEV_KEYS", "SCALE"]

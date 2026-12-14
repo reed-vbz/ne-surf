@@ -30,3 +30,28 @@
       filter 0.22s ease-out;
   }
 }
+
+/* Leave room for the entire ski area, including the lift terminals on both edges. */
+.forecast-art[data-ski]::after,
+.ne-landscape.forecast-art[data-ski]::after {
+  inset: 14% -3% 0 26%;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #0006 12%, black 26%, black 83%, transparent 100%),
+    linear-gradient(0deg, transparent, black 15%, black 96%, transparent);
+}
+@media (max-width: 680px) {
+  .forecast-art[data-ski]::after,
+  .ne-landscape.forecast-art[data-ski]::after {
+    inset: 30% -7% 3% 25%;
+  }
+}
+.ne-hero a.resort-map-link {
+  color: #bbdff4;
+  text-decoration: none;
+  min-height: 46px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.ne-hero a.resort-map-link span {
+  font-size: 18px;
+}

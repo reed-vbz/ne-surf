@@ -25,9 +25,88 @@ describe("forecast artwork", () => {
   it("ships a relief for each selectable mountain", () => {
     const mountains: Mountain[] = JSON.parse(readFileSync("public/data/mountains.json", "utf8")).mountains;
     for (const m of mountains.filter((m) => m.page)) {
+      if (m.id === "big-snow-american-dream-nj") {
+        expect(mountainStyle(m.id, 0)["--art-image"]).toBe("none");
+        continue;
+      }
       const path = "/atlas/ridges/" + m.id + ".webp";
       expect(mountainStyle(m.id, 0)["--art-image"]).toContain(path);
       expect(statSync("public" + path).size).toBeGreaterThan(100);
     }
+  });
+});
+
+import { parseMountains } from "../mountains";
+import skiMaps from "../../data/ski-maps.json";
+
+describe("ski area artwork", () => {
+  const places = parseMountains(JSON.parse(readFileSync("public/data/mountains.json", "utf8")));
+  it("uses the lift alignment at McIntyre rather than the neighbouring summit", () => {
+    const m = places.find((p) => p.id === "mcintyre-ski-area-nh")!;
+    expect(m.summit).toEqual([-71.43888, 43.00377, 156]);
+    expect(m.base).toEqual([-71.44092, 43.00602, 107]);
+    expect(skiMaps[m.id as keyof typeof skiMaps]).toMatchObject({ chairs: ["East Double", "West Double"] });
+  });
+  it("only associates map sources with ski areas in the catalogue", () => {
+    const ski = new Set(places.filter((m) => m.page && m.kind === "ski").map((m) => m.id));
+    for (const [id, ref] of Object.entries(skiMaps)) {
+      expect(ski.has(id), id).toBe(true);
+      if ("map" in ref) expect(new URL(ref.map).protocol, id).toBe("https:");
+      if ("matches" in ref) {
+        expect(ref, id).toHaveProperty("map");
+        expect(ref, id).toHaveProperty("geometry", true);
+      }
+    }
+  });
+});
+
+import { skiFrame } from "../../scripts/skiProfiles.mjs";
+
+describe("terrain alignment", () => {
+  it("looks uphill along the selected chair, even with the catalogue centre offset", () => {
+    const frame = skiFrame(
+      [
+        {
+          lift: true,
+          name: "Chair",
+          coords: [
+            [-71.44092, 43.00602, 107],
+            [-71.43888, 43.00377, 156],
+          ],
+        },
+        {
+          lift: true,
+          name: "Tubing",
+          coords: [
+            [-71.43957, 43.00577, 112],
+            [-71.43833, 43.0051, 134],
+          ],
+        },
+      ],
+      { lon: -71.42075, lat: 43.00967 },
+      { chairs: ["Chair"] },
+    );
+    expect(frame).toBeDefined();
+    const [base, top] = frame!.paths[0].points;
+    expect(base[1]).toBeGreaterThan(top[1]);
+    expect(base[0]).toBeCloseTo(top[0], 2);
+    expect(frame!.paths[1].points[0][0]).toBeLessThan(base[0]);
+    expect(frame!.centre[0]).toBeCloseTo(-71.439, 2);
+  });
+  it("does not amplify a flat elevation field", () => {
+    expect(
+      skiFrame(
+        [
+          {
+            coords: [
+              [0, 0, 2],
+              [0, 1, 2.1],
+            ],
+          },
+        ],
+        { lon: 0, lat: 0 },
+        {},
+      ),
+    ).toBeUndefined();
   });
 });

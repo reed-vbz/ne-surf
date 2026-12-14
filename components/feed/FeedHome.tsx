@@ -19,6 +19,7 @@ import { faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@
 import { byDay, dayKeyOf, forecastFor, isDaylight } from "@/lib/forecast";
 import { coast, feedDays, snowfall, type Place } from "./model";
 import { usePlaces, useSnowPoints, useFeedWeather } from "./useLocalData";
+import type { SnowDays } from "@/lib/mountainBrowser";
 import Picker, { Star, type Panel } from "./Picker";
 import MapInset from "./MapInset";
 import Signal from "./Signal";
@@ -56,6 +57,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const [invite,setInvite]=useState(()=>window.location.hash.match(/^#join=([\w.-]+)$/)?.[1]??"");
   const [showLogin,setShowLogin]=useState(()=>params.has("account"));
   const [create, setCreate] = useState(false);
+  const [browse, setBrowse] = useState<{area:string;days:SnowDays}>({area:"",days:1});
   const [panel, open] = useState<Panel | null>(invite||showLogin||params.has("saved")?"feed":null);
   useEffect(()=>{
     function onJoin(){
@@ -347,19 +349,19 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         <div className="layout">
           <article>
             <div className="hero" key={mode + place.id}>
-              <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true"
+              <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true" data-ski={icy && place.mountain?.kind === "ski" ? "" : undefined}
                 style={wet ? surfStyle(p,place.spot) : icy ? mountainStyle(place.mountain?.id, snowAt(0)) : undefined} />
               <div className="coordinates" aria-hidden="true">
                 {place.lat.toFixed(3)}°N &nbsp; {Math.abs(place.lon).toFixed(3)}°W
               </div>
               <div className="loc">
-                <button onClick={() => open("find")}>
+                <button onClick={() => open(icy ? "mountains" : "find")}>
                   <span className="place">
                     {icy && !place.mountain ? "Mountains" : place.name}
                     <Icon name="down" />
                   </span>
                   <span className="subtitle">
-                    {place.region} &nbsp; / &nbsp; {dateTime}
+                    {place.id === "mcintyre-ski-area-nh" ? "Manchester · NH" : place.region} &nbsp; / &nbsp; {dateTime}
                   </span>
                 </button>
                 <Star place={place} />
@@ -555,6 +557,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
           <aside>
             <MapInset place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + hourWord(time)} />
             <div className="ne-side">
+            {icy && <button className="paper mountain-launch" onClick={()=>open("mountains")}>
+              <Icon name="peak" /><span>Browse mountains<small>By state or recent snowfall</small></span><Icon name="next" />
+            </button>}
             <Webcam key={place.id} place={place} />
             <section className="paper feed-list">
               <div className="head">
@@ -637,7 +642,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         </div>
       </main>
       {panel && (
-        <Picker create={create} invite={invite} clearInvite={()=>{setInvite("");setShowLogin(false);setCreate(false)}} showLogin={showLogin}
+        <Picker browse={browse} setBrowse={setBrowse} create={create} invite={invite} clearInvite={()=>{setInvite("");setShowLogin(false);setCreate(false)}} showLogin={showLogin}
           key={panel}
           panel={panel}
           open={next=>{setCreate(false);open(next)}}
