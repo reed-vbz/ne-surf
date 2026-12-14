@@ -92,7 +92,7 @@ export function followAccount() {
     if (!document.hidden) void refreshAccount();
   };
   const storage = (e: StorageEvent) => {
-    if (e.key === CHANGED) void refreshAccount(true);
+    if (e.key === CHANGED) void refreshAccount();
   };
   document.addEventListener("visibilitychange", focus);
   window.addEventListener("storage", storage);

@@ -94,4 +94,11 @@ describe("private feeds", () => {
     expect((await (await send(undefined, c)).json()).name).toBeNull();
     expect((await (await send(undefined, session(other))).json()).name).toBe(a.name);
   });
+  it("allows all eleven slots to enroll concurrently with distinct records", async () => {
+    const people = Array.from({ length: 11 }, (_, slot) => register(slot));
+    const results = await Promise.all(people.map((person) => send(person)));
+    expect(results.map((r) => r.status)).toEqual(people.map(() => 200));
+    const signedIn = await Promise.all(results.map((r) => send(undefined, session(r)).then((s) => s.json())));
+    expect(signedIn.map((user) => user.name)).toEqual(people.map((person) => person.name));
+  }, 20000);
 });

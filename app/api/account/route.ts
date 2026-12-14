@@ -45,7 +45,11 @@ const maxAge = 60 * 60 * 24 * 30;
 const production = process.env.VERCEL_ENV === "production";
 const cookie = production ? "__Host-ne-session" : "ne-session";
 const prefix = () => (production ? "v1/" : "testing/" + mac("local").slice(0, 24) + "/");
-const directory = () => prefix() + "members.json";
+// Each invitation has one create-only member record. A hashed name index
+// locates the slot at login, but grants no access and never owns a feed.
+const memberPath = (slot: string) => prefix() + "member-" + slot + ".json";
+const namePath = (username: string) => prefix() + "names/" + mac("name:" + username.toLowerCase()) + ".json";
+const slotOf = (token: string | undefined) => token && invite.safeParse(token).success ? token.split(".")[0] : null;
 const pathFor = (m: Member) => prefix() + "feed-" + m.slot + ".json";
 const ready = () => (process.env.NOREAST_ACCOUNT_SECRET?.length ?? 0) >= 43 && !!process.env.BLOB_READ_WRITE_TOKEN;
 const mac = (s: string) => createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET!).update(s).digest("base64url");
@@ -98,16 +102,17 @@ async function write(path: string, data: unknown, tag?: string) {
   }
 }
 const feed = (user: Member) => read<Feed>(pathFor(user), { stars: user.initial, revision: 0 });
-function active(members: Member[], token: string) {
+function active(member: Member | null, token: string) {
   const key = mac("session:" + token);
-  return members.find((m) => m.sessions.some((s) => s.until > Date.now() && equal(s.hash, key)));
+  return member?.sessions.some((s) => s.until > Date.now() && equal(s.hash, key)) ? member : null;
 }
 export async function GET(req: NextRequest) {
   const token = req.cookies.get(cookie)?.value;
   if (!token) return response({ name: null, enabled: ready() });
   if (!ready()) return unavailable();
   try {
-    const user = active((await read<Member[]>(directory(), [])).data, token);
+    const slot = slotOf(token);
+    const user = slot ? active((await read<Member | null>(memberPath(slot), null)).data, token) : null;
     if (!user) return response({ name: null, enabled: true }, 200, "");
     return response({ name: user.name, ...(await feed(user)).data });
   } catch {
@@ -160,15 +165,22 @@ export async function POST(req: NextRequest) {
   try {
     let computed: string | undefined;
     const salt = randomBytes(16).toString("hex");
-    for (let attempt = 0; attempt < 10; attempt++) {
+    const slot = "invite" in body ? body.invite.split(".")[0] : body.action === "login"
+      ? (await read<string | null>(namePath(body.name), null)).data : slotOf(token);
+    if (!slot) {
+      if (body.action === "login") { await hash(body.password, salt); return denied(); }
+      return expired();
+    }
+    const path = memberPath(slot);
+    for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, Math.random() * attempt * 100));
-      const { data: members, tag } = await read<Member[]>(directory(), []);
+      const { data: existing, tag } = await read<Member | null>(path, null);
       if (body.action === "logout" || body.action === "save") {
-        const user = active(members, token!);
+        const user = active(existing, token!);
         if (body.action === "logout") {
           if (user) {
             user.sessions = user.sessions.filter((s) => s.hash !== mac("session:" + token));
-            if (!(await write(directory(), members, tag))) continue;
+            if (!(await write(path, user, tag))) continue;
           }
           return response({ name: null }, 200, "");
         }
@@ -181,13 +193,16 @@ export async function POST(req: NextRequest) {
         return response({ name: user.name, ...next });
       }
       if ("invite" in body) {
-        if (members.some((m) => m.slot === body.invite.split(".")[0])) return spent();
+        if (existing) return spent();
         if (body.action === "check") return response({ available: true });
       }
       const username = body.name;
-      let user = members.find((m) => m.name.toLowerCase() === username.toLowerCase());
+      let user = existing;
       if (body.action === "register") {
-        if (user) return error("That username is taken. Try another.", 409);
+        const index = namePath(username);
+        const owner = (await read<string | null>(index, null)).data;
+        if (owner !== slot && (owner !== null || !(await write(index, slot))))
+          return error("That username is taken. Try another.", 409);
         computed ??= await hash(body.password, salt);
         user = {
           slot: body.invite.split(".")[0],
@@ -198,32 +213,32 @@ export async function POST(req: NextRequest) {
           failures: [],
           sessions: [],
         };
-        members.push(user);
+
       } else {
         const failed = (user?.failures ?? []).filter((t) => Date.now() - t < 15 * 60000);
         if (failed.length >= 8) return error("Wait 15 minutes before trying again.", 429);
-        if (!user) {
+        if (!user || user.name.toLowerCase() !== username.toLowerCase()) {
           await hash(body.password, salt);
           return denied();
         }
         computed ??= await hash(body.password, user.salt);
         if (!equal(computed, user.digest)) {
           user.failures = [...failed, Date.now()];
-          if (!(await write(directory(), members, tag))) continue;
+          if (!(await write(path, user, tag))) continue;
           return denied();
         }
       }
       user.failures = [];
-      const session = randomBytes(32).toString("base64url");
+      const session = slot + "." + randomBytes(32).toString("base64url");
       user.sessions = [
         ...user.sessions.filter((s) => s.until > Date.now()).slice(-7),
         { hash: mac("session:" + session), until: Date.now() + maxAge * 1000 },
       ];
       const state = body.action === "register" ? { stars: user.initial, revision: 0 } : (await feed(user)).data;
-      if (!(await write(directory(), members, tag))) continue;
+      if (!(await write(path, user, tag))) continue;
       return response({ name: user.name, ...state }, 200, session);
     }
-    return error("A few people are signing in. Please try again.", 503);
+    return error("Your account changed on another device. Please retry.", 503);
   } catch {
     return unavailable();
   }
