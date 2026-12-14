@@ -45,7 +45,7 @@ import SplitPanel from "@/components/report/SplitPanel";
 import SplitTopBar from "@/components/report/SplitTopBar";
 import BreakReport from "@/components/report/BreakReport";
 import { useSecondOpinions } from "@/components/report/useSecondOpinions";
-import { coastWindWords, NE_RANGES, RANGE_WORD, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
+import { coastWindWords, NE_RANGES, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
 import { stripBar, type DBreak, type DModel, type DSnow, type DStripDay, type DSurf } from "@/components/d/DPhone";
 import { compass, dateFmt, hourWord } from "@/lib/fmt";
 
@@ -502,7 +502,7 @@ function PageInner({ data }: { data: LoadedData }) {
         aria: d.tier && d.ft != null && d.t != null ? `${name}: best ${num(d.ft)} ${unit}, ${TIER_WORD[d.tier]}, ${hourWord(d.t)}` : `${name}: no forecast` };
     });
     return {
-      title: !b ? "No forecast yet" : b.tier === "green" ? "When it’s good this week" : "Nothing good this week",
+      title: !b ? "No forecast yet" : "Best surf this week",
       answer: b ? { good: b.tier === "green", when: when(b.t), tier: b.tier, line: [windWords(b.wind), whereWords(b)].filter(Boolean).join(" · "), value: span(b.ftLo, b.ftHi), unit,
         aria: `${when(b.t)}, ${TIER_WORD[b.tier]}, ${span(b.ftLo, b.ftHi)} ${unit} ${whereWords(b)}. Opens ${b.breaks[0].name}` } : null,
       also: week.also ? { text: `${when(week.also.t)} · ${span(week.also.ftLo, week.also.ftHi)} ${unit} ${whereShort(week.also)}`, t: week.also.t } : null,
@@ -535,11 +535,10 @@ function PageInner({ data }: { data: LoadedData }) {
     const through = snowEndWord(snowSum.runEnd, snowSum.origin);
     const w = snowWords(snowSum.ranges, through);
     const inch = (v: number) => (v >= 1 ? String(Math.round(v)) : "<1");
-    const leader = snowSum.leader, leadRange = leader ? snowSum.ranges.find((r) => r.top === leader.name) : null;
-    const rangeWord = leadRange ? RANGE_WORD[leadRange.region] ?? leadRange.region : null;
-    // nothing coming in New England: the most anywhere on the map, said as that; snow coming: its days instead
-    const lead = !w.wet.length && leader ? { label: "MOST IN THE REGION", name: leader.name,
-      where: `${rangeWord ? `${rangeWord.charAt(0).toUpperCase()}${rangeWord.slice(1)} · ` : ""}at the summit by ${through}`, value: inch(leader.inches) } : null;
+    // Use the same New England ranges for the headline and the day strip.
+    const best = w.wet[0];
+    const lead = best ? { label: "New England high", name: best.top,
+      where: `Summit by ${through}`, value: inch(best.inches) } : null;
     const ne = Object.keys(NE_RANGES);
     const daysNE: DStripDay[] | null = w.wet.length ? snowSum.days.map((d) => {
       const best = ne.map((k) => d.regions[k]).filter((r): r is { inches: number; top: string | null } => !!r).sort((a, b2) => b2.inches - a.inches)[0];
@@ -547,7 +546,7 @@ function PageInner({ data }: { data: LoadedData }) {
       return { key: d.key, label: d.key === todayKey ? "TODAY" : d.name, value: wet ? inch(v) : null, tier: null, color: "#91edff", bar: stripBar(wet ? v : null), t: d.t, on: selDay === d.key,
         aria: wet ? `${d.name}: ${inch(v)} in${best?.top ? ` at ${best.top}` : ""}` : `${d.name}: no new snow` };
     }) : null;
-    return { headline: w.headline, lead, days: daysNE };
+    return { headline: lead ? "Mountain snow" : w.headline, lead, days: daysNE };
   }, [phone, snowSum, selDay, todayKey]);
   const dWeather = useMemo(() => (!phone ? null : { wind: coastWindWords(spots.map((x) => { const sp = REGION_SPOTS.find((r) => r.id === x.id);
     return { kts: x.windKts, from: x.windFrom, label: sp && x.windKts != null && x.windFrom != null ? assessWind(sp, { speed_kts: x.windKts, dir_from_deg: x.windFrom }).label : null }; })) }), [phone, spots]);

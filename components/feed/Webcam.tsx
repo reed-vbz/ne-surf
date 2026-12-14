@@ -39,7 +39,7 @@ function Player({ cam }: { cam: Camera }) {
           />
         ))}
       <div className="cam-credit">
-        {broken ? "Image unavailable" : cam.kind === "image" ? "Updates every minute" : "Webcam source"}
+        {broken ? "Image unavailable" : cam.kind === "image" ? "Checks every minute" : "Webcam source"}
         <a href={cam.page} target="_blank" rel="noopener noreferrer">
           {cam.provider} ↗
         </a>
@@ -55,12 +55,15 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
         .filter((c) => c.status !== "offline" && !!camPlayerSrc(c))
         .map((cam) => ({
           cam,
+          summit: "where" in cam && cam.where === "summit",
           miles: kmBetween(place, cam) * 0.621371,
           exact: !!place.mountain && "mountainId" in cam && cam.mountainId === place.id,
         }))
         .filter((c) => c.exact || c.miles <= 25)
-        .sort((a, b) => Number(b.exact) - Number(a.exact) || a.miles - b.miles)
-        .slice(0, 6),
+        .sort(
+          (a, b) =>
+            Number(b.exact) - Number(a.exact) || Number(b.summit) - Number(a.summit) || a.miles - b.miles,
+        ),
     [cams, place],
   );
   const [index, pick] = useState(0);
@@ -73,8 +76,17 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
       <button className="cam-toggle" aria-expanded={open} onClick={() => toggle(!open)}>
         <Icon name="cam" />
         <span>
-          <small>Webcam{!exact && miles > 0.05 ? " · " + miles.toFixed(1) + " mi away" : ""}</small>
-          <strong>{cam.name.split(" — ")[0]}</strong>
+          <small>
+            Webcam
+            {exact
+              ? choice.summit
+                ? " · Summit"
+                : " · Area view"
+              : miles > 0.05
+                ? " · ~" + miles.toFixed(1) + " mi away"
+                : ""}
+          </small>
+          <strong>{exact ? cam.name.split(" — ").at(-1) : cam.name.split(" — ")[0]}</strong>
         </span>
         <b>{open ? "Close" : "Watch"}</b>
         <Icon name={open ? "close" : "next"} />
@@ -97,10 +109,10 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
   );
 }
 function Beach({ place }: { place: Place }) {
-  return <Cameras place={place} cams={useWebcams()} />;
+  return <Cameras key={place.id} place={place} cams={useWebcams()} />;
 }
 function Mountain({ place }: { place: Place }) {
-  return <Cameras place={place} cams={useMountainCams()} />;
+  return <Cameras key={place.id} place={place} cams={useMountainCams()} />;
 }
 export default function Webcam({ place }: { place: Place }) {
   return place.mountain ? <Mountain place={place} /> : <Beach place={place} />;

@@ -53,8 +53,8 @@ import { windFlow, type WindFlow, type WindTrip } from "./windFlow";
 import FeatheredBitmapLayer from "./FeatheredBitmapLayer";
 import { seafloorLayer } from "./SeafloorLayer";
 import RollingWavefrontsLayer from "./RollingWavefrontsLayer";
-import { arcColor, cachedHeightImage, hsColor, hsPeaks, PALETTES, type Contour, type HsPeak, type PaletteId } from "./swellChartLook";
-import { EXTRA_STYLES } from "./swellStyles/index";
+import { arcColor, cachedHeightImage, hsPeaks, PALETTES, type Contour, type HsPeak, type PaletteId } from "./swellChartLook";
+import {cameraSites,type Site} from "@/lib/cameraSites";
 import { setShelterLand } from "./shelter";
 import { setSurfCoast } from "./surfZone";
 import { FlowParticles, type DepthRaster, type FlowTrail, type RegionalWaves } from "./swellFlow";
@@ -241,12 +241,6 @@ const CAM_ICON = { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
  *  looks. A mask (alpha only, tinted by the layer): a coloured icon's edges come out premultiplied, so its warm tint read as olive. */
 const CAM_CONE = { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'><defs><radialGradient id='g' cx='64' cy='128' r='124' gradientUnits='userSpaceOnUse'><stop offset='0' stop-color='#fff' stop-opacity='.55'/><stop offset='.45' stop-color='#fff' stop-opacity='.22'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></radialGradient></defs><path d='M64 128 L14 24 A118 118 0 0 1 114 24 Z' fill='url(#g)'/><path d='M14 24 A118 118 0 0 1 114 24' fill='none' stroke='#fff' stroke-opacity='.5'/></svg>")}`, width: 128, height: 128, anchorY: 128, mask: true };
 const CAM_CLUSTER_PX = 28;
-/** Snow mode: how far below its summit point a mountain's camera mark sits, clear of the snow chip on the point. */
-const MTN_MARK_DROP_PX = 16;
-/** under a name label (the "names" chip style) the camera mark steps further, clear of the label's baseline */
-const MTN_MARK_DROP_NAME_PX = 24;
-/** "merge" chip style: the camera mark sits this far right of a mountain's snow chip instead of under it */
-const MTN_MARK_SIDE_PX = 24;
 /** phone-width screens: the mountain peek card sits at the foot of the screen instead of on the map */
 const NARROW_MQ = "(max-width: 700px)";
 const subscribeNarrow = (cb: () => void) => { const mq = window.matchMedia(NARROW_MQ); mq.addEventListener("change", cb); return () => mq.removeEventListener("change", cb); };
@@ -255,10 +249,10 @@ const subscribeNarrow = (cb: () => void) => { const mq = window.matchMedia(NARRO
 function camMarks(groups: CamGroup[], zoom: number, openId: string | null): CamMark[] {
   const world = 512 * 2 ** zoom;
   const px = (g: CamGroup) => { const s = Math.sin((g.lat * Math.PI) / 180); return [((g.lon + 180) / 360) * world, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world]; };
-  const rank = (g: CamGroup) => (g.id === openId ? 2e3 : 0) + (groupPlays(g) ? 1e3 : 0) + g.cams.length;
+  const rank = (g: CamGroup) => (g.cams.some(c=>c.id===openId) ? 2e3 : 0) + (groupPlays(g) ? 1e3 : 0) + g.cams.length;
   const out: Array<CamMark & { at: number[] }> = [];
   for (const g of [...groups].sort((a, b) => rank(b) - rank(a))) {
-    const at = px(g), near = zoom < 9 ? out.find((c) => Math.hypot(c.at[0] - at[0], c.at[1] - at[1]) < CAM_CLUSTER_PX) : undefined;
+    const at = px(g), near = zoom < 15 ? out.find((c) => Math.hypot(c.at[0] - at[0], c.at[1] - at[1]) < (zoom<9 ? CAM_CLUSTER_PX : 20)) : undefined;
     if (near) { near.groups.push(g); near.cams += g.cams.length; }
     else out.push({ lon: g.lon, lat: g.lat, lead: g, groups: [g], cams: g.cams.length, at });
   }
@@ -384,12 +378,10 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   const [landId] = useState<LandPaletteId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("land") : null; return q && q in LAND_PALETTES ? (q as LandPaletteId) : "graphite"; });
   const land = LAND_PALETTES[landId] as (typeof LAND_PALETTES)[LandPaletteId] & { dark?: boolean };
   const stops = PALETTES[palette].stops;
-  // How the swell moves over the colour: ?anim=<id> (URL only)
-  // crest bands dropped after review (twinkling, zoom popping). "fronts" (swellStyles/fronts.ts) is the default: Reed picked it
-  // on 2026-09-30 from four new styles (comets, chevrons and needles were the others); the rest stay reachable with ?anim=
-  const ANIMS = { fronts: "Swell fronts", arrows: "Swell arrows", lines: "Flow lines", trails: "Slow trails" } as const;
+  // Height shading is the default. Legacy ?anim=fronts also uses this clean view.
+  const ANIMS = { still: "Height", arrows: "Swell arrows", lines: "Flow lines", trails: "Slow trails" } as const;
   type AnimId = keyof typeof ANIMS;
-  const [anim] = useState<AnimId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("anim") : null; return q && q in ANIMS ? (q as AnimId) : "fronts"; });
+  const [anim] = useState<AnimId>(() => { const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("anim") : null; return q && q in ANIMS ? (q as AnimId) : "still"; });
   // Flow direction: NOAA's direction offshore, refracted over the bathymetry by averaged rays (see swellFlow.ts).
   // Fine = the NH CRM 90 m grid; coarse = the backend ETOPO geometry over the New England window.
   const fineRaster = useMemo<DepthRaster | null>(() => depth ? { x0: depth.lon0, y0: depth.lat0, res: depth.res, nx: depth.nlon, ny: depth.nlat, depth: tenths(depth.data) } : null, [depth]);
@@ -401,7 +393,7 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
     return { x0: w + res / 2, y0: s + res / 2, res, nx: g.nx, ny: g.ny, depth: out };
   }, [wideGeometry, wideBounds]);
   // Drawn flow: the dominant train everywhere (regional WW3 partitions inside its grid, chart outside), refracted near shore in a worker
-  const swellFlow = useSwellFlow(look === "chart", waves, chartGrid, fineRaster, coarseRaster);
+  const swellFlow = useSwellFlow(look === "chart" && anim !== "still", waves, chartGrid, fineRaster, coarseRaster);
   const flowAt = swellFlow?.at ?? null;
   const chartFile = chart ? `${chart.cycle}/${chart.file}` : null;
   const heightField = useMemo(() => (look === "chart" && chartGrid && chartFile ? cachedHeightImage(`${chartFile}|${palette}`, chartGrid, stops) : null), [look, chartGrid, chartFile, palette, stops]);
@@ -660,16 +652,17 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   // the GPU side (snowGpu.ts) follows the frame; nothing stays resident once snow mode is off
   useEffect(() => { setSnowFrame(snowOn ? snowField.frame : null); }, [snowOn, snowField.frame]);
   useEffect(() => () => setSnowFrame(null), []);
-  // the mountain catalogue (chips, the list, fly-to), loaded the first time snow mode opens
+  const mountainCams = useMountainCams();
+  // Elevations anchor camera pins to the terrain in every mode.
   const [mountains, setMountains] = useState<Mountain[] | null>(null);
   // the mountain the peek card / panel shows (MountainPanel.tsx); the catalogue loads for it even outside snow mode
   const [mtnSel, setMtnSel] = useState<{ id: string; stage: "peek" | "panel"; cam: string | null } | null>(null);
   useEffect(() => {
-    if ((!snowOn && !mtnSel && !mtnsOpen && !new URLSearchParams(window.location.search).has("m")) || mountains) return;
+    if ((!snowOn && !mtnSel && !mtnsOpen && !mountainCams.length && !new URLSearchParams(window.location.search).has("m")) || mountains) return;
     let live = true;
     loadMountains().then((ms) => { if (live) setMountains(ms); }).catch(() => { /* chips and the list stay empty; the paint still shows */ });
     return () => { live = false; };
-  }, [snowOn, mtnSel, mtnsOpen, mountains]);
+  }, [snowOn, mtnSel, mtnsOpen, mountains, mountainCams.length]);
   const chipChars = useMemo(() => (mountains ? snowChipCharacterSet(mountains) : ""), [mountains]);
   // every mountain dry at the shown time → the bar says so once ("Dry through Sat 2 AM" / "Dry now · first snow Thu 7 PM at …")
   // (over the curated headline set: that is what the overview chips show, and "first snow at Mont du Lac à Foin" helps no one)
@@ -708,10 +701,11 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   const camGroups = useMemo(() => groupCams(cams, spots), [cams, spotKey]);
   const freeCamGroups = useMemo(() => camGroups.filter((g) => !g.spotId), [camGroups]);
   const spotCamGroups = useMemo(() => new Map(camGroups.filter((g) => g.spotId).map((g) => [g.spotId!, g])), [camGroups]);
-  // Mountain webcams (public/data/mountain-cams.json, lib/mountainCams.ts): one marker per mountain, every camera on it a tab in
+  // Mountain webcams: one marker per site, every camera at a mountain a tab in
   // the same viewer; drawn in snow mode at every zoom and on the surf map from MOUNTAIN_CAM_ZOOM, once the hills are in view
-  const mountainCams = useMountainCams();
   const mountainGroups = useMemo(() => groupMountainCams(mountainCams, mountains ?? []), [mountainCams, mountains]);
+  const mountainSites=useMemo(()=>mountains ? cameraSites(mountainGroups,mountains) : [],[mountainGroups,mountains]);
+  const beachSites=useMemo(()=>cameraSites(freeCamGroups),[freeCamGroups]);
   const allCamGroups = useMemo(() => [...camGroups, ...mountainGroups], [camGroups, mountainGroups]);
   // The mountain panel (MountainPanel.tsx; mtnSel is declared with the catalogue above): a chip, a cam mark or a Mountains row
   // opens the PEEK on the mountain's point; Open (or the list's camera mark) brings the full PANEL. The map never moves for either.
@@ -771,16 +765,18 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   const selGroup = camSel ? allCamGroups.find((g) => g.id === camSel.g) ?? null : null;
   const selCam = selGroup ? selGroup.cams.find((c) => c.id === camSel!.c) ?? selGroup.cams[0] : null;
   const camId = selGroup?.id ?? null;
+  const activeCamera = selCam?.id ?? mtnSelCam?.id ?? null;
   const closeCam = useCallback(() => setCamSel(null), []);
   const pickCam = useCallback((g: CamGroup, c: Webcam) => setCamSel({ g: g.id, c: c.id }), []);
   const [camTip, setCamTip] = useState<{ x: number; y: number; mark: CamMark } | null>(null);
-  const openGroupRef = useRef<(id: string) => void>(() => {});
-  useEffect(() => { openGroupRef.current = (id) => {
+  const openGroupRef = useRef<(id: string, siteCam?:string) => void>(() => {});
+  useEffect(() => { openGroupRef.current = (id, siteCam) => {
     setCamTip(null); const g = allCamGroups.find((x) => x.id === id); if (!g) return;
     const mid = isMountainGroup(g) ? mountainIdOf(g) : null;   // a mountain's cameras open its peek; a break's open its sheet; pass cameras keep the viewer
+    if(mid && siteCam){setMtnSel({id:mid,stage:"panel",cam:siteCam});return;}
     if (mid) { setMtnSel((cur) => (cur?.id === mid && cur.stage === "peek" ? null : { id: mid, stage: "peek", cam: g.cams[0].id })); return; }
     if (g.spotId && onOpenPlaceRef.current) { onOpenPlaceRef.current(g.spotId, g.cams[0].id); return; }
-    setCamSel((cur) => (cur?.g === id ? null : { g: id, c: g.cams[0].id }));
+    setCamSel((cur) => (cur?.g === id && (!siteCam || siteCam===cur.c) ? null : { g: id, c: siteCam??g.cams[0].id }));
   }; }, [allCamGroups]);
   // ?m=<id>&cams=1 (the mountain page's camera mark): open that mountain's panel on its first camera once the cameras are in
   // (decided once, in render, the first time the groups exist: the URL is read on the client only)
@@ -966,11 +962,10 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   const styleCache = useRef<{ at: unknown; anim: string; level: number; box: Box | null; seeds: ArrowSeed[]; arrows: ArrowPath[]; arrowZoom: number; lines: FlowLine[] | null; pulses: Pulse[]; pulseZoom: number }>(
     { at: null, anim: "", level: NaN, box: null, seeds: [], arrows: [], arrowZoom: NaN, lines: null, pulses: [], pulseZoom: NaN });
   const lastZoom = useRef(NaN), lastMoveAt = useRef(0);
-  // the frame loop's derived data (keeper above) and a trial swell style's cache: they outlive the loop's restarts, which a
+  // The frame loop caches derived data across restarts caused by a
   // new lake name, buoy reading or camera selection causes
   const keepRef = useRef(keeper());
   const namedRef = useRef<Set<string> | null>(null);   // the last name layout (labelDeclutter.ts), reused while it is unchanged
-  const extRef = useRef<{ anim: string; at: unknown; stops: unknown; cache: Record<string, unknown> }>({ anim: "", at: null, stops: null, cache: {} });
   const offshoreSeen = useRef(false);
   const propsRef = useRef({ spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect, featuredId, freeCams: freeCamGroups, spotCams: spotCamGroups, camId, unit, litIds, phoneD });
   useEffect(() => { propsRef.current = { spots, buoys, ribbon, wind, wavefield, selectedId, onHover, onSelect, featuredId, freeCams: freeCamGroups, spotCams: spotCamGroups, camId, unit, litIds, phoneD }; });
@@ -1445,8 +1440,8 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   }, [here, ready]);
 
   // camId selection updates cam highlight without tearing down the RAF loop
-  const camIdRef = useRef(camId);
-  useEffect(() => { camIdRef.current = camId; redrawRef.current(); }, [camId]);
+  const camIdRef = useRef(activeCamera);
+  useEffect(() => { camIdRef.current = activeCamera; redrawRef.current(); }, [activeCamera]);
 
   // deck.gl frame loop: update animated layers at up to 30 fps (animation state lives here)
   useEffect(() => {
@@ -1454,12 +1449,7 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let last = 0, paused = performance.now();
     let cachedLayers: Layer[] | null = null, cachedZoom = -1, cachedCamId: string | null = null;
-    // a trial swell style (swellStyles/): its layers replace a marker in the stack every frame; its cache lives with the loop
-    const ext = anim in EXTRA_STYLES ? EXTRA_STYLES[anim as keyof typeof EXTRA_STYLES] : null;
-    if (extRef.current.anim !== anim || extRef.current.at !== flowAt || extRef.current.stops !== stops) extRef.current = { anim, at: flowAt, stops, cache: {} };
-    const extCache = extRef.current.cache, keep = keepRef.current;
-    const extMarker = new PathLayer({ id: "swell-x-marker", data: [] });
-    let extT = -1;
+    const keep = keepRef.current;
     // webcam markers: touch gets a 44 px target and no hover card (a tap fires the hover and never its leave)
     const coarse = window.matchMedia("(pointer: coarse)").matches, canHover = window.matchMedia("(hover: hover)").matches;
     const samples: number[] = [];
@@ -1468,17 +1458,29 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
     // under the pointer does (a buoy's tooltip re-rendered the whole page on each move)
     let buoyHover: string | null = null, camHover: CamMark | null = null;
     let gesture = false;
+    const interacting = new Set<number>();
+    const controlDown=(e:PointerEvent)=>{
+      if((e.target as Element)?.closest?.(".d-sheet,.d-tabs,.d-layers,.nesurf-mpanel,.nesurf-drawer,.nesurf-mpeek")) interacting.add(e.pointerId);
+    };
+    const controlUp=(e:PointerEvent)=>{interacting.delete(e.pointerId)};
+    document.addEventListener("pointerdown",controlDown,true);
+    document.addEventListener("pointerup",controlUp,true);
+    document.addEventListener("pointercancel",controlUp,true);
     const gestureOn = () => { gesture = true; }, gestureOff = () => { gesture = false; };
+    // Keep playback, camera moves and data changes independent of decorative motion.
+    // Static phone views need no repeating deck.gl updates.
+    const motion = () => !reduced.matches && !animationPaused &&
+      (!coarse || windOn || (snowOn && tilted) || (swellOn && (anim!=="still" || look==="streaks")));
     const tick = () => {
       if (document.hidden) return;
-      const animate = !reduced.matches && !animationPaused;
+      const animate = motion();
       raf.current = animate ? requestAnimationFrame(tick) : 0;
       const now = performance.now();
       // phones: the swell moves at 20 fps, and while a finger pans or pinches the map at 8, so the gesture keeps the main thread
       // and the GPU (each update rebuilds the layers and redraws a full-density canvas; at 30 fps a phone had no time left for
       // the touch itself: Reed, 2026-11-29 "the mobile felt laggy"). Desktop keeps 30 fps.
       const frameMs = coarse ? (gesture ? 125 : 50) : 1000/30;
-      if (animate && now-last < frameMs) return;
+      if (animate && last && (interacting.size || now-last < frameMs)) return;
       if (animate) animationTime.current += Math.min(0.1, Math.max(0, (now-paused)/1000));
       paused = now; last = animate ? now - ((now-last) % frameMs) : now;
       const ov = overlay.current; if (!ov) return;
@@ -1504,7 +1506,6 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
       const ribbonBlend = clamp01((zoom - 9) / 1.5);
       // Swell over the colour: one of three styles on the same refracted field (swellStyles.ts, swellFlow.ts)
       let trails: FlowTrail[] = [];
-      let extLayers: Layer[] = [];
       const sc = styleCache.current;
       if (flowAt && map.current && swellOn) {
         const b = map.current.getBounds(), cv = map.current.getCanvas(), view: Box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
@@ -1512,11 +1513,6 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
         const now = performance.now(); if (zoom !== lastZoom.current) { lastZoom.current = zoom; lastMoveAt.current = now; }
         const settled = now - lastMoveAt.current > 250;
         if (sc.at !== flowAt || sc.anim !== anim) Object.assign(sc, { at: flowAt, anim, level: NaN, box: null, seeds: [], arrows: [], arrowZoom: NaN, lines: null, pulses: [], pulseZoom: NaN });
-        if (ext) {
-          const dt = extT < 0 ? 0 : Math.min(0.1, Math.max(0, t - extT)); extT = t;
-          extLayers = ext.layers({ t, dt, zoom, view, width: cv.clientWidth, height: cv.clientHeight, mppAt, at: flowAt, color: (ft) => hsColor(ft, stops), ink: (ft) => arcColor(ft, stops),
-            clip: terrainClip, still: !animate }, extCache);
-        }
         if (anim === "arrows") {
           const L = Math.floor(zoom);
           if (sc.level !== L || !sc.box || !boxInside(view, sc.box)) { sc.box = padBox(view); sc.level = L; sc.seeds = arrowSeeds(flowAt, L, sc.box); sc.arrowZoom = NaN; }
@@ -1585,7 +1581,7 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
           : layer.id === "buoy-pings" ? (layer as ScatterplotLayer<MapBuoy>).clone({ ...pingProps(t), updateTriggers: { getRadius: t, getLineColor: t } })
           : layer.id === "swell-streaks-0" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[0]) % STREAK_LOOP })
           : layer.id === "swell-streaks-1" ? (layer as TripsLayer).clone({ currentTime: (t * streakRate[1]) % STREAK_LOOP })
-          : layer.id === "lake-names" && layer.props.modelMatrix !== waterMatrix.current.m ? layer.clone({ modelMatrix: waterMatrix.current.m })
+          : (layer.id === "lake-names" || layer.id==="cams" || layer.id.startsWith("cam-") || layer.id.startsWith("snow-")) && layer.props.modelMatrix !== waterMatrix.current.m ? layer.clone({ modelMatrix: waterMatrix.current.m })
           : layer]);
         const insertUnder = (ls: Layer[]) => {
           let k = out.findIndex((l) => l.id === "terrain-towns");
@@ -1636,15 +1632,14 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
       // Webcams away from the forecast spots (markers further down): the soft view cone over the surf each one films lies under
       // the swell arrows and the land, so the arrows stay white and the fan starts at the waterline
       // the beaches always; the mountains in snow mode (where the beaches sit out) and on the surf map once the hills are in view
-      const mountainShown = snowOn || zoom >= MOUNTAIN_CAM_ZOOM ? mountainGroups : NO_GROUPS;
-      const shownCams = keep("shown-cams", [snowOn, mountainShown, freeCamGroups], () => snowOn ? mountainShown : mountainShown.length ? [...freeCamGroups, ...mountainShown] : freeCamGroups);
-      out.push(new IconLayer<CamGroup>({ id: "cam-cones", visible: zoom >= 9, data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
+      const mountainShown = snowOn || zoom >= MOUNTAIN_CAM_ZOOM ? mountainSites : NO_GROUPS;
+      const shownCams = keep("shown-cams", [snowOn, mountainShown, beachSites], () => snowOn ? mountainShown : mountainShown.length ? [...beachSites, ...mountainShown] : beachSites);
+      out.push(new IconLayer<CamGroup>({ id: "cam-cones", visible: zoom >= 9, data: keep("cam-cones", [shownCams], () => shownCams.filter((g) => !isMountainGroup(g) && g.faces != null)), billboard: false, getPosition: (g) => [g.lon, g.lat], getIcon: () => CAM_CONE,
         getAngle: (g) => -(g.faces as number), getSize: 1300, sizeUnits: "meters", sizeMinPixels: 30, sizeMaxPixels: 130,
-        getColor: (g) => [255, 238, 196, g.id === curCamId ? 200 : 130], pickable: false, updateTriggers: { getColor: curCamId } }));
+        getColor: (g) => [255, 238, 196, g.cams.some(cam=>cam.id===curCamId) ? 200 : 130], pickable: false, updateTriggers: { getColor: curCamId } }));
       if (flowAt && anim === "trails") out.push(flowLayer());
       if (flowAt && anim === "lines") out.push(baseLinesLayer(), pulseLayer());
       if (flowAt && anim === "arrows") out.push(arrowHaloLayer(), arrowLayer());
-      if (ext) out.push(extMarker);
       // temperature (the Weather face's Temp switch; fetch_weather.py): over the land's relief and the sea, under the state lines,
       // the radar, the wind and every name, at an opacity that lets the relief show through
       const tempLayer = tempUrl && weather ? new BitmapLayer({ id: "wx-temp", image: tempUrl, bounds: weather.bounds, opacity: 0.68, pickable: false,
@@ -1735,22 +1730,15 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
       // Webcam markers: one per beach on the waterline, merged with their neighbours below zoom 9 (camMarks) so the cameras never
       // outshout the surf spots. Amber disc = plays here (the owner's stream, player or still); amber ring = opens on the owner's
       // site; the count is the cameras under the marker. No other text on the map. Built here, drawn after the snow layers below.
-      // one set per ⅛ zoom below 9, where neighbours merge (none merge above it). Snow mode moves its marks per frame (below):
-      // it works on copies
-      const baseMarks = keep("cam-marks", [shownCams, curCamId, zoom >= 9 ? 9 : Math.round(zoom * 8) / 8], () => camMarks(shownCams, zoom, curCamId));
-      const marks = snowOn ? baseMarks.map((m) => ({ ...m })) : baseMarks, camR = zoom < 8 ? 5.5 : zoom < 10 ? 6.5 : 8.5;
-      // snow "poi": the pin IS the mountain's mark, exactly on the summit; the name or snow chip reads beside it (placePoiChips)
-      if (snowOn && chipStyle === "poi" && mountains) for (const m of marks) if (isMountainGroup(m.lead)) {
-        const mt = mountains.find((x) => x.id === mountainIdOf(m.lead));
-        if (mt) { m.lon = mt.summit[0]; m.lat = mt.summit[1]; }
-      }
+      const marks = keep("cam-marks", [shownCams, curCamId, Math.min(15,Math.floor(zoom*8)/8)], () => camMarks(shownCams, zoom, curCamId));
+      const camR = zoom < 8 ? 5.5 : zoom < 10 ? 6.5 : 8.5;
       // Snow mode: the inch chips on the summits (snowChips.ts) and, tilted, the falling flakes (SnowFlakesLayer.ts)
       let snowLabels: Parameters<typeof nameLayers>[0] = null;
       if (snowOn && side === "forecast" && mountains && snowPoints && snowTime !== null) {   // the radar side keeps the map to the radar
         // "poi": the mountains with a camera pin on screen (the lead of a merged mark) are always named; every other chip's mountain
         // gets a summit dot; the labels are then laid out round every pin and dot
         const camIds = new Set(mountainGroups.map((g) => mountainIdOf(g) ?? ""));
-        const pinned = new Set(marks.filter((m) => isMountainGroup(m.lead)).map((m) => mountainIdOf(m.lead) ?? ""));
+        const pinned = new Set(marks.filter((m) => isMountainGroup(m.lead) && (m.lead.cams[0] as {where?:string}).where==="summit").map((m) => mountainIdOf(m.lead) ?? ""));
         const built = buildSnowChips({ mountains, points: snowPoints, t: snowTime, zoom, dark: !!land.dark, show: snowView.show, style: chipStyle, pinned });
         const poiDots = chipStyle === "poi" ? built.filter((c) => !pinned.has(c.id)).map((c) => c.mountain) : [];
         const poiMarks: MapMark[] = chipStyle === "poi"
@@ -1837,38 +1825,27 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
           const ang = best && toward !== null ? Math.abs((((toward - best.properties.n) + 540) % 360) - 180) : null;
           const rt = best && toward !== null ? windTier(windAlignment(toward, best.properties.n), (w?.speed ?? 0) * 1.944) : null;
           hov({ kind: "spot", spot: s, x, y, ribbonAngle: ang, ribbonTier: rt }); };
-      // snow mode, the other chip styles: the mountain's chip sits on its summit point, so the camera mark steps 16 px south of it
-      // (world-anchored, so it stays put while panning; a pixel offset on the chip layer itself stops it drawing, snowChips.ts)
-      if (snowOn && chipStyle !== "poi") {
-        const boxedById = new Map(chipRef.current.filter((c) => c.kind !== "name").map((c) => [c.id, c])), nameIds = new Set(chipRef.current.filter((c) => c.kind === "name").map((c) => c.id));
-        for (const m of marks) if (isMountainGroup(m.lead)) {
-          const mid = mountainIdOf(m.lead) ?? "", mpp = (40075016.686 * Math.cos((m.lat * Math.PI) / 180)) / (512 * 2 ** zoom);   // metres per pixel here
-          const pxLon = (px: number) => (px * mpp) / (111320 * Math.cos((m.lat * Math.PI) / 180));
-          if (chipStyle === "merge") { if (boxedById.has(mid)) m.lon += pxLon(MTN_MARK_SIDE_PX); }   // beside the chip; on the summit when dry
-          else m.lat -= ((nameIds.has(mid) ? MTN_MARK_DROP_NAME_PX : MTN_MARK_DROP_PX) * mpp) / 111320;
-        }
-      }
       if (marks.length) {
-        const open = (c: CamMark) => c.lead.id === curCamId;
+        const open = (c: CamMark) => c.lead.cams.some(cam=>cam.id===curCamId);
         const setCursor = (on: boolean) => { const c = map.current?.getCanvasContainer(); if (c) c.style.cursor = on ? "pointer" : ""; };
-        out.push(new ScatterplotLayer<CamMark>({ id: "cams", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], radiusUnits: "pixels",
+        out.push(new ScatterplotLayer<CamMark>({ id: "cams", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat, (c.lead as Site).elevation], modelMatrix:waterMatrix.current.m, parameters:{depthCompare:"always",depthWriteEnabled:false}, radiusUnits: "pixels",
           getRadius: (c) => (open(c) ? camR + 2 : camR), stroked: true, filled: true, lineWidthUnits: "pixels", getLineWidth: (c) => (open(c) ? 2.2 : 1.5),
           getFillColor: (c) => (groupPlays(c.lead) ? [255, 196, 64, 255] : [18, 26, 30, 240]), getLineColor: (c) => (open(c) ? [255, 255, 255, 255] : groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]),
           pickable: false, updateTriggers: { getRadius: [curCamId, camR], getLineWidth: curCamId, getLineColor: curCamId } }));
-        out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], getIcon: () => CAM_ICON,
+        out.push(new IconLayer<CamMark>({ id: "cam-glyphs", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat, (c.lead as Site).elevation], modelMatrix:waterMatrix.current.m, parameters:{depthCompare:"always",depthWriteEnabled:false}, getIcon: () => CAM_ICON,
           getSize: (c) => (open(c) ? camR + 2 : camR) * 1.5, sizeUnits: "pixels", getColor: (c) => (groupPlays(c.lead) ? [36, 22, 2, 255] : [255, 196, 64, 255]), pickable: false,
           updateTriggers: { getSize: [curCamId, camR] } }));
         // TRAP (deck 9.4, verified 2026-10-13): a TextLayer with EMPTY data blanks every other TextLayer on the map (towns, lakes,
         // snow labels all vanish, no error logged) — never push a text layer without rows
         const counted = marks.filter((c) => c.cams > 1 && !(snowOn && chipStyle === "poi" && isMountainGroup(c.lead)));
-        if (counted.length) out.push(new TextLayer<CamMark>({ id: "cam-counts", data: counted, billboard: true, getPosition: (c) => [c.lon, c.lat],
+        if (counted.length) out.push(new TextLayer<CamMark>({ id: "cam-counts", data: counted, billboard: true, getPosition: (c) => [c.lon, c.lat, (c.lead as Site).elevation], modelMatrix:waterMatrix.current.m, parameters:{depthCompare:"always",depthWriteEnabled:false},
           getText: (c) => String(c.cams), getSize: 9, getPixelOffset: [camR + 2, -(camR + 1)], getColor: [28, 18, 4, 255], fontFamily: "Barlow, Arial, sans-serif", fontWeight: 800,
           characterSet: "0123456789", background: true, getBackgroundColor: [255, 255, 255, 245], backgroundPadding: [3, 1], getBorderColor: [36, 22, 2, 255], getBorderWidth: 1,
           pickable: false, updateTriggers: { getPixelOffset: camR } }));
         // the target: the whole 44 px circle on touch, the disc and a few pixels round it for a mouse
-        out.push(new ScatterplotLayer<CamMark>({ id: "cam-hit", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat], radiusUnits: "pixels", getRadius: coarse ? 22 : camR + 5,
+        out.push(new ScatterplotLayer<CamMark>({ id: "cam-hit", data: marks, billboard: true, getPosition: (c) => [c.lon, c.lat, (c.lead as Site).elevation], modelMatrix:waterMatrix.current.m, parameters:{depthCompare:"always",depthWriteEnabled:false}, radiusUnits: "pixels", getRadius: coarse ? 22 : camR + 5,
           getFillColor: [0, 0, 0, 0], pickable: true, updateTriggers: { getRadius: camR },
-          onClick: (info) => { if (info.object) openGroupRef.current((info.object as CamMark).lead.id); return !!info.object; },
+          onClick: (info) => { if (info.object) {const site=(info.object as CamMark).lead;openGroupRef.current(site.id,site.cams[0].id);} return !!info.object; },
           onHover: (info) => { if (!canHover) return; const c = (info.object as CamMark | undefined) ?? null; if (c === camHover) return; camHover = c;
             setCursor(!!c); setCamTip(c ? { x: info.x, y: info.y - (camR + 2), mark: c } : null); } }));
       }
@@ -1876,8 +1853,6 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
       if (!swellOn) out = out.filter((l) => !swellLayer(l.id));   // the Swell switch (snowMode.ts): snow hides nothing
       cachedLayers = out; cachedZoom = zoom; cachedCamId = curCamId;
       }
-      if (ext) { const k = out.indexOf(extMarker), ok = landLod && oceanLod ? extLayers : [];
-        if (k >= 0) out = [...out.slice(0, k), ...ok, ...out.slice(k + 1)]; }
       if (landLod && oceanLod) submittedLand.current = true;
       ov.setProps({ layers: fontsReady ? out : out.filter((l) => !(l instanceof TextLayer)) });
       if (profiling) {
@@ -1890,14 +1865,16 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
         }
       }
     };
-    const resume = () => { cancelAnimationFrame(raf.current); paused = performance.now(); last = 0; if (!document.hidden) tick(); };
-    const cameraChanged = () => { if (reduced.matches || animationPaused) tick(); };
+    const resume = () => { interacting.clear(); cancelAnimationFrame(raf.current); raf.current=0; paused = performance.now(); last = 0; if (!document.hidden) tick(); };
+    const cameraChanged = () => {
+      if (!motion() && !raf.current) raf.current=requestAnimationFrame(tick);
+    };
     redrawRef.current = cameraChanged;   // a new radar frame redraws even while the swell animation is paused
     document.addEventListener("visibilitychange", resume); reduced.addEventListener("change", resume); map.current?.on("move", cameraChanged);
     map.current?.on("movestart", gestureOn); map.current?.on("moveend", gestureOff);
     resume();
-    return () => { cancelAnimationFrame(raf.current); document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); map.current?.off("movestart", gestureOn); map.current?.off("moveend", gestureOff); };
-    }, [ready, fontsReady, geometry, shore, lodsWarm, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, buoys, animationPaused, radar3d, r3dDemo, r3dSync, tempUrl, weather, wxPlanes, towns, radarOn, bathy, swellOn, freeCamGroups, mountainGroups, phaseMode, streakComets, incoming, tilted, look, heightField, peaks, stops, flowAt, anim, land, landId, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain, phoneD]);
+    return () => { cancelAnimationFrame(raf.current); document.removeEventListener("pointerdown",controlDown,true);document.removeEventListener("pointerup",controlUp,true);document.removeEventListener("pointercancel",controlUp,true);document.removeEventListener("visibilitychange", resume); reduced.removeEventListener("change", resume); map.current?.off("move", cameraChanged); map.current?.off("movestart", gestureOn); map.current?.off("moveend", gestureOff); };
+    }, [ready, fontsReady, geometry, shore, lodsWarm, landLods, oceanLods, lakeNames, field, coastal, wideWavefield, wavefield, wind, buoys, animationPaused, windOn, radar3d, r3dDemo, r3dSync, tempUrl, weather, wxPlanes, towns, radarOn, bathy, swellOn, beachSites, mountainSites, mountainGroups, phaseMode, streakComets, incoming, tilted, look, heightField, peaks, stops, flowAt, anim, land, landId, snowOn, side, snowTime, snowPoints, mountains, snowView.show, chipChars, chipStyle, pickMountain, phoneD]);
 
   const frame = () => { onOverview(); fitRegionRef.current?.(); };
   const coast = () => fitCoastRef.current?.(true);

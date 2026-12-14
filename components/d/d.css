@@ -213,3 +213,21 @@ html[data-d] .nesurf-map .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-s
   .d-install-layers:empty{display:none}
 }
 html:has(.d-layers) .d-tabs{visibility:hidden}
+
+.nesurf-overview .d-sheet .d-grab{width:100%;height:28px}
+.nesurf-overview .atlas-compact,.nesurf-overview .d-sheet .d-head{touch-action:none;user-select:none;-webkit-user-select:none}
+.nesurf-overview .d-sheet .d-title{font:560 21px/1.15 var(--display);letter-spacing:-.04em}
+.nesurf-overview .d-sheet .d-answer,.nesurf-overview .d-sheet .d-lead{
+ background:linear-gradient(90deg,#11191fee,#11191f77),var(--compact-scene) right center/auto 100% no-repeat;
+ border:1px solid #34414c;border-radius:7px;gap:6px
+}
+.nesurf-overview .d-sheet .d-big{font:560 clamp(26px,8.2vw,39px)/1 var(--display);letter-spacing:-.055em}
+.nesurf-overview .d-sheet .d-pill{background:#101820;color:var(--tier);border-radius:4px;font:500 11px var(--numbers);text-transform:uppercase;padding:0 6px}
+.nesurf-overview .d-sheet .d-also{border-radius:5px;background:none;border-bottom:1px solid var(--rule);padding-inline:0}
+.nesurf-overview .d-sheet .d-also>span:last-child{font-weight:500;font-size:13px}
+.nesurf-overview .d-sheet .d-strip button{background:#192129;border:0;border-radius:3px}
+.nesurf-overview .d-sheet .d-strip button[aria-pressed=true]{background:#241e1b;box-shadow:inset 0 2px var(--orange)}
+.nesurf-overview .d-sheet .d-strip .d-bar{width:40%;border-radius:2px;mask-image:linear-gradient(black,#0005)}
+.nesurf-overview .d-sheet .d-strip b{font:550 14px var(--display)}
+.nesurf-overview .d-sheet .d-strip .d-day{font:500 11px var(--numbers);letter-spacing:0}
+.nesurf-overview .d-sheet .d-strip button[aria-pressed=true] .d-day{color:var(--orange)}
