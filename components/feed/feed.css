@@ -1392,3 +1392,10 @@
   .forecast-home .actions .profile-start + button span {display:none}
   .forecast-home .actions .profile-start + button {width:38px; padding:0}
 }
+
+.forecast-home .member-places{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.forecast-home .member-places button{display:grid;flex:none;align-content:center;gap:3px;text-align:left;font:500 13px var(--display);color:var(--light);background:var(--plate);padding:9px 13px;border:1px solid var(--rule);border-radius:6px}
+.forecast-home .member-places b{font-weight:540;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.forecast-home .member-places small{font:12px var(--numbers);color:#a8bccb}
+.forecast-home .member-places span,.forecast-home .member-places .member-name small{color:var(--orange)}
+.forecast-home .member-places [aria-pressed=true]{border-color:#ac7050;background:#211c18}

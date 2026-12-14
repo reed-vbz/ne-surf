@@ -145,16 +145,30 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
   useEffect(() => () => { document.documentElement.style.removeProperty("--d-foot"); }, []);
   // a drag on the grabber or the first line: down folds, up opens
   const drag = useRef<{ id: number; y: number; done: boolean } | null>(null);
-  const down = (e: React.PointerEvent) => { if (e.button !== 0 || (e.target as Element).closest("button:not(.d-grab), a")) return; drag.current = { id: e.pointerId, y: e.clientY, done: false }; };
+  const ignoreClick = useRef(false);
+  const down = (e: React.PointerEvent<HTMLElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    ignoreClick.current = false;
+    const target = e.target as Element;
+    const handle = target.closest<HTMLElement>(".d-grab,.atlas-compact,.d-head");
+    if (!handle || target.closest(".d-head button,a,input,select")) return;
+    handle.setPointerCapture(e.pointerId);
+    drag.current = { id: e.pointerId, y: e.clientY, done: false };
+  };
   const move = (e: React.PointerEvent) => {
-    const g = drag.current; if (!g || g.id !== e.pointerId || g.done) return;
-    const dy = e.clientY - g.y; if (Math.abs(dy) < 24) return;
-    g.done = true; setFolded(dy > 0);
+    const g = drag.current;
+    if (!g || g.id !== e.pointerId || g.done) return;
+    const dy = e.clientY - g.y;
+    if (Math.abs(dy) < 16) return;
+    g.done = true;
+    ignoreClick.current = true;
+    setFolded(dy > 0);
   };
   const up = (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
   return (
     <section ref={ref} className="d-sheet" aria-label={label} data-folded={folded || undefined} data-away={away || undefined} inert={away}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
+      onClickCapture={e=>{if(ignoreClick.current && e.detail!==0){ e.preventDefault(); e.stopPropagation(); ignoreClick.current=false; }}}>
       <button type="button" className="d-grab" aria-label={folded ? `Show ${label}` : `Fold ${label} away`} aria-expanded={!folded} onClick={() => setFolded((v) => !v)}><span /></button>
       {folded && compact && <button type="button" className="atlas-compact" onClick={() => setFolded(false)}>
         <strong>{compact.title}</strong><span>{compact.value}</span><Icon name="down" />
@@ -238,7 +252,7 @@ function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
       </div>}
       {s.days && <Strip label="New snow, day by day" days={s.days} onPick={h.onPickTime} />}
       <button type="button" className="d-also d-row" onClick={h.onMountains}>
-        <span className="d-row-text"><span className="d-k">MOUNTAINS</span><span>New snow at each one, and its webcams</span></span>
+        <span className="d-row-text"><span className="d-k">MOUNTAINS</span><span>Forecasts & webcams</span></span>
         <Glyph name="chevron" size={16} />
       </button>
     </>

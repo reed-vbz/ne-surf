@@ -15,8 +15,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Mountain } from "@/lib/mountains";
 import { camPlayerSrc, freshImage, groupPlays, nearbyGroups, viewOf, type CamGroup, type Webcam } from "@/lib/webcams";
 import type { MountainCam } from "@/lib/mountainCams";
+import SnowDays from "../mountains/SnowDays";
 import {
-  cumAt, dateLabel, depthSourceWord, feet, forecastDays, inches, joinDays, kindWord, latestDepth, localDayKey, snowLevelWord,
+  cumAt, dateLabel, depthSourceWord, feet, forecastDays, inches, joinDays, kindWord, latestDepth, snowLevelWord,
   type ChartDay,
 } from "@/components/mountains/mountainData";
 import type { MountainSnow } from "@/components/mountains/useMountainSnow";
@@ -182,17 +183,15 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
   const live = cams.filter((c) => c.status !== "offline" && c.kind !== "link").length;
   const rows = useMemo<ChartDay[]>(() => {
     const all = joinDays(h.past, h.fdays);
-    const fc = all.filter((r) => r.kind === "forecast").slice(0, 7), fcDates = new Set(fc.map((r) => r.date));
+    const fc = all.filter((r) => r.kind === "forecast"), fcDates = new Set(fc.map((r) => r.date));
     // today's analysis page is usually not in yet: an empty past row for a day the forecast covers would only print a dash
     const past = all.filter((r) => r.kind === "past" && !(fcDates.has(r.date) && (r.newIn?.[0] ?? null) === null)).slice(-7);
     return [...past, ...fc];
   }, [h.past, h.fdays]);
-  const todayKey = localDayKey(now, mountain.tz);
-  const topIn = Math.max(0.1, ...rows.map((r) => (r.newIn && r.newIn[0] !== null ? r.newIn[0] : 0)));
-  const nowCol = rows.findIndex((r) => r.date >= todayKey);
+  const [level,setLevel]=useState(0);
+  const ground=h.depth?.depth_in?.[level];
   const near = group ? nearbyGroups(group, groups) : [];
   const built = h.series && snow.run.state === "ok" ? dateFmt({ timeZone: mountain.tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(snow.run.data.index.built_at)) : null;
-  const cols = { gridTemplateColumns: `repeat(${Math.max(1, rows.length)}, minmax(0, 1fr))` };
   return (
     <section ref={panel} tabIndex={-1} className="nesurf-mpanel" role="dialog" aria-label={mountain.name}>
       <div className="nesurf-mpanel-head">
@@ -210,7 +209,7 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
       {cam && <figure className="nesurf-mhero">
         <HeroPlayer key={cam.id} cam={cam} now={now} />
         <figcaption>
-          <span><b>{viewOf(cam)}<LivePill cam={cam} /></b><small>{cam.provider} · {whereWord(cam)}{cam.views ? ` · ${cam.views}` : ""}</small></span>
+          <span><b>{viewOf(cam)}<LivePill cam={cam} /></b><small>{cam.provider} · {whereWord(cam)} · Approximate site{cam.views ? ` · ${cam.views}` : ""}</small></span>
           <a href={cam.page} target="_blank" rel="noopener noreferrer" aria-label={`Watch on ${cam.provider}`} style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>{cam.provider} ↗</a>
         </figcaption>
       </figure>}
@@ -227,38 +226,21 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
 
       <div className="nesurf-msec">
         <div className="nesurf-msec-head"><span className="nesurf-mkick">Snow report</span><small>{built ? `NOAA NBM · built ${built}` : h.loading ? "loading…" : "forecast unavailable"}</small></div>
-        <div className="nesurf-mtiles">
-          <div className="nesurf-mtile">
-            <span>{h.endWord ? `New through ${h.endWord}` : "New snow"}</span>
-            <span className="nesurf-mbig"><b style={{ color: snowInk(h.total ? h.total[0] : null) }}>{h.total ? inches(h.total[0]) : "—"}</b><span>in</span></span>
-            <span>{h.total ? `summit · ${inches(h.total[1])} mid · ${inches(h.total[2])} base` : "summit"}</span>
-          </div>
-          <div className="nesurf-mtile">
-            <span>On the ground</span>
-            <span className="nesurf-mbig"><b>{h.depth && h.depth.depth_in && h.depth.depth_in[0] !== null ? inches(h.depth.depth_in[0]) : "—"}</b><span>in</span></span>
-            <span>{h.depth ? `${depthSourceWord(h.depth.depth_source)} · ${dateLabel(h.depth.date)} · estimated` : "not analysed"}</span>
-          </div>
-          <div className="nesurf-mtile">
-            <span>Snow level</span>
-            <span className="nesurf-mbig"><b style={{ fontSize: h.level ? (h.level.min === h.level.max ? 24 : 19) : undefined }}>{h.level ? snowLevelWord(h.level) : "—"}</b></span>
-            <span>{h.level ? "rain below, snow above" : "no precipitation in the run"}</span>
-          </div>
+        <div className="ne-kicker">{h.endWord ? `New through ${h.endWord}` : "New snow"} · in</div>
+        <div className="ne-trio" role="group" aria-label="Choose elevation">
+          {["Summit","Mid","Base"].map((name,i)=><button type="button" key={name} aria-pressed={i===level} onClick={()=>setLevel(i)}>
+            <span>{name}</span><b>{h.total?inches(h.total[i])+" in":"—"}</b>
+            <small>{feet([mountain.summit_m,mountain.mid_m,mountain.base_m][i])} ft</small>
+          </button>)}
         </div>
+        <div className="ne-line"><span>Estimated depth{h.depth && " · "+dateLabel(h.depth.date)}</span>
+        <b title={h.depth?depthSourceWord(h.depth.depth_source):undefined}>{ground!=null?inches(ground)+" in":"—"}</b></div>
+        {h.level&&<div className="ne-line"><span>Snow level</span><b>{snowLevelWord(h.level)}</b></div>}
       </div>
 
       {rows.length > 0 && <div className="nesurf-msec">
-        <div className="nesurf-msec-head"><span className="nesurf-mkick">Past 7 days and the week ahead · summit</span><small>hatched = NOHRSC analysis</small></div>
-        <div className="nesurf-mweek" style={cols}>
-          {rows.map((r) => {
-            const v = r.newIn && r.newIn[0] !== null ? r.newIn[0] : null;
-            const hpx = v === null || v < 0.05 ? 3 : Math.max(5, Math.round((v / topIn) * 52));
-            return <div key={`${r.kind}-${r.date}`} data-past={r.kind === "past" ? "" : undefined} data-snow={r.kind === "past" && v !== null && v >= 0.1 ? "" : undefined} data-today={r.date === todayKey ? "" : undefined}
-              style={{ height: hpx, background: r.kind === "forecast" && v !== null && v >= 0.1 ? snowInk(v) : undefined }} title={`${dateLabel(r.date)}: ${v === null ? "n/a" : `${inches(v)} in`}`} />;
-          })}
-          {nowCol >= 0 && <i aria-hidden="true" style={{ left: `${((nowCol + 0.5) / rows.length) * 100}%` }} />}
-        </div>
-        <div className="nesurf-mweek-days" style={cols}>{rows.map((r) => <span key={`${r.kind}-${r.date}`} data-today={r.date === todayKey ? "" : undefined}>{dayTag(r.date)}</span>)}</div>
-        <div className="nesurf-mweek-vals" style={cols}>{rows.map((r) => <span key={`${r.kind}-${r.date}`}>{r.newIn && r.newIn[0] !== null ? (r.newIn[0] < 0.05 ? "0" : inches(r.newIn[0])) : "–"}</span>)}</div>
+        <span className="nesurf-mkick">Daily snow · {["Summit","Mid","Base"][level]} · in</span>
+        <SnowDays rows={rows} tz={mountain.tz} level={level}/>
       </div>}
 
       {mountain.kind === "ski" && rr.state === "ok" && rr.data.entry && <div className="nesurf-msec">
