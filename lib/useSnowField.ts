@@ -190,7 +190,7 @@ export class SnowFieldClient {
     const v = this.view, n = this.hours.length;
     const t = this.time === null || Number.isNaN(this.time) ? this.times[0] : this.time;
     const pick = pickSnowSteps(this.hours, this.times[0], t);
-    const aId = urls.step(pick.ia), bId = urls.step(pick.ib), gId = urls.geometry;
+    const aId = urls.step(pick.ia), bId = pick.mix === 0 && !v.playing ? aId : urls.step(pick.ib), gId = urls.geometry;
     const liftStep = pick.mix < 0.5 ? pick.ia : pick.ib;  // lift is instantaneous: nearest step, no blend (DESIGN 5.4)
     const liftOn = v.showLift && !!idx.lift?.shown;
     const liftId = liftOn && idx.steps[liftStep].lift ? urls.lift(liftStep) : null;
@@ -199,7 +199,7 @@ export class SnowFieldClient {
     const want: [string, SnowImageKind][] = [[gId, "geometry"], [aId, "step"], [bId, "step"]];
     if (liftId) want.push([liftId, "lift"]);
     if (groundId) want.push([groundId, "ground"]);
-    if (next < n) {                                        // decode one step ahead (and its lift when shown)
+    if (v.playing && next < n) {                                        // decode one step ahead (and its lift when shown)
       want.push([urls.step(next), "step"]);
       if (liftOn && idx.steps[next].lift) want.push([urls.lift(next), "lift"]);
     }
@@ -331,7 +331,7 @@ const serverSnapshot = (): SnowFieldResult => EMPTY;
  * Snow data for the map (C12). `on` = snow mode; `base` = `snowSourceBase(searchParams, cacheBase)`; `time` = epoch ms to show
  * (null = run origin). Re-checks the manifest every minute while the page is visible, and on `visibilitychange` / `online`.
  */
-export function useSnowField(on: boolean, base: string, time: number | null, view?: Partial<SnowView>): SnowFieldResult {
+export function useSnowField(on: boolean, base: string, time: number | null, view?: Partial<SnowView>, retry = 0): SnowFieldResult {
   const [store] = useState(() => new SnowStore());
   const look = view?.look ?? DEFAULT_SNOW_VIEW.look, show = view?.show ?? DEFAULT_SNOW_VIEW.show;
   const showLine = view?.showLine ?? DEFAULT_SNOW_VIEW.showLine, showLift = view?.showLift ?? DEFAULT_SNOW_VIEW.showLift;
@@ -354,7 +354,7 @@ export function useSnowField(on: boolean, base: string, time: number | null, vie
       store.detach(client);
       client.dispose();
     };
-  }, [on, base, store]);
+  }, [on, base, store, retry]);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, serverSnapshot);
   return on ? snap : EMPTY;
 }

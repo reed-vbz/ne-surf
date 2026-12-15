@@ -139,6 +139,6 @@ function topLabels(tallest: Array<[number, number, number]>, exag: number): Laye
   return new TextLayer<[number, number, number]>({ id: "radar3d-top-ft", data: tallest, pickable: false,
     getPosition: (c) => [c[0], c[1], c[2] * exag], getText: (c) => `${Math.round((c[2] * 3.28084) / 1000)},000 ft`,
     getSize: 12, getColor: [255, 255, 255, 240], getPixelOffset: [0, -10], getAlignmentBaseline: "bottom",
-    fontFamily: "Barlow, system-ui, sans-serif", fontWeight: 700, fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 }, outlineWidth: 3.2, outlineColor: [10, 22, 30, 235],
+    fontFamily: "Geist, system-ui, sans-serif", fontWeight: 700, fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 }, outlineWidth: 3.2, outlineColor: [10, 22, 30, 235],
     parameters: { depthCompare: "always" } });
 }

@@ -577,7 +577,7 @@ const tileOffset = () => (typeof window !== "undefined" && window.devicePixelRat
  * for as many fine tiles as the foreground: 439 zoom-15 tiles for one desktop view at zoom 12.6, ~18 s to arrive, with
  * blurry zoom-12 stand-ins next to finished tiles meanwhile. Here every tile drawn narrower than ~0.8 of its texels is
  * swapped for its parent (lib/terrainTiles.ts): the foreground keeps full detail, the distance stops over-sampling, and
- * the view needs under half the tiles. Top-down the choice is deck's own.
+ * the view needs under half the tiles. Top-down keeps deck's detail level but stages larger requests as well.
  */
 const lonOfTile = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const latOfTile = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
@@ -592,7 +592,8 @@ class TerrainTileset extends Tileset2D {
   getTileIndices(opts: Parameters<Tileset2D["getTileIndices"]>[0]) {
     const picked = super.getTileIndices(opts), vp = opts.viewport as unknown as { pitch?: number; zoom: number; project: (p: number[]) => number[] };
     this.staged = false;
-    if (!((vp.pitch ?? 0) > 20) || picked.length * SPLIT * SPLIT < 12) return picked;
+    const tilted = (vp.pitch ?? 0) > 20;
+    if (picked.length * SPLIT * SPLIT < (tilted ? 12 : 24)) return picked;
     const widthOf = (t: TileIndex) => {
       const c = [[t.x, t.y], [t.x + 1, t.y], [t.x + 1, t.y + 1], [t.x, t.y + 1]].map(([x, y]) => vp.project([lonOfTile(x, t.z), latOfTile(y, t.z), 0]));
       let w = 0;
@@ -600,16 +601,60 @@ class TerrainTileset extends Tileset2D {
       return w;
     };
     // top-down a tile is drawn 362-724 CSS px wide (half that with the high-density offset): keep that floor when tilted
-    const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, (tileOffset() ? 102 : 204) * SPLIT, opts.minZoom ?? 0);
+    const sized = tilted ? coarsenSmallTiles(picked as TileIndex[], widthOf, (tileOffset() ? 102 : 204) * SPLIT, opts.minZoom ?? 0) : picked as TileIndex[];
     // The zoom-15 source level that only the high-density offset asks for (view zoom under 13.5) is left out: the source
     // data is ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for twice the tiles at ~95 KB each.
-    const minZoom = opts.minZoom ?? 0, fine = tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14 - Math.log2(SPLIT), minZoom) : sized;
+    const minZoom = opts.minZoom ?? 0, fine = tilted && tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14 - Math.log2(SPLIT), minZoom) : sized;
     // Then parents first, children after (lib/terrainTiles.ts): the download is megabytes, so the order is what the eye gets.
     const cache = (this as unknown as { _cache: Map<string, { isLoaded: boolean }> })._cache;
     const ready = (t: TileIndex) => cache.get(this.getTileId(t))?.isLoaded === true;
     const out = parentsFirst(fine, ready, minZoom);
     this.staged = out.some((t) => !ready(t));
     return out as typeof picked;
+  }
+}
+
+// When jumping to an uncached area, keep the continuous relief visible for a
+// short interval so adjacent tiles can appear together. Never blank a tile
+// already on screen, and never wait indefinitely on a slow water or DEM tile.
+class ReliefTileLayer extends TileLayer<TerrainTileData> {
+  static layerName = "ReliefTileLayer";
+  declare state: TileLayer<TerrainTileData>["state"] & {
+    shown: WeakSet<object>;
+    batch?: number;
+    released?: boolean;
+  };
+  initializeState() {
+    super.initializeState();
+    this.state.shown = new WeakSet();
+  }
+  filterSubLayer(ctx: Parameters<TileLayer["filterSubLayer"]>[0]) {
+    if (!super.filterSubLayer(ctx)) return false;
+    const { shown, tileset } = this.state;
+    const tile = (ctx.layer.props as { tile?: object }).tile;
+    if (!tile || !tileset || this.props.zRange || shown.has(tile)) return true;
+    const parent = (tile as {parent?: object}).parent;
+    if (parent && shown.has(parent)) { shown.add(tile); return true; }
+    if (!tileset.isLoaded && !this.state.released) {
+      if (this.state.batch === undefined) {
+        this.state.batch = window.setTimeout(() => {
+          this.state.released = true;
+          this.getCurrentLayer()?.setNeedsRedraw();
+        }, 480);
+      }
+      return false;
+    }
+    if (tileset.isLoaded) {
+      clearTimeout(this.state.batch);
+      this.state.batch = undefined;
+      this.state.released = false;
+    }
+    shown.add(tile);
+    return true;
+  }
+  finalizeState() {
+    clearTimeout(this.state.batch);
+    super.finalizeState();
   }
 }
 
@@ -622,7 +667,7 @@ export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalet
   // maxLift: the 3D radar caps the relief's exaggeration so storms and mountains share one vertical scale (radar3d.ts). The
   // contour spacing, exaggeration, lake isobaths and lift follow the camera inside StylizedTerrainTile.draw.
   const zoomOffset = tileOffset();
-  return new TileLayer<TerrainTileData>({
+  return new ReliefTileLayer({
     // a lake label's `z` is the tile zoom it first appeared at: take the finer tiles' extra level off, so names show at the same zoom everywhere
     id: "land-stylized", data: TERRAIN_TILES, TilesetClass: TerrainTileset, tileSize: 256 * SPLIT, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15 - Math.log2(SPLIT), extent: [-78, 35, -55, 50],
     // a laptop overview holds ~35 tiles (each four source tiles), over half of them empty sea; a phone keeps fewer on the GPU

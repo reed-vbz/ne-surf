@@ -161,6 +161,13 @@ export class SnowGpu {
   /** Current textures; null until geometry and step A are resident. Same object while nothing changed. */
   get(): SnowGpuState | null { return this.state; }
 
+  // Playback must wait for the selected textures, including interpolated hours.
+  displayed(): SnowFrame | null {
+    const f = this.frame;
+    if (!f || !this.state || !this.state.paint || this.ringIndex(f.a.id) < 0 || this.ringIndex(f.b.id) < 0) return null;
+    return f;
+  }
+
   subscribe(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
 
   /** DESIGN F2 fallback: while playing, sample step B only (mixT 1). Off by default. */
@@ -345,7 +352,7 @@ export class SnowGpu {
     }
     const changed = next !== this.state;
     this.state = next;
-    if (changed || uploaded) this.notify();
+    if (changed || uploaded || next) this.notify();
   }
 }
 
@@ -355,6 +362,7 @@ const gpu = new SnowGpu();
 /** C12: queues per-layer uploads (one layer per animation frame); null releases every snow texture (snow mode off). */
 export function setSnowFrame(frame: SnowFrame | null): void { gpu.setFrame(frame); }
 /** C12: null until geometry and step A are resident. */
+export function snowDisplayed() { return gpu.displayed(); }
 export function getSnowTextures(): SnowGpuState | null { return gpu.get(); }
 /** C12: fires after an upload or a change of what is shown; the map owner calls `map.triggerRepaint()`. */
 export function subscribeSnow(cb: () => void): () => void { return gpu.subscribe(cb); }

@@ -1,6 +1,6 @@
 // The Install button's browser rules (lib/install.ts): which way each browser adds Nor’easter to a home screen.
 import { describe, expect, it } from "vitest";
-import { installWay } from "../install";
+import { phoneInstall, forecastDestination, installWay, isForecastLink, welcomeWay } from "../install";
 
 const UA = {
   iphoneSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
@@ -49,5 +49,38 @@ describe("installWay", () => {
     expect(way(UA.macChrome)).toBeNull();   // not offered yet: the button comes with Chrome's dialog
     expect(way(UA.winEdge)).toBeNull();
     expect(way(UA.macFirefox)).toBeNull();
+  });
+});
+
+describe("first visit from a shared forecast", () => {
+  it("includes the feed, map and full reports while leaving utility pages alone", () => {
+    for (const path of ["/", "/spots/wells-me", "/mountains/cannon-mountain-nh/"]) {
+      expect(isForecastLink(path)).toBe(true);
+    }
+    for (const path of ["/about", "/sandbox/nh", "/verify-spots", "/spots/", "/api/version"]) {
+      expect(isForecastLink(path)).toBe(false);
+    }
+  });
+  it("shows desktop instructions until the native installer is available", () => {
+    const browser = { ua: UA.macChrome, touchPoints: 0, prompt: false };
+    expect(welcomeWay(browser)).toBe("desktop-chrome");
+    expect(welcomeWay({ ...browser, ua: UA.winEdge })).toBe("desktop-edge");
+    expect(welcomeWay({ ...browser, prompt: true })).toBe("prompt");
+    expect(welcomeWay({ ...browser, ua: UA.macFirefox })).toBeNull();
+    expect(welcomeWay({ ...browser, ua: UA.instagramAndroid })).toBe("android-inapp");
+  });
+});
+
+describe("phone install gate", () => {
+  it("requires an app window on phones even when a system prompt is absent", () => {
+    expect(phoneInstall(UA.iphoneSafari, 5)).toBe(true);
+    expect(phoneInstall(UA.instagramIos, 5)).toBe(true);
+    expect(phoneInstall(UA.androidChrome, 5)).toBe(true);
+    expect(phoneInstall(UA.winEdge, 0)).toBe(false);
+  });
+  it("hands off only public forecast parameters", () => {
+    expect(forecastDestination(new URL("https://example.org/?place=wells-me&mode=surf&token=private"))).toBe("/?place=wells-me&mode=surf");
+    expect(forecastDestination(new URL("https://example.org/mountains/cannon-mountain-nh"))).toBe("/mountains/cannon-mountain-nh");
+    expect(forecastDestination(new URL("https://example.org//other.com"))).toBeNull();
   });
 });

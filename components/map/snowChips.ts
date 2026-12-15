@@ -105,8 +105,8 @@ export const skiVertical = (m: Pick<Mountain, "summit_m" | "base_m">): number =>
 /** "poi": the label's left edge (text, or the chip's box) sits this many px east of the summit, clear of the camera pin (r <= 8.5) or dot (r 4). */
 export const POI_LABEL_GAP_PX = 13;
 /** The fonts the two layers draw with (`snowNameLayer` 11 px / 600, `snowChipLayer` 13 px / 700) and their width per character without a DOM. */
-export const NAME_LABEL_FONT = "600 11px Barlow, Arial, sans-serif", NAME_PX_PER_CHAR = 5.5;
-export const CHIP_LABEL_FONT = "700 13px Barlow, Arial, sans-serif", CHIP_PX_PER_CHAR = 6.4;
+export const NAME_LABEL_FONT = "600 11px Geist, Arial, sans-serif", NAME_PX_PER_CHAR = 5.5;
+export const CHIP_LABEL_FONT = "700 13px Geist, Arial, sans-serif", CHIP_PX_PER_CHAR = 6.4;
 /** the chip layer's box around its text: `backgroundPadding` 5 px + 1 px border, each side */
 export const CHIP_BOX_PX = 6;
 /** Degrees of longitude per screen pixel at a zoom (512 px tiles, as MapLibre): the same at every latitude. */
@@ -126,7 +126,7 @@ export function labelWidthPx(text: string, font: string, perChar: number): numbe
   const loaded = typeof document !== "undefined" && !!document.fonts?.check(font);
   measureCtx.font = font;
   const w = measureCtx.measureText(text).width || text.length * perChar;
-  if (loaded) widthCache.set(key, w);   // Arial stands in until Barlow arrives: never cache that
+  if (loaded) widthCache.set(key, w);   // Arial stands in until Geist arrives: never cache that
   return w;
 }
 /** the on-screen width of a chip: its text, plus the box for a chip with a background */
@@ -400,7 +400,7 @@ export function snowChipLayer(o: SnowChipLayerOptions): ChipLayer {
     getText: (c) => c.text,
     getSize: 13,
     getColor: (c) => c.ink,
-    fontFamily: "Barlow, Arial, sans-serif",
+    fontFamily: "Geist, Arial, sans-serif",
     fontWeight: 700,
     characterSet: o.characterSet,
     fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 },
@@ -438,7 +438,7 @@ export function snowNameLayer(o: SnowChipLayerOptions): ChipLayer {
     getText: (c) => c.text,
     getSize: 11,
     getColor: (c) => c.ink,
-    fontFamily: "Barlow, Arial, sans-serif",
+    fontFamily: "Geist, Arial, sans-serif",
     fontWeight: 600,
     characterSet: o.characterSet,
     fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 },

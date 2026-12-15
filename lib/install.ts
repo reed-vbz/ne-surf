@@ -44,3 +44,41 @@ export const PROMPT_EVENT = "nesurf-install-prompt";
 
 /** "Not now" keeps the button away this long; an install keeps it away for good on this device. */
 export const SNOOZE_MS = 30 * 24 * 3_600_000;
+
+/** The welcome screen covers public forecast links, including ordinary links
+ * pasted from the address bar. Help, diagnostics and embeds stay accessible. */
+export function isForecastLink(path: string): boolean {
+  return path === "/" || /^\/(spots|mountains)\/[^/]+\/?$/.test(path);
+}
+
+export type WelcomeWay = InstallWay | "desktop-chrome" | "desktop-edge";
+
+/** Desktop Chromium can take a while to offer its native dialog. Show menu
+ * instructions immediately and upgrade them if the event arrives. */
+export function welcomeWay(browser: Browser): WelcomeWay | null {
+  const way = installWay(browser);
+  if (way) return way;
+  if (/Edg\//.test(browser.ua)) return "desktop-edge";
+  return /Chrome\//.test(browser.ua) && !/OPR\//.test(browser.ua) ? "desktop-chrome" : null;
+}
+
+/** A standalone window, not a browser tab that entered full screen. */
+export const appWindowQuery = "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)";
+
+export function phoneInstall(ua: string, touchPoints: number) {
+  const way = installWay({ua, touchPoints, prompt:false});
+  return !!way && (way.startsWith("ios-") || way.startsWith("android"));
+}
+
+/** Carry only public forecast coordinates through an app launch. Never
+ * forward an arbitrary destination, account token or invitation parameter. */
+export function forecastDestination(url: URL) {
+  if (!isForecastLink(url.pathname) || url.pathname.startsWith("//")) return null;
+  const q = new URLSearchParams();
+  for (const key of ["place","mode","at","map","face","spot","m","day","t","cams","snow"]) {
+    const value = url.searchParams.get(key);
+    if (value && value.length < 160 && /^[a-zA-Z0-9.,_:+-]+$/.test(value)) q.set(key, value);
+  }
+  const path = url.pathname + (q.size ? "?" + q : "");
+  return path === "/" ? null : path;
+}

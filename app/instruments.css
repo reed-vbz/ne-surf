@@ -81,16 +81,9 @@ html body {
   border-radius: 6px;
   border-color: #3c464e;
 }
-.nesurf-overview .d-tabs,
 .nesurf-overview .d-layers {
   background: #101419 !important;
   border-color: var(--rule) !important;
-}
-.nesurf-overview .d-tabs [aria-pressed="true"] {
-  color: var(--orange) !important;
-}
-.nesurf-overview .d-tabs [aria-pressed="true"]::before {
-  background-color: var(--orange) !important;
 }
 .nesurf-overview .nesurf-rail,
 .nesurf-overview .d-mapbtns button,
