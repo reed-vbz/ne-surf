@@ -7,7 +7,7 @@
  * desktop panel; only the container's width differs. Numbers come from lib/report.ts.
  */
 import { useMemo, type CSSProperties } from "react";
-import { roundHeight } from "@/lib/display";
+import { faceRangeLabel, roundHeight } from "@/lib/display";
 import { buildReport, dayWord, hourWord, type Report, type ReportHour } from "@/lib/report";
 import ForecastStack from "./ForecastStack";
 import type { ForecastPoint } from "@/lib/forecast";
@@ -49,6 +49,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
   const day = days[dayIx] ?? [];
   const prev = points[r.idx - 1], next = points[r.idx + 1];
   const segs = Math.max(0, Math.min(5, Math.ceil(r.score / 20)));
+  const range = faceRangeLabel(r.faceRange, unit);
   const ripNote = r.rip ? `${r.rip.word} · ${r.rip.pct}%` : null;
 
   return (
@@ -62,6 +63,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
       <div className="rp-hero">
         <div className="rp-hero-num"><span>{big(r.ft, unit)}</span>{r.ft >= 0.5 && <small>{u}</small>}</div>
         <div className="rp-hero-side">
+          {range && <span className="surf-model-range">{range}</span>}
           <span className="rp-tier" style={{ "--c": r.tierColor } as CSSProperties}><i />{r.tierWord}</span>
         </div>
       </div>
@@ -73,7 +75,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         </div>
         {r.reasons.length>0 && <p className="rp-verdict">{r.reasons.join(". ")}.</p>}
         <div className="rp-chips">
-          {r.spreadFt != null && <span>±{h1(r.spreadFt, unit)} {u} model spread{r.confidence ? ` · confidence ${r.confidence}` : ""}</span>}
+          {r.spreadFt != null && <span>±{h1(r.spreadFt, unit)} {u} offshore spread</span>}
           {r.sources.find((s) => s.startsWith("buoy")) && <span>{r.sources.find((s) => s.startsWith("buoy"))!.replace("buoy", "Buoy")}</span>}
         </div>
       </details>
@@ -90,7 +92,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         <ForecastStack hours={day} idx={r.idx} unit={unit} onPickTime={onPickTime} compact before={day[0]?.hour ?? 0} after={Math.max(0, 23 - (day[day.length - 1]?.hour ?? 23))} />
         <div className="rp-legend rp-mono">
           <span><i style={{ background: BAR_GOOD }} />GOOD</span><span><i style={{ background: BAR_FAIR }} />FAIR</span><span><i style={{ background: BAR_POOR }} />POOR</span>
-          {day.some((h) => h.spreadFt != null) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />MODEL SPREAD</span>}
+          {day.some((h) => h.faceRange && h.faceRange.hi > h.faceRange.lo) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />FACE MODEL RANGE</span>}
         </div>
       </section>
 

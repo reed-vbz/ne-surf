@@ -130,6 +130,7 @@ export default function Picker({
               ))}
             </div>
             <p>{source}</p>
+            <p>The surf number estimates breaking faces. When two model inputs give different rounded heights, Models shows the range between them. Individual waves can be larger.</p>
             <p>
               Wave illustrations respond to height, period and wind. Mountain profiles use elevation data with
               exaggerated relief. Brighter ridges indicate more forecast snow. Where available, pale lines show

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import SpotPanel, { EcmwfCredit } from "@/components/spots/SpotPanel";
 import TopBar from "@/components/spots/TopBar";
 import { TIER, TIER_WORD, tierFor, type Tier } from "@/lib/colors";
-import { faceLabel, heightLabel, heightNumber } from "@/lib/display";
+import { faceRangeLabel, faceLabel, heightLabel, heightNumber } from "@/lib/display";
 import { compass, hourWord, M_TO_FT } from "@/lib/fmt";
 import { bestWindow, byDay, forecastFor, usesEcmwf, type ForecastPoint } from "@/lib/forecast";
 import { assessWind, type Spot } from "@/lib/quality";
@@ -111,6 +111,7 @@ export default function SpotView({ id }: { id: string }) {
     (d) => d.points.includes(points[sel]) || d.points.some((p) => Date.parse(p.valid_time) >= cutoff),
   );
   const cur: ForecastPoint | undefined = points[sel];
+  const range = faceRangeLabel(cur?.result.faceRange, unit);
   const openDay = cur ? days.find((d) => d.points.includes(cur)) : undefined;
   const station = data.tides[spot.tide.station_id] ?? null;
   const hilo: TideEv[] = (station?.hilo ?? []).map((e) => ({
@@ -147,6 +148,7 @@ export default function SpotView({ id }: { id: string }) {
                   </>
                 )}
               </strong>
+              {range && <div className="surf-model-range">{range}</div>}
               {cur.result.available !== false && (
                 <span className="ne-grade" style={{ color: tierText(tierFor(cur.result.score)) }}>
                   {TIER_WORD[tierFor(cur.result.score)]}

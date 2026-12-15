@@ -17,7 +17,7 @@ import { dayWord, hourWord } from "@/lib/report";
 import { assessWind } from "@/lib/quality";
 import { TIER_WORD, tierFor } from "@/lib/colors";
 import { tempAt, windAt } from "@/lib/useWeather";
-import { faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@/lib/display";
+import { faceRangeLabel, faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@/lib/display";
 import { byDay, dayKeyOf, forecastFor, isDaylight } from "@/lib/forecast";
 import { coast, feedDays, snowfall, type Place } from "./model";
 import { usePlaces, useSnowPoints, useFeedWeather } from "./useLocalData";
@@ -172,6 +172,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     : icy
       ? snowText(snowAt(0))
       : temp(air(place, time)).slice(0, -1) || "—";
+  const range = wet && faceRangeLabel(p?.result.faceRange, unit);
   const suffix = wet ? unit : icy ? snowUnit : unit === "m" ? "C" : "F";
   const pending = wet
     ? data.loading
@@ -180,6 +181,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
       : !weather.failed && (weather.loading || (!!frame && planes === undefined));
   const source = [
     data.ww3 ? "Wave model run · " + forecastTime(data.ww3.index.cycle) : "Wave model unavailable",
+    p && wet ? (p.result.faceBasis === "local" ? "Break-specific estimate" : p.result.faceBasis === "beach" ? "Regional beach estimate" : "Regional estimate") : "",
     snow ? "Snow forecast starts " + forecastTime(snow.origin) : "",
     frame ? "Weather valid " + forecastTime(new Date(frame.at).toISOString()) : "",
   ]
@@ -379,6 +381,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                   {number}
                   {number !== "—" && number !== "Flat" && <small>{suffix}</small>}
                 </div>
+                {range && <span className="surf-model-range">{range}</span>}
                 <div className="heroDesc">
                   {number === "—" ? (
                     pending ? (

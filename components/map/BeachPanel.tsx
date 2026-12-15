@@ -27,6 +27,7 @@ export interface BeachPlace {
   facts: string[];
   /** the break at the app's hour (null before the forecast is in) */
   now: {
+    range?: string | null;
     /** "Wed 7 AM" */ time: string;
     /** the big figure and its unit: "3" + "ft", or "Flat" + ""; faceFt colours it as the swell chart would */ size: string; unit: string; faceFt: number | null;
     tier: Tier; rating: string;
@@ -158,6 +159,7 @@ export default function BeachPanel({ place, group, cam, onPickCam, onPickDay, on
         <div className="coast-height">
           <span className="nesurf-mkick">Surf height · {place.now?.time ?? "Loading"}</span>
           <div>{place.now?.size ?? "—"}<small>{place.now?.unit}</small></div>
+          {place.now?.range && <span className="surf-model-range">{place.now.range}</span>}
           {place.now && <span className="coast-quality"><i style={{background:TIER[place.now.tier]}}/>{place.now.rating}</span>}
         </div>
         <dl>
