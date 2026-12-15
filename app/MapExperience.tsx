@@ -2,7 +2,7 @@
 import { DEFAULT_SNOW_VIEW, type SnowView } from "@/lib/snow";
 import Link from "next/link";
 import { usePlaces } from "@/components/feed/useLocalData";
-import LogoMark from "@/components/brand/LogoMark";
+import Glyph from "@/components/ui/Glyph";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PALETTES } from "@/components/map/swellChartLook";
@@ -619,7 +619,7 @@ function PageInner({ data }: { data: LoadedData }) {
   // is blended), and which buoys' fading correction these heights carry
   const ecmwfRun = data.ecmwf ? forecastTime(data.ecmwf.cycle) : null;
   const status = refMode ? undefined : <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0}}>
-    {phone && <Link prefetch={false} className="map-home" href={feedHref} aria-label="Back to my feed"><LogoMark size={21} /> Feed</Link>}
+    {phone && <Link prefetch={false} className="map-home" href={feedHref}><Glyph name="back" size={18} stroke={2} /> Back to feed</Link>}
     <details className="nesurf-status" style={phone?{position:"static"}:undefined} data-alert={data.error || late ? true : undefined}>
     <summary><span>{data.error ?? chipText ?? (mapTime ? forecastTime(mapTime) : data.loading ? "Loading forecast" : "No forecast available")}</span></summary>
     <div className="nesurf-status-pop nesurf-glass">
@@ -662,7 +662,7 @@ function PageInner({ data }: { data: LoadedData }) {
             <div style={{ borderRadius: 14, padding: "10px 10px 8px", display: "flex", flexDirection: "column", gap: 6, background: "linear-gradient(180deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.015) 100%)", border: "1px solid rgba(255,255,255,.09)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.08)" }}><Legend /></div>
           </> : null;
   return (
-    <main data-theme={theme} style={{ position: "fixed", inset: 0 }}>
+    <main className="map-viewport" data-theme={theme}>
       <div className={split ? "sv sv-frame" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
         {split && <SplitTopBar key="top" face={face} onFace={pickFace} placesOpen={placesOpen} onPlaces={() => setPlacesOpen((v) => !v)} status={status} />}
         <div key="map" className={split ? "sv-mapcol" : undefined} style={split ? undefined : { position: "absolute", inset: 0 }}>
