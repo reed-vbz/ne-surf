@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { Mountain } from "@/lib/mountains";
 import { frameFor, frameKey, terrainUV } from "@/components/terrain/mesh";
-import { loadTrails, type Trails } from "@/components/terrain/trails";
+import { loadTrails, trailBounds, type Trails } from "@/components/terrain/trails";
 import { trailView } from "@/components/terrain/render";
 import views from "@/data/terrain-trails.json";
 
@@ -33,6 +33,11 @@ describe("ski trails", () => {
         JSON.parse(readFileSync("public/atlas/trails/" + id + ".json", "utf8"));
       expect(pack.frame, id).toBe(frameKey(frameFor(m)));
       expect(pack.runs.length).toBeGreaterThan(0);
+      const [u, v, scale] = trailBounds(pack.runs);
+      expect(pack.runs.every(([, , path]) => path.every((n, i) => {
+        const value = (n / 65535 - (i % 2 ? v : u)) * scale;
+        return value > 0.01 && value < 0.99;
+      })), id).toBe(true);
       expect(pack.runs.every(([, , path]) => path.length >= 4 && path.length % 2 === 0 &&
         path.every(n => Number.isInteger(n) && n >= 3277 && n <= 62258)), id).toBe(true);
     }

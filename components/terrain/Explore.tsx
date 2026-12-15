@@ -11,9 +11,10 @@ import {
   type ForecastDay,
   type Triple,
 } from "../mountains/mountainData";
+import TrailPicker from "./TrailPicker";
 import Icon from "../feed/Icon";
 import type { Camera, renderer } from "./render";
-import type { Trails } from "./trails";
+import type { Trails, TrailLayer } from "./trails";
 import type { Mesh } from "./mesh";
 import { estimateAt } from "./elevation";
 import "./explore.css";
@@ -47,6 +48,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
   const [state, status] = useState<"loading" | "ok" | "error">("loading");
   const [attempt, retry] = useState(0);
   const [trails, setTrails] = useState<Trails | null>(null);
+  const [topo, setTopo] = useState(false);
   const [showRuns, show] = useState(true);
   const [run, choose] = useState("");
   const activeTrail = showRuns && state === "ok" && run ? trails?.choices.find(t => t.name === run) : undefined;
@@ -61,9 +63,9 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
   const altitude = probe ?? levels[elev];
   const estimate = estimateAt(levels, day.newIn, altitude);
   const controls = useRef<{
-    routes: (layer: HTMLCanvasElement | null) => void;
+    routes: (layer: TrailLayer | null) => void;
     move: (dx: number, dy: number, zoom: number, reset?: boolean) => void;
-    update: (values: Triple, level: number, altitude: number) => void;
+    update: (values: Triple, level: number, altitude: number, topo: boolean) => void;
   } | null>(null);
   const drag = useRef(new Map<number, { x: number; y: number }>());
   const selected = useRef<HTMLButtonElement>(null);
@@ -85,11 +87,14 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
       pointers = drag.current;
     let dead = false,
       request = 0,
+      width = 0,
+      height = 0,
       worker: Worker | undefined,
       gpu: ReturnType<typeof renderer> | undefined;
     let values: Triple = [0, 0, 0],
       index = 0,
-      contour = m.summit_m;
+      contour = m.summit_m,
+      elevationMode = false;
     let from = [0, 0],
       to = [0, 0],
       offset = [0, 0],
@@ -119,12 +124,22 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
       try {
         const u = reduce ? 1 : Math.min(1, (performance.now() - transition) / 280);
         offset = to.map((target, i) => target + (from[i] - target) * (1 - u) ** 3);
-        const p = gpu.draw(camera, values, index, offset, contour);
+        // Leave room for the scale and toolbar in short landscape views.
+        const fit = clamp((height - 150) / (0.64 * height), 0.74, 1);
+        const view = fit < 1 ? { ...camera, zoom: camera.zoom * fit } : camera;
+        const p = gpu.draw(view, values, index, offset, contour, elevationMode);
         if (u < 1) invalidate();
         const target = pin.current!;
         target.style.left = p.x * 100 + "%";
         target.style.top = p.y * 100 + "%";
-        target.style.visibility = p.x > 0.06 && p.x < 0.94 && p.y > 0.07 && p.y < 0.94 ? "visible" : "hidden";
+        const x = p.x * width, y = p.y * height;
+        const clear = x > 14 && x < width - 14 && y > 14 && y < height - 14
+          && !(y < 74 && (x < 74 || x > width - 310))
+          && !(y > height - 104 && x < 202)
+          && !(y > height - 162 && x > width - 74);
+        target.style.visibility = clear ? "visible" : "hidden";
+        target.classList.toggle("pin-only", x < 80 || x > width - 80 || y < 55 ||
+          (y < 115 && (x < 144 || x > width - 360)) || (x > width - 138 && y > height - 150));
         compass.current!.style.transform = "rotate(" + camera.angle + "rad)";
       } catch {
         failed();
@@ -137,7 +152,9 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
-      const ratio = Math.min(1.6, window.devicePixelRatio, Math.sqrt(850000 / (w * h)));
+      width = w;
+      height = h;
+      const ratio = Math.min(2, window.devicePixelRatio, Math.sqrt(1250000 / (w * h)));
       el.width = Math.round(w * ratio);
       el.height = Math.round(h * ratio);
       invalidate();
@@ -147,7 +164,8 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
         gpu?.setTrails(layer);
         invalidate();
       },
-      update: (n, i, h) => {
+      update: (n, i, h, mode) => {
+        elevationMode = mode;
         contour = h;
         values = n;
         if (gpu && index !== i) {
@@ -163,7 +181,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
           ? { ...initial }
           : {
               angle: camera.angle + x,
-              tilt: clamp(camera.tilt + y, 0.19, 1.48),
+              tilt: clamp(camera.tilt + y, 0.34, 1.48),
               zoom: clamp(camera.zoom * z, 0.7, 1.95),
             };
         invalidate();
@@ -208,8 +226,8 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
     };
   }, [m, attempt]);
   useEffect(() => {
-    controls.current?.update(day.newIn, elev, altitude);
-  }, [day, elev, altitude, m, attempt]);
+    controls.current?.update(day.newIn, elev, altitude, topo);
+  }, [day, elev, altitude, m, attempt, topo]);
   // Only fetch this ski area's routes once the terrain is usable.
   useEffect(() => {
     if (state !== "ok" || m.kind !== "ski") return;
@@ -338,7 +356,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
             N
           </div>
           <div className="relief-pin" hidden={probe !== null || !!activeTrail} ref={pin} aria-hidden="true">
-            <span>{ELEV_WORD[elev]}</span>
+            <span>{ELEV_WORD[elev]} · {height(altitude)}</span>
           </div>
           {trails && state === "ok" && (
             <div className="relief-routes">
@@ -350,36 +368,31 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
                 Trails
               </button>
               {showRuns && trails.choices.length > 0 && (
-                <label>
-                  <span>{run || "All trails"}</span>
-                  <select value={run} aria-label="Highlight ski trail" onChange={e => choose(e.target.value)}>
-                    <option value="">All trails</option>
-                    {trails.choices.map(({ name, grade }) => (
-                      <option value={name} key={name}>{name}{grade ? " · " + grade : ""}</option>
-                    ))}
-                  </select>
-                </label>
+                <TrailPicker choices={trails.choices} run={run} choose={choose} />
               )}
             </div>
           )}
           <div className="relief-controls">
             <button type="button" aria-label="Zoom in" onClick={() => move(0, 0, 1.2)}>
-              +
+              <Icon name="plus" />
             </button>
             <button type="button" aria-label="Zoom out" onClick={() => move(0, 0, 1 / 1.2)}>
-              −
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M5 12h14" /></svg>
             </button>
             <button type="button" aria-label="Reset view" onClick={() => move(0, 0, 1, true)}>
               <Icon name="target" />
             </button>
           </div>
           {estimate !== null && state === "ok" && (
-            <div className="relief-key">
-              <small>New snow · {unit}</small>
+            <div className="relief-key" data-topo={topo}>
+              <button type="button" aria-pressed={!topo} onClick={() => setTopo(false)}>Snow</button>
+              <button type="button" aria-pressed={topo} onClick={() => setTopo(true)}>Elevation</button>
               <i />
-              <span>0</span>
-              <span>{amount(3)}</span>
-              <span>{amount(10)}+</span>
+              {topo ? (
+                <><span>{height(levels[2])}</span><span>{height(levels[0])}</span></>
+              ) : (
+                <><span>0</span><span>{amount(3)}</span><span>{amount(6)}</span><span>{amount(10)}+ {unit}</span></>
+              )}
             </div>
           )}
         </div>
@@ -424,6 +437,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
                 min={levels[2]}
                 max={levels[0]}
                 step={1}
+                style={{ backgroundSize: ((altitude - levels[2]) / (levels[0] - levels[2])) * 100 + "% 2px, 100% 2px" }}
                 value={altitude}
                 aria-valuetext={height(altitude) + ", about " + amount(estimate) + " " + unit + " of snow"}
                 onChange={(e) => setProbe(e.target.valueAsNumber)}

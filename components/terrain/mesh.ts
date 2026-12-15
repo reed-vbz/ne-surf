@@ -98,8 +98,17 @@ export function terrainMesh(f: Frame, tiles: Uint8ClampedArray[]) {
         (step * f.span * (j && j < n ? 2 : 1));
       v[p + 3] = -dx;
       v[p + 4] = dy;
-      v[p + 5] = 1;
+      // Store local convexity in the unused third slope channel. Two radii
+      // pick up narrow spurs and broad basins, independently of camera angle.
+      const radius = Math.min(i, j, n - i, n - j);
+      const near = Math.min(2, radius), far = Math.min(9, radius);
+      v[p + 5] = radius ? relief(p, near) + relief(p, far) : 0;
     }
+  function relief(p: number, r: number) {
+    const d = r * 6, h = p + 2;
+    const around = (v[h - d] + v[h + d] + v[h - d * stride] + v[h + d * stride]) / 4;
+    return (v[h] - around) / (r * step * f.span);
+  }
   const pins = f.positions.map(([x, y]) => [x, y, elevation(x + 0.5, 0.5 - y)]);
   return { v, indices, pins };
 }

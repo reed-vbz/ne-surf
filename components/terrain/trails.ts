@@ -24,44 +24,67 @@ export async function loadTrails(m: Mountain, signal: AbortSignal): Promise<Trai
   return { runs: data.runs, choices };
 }
 
+export type TrailLayer = { canvas: HTMLCanvasElement; bounds: number[]; selected: boolean };
+
+// Use the available texels for the trail network itself. The surrounding
+// transparent gutter keeps clamped samples clear outside the crop.
+export function trailBounds(runs: Run[]) {
+  let left = 1, right = 0, top = 1, bottom = 0;
+  for (const [, , xy] of runs) {
+    for (let i = 0; i < xy.length; i += 2) {
+      const u = xy[i] / 65535, v = xy[i + 1] / 65535;
+      left = Math.min(left, u);
+      right = Math.max(right, u);
+      top = Math.min(top, v);
+      bottom = Math.max(bottom, v);
+    }
+  }
+  const span = Math.max(right - left, bottom - top, 0.16) + 0.04;
+  return [(left + right - span) / 2, (top + bottom - span) / 2, 1 / span];
+}
+
 // Rasterize once per selection. Terrain UVs handle tilt, occlusion and rotation
 // without drawing thousands of line segments again on every camera movement.
-export function trailLayer({ runs }: Trails, selected: string) {
+export function trailLayer({ runs }: Trails, selected: string): TrailLayer | null {
   const canvas = document.createElement("canvas");
   const size = 1536;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.lineJoin = ctx.lineCap = "round";
+  const bounds = trailBounds(runs);
+  const [u, v, scale] = bounds;
+  const x = (value: number) => (value / 65535 - u) * scale * size;
+  const y = (value: number) => (value / 65535 - v) * scale * size;
   const groups = new Map<string, Path2D>();
   for (const [name, grade, xy] of runs) {
     const key = selected ? (name === selected ? "selected" : "muted") : grade;
     let path = groups.get(key);
     if (!path) groups.set(key, (path = new Path2D()));
-    const s = size / 65535;
-    path.moveTo(xy[0] * s, xy[1] * s);
-    for (let i = 2; i < xy.length; i += 2) path.lineTo(xy[i] * s, xy[i + 1] * s);
+    path.moveTo(x(xy[0]), y(xy[1]));
+    for (let i = 2; i < xy.length; i += 2) path.lineTo(x(xy[i]), y(xy[i + 1]));
   }
   const paint = (path: Path2D, width: number, color: string) => {
-    ctx.lineWidth = width;
+    ctx.lineWidth = width * scale;
     ctx.strokeStyle = color;
     ctx.stroke(path);
   };
   for (const [key, path] of groups) {
     if (key === "selected") continue;
     if (key === "muted") {
-      paint(path, 3, "#1d385b66");
+      paint(path, 2.2, "#becfda55");
       continue;
     }
     const easy = key === "easy" || key === "novice";
     const hard = ["advanced", "expert", "extreme"].includes(key);
-    paint(path, 5.5, hard ? "#e0f3ffe6" : "#071422e6");
-    paint(path, 3.2, easy ? "#66efb6" : key === "intermediate" ? "#59baff" : hard ? "#0a1626" : "#cfdbeb");
+    paint(path, 4.6, "#05101ad9");
+    paint(path, 2.55, easy ? "#6be6b4" : key === "intermediate" ? "#5abaff" : hard ? "#f1f5fa" : "#a2aec0");
   }
   const highlight = groups.get("selected");
   if (highlight) {
-    paint(highlight, 12, "#081624");
-    paint(highlight, 7, "#ffcf66");
+    paint(highlight, 11, "#0d1621");
+    paint(highlight, 7, "#ffa669");
+    paint(highlight, 1.6, "#fff3db");
   }
-  return canvas;
+  return { canvas, bounds, selected: !!highlight };
 }

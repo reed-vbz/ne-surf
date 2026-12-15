@@ -24,7 +24,21 @@ describe("mountain terrain", () => {
     );
     expect(mesh.pins.map((p) => p[2])).toEqual([1027.5, 1027.5, 1027.5]);
     expect(mesh.v.every(Number.isFinite)).toBe(true);
+    expect(mesh.v.every((value, i) => i % 6 !== 5 || value === 0)).toBe(true);
     expect(mesh.indices.every((i) => i < mesh.v.length / 6)).toBe(true);
+  });
+  it("derives shading from convex ridges and concave valleys without changing terrain heights", () => {
+    const f = { ...frameFor(catalogue[0]), left: 0, top: 0, nx: 1, width: 32 };
+    const bytes = new Uint8ClampedArray(256 * 256 * 4);
+    for (let i = 0; i < bytes.length; i += 4) bytes.set([128, 100, 0, 255], i);
+    bytes[4 * (16 * 256 + 10) + 1] = 120;
+    bytes[4 * (16 * 256 + 22) + 1] = 80;
+    const { v } = terrainMesh(f, [bytes]);
+    const ridge = 6 * (16 * 33 + 10), valley = 6 * (16 * 33 + 22);
+    expect(v[ridge + 2]).toBe(120);
+    expect(v[valley + 2]).toBe(80);
+    expect(v[ridge + 5]).toBeGreaterThan(0);
+    expect(v[valley + 5]).toBeLessThan(0);
   });
   it("uses all three forecasts without assuming the summit receives the most snow", () => {
     expect(estimateAt([1200, 800, 400], [1, 3, 0], 800)).toBe(3);
