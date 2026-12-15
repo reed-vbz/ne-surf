@@ -40,7 +40,7 @@ export default function About() {
           <li><strong>Spot wave height</strong>: the 50/50 average of the GFS-Wave and ECMWF WAM 9 km total wave height at each spot&apos;s offshore point, ECMWF via <a href="https://open-meteo.com/">Open-Meteo</a>. Periods, directions and the swell split stay GFS-Wave, and so does the map. An hour without an ECMWF value is GFS-Wave only.</li>
           <li><strong>Wind</strong>: NOAA HRRR 10 m wind and gusts, 3 km, hourly to 48 h. Beyond 48 h the coarser GFS wind carried in the wave files is used.</li>
           <li><strong>Buoys</strong>: live observations from 36 stations, re-read every 5 minutes: NOAA NDBC realtime, Scripps CDIP and NERACOOS, including the swell / wind-sea split where the buoy reports it.</li>
-          <li><strong>Model spread</strong>: NOAA GEFS-Wave, the ensemble version of GFS-Wave, every 6 h to 240 h at each spot&apos;s offshore point. Only the spread between its members is used; its mean runs high and is not shown.</li>
+          <li><strong>Offshore spread</strong>: NOAA GEFS-Wave, the ensemble version of GFS-Wave, every 6 h to 240 h at each spot&apos;s offshore point. Only the spread between its members is used; its mean runs high and is not shown.</li>
           <li><strong>Nearshore waves and rip currents</strong>: the National Weather Service&apos;s nearshore wave model (NWPS), run by the Boston and Gray, Maine offices, hourly to 144 h: wave height and period at the 5 m depth contour off each beach (20 m where there is no 5 m point), and the rip-current probability at 5 m. A few breaks inside Narragansett and Buzzards Bays have no NWPS point.</li>
           <li><strong>Tides</strong>: NOAA CO-OPS predictions and observed water level for 15 stations.</li>
           <li><strong>Bathymetry</strong>: NOAA Coastal Relief Model (Northeast, 3 arc-second) transects at each spot.</li>
@@ -63,10 +63,11 @@ export default function About() {
       <Fold title="The break report">
         <p>Tap a break to open its report: one hour at that break, an hour-by-hour chart with a tab for each day, and the week. The report reads the same forecast and score as the pins and runs no model of its own. GEFS-Wave and NWPS appear in it, but they do not change the face height or the score.</p>
         <ul>
-          <li><strong>Conditions &amp; model agreement</strong>: open this section under the face height for the verdict, the buoy correction and the ± model spread. The ± is the GEFS-Wave spread at the spot&apos;s offshore point for that hour. Confidence is high when the spread is under 15% of the wave height, medium under 30%, and low above that. The whisker on each bar of the hour-by-hour chart shows the same spread.</li>
+          <li><strong>Models</strong>: when the GFS-Wave and ECMWF heights give different rounded face heights, the range between them appears beside the face height, such as Models 3–4 ft. The whisker on each bar of the hour-by-hour chart shows the same range for that hour.</li>
+          <li><strong>Conditions &amp; model agreement</strong>: open this section under the face height for the score, the verdict, the buoy correction and the ± offshore spread. The ± is the GEFS-Wave spread in offshore wave height at the spot&apos;s offshore point for that hour. It describes the open ocean, not the faces at the break.</li>
           <li><strong>Why it scores</strong>: open this section for each part of the score (size, period, direction, wind and tide) rated Ideal, Works, Marginal or Against it.</li>
           <li><strong>This week</strong>: each day&apos;s best-scoring hour between sunrise and sunset at the break.</li>
-          <li><strong>In the water</strong>: the NWPS rip-current probability (Low under 35%, Moderate 35–69%, High 70% and above), the breaker type from the Breaking step above, the latest buoy water temperature, and the NWPS wave height near the beach.</li>
+          <li><strong>In the water</strong>: the NWPS rip-current probability (Low under 35%, Moderate 35–69%, High 70% and above), the breaker type from the Breaking waves step above, the latest buoy water temperature, and the NWPS wave height near the beach.</li>
           <li><strong>Sources</strong>: the last line names the models, buoy correction and tide station behind the hour shown.</li>
         </ul>
       </Fold>
