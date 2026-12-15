@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { dateLabel, dayLabel, inches, localDayKey, whenLabel, type ChartDay } from "./mountainData";
 import "../report.css";
 
-export default function SnowDays({ rows, level, tz, at }: { at?: number; rows: ChartDay[]; level: number; tz: string }) {
+export default function SnowDays({ rows, level, tz, at, onForecastTime }: { onForecastTime?: (t: number) => void; at?: number; rows: ChartDay[]; level: number; tz: string }) {
   const [past, setPast] = useState(false);
   const [date, select] = useState("");
   const [page, setPage] = useState<number | null>(null);
@@ -16,6 +16,10 @@ export default function SnowDays({ rows, level, tz, at }: { at?: number; rows: C
   const shown = days.slice(start, start + 7);
   const chosen = shown.find((r) => r.date === preferred) ?? shown[0];
   const max = Math.max(1, ...days.map((r) => r.newIn?.[level] ?? 0));
+  const startTime = chosen?.kind === "forecast" ? chosen.start : undefined;
+  useEffect(() => {
+    if (startTime !== undefined) onForecastTime?.(startTime);
+  }, [startTime, onForecastTime]);
   if (!chosen) return null;
   return (
     <>

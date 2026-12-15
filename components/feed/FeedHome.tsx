@@ -1,4 +1,5 @@
 "use client";
+import Explore from "../terrain/Explore";
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -475,6 +476,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 ))}
               </div>
             </div>
+            {icy && place.mountain && selectedSnow && (
+              <Explore mountain={place.mountain} at={time} days={days.flatMap(d => dailySnow(place,d[0]) ?? [])} />
+            )}
             <section className="paper forecast">
               <div className="days">
                 {days.map((d, i) => {

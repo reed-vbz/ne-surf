@@ -1,4 +1,5 @@
 "use client";
+import Explore from "../terrain/Explore";
 /** A single elevation drives the headline and daily chart. Keep source timestamps and all three series available. */
 import resortMaps from "@/data/ski-maps.json";
 import { mountainStyle } from "@/lib/forecastArt";
@@ -141,6 +142,7 @@ export default function MountainView({
   const depth = latestDepth(pastFile);
   const resort = (resortMaps as Record<string, { map?:string; geometry?:boolean; matches?:string[] }>)[id];
   const lastDay = fdays.length ? fdays[fdays.length - 1] : null;
+  const [terrainTime, setTerrainTime] = useState(0);
   const [level, setLevel] = useState(0);
   const ground = depth?.depth_in?.[level];
   const lowConfidence = series?.flag === 255;
@@ -207,6 +209,7 @@ export default function MountainView({
           </span>
           <b>{ground == null ? "—" : inches(ground) + " in"}</b>
         </div>
+        {mountain && <Explore mountain={mountain} days={fdays} at={terrainTime || linkedTime || now} level={level} />}
         {resort?.map && (
           <a className="ne-line resort-map-link" href={resort.map} target="_blank" rel="noopener noreferrer">
             Resort trail map <span aria-hidden="true">↗</span>
@@ -230,7 +233,7 @@ export default function MountainView({
       >
         <div className="ne-kicker">Daily snow · {ELEV_WORD[level]} · in</div>
         {rows.length && run.state !== "loading" ? (
-          <SnowDays rows={rows} level={level} tz={tz} at={linkedTime || now} />
+          <SnowDays onForecastTime={setTerrainTime} rows={rows} level={level} tz={tz} at={linkedTime || now} />
         ) : run.state === "loading" || past.state === "loading" ? (
           <div className="sp-skel sp-skel-row" aria-busy="true">
             {Array.from({ length: 7 }, (_, i) => (
