@@ -82,8 +82,8 @@ function Welcome({ way }: { way: WelcomeWay | "launch" }) {
           {guide.steps.map((step, index) => <li key={index}><span>{step}</span></li>)}
         </ol>}
         {guide?.note && <details className="ne-welcome-note"><summary>{guide.open ? "Another way to open the link" : "Can’t find the option?"}</summary>{guide.note}</details>}
-        {way === "prompt" && <button type="button" className="ne-welcome-action" disabled={busy} onClick={install}>
-          <Glyph name="install" size={18}/> Install Nor’easter
+        {way === "prompt" && <button type="button" className="ne-welcome-action" disabled={busy} aria-busy={busy} onClick={install}>
+          <Glyph name="install" size={18}/> {busy ? "Opening installer…" : "Install Nor’easter"}
         </button>}
         {guide?.open && <>
           <button type="button" className="ne-welcome-action" onClick={async () => setCopy(await copyLink(dialog.current ?? document.body) ? "copied" : "manual")}>

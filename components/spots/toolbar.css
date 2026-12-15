@@ -46,7 +46,9 @@
 .report-nav a.nesurf-cammark::after {
   content: none;
 }
-.report-nav :is(a, button, summary):hover,
+@media (hover:hover) and (pointer:fine) {
+  .report-nav :is(a, button, summary):hover { background:#1b252d; color:white }
+}
 .report-nav details[open] summary {
   background: #1b252d;
   color: white;

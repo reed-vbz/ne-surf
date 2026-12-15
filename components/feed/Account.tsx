@@ -43,6 +43,7 @@ export default function Account({
   }, [invite, registering, user, joining]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const name = String(form.get("username")).trim(),
       password = String(form.get("password"));
@@ -78,8 +79,8 @@ export default function Account({
         <form onSubmit={submit}>
           <div className="ne-line">
             <strong>@{user.name}</strong>
-            <button type="submit" className="link" disabled={busy || status === "saving"}>
-              Sign out
+            <button type="submit" className="link" disabled={busy || status === "saving"} aria-busy={busy}>
+              {busy ? "Signing out…" : "Sign out"}
             </button>
           </div>
           <small role="status">
@@ -194,8 +195,8 @@ export default function Account({
                   Copy saved places from this browser
                 </label>
               )}
-              <button className="ne-submit" disabled={busy} type="submit">
-                {busy ? "Please wait…" : registering ? "Create profile" : "Sign in"}
+              <button className="ne-submit" disabled={busy} aria-busy={busy} type="submit">
+                {busy ? (registering ? "Creating profile…" : "Signing in…") : registering ? "Create profile" : "Sign in"}
               </button>
             </>
           )}
@@ -216,6 +217,7 @@ export default function Account({
             <button
               type="button"
               className="link"
+              disabled={busy}
               onClick={() => {
                 setJoining(true);
                 setFailure("");

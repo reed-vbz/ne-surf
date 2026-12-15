@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { isChunkError, parseVersion, POLL_MS, STALE_EVENT, updateAction, type ReloadGuard, type UpdateMoment } from "@/lib/appUpdate";
 import { followAccount } from "@/lib/stars";
 import { standalone } from "./installState";
+import { controlFeedback } from "./controlFeedback";
 import "./app.css";
 
 /** this page's build (next.config.ts); /api/version names the server's */
@@ -27,6 +28,7 @@ const readGuard = (): ReloadGuard | null => {
 };
 
 export default function AppShell() {
+  useEffect(controlFeedback, []);
   useEffect(followAccount, []);
   const [note, setNote] = useState<{ id: number; text: string } | null>(null);
   useEffect(() => {
