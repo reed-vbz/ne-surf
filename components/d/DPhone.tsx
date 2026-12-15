@@ -8,7 +8,8 @@
  * own (components/d/DLayers.tsx, the sheet's slot). Wider screens keep the full layout (OverviewScreen).
  */
 import Link from "next/link";
-import ForecastNav, {openSaved} from "@/components/feed/ForecastNav";
+import { useDock } from "@/components/feed/ForecastFrame";
+import {openSaved} from "@/components/feed/ForecastNav";
 import Icon from "@/components/feed/Icon";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -131,7 +132,7 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
       if (gliding.current || el.getAnimations().some(a => "transitionProperty" in a && a.transitionProperty === "transform" && a.playState === "running")) return;
       const top = el.getBoundingClientRect().top;
       if (!away) lastTop.current = top;
-      const tabs = el.parentElement?.querySelector<HTMLElement>(".d-tabs")?.getBoundingClientRect();
+      const tabs = el.closest(".forecast-frame")?.querySelector<HTMLElement>(".phone-dock")?.getBoundingClientRect();
       const foot = Math.round(Math.max(tabs?.height ?? 0, away ? 0 : (tabs?.bottom ?? window.innerHeight) - top));
       if (root.style.getPropertyValue("--d-foot") === `${foot}px`) return;
       root.style.setProperty("--d-foot", `${foot}px`);
@@ -280,6 +281,7 @@ export default function DPhone({ d, status, topRef, feedHref }: { feedHref?:stri
     if (j < 0) return; e.preventDefault(); h.onFace(FACES[j]);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`.d-tabs [data-face="${FACES[j]}"]`)?.focus());
   }, [face, h]);
+  useDock("map", { face, select: h.onFace, onKeyDown: onKeyTabs, openFeed: () => openSaved(feedHref) });
   let body: ReactNode = null, label = FACE_WORD[face], key: string = face;
   if (face === "surf" && d.brk) { body = <BreakSheet b={d.brk} h={h} />; label = `${d.brk.name} forecast`; key = `brk-${d.brk.id}`; }
   else if (face === "surf") body = d.surf ? <SurfSheet s={d.surf} h={h} phoneInstall={install} /> : d.missing ? <><p className="d-title">No surf forecast right now</p><p className="d-note">{d.missing}</p></> : <p className="d-title">Loading the forecast…</p>;
@@ -295,7 +297,6 @@ export default function DPhone({ d, status, topRef, feedHref }: { feedHref?:stri
         </Link>}
         {body}
       </Sheet>
-      <ForecastNav className="d-tabs" face={face} select={h.onFace} onKeyDown={onKeyTabs} openFeed={()=>openSaved(feedHref)} />
     </>
   );
 }

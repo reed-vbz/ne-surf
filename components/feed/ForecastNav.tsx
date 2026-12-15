@@ -2,23 +2,19 @@
 import { FACES, FACE_WORD, type Face } from "@/lib/faces";
 import Icon from "./Icon";
 
-export default function ForecastNav({
-  face,
-  select,
-  openFeed,
-  className,
-  noSnow,
-  onKeyDown,
-}: {
+export type NavProps = {
   face: Face;
   select: (face: Face) => void;
   openFeed: () => void;
   className?: string;
   noSnow?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
-}) {
+  inactive?: boolean;
+};
+
+export default function ForecastNav({ face, select, openFeed, className, noSnow, onKeyDown, inactive }: NavProps) {
   return (
-    <nav aria-label="Forecast" className={className ? "forecast-tabs " + className : "forecast-tabs"} onKeyDown={onKeyDown}>
+    <nav inert={inactive} aria-label="Forecast" className={className ? "forecast-tabs " + className : "forecast-tabs"} onKeyDown={onKeyDown}>
       {FACES.map((f) => (
         <button
           key={f}

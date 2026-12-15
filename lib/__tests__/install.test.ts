@@ -1,6 +1,6 @@
 // The Install button's browser rules (lib/install.ts): which way each browser adds Nor’easter to a home screen.
 import { describe, expect, it } from "vitest";
-import { phoneInstall, forecastDestination, installWay, isForecastLink, welcomeWay } from "../install";
+import { installedPhoneHeight, phoneInstall, forecastDestination, installWay, isForecastLink, welcomeWay } from "../install";
 
 const UA = {
   iphoneSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
@@ -82,5 +82,21 @@ describe("phone install gate", () => {
     expect(forecastDestination(new URL("https://example.org/?place=wells-me&mode=surf&token=private"))).toBe("/?place=wells-me&mode=surf");
     expect(forecastDestination(new URL("https://example.org/mountains/cannon-mountain-nh"))).toBe("/mountains/cannon-mountain-nh");
     expect(forecastDestination(new URL("https://example.org//other.com"))).toBeNull();
+  });
+});
+
+describe("installed phone frame", () => {
+  const screen = { width: 393, height: 852 };
+  it("keeps the feed height when WebKit takes the status bar off the map viewport", () => {
+    for (const height of [852, 797, 793, 852]) {
+      expect(installedPhoneHeight(true, screen, 393, height, 59)).toBe(852);
+    }
+  });
+  it("respects browser windows, keyboard resizes, rotation and split views", () => {
+    expect(installedPhoneHeight(false, screen, 393, 797, 59)).toBeNull();
+    expect(installedPhoneHeight(true, screen, 393, 510, 59)).toBeNull();
+    expect(installedPhoneHeight(true, screen, 852, 393, 0)).toBeNull();
+    expect(installedPhoneHeight(true, screen, 360, 797, 59)).toBeNull();
+    expect(installedPhoneHeight(true, screen, 393, 797, 0)).toBeNull();
   });
 });

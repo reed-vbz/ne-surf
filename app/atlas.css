@@ -294,36 +294,41 @@
   background:linear-gradient(90deg,#12191f 18%,#12191f80),var(--compact-scene) right -6px top -12px / 190px auto no-repeat,#12191f !important;
 }
 
-.atlas-entry .entry-navigation {display:none}
-@media(max-width:743px) {
-  .atlas-entry .entry-navigation {display:block;min-height:0;background:none}
-}
-
-/* Measure the viewport from the top in both views. The map sheet and tabs
-   share one containing block so WebKit never positions a fixed bar inside
-   another fixed frame. Only the dock reserves space for the home indicator. */
+/* One persistent frame and tab bar. Only the content above the tabs changes
+   during a phone transition. Desktop navigation stays in the masthead. */
+@keyframes reveal-map { from {opacity:0} to {opacity:1} }
+.forecast-frame { display:contents }
 .map-viewport { position:fixed; inset:0 }
 :root {
   --dock-bg:#101419;
-  --forecast-viewport:100vh;
   --forecast-dock:calc(64px + env(safe-area-inset-bottom, 0px));
-}
-@supports (height:100dvh) {
-  :root { --forecast-viewport:100dvh }
 }
 @media(max-width:743px) {
   html:has(.forecast-home), html[data-d], html[data-d] body { background-color:var(--dock-bg) }
   html[data-d], html[data-d] body { overscroll-behavior:none }
-  .map-viewport, .atlas-entry { height:var(--forecast-viewport); bottom:auto }
-  .forecast-home nav.forecast-tabs {
+  .forecast-frame {
+    --phone-top:env(safe-area-inset-top, 0px);
+    display:block;
     position:fixed;
-    inset:calc(var(--forecast-viewport) - var(--forecast-dock)) 0 auto;
+    inset:0 0 auto;
+    height:100vh;
+    height:100dvh;
+    pointer-events:none;
+    z-index:2;
   }
-  .nesurf-overview nav.forecast-tabs {
+  .forecast-frame .map-viewport { position:absolute; pointer-events:auto }
+  .forecast-frame .atlas-entry { position:absolute; bottom:var(--forecast-dock) }
+  .forecast-frame .atlas-sheet { min-height:0 }
+  .atlas-origin { z-index:auto }
+  /* Let the inset expand over the feed until it covers the map. */
+  @media (prefers-reduced-motion:no-preference) {
+    .forecast-frame:has(.atlas-entry:not([data-leaving])) .map-viewport { animation:reveal-map .31s step-end }
+  }
+  .phone-dock {
     position:absolute;
     inset:auto 0 0;
-  }
-  :is(.forecast-home,.nesurf-overview) nav.forecast-tabs {
+    pointer-events:auto;
+    font-variant-numeric:tabular-nums;
     margin:0;
     padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background:var(--dock-bg);
@@ -334,7 +339,9 @@
     border-top:1px solid #36404a;
     z-index:8;
   }
-  :is(.forecast-home,.nesurf-overview) nav.forecast-tabs button {
+  .phone-dock button {
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
     display:flex;
     flex:1;
     flex-direction:column;
@@ -351,14 +358,14 @@
     color:#9aa8b4;
     touch-action:manipulation;
   }
-  :is(.forecast-home,.nesurf-overview) nav.forecast-tabs button svg { width:20px; height:20px }
-  :is(.forecast-home,.nesurf-overview) nav.forecast-tabs button[aria-pressed=true] {
+  .phone-dock button:disabled { opacity:.28 }
+  .phone-dock button svg { width:20px; height:20px }
+  .phone-dock button[aria-pressed=true] {
     color:white;
     background:linear-gradient(#ff884417,transparent 80%);
     box-shadow:inset 0 2px var(--orange);
   }
-  .forecast-home nav.forecast-tabs [aria-pressed=true]::after { content:none }
-  :is(.forecast-home,.nesurf-overview) nav.forecast-tabs [aria-pressed=true] svg { color:var(--orange) }
+  .phone-dock [aria-pressed=true] svg { color:var(--orange) }
   .nesurf-overview .d-sheet .d-head .d-icon {border-radius:6px!important;box-shadow:none!important}
   .nesurf-overview .d-sheet .d-title {font-weight:560!important;letter-spacing:-.04em!important}
   .nesurf-overview .d-sheet .d-grab {height:28px}

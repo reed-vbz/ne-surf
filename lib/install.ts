@@ -82,3 +82,14 @@ export function forecastDestination(url: URL) {
   const path = url.pathname + (q.size ? "?" + q : "");
   return path === "/" ? null : path;
 }
+
+/** Only a full-width, installed iPhone in portrait can use the physical CSS
+ * screen bounds. Ignore keyboard-sized changes, split windows and rotation. */
+export function installedPhoneHeight(
+  standalone: boolean, screen: {width: number; height: number},
+  width: number, height: number, topInset: number,
+): number | null {
+  if (!standalone || screen.width !== width || screen.height <= width || topInset <= 0) return null;
+  const gap = screen.height - height;
+  return gap >= 0 && gap <= topInset + 1 ? screen.height : null;
+}
