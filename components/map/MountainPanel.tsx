@@ -162,8 +162,9 @@ export function HeroPlayer({ cam, now }: { cam: Webcam; now: number }) {
   );
 }
 
-export default function MountainPanel({ mountain, group, groups, cam, snow, onPickCam, onNearby, onFly, onClose }: {
+export default function MountainPanel({ at, mountain, group, groups, cam, snow, onPickCam, onNearby, onFly, onClose }: {
   mountain: Mountain; group: CamGroup | null; groups: CamGroup[]; cam: Webcam | null; snow: MountainSnow;
+  at?: number;
   onPickCam: (c: Webcam) => void; onNearby: (g: CamGroup) => void; onFly: () => void; onClose: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -250,9 +251,9 @@ export default function MountainPanel({ mountain, group, groups, cam, snow, onPi
           {h.level&&<div className="ne-line"><span>Snow level</span><b>{snowLevelWord(h.level)}</b></div>}
           {built && <p className="nesurf-mnote">NOAA NBM · Updated {built}</p>}
         </details>
-        {rows.length > 0 && <details>
+        {rows.length > 0 && !h.loading && <details>
           <summary>Daily snowfall <span>{["Summit","Mid","Base"][level]} · in</span></summary>
-          <SnowDays rows={rows} tz={mountain.tz} level={level}/>
+          <SnowDays at={at} rows={rows} tz={mountain.tz} level={level}/>
         </details>}
       </div>
 

@@ -72,7 +72,8 @@ import DLayers, { DMapButtons } from "@/components/d/DLayers";
 import { useSheetSlot } from "@/components/d/slot";
 import { NE_RANGES } from "@/lib/answers";
 import { ribbonColor, windAlignment, windTier, TIER, TIER_WORD, type Tier } from "@/lib/colors";
-import { snowfall, type Place } from "@/components/feed/model";
+import { dayLabel } from "../mountains/mountainData";
+import { snowDay, type Place } from "@/components/feed/model";
 import { faceLabel, tempLabel, forecastTime as whenWord, heightNumber } from "@/lib/display";
 import type { Unit } from "@/lib/units";
 import { OCEAN_BBOX, REGION_ID, type DepthGrid, type RibbonFeature } from "@/lib/region";
@@ -544,7 +545,7 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   const wxFrame = weatherFrameAt(weather, wxT);
   const wxPlanes = useWeatherPlanes(weather, wxFrame);
   // Use the same grids already drawn by the map. Label the local
-  // rolling 24h total separately from the regional accumulation layer.
+  // calendar-day total separately from the regional accumulation layer.
   useEffect(() => {
     if (!readingPlace || !clockTime || face === "surf" || side === "radar") {
       onReading?.(null);
@@ -557,8 +558,9 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
       if (f !== null) value = tempLabel(f, unit);
     }
     if (face === "snow" && snowPoints) {
-      const n = snowfall(snowPoints, id, Date.parse(clockTime));
-      if (n !== null) value = Math.round(n * (unit === "m" ? 25.4 : 10)) / 10 + (unit === "m" ? " cm" : " in") + " · next 24h";
+      const day = snowDay(snowPoints, id, Date.parse(clockTime), readingPlace.mountain?.tz);
+      const n = day?.newIn[0];
+      if (day && n != null) value = Math.round(n * (unit === "m" ? 25.4 : 10)) / 10 + (unit === "m" ? " cm" : " in") + " · " + dayLabel(day.date) + (day.clippedStart || day.clippedEnd ? " partial" : "");
     }
     onReading?.(value ? { id, time: clockTime, face, value } : null);
   }, [readingPlace, clockTime, face, side, onReading, unit, wxPlanes, snowPoints]);
@@ -2043,7 +2045,7 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
     {snowOn && mtnsOpen && mountains && <MountainsSheet mountains={mountains} points={snowPoints} t={snowTime ?? 0} dark={!!land.dark} beaches={spots} onBeach={(id) => { setMtnsOpen(false); onSelect(id); }} onPick={(mt) => { setMtnsOpen(false); flyToMountain(mt); setMtnSel({ id: mt.id, stage: "peek", cam: null }); }} cams={mountainGroups} onCam={(g) => { setMtnsOpen(false); const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); else openGroupRef.current(g.id); }} onClose={() => setMtnsOpen(false)} />}
     {peekHost && mtnSel?.stage === "peek" && mtnSelM && createPortal(<MountainPeek key={mtnSelM.id} mountain={mtnSelM} group={mtnSelGroup} snow={mtnSnow} flip={!narrow && peekFlip} sheet={narrow} lift={narrow && !phoneD ? (snowOn && snowIndex ? "snow" : "bar") : false}
       onOpen={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c?.id ?? null })} onClose={closeMtn} />, narrow ? document.body : peekHost)}
-    {mtnSel?.stage === "panel" && mtnSelM && createPortal(<MountainPanel mountain={mtnSelM} group={mtnSelGroup} groups={mountainGroups} cam={mtnSelCam} snow={mtnSnow}
+    {mtnSel?.stage === "panel" && mtnSelM && createPortal(<MountainPanel at={clockTime ? Date.parse(clockTime) : undefined} mountain={mtnSelM} group={mtnSelGroup} groups={mountainGroups} cam={mtnSelCam} snow={mtnSnow}
       onPickCam={(c) => setMtnSel({ id: mtnSelM.id, stage: "panel", cam: c.id })} onNearby={(g) => { const mid = mountainIdOf(g); if (mid) setMtnSel({ id: mid, stage: "panel", cam: g.cams[0].id }); }}
       onFly={() => flyToMountain(mtnSelM)} onClose={closeMtn} />, document.body)}
     {!phoneD && peekHost && place?.stage === "peek" && createPortal(<BeachPeek key={place.id} place={place} group={placeGroup} flip={!narrow && peekFlip} sheet={narrow}

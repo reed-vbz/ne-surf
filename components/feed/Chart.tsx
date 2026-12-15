@@ -1,6 +1,8 @@
+import { clockLabel, whenLabel } from "../mountains/mountainData";
 import { hourWord, dayWord, localHour } from "@/lib/report";
 
 export default function Chart({
+  snowZone,
   quality,
   times,
   values,
@@ -9,6 +11,7 @@ export default function Chart({
   label,
   unit,
 }: {
+  snowZone?: string;
   quality: boolean;
   times: number[];
   values: (number | null)[];
@@ -18,18 +21,17 @@ export default function Chart({
   unit: string;
 }) {
   const valid = values.filter((v): v is number => v != null);
-  const bottom = quality ? 0 : Math.floor(Math.min(...valid)),
-    top = quality ? 100 : Math.ceil(Math.max(...valid));
-  const pad = quality ? 0 : Math.max(1, (top - bottom) * 0.13);
+  const bottom = quality || snowZone ? 0 : Math.floor(Math.min(...valid)),
+    top = quality ? 100 : snowZone ? Math.max(0.2, Math.ceil(Math.max(...valid) * 5) / 5) : Math.ceil(Math.max(...valid));
+  const pad = quality || snowZone ? 0 : Math.max(1, (top - bottom) * 0.13);
   const x = (i: number) => 10 + (640 * i) / Math.max(1, times.length - 1),
     y = (n: number) => 110 - (96 * (n - bottom + pad)) / (top - bottom + 2 * pad);
   const path = values
     .map((v, i) => (v === null ? "" : (values[i - 1] == null ? "M" : "L") + x(i) + " " + y(v)))
     .join(" ");
   const mark = values[index];
-  const ticks = Array.from({ length: Math.min(7, times.length) }, (_, i) =>
-    Math.round((i * (times.length - 1)) / Math.max(1, Math.min(7, times.length) - 1)),
-  );
+  const count = Math.min(snowZone ? 5 : 7, times.length);
+  const ticks = Array.from({ length: count }, (_, i) => Math.round((i * (times.length - 1)) / Math.max(1, count - 1)));
   const format = (v: number) => String(Math.round(v * 10) / 10) + unit;
   if (!valid.length)
     return (
@@ -51,7 +53,7 @@ export default function Chart({
             <path
               key={t}
               d={"M" + x(i) + " 5V114"}
-              stroke={localHour(t) === 0 ? "#778d9e" : "#263039"}
+              stroke={(snowZone ? clockLabel(t, snowZone) === "12 AM" : localHour(t) === 0) ? "#778d9e" : "#263039"}
               strokeWidth=".75"
               strokeDasharray="2 4"
             />
@@ -90,7 +92,13 @@ export default function Chart({
         <input
           type="range"
           aria-label="Forecast hour"
-          aria-valuetext={dayWord(times[index]) + " " + hourWord(times[index]) + " Eastern, " + label}
+          aria-valuetext={
+            (snowZone
+              ? whenLabel(times[index], snowZone) + " local"
+              : dayWord(times[index]) + " " + hourWord(times[index]) + " Eastern") +
+            ", " +
+            label
+          }
           min="0"
           max={times.length - 1}
           value={index}
@@ -104,7 +112,7 @@ export default function Chart({
       </div>
       <div className="axis">
         {ticks.map((i) => (
-          <span key={times[i]}>{hourWord(times[i]).replace(" ", "")}</span>
+          <span key={times[i]}>{(snowZone ? clockLabel(times[i], snowZone) : hourWord(times[i])).replace(" ", "")}</span>
         ))}
       </div>
     </div>
