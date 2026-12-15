@@ -1058,7 +1058,7 @@
     top: 10px;
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 743px) {
   .forecast-home .wrap {
     width: 100%;
     padding: 0 12px;
@@ -1066,35 +1066,6 @@
   .forecast-home .wrap.top {
     padding-left: 17px;
     height: 56px;
-  }
-  .forecast-home nav {
-    position: fixed;
-    bottom: 0;
-    inset-inline: 0;
-    height: calc(64px + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
-    z-index: 8;
-    background: #101419;
-    border-top: 1px solid #36404a;
-    gap: 0;
-  }
-  .forecast-home nav button {
-    flex: 1;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 12px;
-    padding: 0;
-    font-weight: 500;
-  }
-  .forecast-home nav button svg {
-    width: 20px;
-    height: 20px;
-  }
-  .forecast-home nav [aria-pressed="true"] {
-    background: linear-gradient(180deg, #ff884417, transparent 80%);
-  }
-  .forecast-home nav [aria-pressed="true"]:after {
-    inset: 0 0 auto;
   }
   .forecast-home .actions button svg {
     width: 20px;
@@ -1183,7 +1154,7 @@
     gap: 10px;
   }
   .forecast-home .region {
-    flex-basis: 163px;
+    flex-basis: 183px;
   }
   .forecast-home .expand {
     right: 10px;
@@ -1194,8 +1165,8 @@
   }
   .forecast-home .miniLabel {
     font-size: 11px;
-    top: calc(50% + 20px);
-    max-width: 42%;
+    top: calc(50% + 16px);
+    max-width: 70%;
   }
   .forecast-home .miniHeading {
     font-size: 10px;
@@ -1364,12 +1335,8 @@
   .forecast-home .ne-side {display:contents}
   .forecast-home .feed-cam {order:1}
 }
-@media(max-width:744px) and (min-width:681px){
-  .forecast-home nav button { padding-inline:6px; font-size:13px; gap:4px }
-  .forecast-home .logo { font-size:20px }
-}
 @media(max-width:390px){
-  .forecast-home .actions button.profile-start { font-size:12px; padding:0 7px; min-height:34px }
+  .forecast-home .actions button.profile-start { font-size:12px; padding:0 7px; min-height:40px }
   .forecast-home .actions {gap:3px}
   .forecast-home .logo {font-size:19px;gap:5px}
 }
@@ -1471,4 +1438,8 @@
 @media (max-width:370px) {
   .forecast-home .snow-sort span { font-size: 10px; letter-spacing: .02em }
   .forecast-home .modal .opt .sideItem { gap: 6px }
+}
+@media (min-width:744px) and (max-width:835px) {
+  .forecast-home nav button {white-space:nowrap;padding-inline:5px;gap:4px}
+  .forecast-home .logo {font-size:20px}
 }

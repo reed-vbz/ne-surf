@@ -120,11 +120,11 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
     sub = snow!.view.show === "ground" ? `snow on the ground · ${snowRun.ground ? "estimated" : "not available"}`
       : empty ? `No snow forecast through ${dayLabel(end)}`
       : snow!.dry ? (snow!.dry.first ? `Dry now · first snow ${snowClock(snow!.dry.first.t)} at ${snow!.dry.first.name}` : `Dry through ${snowClock(snow!.dry.through)}`)
-      : `forecast · new snow since ${snowOriginLabel(origin)}`;
+      : `Snow since ${snowOriginLabel(origin)}`;
   } else if (snow) {
     title = snowClock(t); sub = snow.error ?? "loading the snow forecast…"; subClass = "nesurf-wx-fcast";
   } else {
-    title = snowClock(t); sub = swellKey ? "forecast · swell every 3 h" : "forecast"; subClass = "nesurf-wx-fcast";
+    title = snowClock(t); sub = swellKey ? "Swell · 3h steps" : "forecast"; subClass = "nesurf-wx-fcast";
   }
 
   const seek = (clientX: number) => {
@@ -163,7 +163,7 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
         {radar.legend.note && <small className="nesurf-radar-note" title={radar.legend.note}>{radar.legend.note.replace(/^Beyond radar range: (NOAA )?/i, "Offshore: ")}</small>}
       </div>
     : snowRun
-    ? <div className="nesurf-snow-key" aria-label="Inches of new snow">
+    ? <div className="nesurf-snow-key" aria-label={snow?.view.show === "ground" ? "Snow depth in inches" : "Inches of new snow"}>
         {SNOW_RAMP_BREAKS.map((b, i) => <span key={b} style={{ background: rgba(snowChipColor(b, dark)) }} title={`${i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b} in`}>{i === 0 ? "" : i === SNOW_RAMP_BREAKS.length - 1 ? `${b}+` : b}</span>)}
         <small>in</small>
       </div>
@@ -183,6 +183,9 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
   return (
     <div ref={barRef} className="nesurf-radar nesurf-wx nesurf-glass" role="group" aria-label="Radar and forecast time">
       <div className="nesurf-snow-top">
+        {!onRadar && snow?.view.show === "ground" ? <div className="nesurf-radar-time">
+          <b>Depth</b><span>{snowRun?.ground ? "Estimated · " + dayLabel(Date.parse(snowRun.ground.valid_time)) : "Unavailable"}</span>
+        </div> : <>
         <button className="nesurf-radar-play" onClick={onPlay} disabled={!onRadar && empty && !swellKey} aria-label={playLabel}>
           {playing ? <Glyph name="pause" size={15} /> : <Glyph name="play" size={15} />}
         </button>
@@ -199,17 +202,20 @@ export default function WeatherBar({ radar, radarIndex, snow, forecast, forecast
               style={{ left: `${k.x * 100}%`, transform: k.align === "start" ? "none" : k.align === "end" ? "translateX(-100%)" : undefined }}>{k.label}</span>)}
           </div>
         </div>
+        </>}
         {key}
         {tempEl}
       </div>
       {snowRun && <div className="nesurf-snow-row" role="group" aria-label="Snow layer options">
         {sw(snow!.view.show === "new", "New snow", () => onView({ show: "new" }))}
-        {sw(snow!.view.show === "ground", "On the ground", () => onView({ show: "ground" }), "Estimated snow depth (SNODAS / ECCC CaLDAS analysis)")}
+        {sw(snow!.view.show === "ground", "Depth", () => onView({ show: "ground" }), "Estimated snow depth (SNODAS / ECCC CaLDAS analysis)")}
+        <span className="snow-display-options">
         <i aria-hidden="true" />
         {sw(snow!.view.look === "ramp", "Inches", () => onView({ look: "ramp" }))}
         {sw(snow!.view.look === "white", "White", () => onView({ look: "white" }))}
         <i aria-hidden="true" />
         {sw(snow!.view.showLine, "Snow level", () => onView({ showLine: !snow!.view.showLine }), "Rain below this height, snow above (shown where precipitation is falling)")}
+        </span>
         {snowRun.lift?.shown && sw(snow!.view.showLift, "Lift", () => onView({ showLift: !snow!.view.showLift }), "Orographic lift: air rising over the ranges (windward) or sinking (lee)")}
         <i aria-hidden="true" />
         <button type="button" className="nesurf-snow-chip" onClick={onMountains}>Mountains</button>

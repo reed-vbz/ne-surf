@@ -18,7 +18,7 @@ export default function ForecastNav({
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
 }) {
   return (
-    <nav aria-label="Forecast" className={className} onKeyDown={onKeyDown}>
+    <nav aria-label="Forecast" className={className ? "forecast-tabs " + className : "forecast-tabs"} onKeyDown={onKeyDown}>
       {FACES.map((f) => (
         <button
           key={f}

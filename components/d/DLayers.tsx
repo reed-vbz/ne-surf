@@ -1,8 +1,7 @@
 "use client";
 /**
  * The map's two buttons on a phone and the Layers sheet behind one of them (D · "A + C"; the canvas's A3, "Layers, in words"):
- * Layers and Locate replace the eleven-button rail. The sheet names every layer and says what it shows; each is its own switch,
- * any of them on together (Reed, 2026-10-13). The radar stays off until it is turned on here or on the Weather face (Reed,
+ * Layers and Locate replace the eleven-button rail. The sheet names every layer and says what it shows; Snow and Swell switch the report too. The radar stays off until it is turned on here or on the Weather face (Reed,
  * 2026-10-15). MarineMap owns the state and renders this; the sheet sits over the page, under nothing.
  */
 import { createPortal } from "react-dom";
@@ -24,12 +23,12 @@ export interface DLayerActions {
 }
 
 const LAYERS: Array<{ k: keyof Pick<DLayerState, "swell" | "radar" | "wind" | "temp" | "snow" | "depth">; g: GlyphName; word: string; what: string }> = [
-  { k: "swell", g: "swell", word: "Swell", what: "Height and direction, from NOAA GFS-Wave" },
-  { k: "radar", g: "radar", word: "Radar", what: "Rain and snow now, every 2 minutes" },
-  { k: "wind", g: "wind", word: "Wind", what: "Speed and direction at 10 m" },
-  { k: "temp", g: "temp", word: "Temperature", what: "The air at 2 m, in colour" },
-  { k: "snow", g: "snow", word: "Snow", what: "New snow on the mountains" },
-  { k: "depth", g: "depth", word: "Ocean depth", what: "The sea floor, with depth lines" },
+  { k: "swell", g: "swell", word: "Swell", what: "Surf forecast" },
+  { k: "radar", g: "radar", word: "Radar", what: "Rain and snow" },
+  { k: "wind", g: "wind", word: "Wind", what: "At 10 m" },
+  { k: "temp", g: "temp", word: "Temperature", what: "Air at 2 m" },
+  { k: "snow", g: "snow", word: "Snow", what: "Mountain forecast" },
+  { k: "depth", g: "depth", word: "Ocean depth", what: "Depth contours" },
 ];
 
 export function DMapButtons({ open, onLayers, onLocate }: { open: boolean; onLayers: () => void; onLocate?: () => void }) {
@@ -68,15 +67,15 @@ export default function DLayers({ s, a, onClose }: { s: DLayerState; a: DLayerAc
         </div>
         {s.snow && <div className="d-opts" role="group" aria-label="Snow">
           <div className="d-opt"><span>Snow shows</span><div className="d-seg">{seg(s.snowView.show === "new", "New snow", () => a.snowView({ show: "new" }))}{seg(s.snowView.show === "ground", "On the ground", () => a.snowView({ show: "ground" }))}</div></div>
-          <div className="d-opt"><span>Snow colour</span><div className="d-seg">{seg(s.snowView.look === "ramp", "Inches", () => a.snowView({ look: "ramp" }))}{seg(s.snowView.look === "white", "White", () => a.snowView({ look: "white" }))}</div></div>
+          <div className="d-opt"><span>Snow color</span><div className="d-seg">{seg(s.snowView.look === "ramp", "Inches", () => a.snowView({ look: "ramp" }))}{seg(s.snowView.look === "white", "White", () => a.snowView({ look: "white" }))}</div></div>
           <div className="d-opt"><span>Snow level<small>Rain below it, snow above, where it is falling</small></span><div className="d-seg">{seg(s.snowView.showLine, "On", () => a.snowView({ showLine: true }))}{seg(!s.snowView.showLine, "Off", () => a.snowView({ showLine: false }))}</div></div>
         </div>}
         <div className="d-opts">
           <div className="d-opt"><span>View</span><div className="d-seg">{seg(!s.tilted, "Flat", () => { if (s.tilted) a.tilt(); })}{seg(s.tilted, "3D", () => { if (!s.tilted) a.tilt(); })}</div></div>
           <div className="d-opt"><span>Show</span><div className="d-seg">{seg(s.view === "offshore", "New England", a.frame)}{seg(s.view === "coast", "The coast", a.coast)}</div></div>
           {s.swell && <div className="d-opt"><span>Swell motion</span><div className="d-seg">{seg(!s.paused, "Moving", () => { if (s.paused) a.pause(); })}{seg(s.paused, "Still", () => { if (!s.paused) a.pause(); })}</div></div>}
-          {s.swell && a.palette && <div className="d-opt"><span>Swell colours</span>
-            <select className="d-select" aria-label="Swell colours" value={s.palette} onChange={(e) => a.palette!(e.target.value)}>
+          {s.swell && a.palette && <div className="d-opt"><span>Swell colors</span>
+            <select className="d-select" aria-label="Swell colors" value={s.palette} onChange={(e) => a.palette!(e.target.value)}>
               {Object.entries(PALETTES).filter(([id]) => id !== "classic").map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
             </select></div>}
         </div>

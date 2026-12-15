@@ -7,6 +7,7 @@
  * radar in words (lib/useRadarWords.ts). The map's Layers and Locate buttons, the Layers sheet and the time bar are MarineMap's
  * own (components/d/DLayers.tsx, the sheet's slot). Wider screens keep the full layout (OverviewScreen).
  */
+import Link from "next/link";
 import ForecastNav, {openSaved} from "@/components/feed/ForecastNav";
 import Icon from "@/components/feed/Icon";
 import { useSearchParams } from "next/navigation";
@@ -58,6 +59,7 @@ export interface DHandlers {
   onMountains: () => void;
 }
 export interface DModel {
+  local?: {name: string; value: string; href: string};
   compact?: { title: string; value: string };
   face: Face; surf: DSurf | null; brk: DBreak | null; snow: DSnow | null; weather: DWeather | null;
   /** something else holds the bottom of the screen (the forecast drawer, a place or mountain panel, Places): the sheet steps aside */
@@ -118,28 +120,28 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
     void el.offsetHeight;
     el.style.transition = ""; el.style.translate = "";
     window.clearTimeout(gliding.current);
-    gliding.current = window.setTimeout(() => { gliding.current = 0; el.dispatchEvent(new Event("d-landed")); }, 520);
+    gliding.current = window.setTimeout(() => { gliding.current = 0; el.dispatchEvent(new Event("d-landed")); }, 290);
   }, [k]);
   // --d-foot: what the sheet (or, while it is away, the tab bar) covers at the bottom of the window; the map re-frames to it
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const root = document.documentElement; let last = NaN, raf = 0;
+    const root = document.documentElement; let raf = 0;
     const set = () => {
       raf = 0;
-      if (gliding.current) return;
+      if (gliding.current || el.getAnimations().some(a => "transitionProperty" in a && a.transitionProperty === "transform" && a.playState === "running")) return;
       const top = el.getBoundingClientRect().top;
       if (!away) lastTop.current = top;
       const tabs = document.querySelector<HTMLElement>(".d-tabs")?.getBoundingClientRect().height ?? 0;
       const foot = away ? Math.round(tabs) : Math.max(Math.round(tabs), Math.round(window.innerHeight - top));
-      if (foot === last) return; last = foot;
+      if (root.style.getPropertyValue("--d-foot") === `${foot}px`) return;
       root.style.setProperty("--d-foot", `${foot}px`);
       window.dispatchEvent(new Event("nesurf-top"));
     };
     const soon = () => { if (!raf) raf = requestAnimationFrame(set); };
     const ro = new ResizeObserver(soon); ro.observe(el);
-    el.addEventListener("transitionend", soon); el.addEventListener("d-landed", soon); window.addEventListener("resize", soon);
+    el.addEventListener("transitionend", soon); el.addEventListener("transitioncancel", soon); el.addEventListener("d-landed", soon); window.addEventListener("resize", soon);
     soon();
-    return () => { ro.disconnect(); el.removeEventListener("transitionend", soon); el.removeEventListener("d-landed", soon); window.removeEventListener("resize", soon); cancelAnimationFrame(raf); };
+    return () => { ro.disconnect(); el.removeEventListener("transitionend", soon); el.removeEventListener("transitioncancel", soon); el.removeEventListener("d-landed", soon); window.removeEventListener("resize", soon); cancelAnimationFrame(raf); };
   }, [away, folded]);
   useEffect(() => () => window.clearTimeout(gliding.current), []);
   useEffect(() => () => { document.documentElement.style.removeProperty("--d-foot"); }, []);
@@ -244,17 +246,14 @@ function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
     <>
       <div className="d-head">
         <h1 className="d-title">{s.headline}</h1>
-        <button type="button" className="d-icon" aria-label="Find a mountain" onClick={h.onMountains}><Glyph name="search" size={18} /></button>
+        <button type="button" className="d-icon" aria-label="Find a mountain, forecast or webcam" onClick={h.onMountains}><Glyph name="search" size={18} /></button>
       </div>
       {s.lead && <div className="d-lead">
         <span className="d-card-text"><span className="d-k">{s.lead.label}</span><b>{s.lead.name}</b><span>{s.lead.where}</span></span>
         <span className="d-big">{s.lead.value}<small>in</small></span>
       </div>}
       {s.days && <Strip label="New snow, day by day" days={s.days} onPick={h.onPickTime} />}
-      <button type="button" className="d-also d-row" onClick={h.onMountains}>
-        <span className="d-row-text"><span className="d-k">MOUNTAINS</span><span>Forecasts & webcams</span></span>
-        <Glyph name="chevron" size={16} />
-      </button>
+
     </>
   );
 }
@@ -288,7 +287,13 @@ export default function DPhone({ d, status, topRef, feedHref }: { feedHref?:stri
   return (
     <>
       <div ref={topRef} className="d-top">{status}</div>
-      <Sheet compact={d.compact} label={label} k={key} away={d.away}>{body}</Sheet>
+      <Sheet compact={d.compact} label={label} k={key} away={d.away}>
+        {d.local && <Link prefetch={false} href={d.local.href} className="map-local">
+          <strong>{d.local.name}</strong>
+          <span>{d.local.value || "View forecast"}</span><Icon name="next" />
+        </Link>}
+        {body}
+      </Sheet>
       <ForecastNav className="d-tabs" face={face} select={h.onFace} onKeyDown={onKeyTabs} openFeed={()=>openSaved(feedHref)} />
     </>
   );

@@ -5,7 +5,7 @@
  * React does), and the viewer's "Not now". Only per-viewer conveniences live in localStorage; blocked storage just means the
  * button may come back sooner.
  */
-import { installWay, PROMPT_EVENT, SNOOZE_MS, standaloneQuery, STEP_WAYS, type InstallWay } from "@/lib/install";
+import { appWindowQuery, phoneInstall, isForecastLink, welcomeWay, installWay, PROMPT_EVENT, SNOOZE_MS, standaloneQuery, STEP_WAYS, type InstallWay } from "@/lib/install";
 
 /** Chromium's `beforeinstallprompt` event (not in TypeScript's DOM types) */
 export interface InstallPromptEvent extends Event {
@@ -27,7 +27,7 @@ function wire() {
   if (wired) return;
   wired = true;
   window.addEventListener(PROMPT_EVENT, emit);
-  window.addEventListener("appinstalled", () => { window.__nesurfInstall = null; write("installed"); });
+  window.addEventListener("appinstalled", () => { window.__nesurfInstall = null; finished = true; write("installed"); });
   try { matchMedia(standaloneQuery).addEventListener("change", emit); } catch { /* an old Safari: no change events, nothing lost */ }
 }
 
@@ -74,4 +74,32 @@ export async function promptInstall(): Promise<"accepted" | "dismissed" | null> 
     if (outcome === "dismissed") snooze(); else emit();   // "appinstalled" follows an accept and marks the device
     return outcome;
   } catch { emit(); return null; }
+}
+
+// Dismissing setup should not hide the permanent Install action in the map.
+const WELCOME = "noreaster-install-seen-v1";
+let finished = false;
+export function finishWelcome() {
+  finished = true;
+  try { localStorage.setItem(WELCOME, "1"); } catch { /* this page only */ }
+  emit();
+}
+
+export function appWindow() {
+  return matchMedia(appWindowQuery).matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+export function firstVisitWay() {
+  if (appWindow() || !isForecastLink(location.pathname)) return null;
+  const browser = { ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0, prompt: !!window.__nesurfInstall };
+  const preview = previewWay();
+  const required = phoneInstall(browser.ua, browser.touchPoints) || preview?.startsWith("ios-") || preview?.startsWith("android");
+  const v = read();
+  if (required) {
+    if ((v === "installed" || finished) && !browser.prompt) return "launch" as const;
+    return preview ?? welcomeWay(browser);
+  }
+  if (finished || window.self !== window.top || v === "installed" || v?.startsWith("snooze:")) return null;
+  try { if (localStorage.getItem(WELCOME)) return null; } catch { /* storage blocked */ }
+  return preview ?? welcomeWay(browser);
 }

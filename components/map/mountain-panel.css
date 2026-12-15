@@ -1,10 +1,10 @@
 /* The mountain panel and its peek card (MountainPanel.tsx): the design canvas "Mountain cams and snow" (2026-10-13).
-   Black glass, Barlow, 12 px floor, 44 px targets; cyan for actions, amber for cameras, the chip ramp for snow numbers. */
+   Black glass, Geist, 12 px floor, 44 px targets; cyan for actions, amber for cameras, the chip ramp for snow numbers. */
 
 /* ---- the peek card: lives in a MapLibre marker above the mountain's point ---- */
 /* solid, like every glass widget: at 90 % the map's labels, the time bar and the Places/Charts pills showed through the card's text */
 .nesurf-mpeek{width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:16px;background:#091016;border:1px solid rgba(145,237,255,.16);
-  box-shadow:0 18px 44px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;position:relative;cursor:auto}
+  box-shadow:0 18px 44px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Geist',system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;position:relative;cursor:auto}
 .nesurf-mpeek::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:16px;transform:translateX(-50%) rotate(45deg);background:#091016;
   border-right:1px solid rgba(145,237,255,.16);border-bottom:1px solid rgba(145,237,255,.16)}
 .nesurf-mpeek[data-flip]::after{bottom:auto;top:-9px;transform:translateX(-50%) rotate(225deg)}
@@ -30,17 +30,17 @@
 .nesurf-mbig span{font-size:12px;font-weight:700;color:#b9cad4}
 .nesurf-mpeek-head>div:last-child{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end}
 .nesurf-mpeek-cams{display:flex;gap:8px;align-items:stretch}
-.nesurf-mthumb{position:relative;flex:1 1 0;min-width:0;height:84px;padding:0;border:0;border-radius:10px;background:#15232c;overflow:hidden;cursor:pointer;text-align:left;color:#fff;font:700 12px 'Barlow',system-ui,sans-serif}
+.nesurf-mthumb{position:relative;flex:1 1 0;min-width:0;height:84px;padding:0;border:0;border-radius:10px;background:#15232c;overflow:hidden;cursor:pointer;text-align:left;color:#fff;font:700 12px 'Geist',system-ui,sans-serif}
 .nesurf-mthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .nesurf-mthumb svg.nesurf-mridge{position:absolute;inset:0;width:100%;height:100%}
 .nesurf-mthumb>span{position:absolute;left:8px;bottom:7px;right:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.8)}
 .nesurf-mlive{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:999px;background:rgba(9,16,22,.85);color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.08em}
 .nesurf-mlive i{width:6px;height:6px;border-radius:50%;background:#ffc440}
 .nesurf-mlive[data-kind=still] i,.nesurf-mlive[data-kind=offline] i{background:#9fb3bf}
-.nesurf-mmore{flex:0 0 64px;height:84px;border:1px dashed rgba(255,255,255,.22);border-radius:10px;background:none;color:#ffc440;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:800 12px 'Barlow',system-ui,sans-serif}
+.nesurf-mmore{flex:0 0 64px;height:84px;border:1px dashed rgba(255,255,255,.22);border-radius:10px;background:none;color:#ffc440;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:800 12px 'Geist',system-ui,sans-serif}
 .nesurf-mpeek-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .nesurf-mpeek-foot>span{min-width:0;color:#b9cad4}
-.nesurf-mbtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:none;color:#dbe7ee;font:700 13px 'Barlow',system-ui,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.nesurf-mbtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:none;color:#dbe7ee;font:700 13px 'Geist',system-ui,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
 .nesurf-mbtn[data-primary]{background:rgba(145,237,255,.14);border-color:rgba(145,237,255,.4);color:#91edff}
 .nesurf-mbtn:hover{background:rgba(255,255,255,.08)}.nesurf-mbtn[data-primary]:hover{background:rgba(145,237,255,.22)}
 .nesurf-mpeek .nesurf-mbtn{height:36px;padding:0 12px;font-size:12.5px}
@@ -54,7 +54,7 @@
    week, with scraps of it ("Share", a rating, a tide time) showing between the panel and the rail; the rail's width comes from
    --nesurf-rail-w (MarineMap), since a short window wraps it into two columns */
 .nesurf-mpanel{position:fixed;top:calc(var(--nesurf-top,107px) + 12px);right:calc(var(--nesurf-rail-w,46px) + 24px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));z-index:30;width:min(520px,calc(100vw - var(--nesurf-rail-w,46px) - 48px - env(safe-area-inset-left) - env(safe-area-inset-right)));box-sizing:border-box;padding:18px 22px 16px;border-radius:18px;
-  background:#091016;border:1px solid rgba(145,237,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Barlow',system-ui,sans-serif;
+  background:#091016;border:1px solid rgba(145,237,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#dbe7ee;font:600 12.5px/1.35 'Geist',system-ui,sans-serif;
   display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;outline:none}
 .nesurf-mpanel>*{flex-shrink:0}   /* the panel scrolls; nothing (the hero's aspect box above all) squashes to fit */
 .nesurf-mpanel::-webkit-scrollbar{display:none}
@@ -82,7 +82,7 @@
 .nesurf-mout a{padding:9px 14px;border-radius:9px;background:#255c73;color:#fff;font-weight:700;text-decoration:none}
 .nesurf-mstrip{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .nesurf-mstrip::-webkit-scrollbar{display:none}
-.nesurf-mstrip button{flex:0 0 92px;min-width:0;padding:0;border:0;background:none;cursor:pointer;display:flex;flex-direction:column;gap:5px;align-items:stretch;color:#b9cad4;font:600 11.5px 'Barlow',system-ui,sans-serif;text-align:left}
+.nesurf-mstrip button{flex:0 0 92px;min-width:0;padding:0;border:0;background:none;cursor:pointer;display:flex;flex-direction:column;gap:5px;align-items:stretch;color:#b9cad4;font:600 11.5px 'Geist',system-ui,sans-serif;text-align:left}
 .nesurf-mstrip button[aria-selected=true]{color:#fff;font-weight:700}
 .nesurf-mstrip button>span:first-child{position:relative;height:56px;border-radius:8px;background:#15232c;overflow:hidden;display:block}
 .nesurf-mstrip button[aria-selected=true]>span:first-child{box-shadow:0 0 0 2px #ffc440}
@@ -108,7 +108,7 @@
 .nesurf-mweek-days{font-size:11px;font-weight:700;color:#9fb3bf}.nesurf-mweek-days span[data-today]{color:#91edff}
 .nesurf-mweek-vals{font-size:11.5px;font-weight:700;color:#dbe7ee}
 .nesurf-mnear{display:flex;flex-wrap:wrap;gap:6px}
-.nesurf-mnear button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:rgba(255,255,255,.04);color:#dbe7ee;font:600 12.5px 'Barlow',system-ui,sans-serif;cursor:pointer}
+.nesurf-mnear button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:rgba(255,255,255,.04);color:#dbe7ee;font:600 12.5px 'Geist',system-ui,sans-serif;cursor:pointer}
 .nesurf-mnear button:hover{background:rgba(255,255,255,.09)}
 .nesurf-mnear i{width:7px;height:7px;border-radius:50%;background:#ffc440}
 .nesurf-mnear b{color:#ffc440}.nesurf-mnear span{color:#7f93a0}

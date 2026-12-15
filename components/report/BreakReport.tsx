@@ -63,12 +63,14 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         <div className="rp-hero-num"><span>{big(r.ft, unit)}</span>{r.ft >= 0.5 && <small>{u}</small>}</div>
         <div className="rp-hero-side">
           <span className="rp-tier" style={{ "--c": r.tierColor } as CSSProperties}><i />{r.tierWord}</span>
-          <span className="rp-meter" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ background: i < segs ? r.tierColor : undefined }} />)}</span>
-          <span className="rp-mono">SCORE {r.score}/100</span>
         </div>
       </div>
       <details className="rp-more">
         <summary>Conditions &amp; model agreement</summary>
+        <div className="rp-chips">
+          <span className="rp-meter" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ background: i < segs ? r.tierColor : undefined }} />)}</span>
+          <span className="rp-mono">SCORE {r.score}/100</span>
+        </div>
         {r.reasons.length>0 && <p className="rp-verdict">{r.reasons.join(". ")}.</p>}
         <div className="rp-chips">
           {r.spreadFt != null && <span>±{h1(r.spreadFt, unit)} {u} model spread{r.confidence ? ` · confidence ${r.confidence}` : ""}</span>}
