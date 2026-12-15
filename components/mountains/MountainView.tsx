@@ -74,6 +74,7 @@ export default function MountainView({
   const [live, setLive] = useState<Mountain | null | undefined>(undefined);
   const [run, setRun] = useState<Load<Run>>(LOADING);
   const [past, setPast] = useState<Load<MountainPast>>(LOADING);
+  const [linkedTime] = useState(() => typeof window !== "undefined" ? Number(new URLSearchParams(window.location.search).get("at")) : 0);
   const [now, setNow] = useState(0); // 0 on the server: nothing is "now" until the page is on a clock
 
   useEffect(() => {
@@ -167,7 +168,7 @@ export default function MountainView({
         <div className="ne-landscape forecast-art" data-ski={mountain?.kind === "ski" ? "" : undefined} style={mountainStyle(mountain?.page ? mountain.id : undefined, lastDay?.cumIn[level])}>
           <h1>{mountain?.name ?? "Loading the mountain…"}</h1>
           <span className="ne-meta">{mountain && [mountain.id === "mcintyre-ski-area-nh" ? "Manchester, NH" : mountain.region, kindWord(mountain.kind)].join(" · ")}</span>
-          <div className="ne-kicker">{ELEV_WORD[level]} · New snow</div>
+          <div className="ne-kicker">{ELEV_WORD[level]} · Full forecast</div>
           {lastDay && series ? (
             <>
               <strong className="ne-number">
@@ -229,7 +230,7 @@ export default function MountainView({
       >
         <div className="ne-kicker">Daily snow · {ELEV_WORD[level]} · in</div>
         {rows.length ? (
-          <SnowDays rows={rows} level={level} tz={tz} />
+          <SnowDays rows={rows} level={level} tz={tz} at={linkedTime || now} />
         ) : run.state === "loading" || past.state === "loading" ? (
           <div className="sp-skel sp-skel-row" aria-busy="true">
             {Array.from({ length: 7 }, (_, i) => (
