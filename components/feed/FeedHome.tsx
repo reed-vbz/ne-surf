@@ -8,6 +8,8 @@ import type { LoadedData } from "@/lib/useForecastData";
 import { useUnit } from "@/lib/units";
 import { useAccount, useStars, readStars } from "@/lib/stars";
 import ForecastNav from "./ForecastNav";
+import { useDock } from "./ForecastFrame";
+import { usePhone } from "@/lib/useMedia";
 import Webcam from "./Webcam";
 import { FACE_WORD, floorHour, type Face } from "@/lib/faces";
 import { compass, M_TO_FT } from "@/lib/fmt";
@@ -290,6 +292,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     warmMap();
     window.history.pushState(null, "", mapUrl);
   };
+  const phone = usePhone();
+  const navigation = { face: mode, select: switchMode, noSnow: mountains?.length === 0, openFeed: () => open("feed") };
+  useDock("feed", navigation);
   const legend = dayWord(time) + " · " + hourWord(time);
   return (
     <div className="forecast-home" data-mode={mode}>
@@ -299,7 +304,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
             <LogoMark size={37} />
             Nor’easter
           </div>
-          <ForecastNav face={mode} select={switchMode} noSnow={mountains?.length===0} openFeed={()=>open("feed")} />
+          {!phone && <ForecastNav {...navigation} />}
           <div className="actions">
             {!account.user && <button className="profile-start" aria-hidden={panel!==null} onClick={()=>{setCreate(true);setShowLogin(false);open("feed")}}>Create profile</button>}
             <button aria-label="Find a place" onClick={() => open("find")}>

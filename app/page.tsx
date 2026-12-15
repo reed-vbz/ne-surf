@@ -1,5 +1,6 @@
 "use client";
 import { useForecastData } from "@/lib/useForecastData";
+import ForecastFrame from "@/components/feed/ForecastFrame";
 import { MapEntry, type Launch } from "@/components/feed/MapEntry";
 import { Suspense, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
@@ -54,14 +55,16 @@ function Start() {
     "ocean",
     "chart",
   ].some((k) => query.has(k));
+  const feed = (!map || launch) && (
+    <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>
+      <FeedHome data={data} launch={setLaunch} />
+    </div>
+  );
   return (
-    <>
-      {(!map || launch) && <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>
-        <FeedHome data={data} launch={setLaunch} />
-      </div>}
+    <ForecastFrame map={map} feed={feed}>
       {map && <MapExperience data={data} />}
-      {launch && <MapEntry launch={launch} close={close} />}
-    </>
+      {map && launch && <MapEntry launch={launch} close={close} />}
+    </ForecastFrame>
   );
 }
 
