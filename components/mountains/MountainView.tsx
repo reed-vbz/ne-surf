@@ -229,7 +229,7 @@ export default function MountainView({
         aria-label={`Past 7 days and the forecast${mountain ? ` at ${mountain.name}` : ""}`}
       >
         <div className="ne-kicker">Daily snow · {ELEV_WORD[level]} · in</div>
-        {rows.length ? (
+        {rows.length && run.state !== "loading" ? (
           <SnowDays rows={rows} level={level} tz={tz} at={linkedTime || now} />
         ) : run.state === "loading" || past.state === "loading" ? (
           <div className="sp-skel sp-skel-row" aria-busy="true">

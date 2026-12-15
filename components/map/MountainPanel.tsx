@@ -251,7 +251,7 @@ export default function MountainPanel({ at, mountain, group, groups, cam, snow, 
           {h.level&&<div className="ne-line"><span>Snow level</span><b>{snowLevelWord(h.level)}</b></div>}
           {built && <p className="nesurf-mnote">NOAA NBM · Updated {built}</p>}
         </details>
-        {rows.length > 0 && <details>
+        {rows.length > 0 && !h.loading && <details>
           <summary>Daily snowfall <span>{["Summit","Mid","Base"][level]} · in</span></summary>
           <SnowDays at={at} rows={rows} tz={mountain.tz} level={level}/>
         </details>}
