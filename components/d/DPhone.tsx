@@ -131,14 +131,15 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
       if (gliding.current || el.getAnimations().some(a => "transitionProperty" in a && a.transitionProperty === "transform" && a.playState === "running")) return;
       const top = el.getBoundingClientRect().top;
       if (!away) lastTop.current = top;
-      const tabs = document.querySelector<HTMLElement>(".d-tabs")?.getBoundingClientRect().height ?? 0;
-      const foot = away ? Math.round(tabs) : Math.max(Math.round(tabs), Math.round(window.innerHeight - top));
+      const tabs = el.parentElement?.querySelector<HTMLElement>(".d-tabs")?.getBoundingClientRect();
+      const foot = Math.round(Math.max(tabs?.height ?? 0, away ? 0 : (tabs?.bottom ?? window.innerHeight) - top));
       if (root.style.getPropertyValue("--d-foot") === `${foot}px`) return;
       root.style.setProperty("--d-foot", `${foot}px`);
       window.dispatchEvent(new Event("nesurf-top"));
     };
     const soon = () => { if (!raf) raf = requestAnimationFrame(set); };
     const ro = new ResizeObserver(soon); ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
     el.addEventListener("transitionend", soon); el.addEventListener("transitioncancel", soon); el.addEventListener("d-landed", soon); window.addEventListener("resize", soon);
     soon();
     return () => { ro.disconnect(); el.removeEventListener("transitionend", soon); el.removeEventListener("transitioncancel", soon); el.removeEventListener("d-landed", soon); window.removeEventListener("resize", soon); cancelAnimationFrame(raf); };
