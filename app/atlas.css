@@ -363,7 +363,22 @@
   .phone-dock button[aria-pressed=true] {
     color:white;
     background:linear-gradient(#ff884417,transparent 80%);
-    box-shadow:inset 0 2px var(--orange);
+  }
+  /* The four tap areas stay fixed. Move just the line, within safe edges. */
+  .phone-dock::before {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    left:env(safe-area-inset-left);
+    top:0;
+    width:calc((100% - env(safe-area-inset-left) - env(safe-area-inset-right)) / 4);
+    height:2px;
+    background:var(--orange);
+  }
+  .phone-dock[data-current="snow"]::before { transform:translateX(100%) }
+  .phone-dock[data-current="weather"]::before { transform:translateX(200%) }
+  @media (prefers-reduced-motion:no-preference) {
+    .phone-dock::before { transition:transform 210ms var(--control-ease) }
   }
   .phone-dock [aria-pressed=true] svg { color:var(--orange) }
   .nesurf-overview .d-sheet .d-head .d-icon {border-radius:6px!important;box-shadow:none!important}

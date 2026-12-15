@@ -33,14 +33,12 @@
 .d-title{flex:1;min-width:0;margin:0;padding-top:8px;font-weight:800;font-size:22px;line-height:1.2;color:#f2f7fa;text-wrap:balance}
 .d-head-text .d-title{padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d-icon:not(.nesurf-ui-d *){flex:none;width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.07);color:#eef5f9;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background 160ms ease,color 160ms ease}
-.d-icon:not(.nesurf-ui-d *):active{background:rgba(255,255,255,.14)}
 .d-icon:not(.nesurf-ui-d *)[aria-pressed=true]{color:#ffc440}
 .d-k{font-weight:800;font-size:11px;letter-spacing:.12em;color:#8a9aa5}
 
 /* the answer: one card, the window's time, its rating in words and colour, the breaks and the wind, the height */
 .d-answer{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;text-align:left;color:inherit;font:inherit;cursor:pointer;
   background:color-mix(in srgb,var(--tier) 8%,transparent);border:1px solid color-mix(in srgb,var(--tier) 30%,transparent);transition:transform 160ms ease,background 160ms ease}
-.d-answer:active{transform:scale(.985)}
 .d-answer-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .d-answer-when{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .d-answer-when b{font-weight:800;font-size:22px}
@@ -51,7 +49,6 @@
 .d-big small{margin-left:2px;font-size:15px;font-weight:700;color:#b9c9d3;letter-spacing:0}
 .d-also{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.045);color:inherit;font:inherit;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;text-align:left;cursor:pointer}
 .d-also>span:last-child{flex:1;min-width:0;font-weight:600;font-size:15px}
-.d-also:active{background:rgba(255,255,255,.09)}
 .d-row{padding-top:8px;padding-bottom:8px}
 .d-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .d-row-text>span:last-child{font-weight:600;font-size:15px;color:#f2f7fa}
@@ -79,7 +76,6 @@
 .d-note{margin:0;font-weight:500;font-size:13px;color:#b9c9d3}
 .d-actions:not(.nesurf-ui-d *){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .d-actions:not(.nesurf-ui-d *) button{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.06);color:#eef5f9;font:600 13px 'Geist',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0 4px}
-.d-actions:not(.nesurf-ui-d *) button:active{background:rgba(255,255,255,.12)}
 
 /* snow */
 /* the snow face's lead mountain (was .d-card, which also styled the desktop widget .nesurf-ui-d .d-card and turned its glass see-through) */
@@ -88,7 +84,6 @@
 .d-card-text b{font-weight:800;font-size:17px}
 .d-card-text>span:last-child{font-weight:500;font-size:13px;color:#b9c9d3}
 .d-wide{min-height:48px;border:0;border-radius:14px;background:#f2f7fa;color:#06202b;font:700 15px 'Geist',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
-.d-wide:active{filter:brightness(.92)}
 
 /* weather */
 .d-wind{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);color:#91edff}

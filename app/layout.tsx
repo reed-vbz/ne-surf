@@ -7,6 +7,7 @@ import "./refine.css";
 import "./instruments.css";
 import "./atlas.css";
 import "./map-system.css";
+import "./controls.css";
 
 /** Chromium's install dialog can arrive before React runs: keep it for the Install button (components/app/installState.ts), and
  *  keep Chrome's own mini-bar away, since the map has its button */

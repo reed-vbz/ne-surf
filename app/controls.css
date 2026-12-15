@@ -1,0 +1,78 @@
+/* Shared feedback for feed, map, reports and dialogs. Keep hit boxes still
+   so a press near an edge never moves the target out from under the finger. */
+:root {
+  --control-ease: cubic-bezier(.2,.75,.25,1);
+  --control-return: cubic-bezier(.18,.85,.28,1.36);
+}
+:where(button, a[href], summary, [role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 150ms var(--control-ease), color 150ms, background-color 150ms, border-color 150ms;
+}
+:where(button, summary, [role="button"]):not(:disabled, [aria-disabled="true"], .vs-pin, .d-grab) {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(button, summary, [role="button"]):not(.d-grab, .atlas-compact, .vs-pin) {
+  touch-action: manipulation;
+}
+html body :is(button, a[href], summary, [role="button"], select, input):focus-visible {
+  outline: 2px solid var(--orange, #ff945d);
+  outline-offset: 2px;
+}
+html body :is(.forecast-tabs, .days, .d-strip, .rp-daytabs, .ne-days, .ne-trio, .nesurf-mweek, .coast-week, .region) button:focus-visible {
+  outline-offset: -3px;
+}
+html body button[aria-busy="true"] { cursor: progress }
+html body :is(button, summary, a[href], [role="button"])[data-contact]:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  opacity: .74;
+  transition-duration: 45ms;
+}
+
+/* Preserve the selected indicator when pressing a different day or mode. */
+body :is(.forecast-tabs, .days, .ne-days, .ne-trio, .ne-switch, .d-strip, .rp-daytabs, .coast-week, .snow-sort) button[data-contact]:enabled {
+  background-color: #ff935d1a;
+}
+body :is(.heart, .read-more, .d-icon, .d-layer, .map-home, .ne-submit)[data-contact] {
+  border-color: #ba8060;
+}
+
+/* Respond with the glyph, never the canvas, sparkline, pin position or text. */
+:is(button, a[href], summary):not(.miniMap) > svg:where([aria-hidden="true"]):not(.signal, .cartography),
+.miniMap .expand svg {
+  transform-origin: center;
+  transition: scale 220ms var(--control-return), color 150ms, translate 180ms var(--control-ease);
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-contact]:not(:disabled, .miniMap) > svg[aria-hidden="true"]:not(.signal, .cartography),
+  .miniMap[data-contact] .expand svg {
+    scale: .86;
+    transition-duration: 55ms;
+  }
+  :is(.heart, .report-nav button, .d-icon)[aria-pressed=true][data-contact] > svg {
+    scale: .78;
+  }
+}
+body button.d-grab[data-contact] > span { background: var(--orange) }
+body .miniMap[data-contact] .expand { border-color: var(--orange); color: white }
+
+@media (hover:hover) and (pointer:fine) {
+  :is(.ne-trio, .ne-days, .ne-switch, .coast-week, .rp-daytabs, .filter, .d-strip) button:enabled:hover {
+    background-color: #ffffff0c;
+  }
+  :is(.forecast-tabs, .d-seg, .d-mapbtns, .d-actions, .d-layer-grid, .report-nav, .snow-sort) button:enabled:hover,
+  :is(.d-icon, .map-home, .ne-submit, .ne-welcome-action, .nesurf-mbtn, .ne-link, .close):not(:disabled):hover {
+    filter: brightness(1.16);
+  }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .read-more:hover > svg, .mountain-launch:hover > svg:last-child { translate: 2px }
+  .map-home:hover > svg { translate: -2px }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  html body :is(button, a[href], summary, [role="button"]),
+  html body :is(button, a[href], summary) svg {
+    transition: none !important;
+  }
+}

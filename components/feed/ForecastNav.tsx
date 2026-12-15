@@ -14,7 +14,7 @@ export type NavProps = {
 
 export default function ForecastNav({ face, select, openFeed, className, noSnow, onKeyDown, inactive }: NavProps) {
   return (
-    <nav inert={inactive} aria-label="Forecast" className={className ? "forecast-tabs " + className : "forecast-tabs"} onKeyDown={onKeyDown}>
+    <nav data-current={face} inert={inactive} aria-label="Forecast" className={className ? "forecast-tabs " + className : "forecast-tabs"} onKeyDown={onKeyDown}>
       {FACES.map((f) => (
         <button
           key={f}

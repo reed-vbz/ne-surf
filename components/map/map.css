@@ -112,7 +112,7 @@
 .nesurf-spot-row{position:absolute;left:0;top:0;width:0;height:0;--tier:#7C8A94}
 .nesurf-spot-btn{position:absolute;left:-22px;top:-22px;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;
   background:var(--tier);color:#0b1217;box-shadow:0 0 0 2.5px #05080b,0 5px 14px rgba(0,0,0,.5);transition:transform 120ms ease-out}
-.nesurf-spot-btn:hover{transform:scale(1.06)}
+@media (hover:hover) and (pointer:fine) { .nesurf-spot-btn:hover { filter: brightness(1.14) } }
 .nesurf-spot-btn:focus-visible,.nesurf-spot-name:focus-visible,.nesurf-spot-cam:focus-visible{outline:2px solid #91edff;outline-offset:3px}
 .nesurf-spot-num,.nesurf-spot-count{font:800 17px/1 'Geist',sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .nesurf-spot-count{display:none}
