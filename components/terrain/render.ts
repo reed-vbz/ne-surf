@@ -1,3 +1,4 @@
+import views from "@/data/terrain-trails.json";
 import type { Frame, Mesh } from "./mesh";
 import type { Triple } from "../mountains/mountainData";
 const vertex = `#version 300 es
@@ -28,6 +29,8 @@ in float depth;
 uniform vec3 levels;
 uniform vec3 snow;
 uniform vec2 focus;
+uniform sampler2D routes;
+uniform bool showTrails;
 out vec4 color;
 float line(float v){
  float w=max(fwidth(v),.0001);
@@ -61,11 +64,19 @@ void main(){
  surface=mix(surface,vec3(1.,.54,.28),band);
  float haze=smoothstep(.1,.6,depth)*.68;
  surface=mix(surface,vec3(.085,.15,.206),haze);
+ if(showTrails){
+   vec4 route=texture(routes,vec2(.5+point.x,.5-point.y));
+   surface=surface*(1.-route.a)+route.rgb;
+ }
  float edge=1.-smoothstep(.38,.5,max(abs(point.x),abs(point.y)));
  color=vec4(surface*edge,edge);
 }`;
 export type Camera = { angle: number; tilt: number; zoom: number };
-export function renderer(canvas: HTMLCanvasElement, mesh: Mesh, frame: Frame, levels: Triple) {
+export function trailView(id: string) {
+  const v = (views as Record<string, number[]>)[id];
+  return v && { center: v.slice(0, 2), angle: v[2], zoom: v[3], tilt: 0.62 };
+}
+export function renderer(canvas: HTMLCanvasElement, mesh: Mesh, frame: Frame, levels: Triple, skiCenter?: number[]) {
   const gl = canvas.getContext("webgl2", {
     antialias: false,
     alpha: true,
@@ -100,6 +111,13 @@ export function renderer(canvas: HTMLCanvasElement, mesh: Mesh, frame: Frame, le
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
   gl.enable(gl.DEPTH_TEST);
   const uniform = (s: string) => gl.getUniformLocation(program, s);
+  const showTrails = uniform("showTrails");
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   const centerXY = uniform("offset");
   const rotation = uniform("rotation"),
     view = uniform("view"),
@@ -110,7 +128,16 @@ export function renderer(canvas: HTMLCanvasElement, mesh: Mesh, frame: Frame, le
   gl.uniform3fv(uniform("levels"), levels);
   const interval = levels[0] - levels[2] > 500 ? 50 : levels[0] - levels[2] > 150 ? 20 : 10;
   return {
+    setTrails(layer: HTMLCanvasElement | null) {
+      if (layer) {
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+      gl.uniform1i(showTrails, layer ? 1 : 0);
+    },
     center(level: number) {
+      if (skiCenter) return skiCenter;
       return mesh.pins[level].slice(0, 2).map((v) => v * 0.64);
     },
     draw(camera: Camera, values: Triple, level: number, offset: number[], contour: number) {
@@ -143,6 +170,7 @@ export function renderer(canvas: HTMLCanvasElement, mesh: Mesh, frame: Frame, le
       };
     },
     destroy() {
+      gl.deleteTexture(texture);
       gl.deleteBuffer(vertices);
       gl.deleteBuffer(indices);
       gl.deleteProgram(program);

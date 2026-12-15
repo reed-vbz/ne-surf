@@ -13,6 +13,7 @@ import {
 } from "../mountains/mountainData";
 import Icon from "../feed/Icon";
 import type { Camera, renderer } from "./render";
+import type { Trails } from "./trails";
 import type { Mesh } from "./mesh";
 import { estimateAt } from "./elevation";
 import "./explore.css";
@@ -45,6 +46,10 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
     );
   const [state, status] = useState<"loading" | "ok" | "error">("loading");
   const [attempt, retry] = useState(0);
+  const [trails, setTrails] = useState<Trails | null>(null);
+  const [showRuns, show] = useState(true);
+  const [run, choose] = useState("");
+  const activeTrail = showRuns && state === "ok" && run ? trails?.choices.find(t => t.name === run) : undefined;
   const day = days.find((d) => d.date === date) ?? days[0];
   const metric = useUnit() === "m";
   const unit = metric ? "cm" : "in";
@@ -56,6 +61,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
   const altitude = probe ?? levels[elev];
   const estimate = estimateAt(levels, day.newIn, altitude);
   const controls = useRef<{
+    routes: (layer: HTMLCanvasElement | null) => void;
     move: (dx: number, dy: number, zoom: number, reset?: boolean) => void;
     update: (values: Triple, level: number, altitude: number) => void;
   } | null>(null);
@@ -137,6 +143,10 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
       invalidate();
     });
     controls.current = {
+      routes: (layer) => {
+        gpu?.setTrails(layer);
+        invalidate();
+      },
       update: (n, i, h) => {
         contour = h;
         values = n;
@@ -160,10 +170,13 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
       },
     };
     Promise.all([import("./mesh"), import("./render")])
-      .then(([{ frameFor }, { renderer }]) => {
+      .then(([{ frameFor }, { renderer, trailView }]) => {
         if (dead) return;
         const frame = frameFor(m);
-        initial.angle = frame.yaw;
+        const view = trailView(m.id);
+        initial.angle = view?.angle ?? frame.yaw;
+        initial.zoom = view?.zoom ?? initial.zoom;
+        initial.tilt = view?.tilt ?? initial.tilt;
         camera = { ...initial };
         worker = new Worker(new URL("./terrain.worker.ts", import.meta.url), { type: "module" });
         worker.onerror = failed;
@@ -172,7 +185,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
           if (!data) return failed();
           worker?.terminate();
           try {
-            gpu = renderer(el, data, frame, [m.summit_m, m.mid_m, m.base_m]);
+            gpu = renderer(el, data, frame, [m.summit_m, m.mid_m, m.base_m], view?.center);
             from = to = offset = gpu.center(index);
             clearTimeout(timeout);
             observer.observe(el);
@@ -197,6 +210,36 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
   useEffect(() => {
     controls.current?.update(day.newIn, elev, altitude);
   }, [day, elev, altitude, m, attempt]);
+  // Only fetch this ski area's routes once the terrain is usable.
+  useEffect(() => {
+    if (state !== "ok" || m.kind !== "ski") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    import("./trails")
+      .then(mod => signal.aborted ? null : mod.loadTrails(m, signal))
+      .then(data => { if (!signal.aborted) setTrails(data); })
+      .catch(() => { if (!signal.aborted) setTrails(null); });
+    return () => controller.abort();
+  }, [state, m]);
+  useEffect(() => {
+    if (!trails || state !== "ok") return;
+    if (!showRuns) {
+      controls.current?.routes(null);
+      return;
+    }
+    let cancelled = false;
+    import("./trails").then(({ trailLayer }) => {
+      if (cancelled) return;
+      const layer = trailLayer(trails, run);
+      controls.current?.routes(layer);
+      if (!layer) setTrails(null);
+    }).catch(() => {
+      if (cancelled) return;
+      controls.current?.routes(null);
+      setTrails(null);
+    });
+    return () => { cancelled = true; };
+  }, [trails, showRuns, run, state]);
   const move = (x = 0, y = 0, z = 1, reset = false) => controls.current?.move(x, y, z, reset);
   return (
     <dialog
@@ -280,6 +323,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
                   <button
                     type="button"
                     onClick={() => {
+                      setTrails(null);
                       status("loading");
                       retry((n) => n + 1);
                     }}
@@ -293,9 +337,31 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
           <div className="relief-north" ref={compass} aria-hidden="true">
             N
           </div>
-          <div className="relief-pin" hidden={probe !== null} ref={pin} aria-hidden="true">
+          <div className="relief-pin" hidden={probe !== null || !!activeTrail} ref={pin} aria-hidden="true">
             <span>{ELEV_WORD[elev]}</span>
           </div>
+          {trails && state === "ok" && (
+            <div className="relief-routes">
+              <button type="button" aria-pressed={showRuns} onClick={() => show(!showRuns)}>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <path d="M13 4H7a3 3 0 0 0 0 6h6a3 3 0 0 1 0 6H7" />
+                  <circle cx="15" cy="4" r="2" /><circle cx="5" cy="16" r="2" />
+                </svg>
+                Trails
+              </button>
+              {showRuns && trails.choices.length > 0 && (
+                <label>
+                  <span>{run || "All trails"}</span>
+                  <select value={run} aria-label="Highlight ski trail" onChange={e => choose(e.target.value)}>
+                    <option value="">All trails</option>
+                    {trails.choices.map(({ name, grade }) => (
+                      <option value={name} key={name}>{name}{grade ? " · " + grade : ""}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
           <div className="relief-controls">
             <button type="button" aria-label="Zoom in" onClick={() => move(0, 0, 1.2)}>
               +
@@ -324,7 +390,11 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
                 ? clockLabel(day.start, m.tz) + " – " + clockLabel(day.end, m.tz) + " local"
                 : "Daily snow · local"}
             </small>
-            <span>{state === "ok" ? "Drag to rotate and tilt" : ""}</span>
+            {activeTrail ? (
+              <span className="relief-grade">{activeTrail.grade || "Unrated"} · mapped</span>
+            ) : (
+              <span>{state === "ok" ? "Drag to rotate and tilt" : ""}</span>
+            )}
           </div>
           <div className="relief-levels">
             {levels.map((h, i) => (
@@ -382,6 +452,9 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
           </div>
           <p>
             {estimate === null ? "Shared elevations · no snow shading." : "Snow estimated between forecast points."}{" "}
+            {trails && state === "ok" && (
+              <>Mapped trails · no live status. <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OSM</a> · <a href="https://openskimap.org/" target="_blank" rel="noreferrer">OpenSkiMap</a> · </>
+            )}
             <a href="/about#sources" target="_blank" rel="noreferrer">
               AWS terrain · Sources ↗
             </a>

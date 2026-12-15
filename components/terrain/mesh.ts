@@ -37,6 +37,8 @@ export function frameFor(m: Mountain) {
     );
     return {
       tiles,
+      origin: [x + cx / metres, y - cy / metres],
+      worldSpan: span / metres,
       nx,
       left: left - x0 * 256,
       top: top - y0 * 256,
@@ -102,3 +104,14 @@ export function terrainMesh(f: Frame, tiles: Uint8ClampedArray[]) {
   return { v, indices, pins };
 }
 export type Mesh = ReturnType<typeof terrainMesh>;
+
+// Shared with the offline trail packer. UV starts at the north-west corner.
+export function terrainUV(f: Frame, lon: number, lat: number) {
+  const [x, y] = project(lon, lat);
+  return [0.5 + (x - f.origin[0]) / f.worldSpan, 0.5 + (y - f.origin[1]) / f.worldSpan];
+}
+
+// Reject stale packs if the mountain location or terrain framing changes.
+export function frameKey(f: Frame) {
+  return [...f.origin, f.worldSpan].map(v => Math.round(v * 1e9)).join("/");
+}
