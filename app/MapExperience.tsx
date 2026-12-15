@@ -29,7 +29,7 @@ import { kmBetween, useLiveBuoys } from "@/lib/useLiveBuoys";
 import { loadWavefieldImage, loadWavefieldIndex, stepTimeScale, type Wavefield, type WavefieldIndex } from "@/lib/wavefield";
 import { TIER, TIER_WORD, tierFor, WIND_ALIGN } from "@/lib/colors";
 import { bilinearField, windVectorField } from "@/lib/fields";
-import { faceLabel, forecastTime, heightLabel, heightNumber, tempLabel } from "@/lib/display";
+import { faceRangeLabel, faceLabel, forecastTime, heightLabel, heightNumber, tempLabel } from "@/lib/display";
 import { setUnit, useUnit } from "@/lib/units";
 import { toggleStar, useStars } from "@/lib/stars";
 import { assessWind } from "@/lib/quality";
@@ -424,7 +424,7 @@ function PageInner({ data }: { data: LoadedData }) {
       id: s.id, name: s.name.split(" (")[0], lat: s.location.lat, lon: s.location.lon, stage: placeStage, cam: placeCam,
       kicker: `${BREAK[s.break_type] ?? "Break"} · ${s.area ?? s.state}`,
       facts: [`Faces ${compass(s.facing_deg)}`, `Likes ${s.tide.preferred.join("/")} tide`, `Offshore ${compass(s.wind.offshore_deg)}`],
-      now: curHour ? { time: `${cap(dayName)} ${hourWord(curHour.t)}`.trim(), size: flat ? "Flat" : heightNumber(curHour.faceFt, unit), unit: flat ? "" : unit, faceFt: curHour.faceFt,
+      now: curHour ? { range: faceRangeLabel(focus.points.find(p => Date.parse(p.valid_time) === curHour.t)?.result.faceRange, unit), time: `${cap(dayName)} ${hourWord(curHour.t)}`.trim(), size: flat ? "Flat" : heightNumber(curHour.faceFt, unit), unit: flat ? "" : unit, faceFt: curHour.faceFt,
         tier: curHour.tier, rating: TIER_WORD[curHour.tier], swell: curHour.tp != null && curHour.dp != null ? `${curHour.tp.toFixed(0)} s ${compass(curHour.dp)} swell` : "",
         wind: curHour.windKts != null && curHour.windFrom != null ? `${Math.round(curHour.windKts)} kt ${compass(curHour.windFrom)}${w === "unknown" ? "" : ` · ${w}`}` : null,
         windColor: curHour.windKts != null ? WIND_ALIGN[windKey] : null } : null,

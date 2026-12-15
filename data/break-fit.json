@@ -1,0 +1,13 @@
+{
+  "cycle": "2026-10-11T12:00:00Z",
+  "source": "Manual Surfline daily forecast comparisons, not observations",
+  "spotDays": 30,
+  "beach": 0.4009,
+  "maxRawFt": 8.7864,
+  "factors": {
+    "misquamicut-ri": 0.4331,
+    "nauset-beach-ma": 0.4213,
+    "good-harbor-ma": 0.3403,
+    "the-wall-nh": 0.3467
+  }
+}

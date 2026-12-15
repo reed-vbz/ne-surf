@@ -27,3 +27,10 @@ const forecastFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_Yo
 export function forecastTime(iso: string): string {
   return forecastFmt.format(new Date(iso));
 }
+
+/** Range between two projections at the same hour, not the spread of sets at the beach. */
+export function faceRangeLabel(range: { lo: number; hi: number } | undefined, unit: Unit): string | null {
+  if (!range || !Number.isFinite(range.lo + range.hi) || range.lo < 0 || range.hi < 0.5) return null;
+  const lo = roundHeight(range.lo, unit), hi = roundHeight(range.hi, unit);
+  return lo < hi ? `Models ${lo}–${hi} ${unit}` : null;
+}
