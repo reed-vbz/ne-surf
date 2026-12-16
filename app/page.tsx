@@ -23,6 +23,11 @@ const MapExperience = dynamic(() => import("./MapExperience"), {
   ),
 });
 
+const Storm = dynamic(() => import("@/components/storm/Storm"), {
+  ssr: false,
+  loading: () => <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">Opening Storm Mode…</div>,
+});
+
 function Start() {
   // Keep the publication, station fetches and refresh clock alive across
   // both views. The selected hour must use the same forecast run.
@@ -30,6 +35,7 @@ function Start() {
   const [launch, setLaunch] = useState<Launch | null>(null);
   const close = useCallback(() => setLaunch(null), []);
   const query = useSearchParams();
+  if (query.get("storm") === "1") return <Storm data={data} initial={query.get("place")} at={Number(query.get("at"))} />;
   // Preserve saved map URLs and camera, replay and diagnostic links.
   const map = [
     "map",

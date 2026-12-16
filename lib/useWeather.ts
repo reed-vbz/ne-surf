@@ -13,6 +13,7 @@ export interface WeatherFrame { t: number; pic: string; data: string; src: strin
 export interface WeatherGrid { west: number; south: number; res: number; nlat: number; nlon: number }
 export interface Weather {
   frames: WeatherFrame[];
+  generated?: number;
   bounds: [number, number, number, number];
   grid: WeatherGrid;
   /** F → colour stops, as the worker paints them */
@@ -26,7 +27,7 @@ const HOUR = 3_600_000;
 
 /** The frames while `enabled`, and whether the last read failed (the last good frames are kept: a missed re-read does not take
  *  the wind off the map; the map says the weather is unavailable when there is none). */
-export function useWeather(enabled: boolean, base: string = CACHE_BASE): { weather: Weather | null; failed: boolean } {
+export function useWeather(enabled: boolean, base: string = CACHE_BASE, retry = 0): { weather: Weather | null; failed: boolean } {
   const [value, setValue] = useState<Weather | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -46,7 +47,7 @@ export function useWeather(enabled: boolean, base: string = CACHE_BASE): { weath
         const frames: WeatherFrame[] = j.frames.map((f: { t: string; pic: string; data: string; src: string }) =>
           ({ t: Date.parse(f.t), pic: `${base}/weather/${f.pic}`, data: `${base}/weather/${f.data}`, src: f.src })).filter((f: WeatherFrame) => Number.isFinite(f.t));
         const g = j.grid;
-        if (live && !ac.signal.aborted) { setValue({ frames, bounds: j.bounds, grid: { west: g.west, south: g.south, res: g.res, nlat: g.nlat, nlon: g.nlon },
+        if (live && !ac.signal.aborted) { setValue({ frames, generated: Date.parse(j.generated_at) || undefined, bounds: j.bounds, grid: { west: g.west, south: g.south, res: g.res, nlat: g.nlat, nlon: g.nlon },
           ramp: j.legend?.ramp ?? [], attribution: j.attribution ?? "" }); setFailed(false); }
       } catch { if (live && !ac.signal.aborted) setFailed(true); }
     };
@@ -55,7 +56,7 @@ export function useWeather(enabled: boolean, base: string = CACHE_BASE): { weath
     const onVisible = () => { if (!document.hidden) void load(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { live = false; ctrl?.abort(); window.clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
-  }, [enabled, base]);
+  }, [enabled, base, retry]);
   return { weather: enabled ? value : null, failed: enabled && failed };
 }
 

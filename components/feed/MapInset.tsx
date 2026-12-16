@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import type { Place } from "./model";
+import { openStorm } from "@/lib/stormLink";
 import Icon from "./Icon";
 import { relief } from "@/lib/atlasRelief";
 import towns from "@/public/data/terrain/towns.json";
@@ -153,12 +154,14 @@ export default function MapInset({
   place,
   places,
   showMap,
+  time,
   warmMap,
   label,
 }: {
   place: Place;
   places: Place[];
   showMap: () => void;
+  time: number;
   warmMap: () => void;
   label: string;
 }) {
@@ -183,6 +186,7 @@ export default function MapInset({
         </span>
         <span className="miniCredit">© OSM · NOAA · AWS</span>
       </button>
+      <button className="storm-entry" onClick={() => openStorm(place.id, time)}><Icon name="wind" />Storm Mode</button>
     </section>
   );
 }

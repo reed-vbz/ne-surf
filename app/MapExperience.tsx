@@ -33,7 +33,7 @@ import { faceRangeLabel, faceLabel, forecastTime, heightLabel, heightNumber, tem
 import { setUnit, useUnit } from "@/lib/units";
 import { toggleStar, useStars } from "@/lib/stars";
 import { assessWind } from "@/lib/quality";
-import { OCEAN_BBOX, loadDepth, loadRibbon, type DepthGrid, type RibbonFeature } from "@/lib/region";
+import { OCEAN_BBOX, loadRibbon, type RibbonFeature } from "@/lib/region";
 import { SPOTS } from "@/lib/spots";
 import type { FlowField } from "@/lib/streamlines";
 import type { LoadedData } from "@/lib/useForecastData";
@@ -145,7 +145,6 @@ function PageInner({ data }: { data: LoadedData }) {
   const [ww3StepData, setWw3Step] = useState<Ww3Step | null>(null);
   const [hrrrStepData, setHrrrStep] = useState<HrrrStep | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const [depth, setDepth] = useState<DepthGrid | null>(null);
   const [wfIndex, setWfIndex] = useState<WavefieldIndex | null>(null);
   const [wfAbsent, setWfAbsent] = useState(false);   // this run was published without the coastal field (its solver failed)
   const [wavefieldData, setWavefield] = useState<Wavefield | null>(null);
@@ -154,11 +153,18 @@ function PageInner({ data }: { data: LoadedData }) {
   const [openedAt] = useState(() => Date.now());
   const todayKey = dayKeyOf(data.checkedAt || openedAt);
 
-  useEffect(() => { loadDepth().then(setDepth).catch(() => setDepth(null)); loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));  }, []);
+  // These coastal grids drive only Surf. Weather uses its own regional wind planes.
+  const surf = face === "surf";
+  const [coastRequested, requestCoast] = useState(surf);
+  if (surf && !coastRequested) requestCoast(true);
+  useEffect(() => {
+    if (!coastRequested) return;
+    loadRibbon().then((r) => setRibbon(r.features)).catch(() => setRibbon([]));
+  }, [coastRequested]);
 
   useEffect(() => {
     // not before the first forecast: until then the base is the unversioned root, which a bucket does not serve (a 404 each visit)
-    if (!data.ww3?.index.cycle) return;
+    if (!surf || !data.ww3?.index.cycle) return;
     let live = true;
     loadWavefieldIndex(data.base).then((index) => {
       if (!live) return;
@@ -168,7 +174,7 @@ function PageInner({ data }: { data: LoadedData }) {
       setWfIndex((prev) => (next && prev && prev.cycle === next.cycle && prev.source_hash === next.source_hash ? prev : next));
     });
     return () => { live = false; };
-  }, [data.base, data.ww3?.index.cycle, data.checkedAt]);
+  }, [surf, data.base, data.ww3?.index.cycle, data.checkedAt]);
 
   // calKey: which buoys' corrections are live at this poll (taperKey at checkedAt). A kept calibration object does not change when a
   // buoy goes quiet, so without it the memoised heights would keep that buoy's correction while the disclosure had dropped it.
@@ -203,21 +209,21 @@ function PageInner({ data }: { data: LoadedData }) {
   const mapTime = hoverIso ?? daily[0]?.rep?.valid_time ?? null;
   const gridKey = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|${mapTime}`;
   // the field's step for this hour (3-hourly): its images load per step, not per hour, so a scrub through a step reads them once
-  const wfStep = wfIndex && mapTime && wfIndex.cycle === data.ww3?.index.cycle ? atTime(wfIndex.steps, mapTime, 90) : null;
+  const wfStep = surf && wfIndex && mapTime && wfIndex.cycle === data.ww3?.index.cycle ? atTime(wfIndex.steps, mapTime, 90) : null;
   const fieldKey = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|${wfStep?.file ?? ""}`;
   // While the next hour loads, keep drawing the last loaded one from the SAME run (its own valid time labels it), so
   // scrubbing the hourly graph never blanks the map; a different run or grid shows nothing until its step arrives.
   const runPrefix = `${data.base}|${data.ww3?.index.cycle}|${data.hrrr?.index.cycle}|`, fieldPrefix = `${data.base}|${data.ww3?.index.cycle}|${wfIndex?.cycle}|${wfIndex?.source_hash}|`;
-  const ww3Step = loadedFor?.startsWith(runPrefix) ? ww3StepData : null;
-  const hrrrStep = loadedFor?.startsWith(runPrefix) ? hrrrStepData : null;
-  const wavefield = wavefieldFor?.startsWith(fieldPrefix) ? wavefieldData : null;
+  const ww3Step = surf && loadedFor?.startsWith(runPrefix) ? ww3StepData : null;
+  const hrrrStep = surf && loadedFor?.startsWith(runPrefix) ? hrrrStepData : null;
+  const wavefield = surf && wavefieldFor?.startsWith(fieldPrefix) ? wavefieldData : null;
   useEffect(() => {
-    if (!data.ww3 || !mapTime) return;
+    if (!surf || !data.ww3 || !mapTime) return;
     let live = true;
     const w = atTime(data.ww3.index.steps, mapTime), h = data.hrrr ? atTime(data.hrrr.index.steps, mapTime, 45) : null;
     const timer = setTimeout(() => Promise.all([w ? loadWw3Step(w.file, data.base) : null, h ? loadHrrrStep(h.file, data.base) : null]).then(([ws, hs]) => { if (!live) return; setWw3Step(w && validStep(data.ww3!.index, ws, w.valid_time) ? ws : null); setHrrrStep(h && data.hrrr && validStep(data.hrrr.index, hs, h.valid_time) ? hs : null); setLoadedFor(gridKey); }), hoverIso ? 120 : 0);
     return () => { live = false; clearTimeout(timer); };
-  }, [data.base, data.ww3, data.hrrr, mapTime, hoverIso, gridKey]);
+  }, [surf, data.base, data.ww3, data.hrrr, mapTime, hoverIso, gridKey]);
   // Layer 1 wave field (backend eikonal / PINN texture) for the map's active time
   useEffect(() => {
     if (!wfIndex || !wfStep) return; let live = true;
@@ -237,7 +243,7 @@ function PageInner({ data }: { data: LoadedData }) {
   }, [wfIndex, wfStep, data.base, fieldKey, refMode]);
   // These bitmaps belong to this page, not the compressed-blob request cache.
   useEffect(() => () => { wavefieldData?.image.close(); wavefieldData?.geometry?.close(); }, [wavefieldData]);
-  const stepLoading = !!mapTime && loadedFor !== gridKey;
+  const stepLoading = surf && !!mapTime && loadedFor !== gridKey;
   const wind = useMemo<FlowField | null>(() => data.hrrr && hrrrStep ? windVectorField({ index: data.hrrr.index, step: hrrrStep }) : data.ww3 && ww3Step ? windVectorField({ index: data.ww3.index, step: ww3Step }) : null, [data.hrrr, data.ww3, hrrrStep, ww3Step]);
   // L1: groundswell = the primary WW3 swell partition (whole-spectrum peak where no partition), wind waves = the WW3 wind-sea partition (HRRR wind where absent)
   const swell = useMemo<FlowField | null>(() => (data.ww3 && ww3Step ? partitionFlow({ index: data.ww3.index, step: ww3Step }, ["swell1_dp", "dp"], ["swell1_hs", "hs"]) : null), [data.ww3, ww3Step]);
@@ -670,7 +676,7 @@ function PageInner({ data }: { data: LoadedData }) {
         forecastOpen={forecastOpen} chartsOpen={chartsOpen} toast={toast} hints={!refMode && !split && !fromFeed} d={dModel}
         h={{ onPrev: () => { setDayIdx(Math.max(0, dayIdx - 1)); setActiveTime(null); }, onNext: () => { setDayIdx(Math.min(days.length - 1, dayIdx + 1)); setActiveTime(null); }, onPickDay: (i) => { setDayIdx(i); setActiveTime(null); },
              onForecast, onCharts, onWeek: () => setDrawerPref(false), onStar, onCams: openCams, onHotspot: () => hot && go(hot.spot.id) }}
-        map={<MapBoundary><MarineMap onRadarLabel={setRadarLabel} snowView={snowView} setSnowView={setSnowView} onFace={pickFace} readingPlace={mapPlace} onReading={setReading} snowTarget={mountainId} onMountainFocus={setMountainId} palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={split || face !== "surf" ? null : place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} depth={depth} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={!split && drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
+        map={<MapBoundary><MarineMap onRadarLabel={setRadarLabel} snowView={snowView} setSnowView={setSnowView} onFace={pickFace} readingPlace={mapPlace} onReading={setReading} snowTarget={mountainId} onMountainFocus={setMountainId} palette={palette} face={face} clockTime={mapTime} swellRange={swellRange} onPickTime={pickClock} place={split || face !== "surf" ? null : place} onPlace={onPlace} onOpenPlace={openPlace} onSnowSummary={setSnowSum} forecastTime={ww3Step?.valid_time??mapTime} forecastBase={data.base} forecastCycle={data.ww3?.index.cycle??null} spots={spots} buoys={buoys} wind={wind} windSea={windWaves} swell={swell} waves={regionalWaves} wavefield={wavefield} ribbon={ribbon} onHover={setHover} selectedId={selected} featuredId={focus?.spot.id ?? null} onSelect={(id) => id ? go(id) : setSelected(null)} flyTo={flyTo} drawerOpen={!split && drawerOpen} onOverview={() => { setDrawerPref(false); setSelected(null); setFlyTo(null); }} unit={unit} here={here} onNearMe={locate} openCamsFor={urlCams} phoneD={phone} litIds={litIds} onPalette={pickPalette} /></MapBoundary>}
         dockExtras={null}>
         {/* L4 hover tooltip (React) */}
         {hover && !refMode && (

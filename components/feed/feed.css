@@ -1464,3 +1464,16 @@
 @media (max-width:355px) {
   .forecast-home .actions button.profile-start { padding-inline:4px; font-size:11px }
 }
+
+.forecast-home .region .storm-entry {
+  position:absolute; bottom:14px; left:14px;
+  background:#111b24f5; border:1px solid #586a77; border-radius:5px;
+  padding:0 12px; font-size:13px; font-weight:530;
+}
+.forecast-home .storm-entry svg { color:var(--orange); }
+.forecast-home .region .miniCredit { top:42px; bottom:auto; left:20px; }
+.forecast-home .region .expand { min-height:40px; }
+@media(max-width:743px){
+  .forecast-home .region .storm-entry { bottom:10px; left:10px; padding:0 9px; font-size:12px; }
+  .forecast-home .region .miniCredit { top:37px; }
+}
