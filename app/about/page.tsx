@@ -65,6 +65,16 @@ export default function About() {
         <p>The optional surrogate identifies whether its training targets came from the physics teacher or SWAN. A teacher-trained checkpoint is an approximation of that teacher, not independent validation. Old geometry and checkpoints without matching provenance are rejected.</p>
       </Fold>
 
+      <Fold title="Storm Mode" id="storm">
+        <p>Storm Mode plays the next 72 hours across New England in three-hour steps, so you can watch the wind, the temperature, the mountain snow and the surf change together as a storm passes. Open it with the <strong>Storm Mode</strong> button on the map in the feed. It opens on the location you were viewing, and on the hour you were viewing when that hour falls within the next 72 hours. The timeline starts at the current hour, Eastern time.</p>
+        <ul>
+          <li><strong>Wind and temperature</strong>: the NOAA HRRR and GFS forecast under <Link href="#sources">All sources</Link>, 10 m wind and 2 m temperature. Switch between <strong>Wind</strong> and <strong>Temperature</strong> on the map. Arrows point downwind. These are regional values and can differ from summit and beach readings.</li>
+          <li><strong>Mountain snow</strong>: new snow from the start of the timeline to the selected step, at the summit, mid and base elevations, estimated between model steps.</li>
+          <li><strong>Surf</strong>: the estimated breaking faces the feed shows for the selected hour.</li>
+        </ul>
+        <p>Play the forecast, drag the timeline, or jump to Start, +24h, +48h or +72h. Select the location name to search for another break or mountain. The info button lists the forecast runs and valid times in use. When the wind and temperature forecast has no step for the selected time, the map shows no field rather than an older one. Storm Mode shows forecasts, not radar observations or official warnings.</p>
+      </Fold>
+
       <Fold title="What this is not">
         <p>No human forecasters correct the numbers, and the webcams on the map are there to look at; they do not feed the score. Commercial services fold both into their ratings. Spot facing angles, exposure windows and shadows here were checked against a 1 km land mask and OpenStreetMap; size, wind and tide preferences are hand-entered surf knowledge and will be wrong in places. If you know a spot, fix its entry in <code>data/spots.json</code>.</p>
       </Fold>
