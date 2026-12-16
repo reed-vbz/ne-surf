@@ -605,7 +605,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
             </section>
           </article>
           <aside>
-            <MapInset place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + (icy ? clock(time) : hourWord(time))} />
+            <MapInset time={time} place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + (icy ? clock(time) : hourWord(time))} />
             <div className="ne-side">
             {icy && <button className="paper mountain-launch" onClick={()=>open("mountains")}>
               <Icon name="peak" /><span>Browse mountains<small>By state or recent snowfall</small></span><Icon name="next" />

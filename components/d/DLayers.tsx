@@ -40,7 +40,7 @@ export function DMapButtons({ open, onLayers, onLocate }: { open: boolean; onLay
   );
 }
 
-export default function DLayers({ s, a, onClose }: { s: DLayerState; a: DLayerActions; onClose: () => void }) {
+export default function DLayers({ s, a, onClose, storm }: { storm: () => void; s: DLayerState; a: DLayerActions; onClose: () => void }) {
   const ref = useRef<HTMLElement>(null);
   // Escape closes; focus starts in the sheet and goes back to the Layers button after
   useEffect(() => {
@@ -57,6 +57,9 @@ export default function DLayers({ s, a, onClose }: { s: DLayerState; a: DLayerAc
       <section ref={ref} className="d-layers" role="dialog" aria-modal="true" aria-label="Map layers">
         <span className="d-grab" aria-hidden="true"><span /></span>
         <div className="d-layers-head"><h2>Map layers</h2><button type="button" className="d-icon" aria-label="Close map layers" onClick={onClose}><Glyph name="close" size={18} /></button></div>
+        <button type="button" className="d-layer" style={{width:"100%",marginBottom:8}} onClick={storm}>
+          <Glyph name="wind" size={20} /><span><b>Storm Mode</b><small>72-hour regional forecast</small></span>
+        </button>
         <div className="d-layer-grid">
           {LAYERS.map((l) => (
             <button key={l.k} type="button" className="d-layer" aria-pressed={s[l.k]} onClick={a[l.k]}>
