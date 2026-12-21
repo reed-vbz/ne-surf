@@ -83,7 +83,8 @@ jobs:
       - name: snow forecast (NBM)
         id: snow
         continue-on-error: ${{ !inputs.snow_only }}
-        timeout-minutes: 45
+        # Allow for slower NOAA downloads and the optional history update after validation.
+        timeout-minutes: 60
         run: |
           cd workers
           test -f .scratch/snow/dem/statics.json || .venv/bin/python -u -m nesurf.snow.dem --build

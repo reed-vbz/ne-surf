@@ -57,9 +57,9 @@ CREDIT_ECMWF = "ECMWF IFS open data (CC BY 4.0)"
 CREDIT_CALDAS = "ECCC CaLDAS"
 CREDIT_SNODAS = "NOAA NOHRSC SNODAS"
 CREDIT_NAMES = (CREDIT_NBM, CREDIT_GFS, CREDIT_ECMWF, CREDIT_CALDAS, CREDIT_SNODAS)
-# snow-level-in-feet guard (validate_run): among nodes whose summit level gained snow during the step, the median of
-# (decoded snow level - zhi) must stay below this. NBM's snow level is where wet-bulb first exceeds 0.5 C, so snow falling more
-# than 1.5 km below it is not physical; a feet field (x 3.2808) puts it there for any snow level above ~650 m [I/G threshold].
+# Snow-level-in-feet guard: test the median height above snowing summits.
+# A high instantaneous endpoint alone cannot describe a six-hour warming
+# interval. See _warming_interval for the additional evidence required.
 SL_ABOVE_SUMMIT_MAX_M = 1500.0
 SL_CLAMP_FRAC_MAX = 0.5        # share of precipitating land nodes at the code clamp (>= 5100 m) [G]
 SL_MIN_NODES = 1000            # apply the median rule only with at least this many snowing nodes [G]
@@ -275,6 +275,55 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
     return size
 
 
+def _snowing(summit, prev_summit, q):
+    return (summit > prev_summit) & (q[3, ..., 1] > 0)
+
+
+def snow_level_sample(sf, q, summit, prev_summit, zhi) -> dict | None:
+    """Save median gaps in metres above snowing summits for revalidation of a six-hour NBM interval."""
+    if sf.mid_snowlevel_m is None or prev_summit is None:
+        return None
+    snowed = _snowing(summit, prev_summit, q)
+    count = int(snowed.sum())
+    if count < SL_MIN_NODES:
+        return None
+    z = zhi[snowed]
+    end = sf.snowlevel_m[snowed]
+    end_gap = float(np.median(end - z))
+    if end_gap <= SL_ABOVE_SUMMIT_MAX_M - encode.SL_STEP_M / 2:
+        return None
+    mid = sf.mid_snowlevel_m[snowed]
+    # Do not turn missing/fill data into a low snow level or drop those nodes
+    # from the denominator. Only an NBM majority can corroborate warming.
+    supported = np.isfinite(mid) & (q[3, ..., 2][snowed] == encode.FLAG_NBM)
+    n_supported = int(supported.sum())
+    if n_supported < SL_MIN_NODES or n_supported <= count / 2 or not np.isfinite(end).all():
+        return None
+    return {"nodes": count, "mid_m": float(np.median(np.where(supported, mid - z, np.inf))),
+            "end_m": end_gap}
+
+
+def _warming_interval(step, prev_h, method, prev_aux, snowed, zhi, end_gap) -> bool:
+    """ASNOW spans six hours, SNOWLVL is instantaneous. Require evidence on the same snowing nodes."""
+    sample = step.get("sl_check")
+    if (method != "nbm_raw" or not isinstance(sample, dict) or not isinstance(prev_h, int)
+            or step.get("h") != prev_h + 6 or sample.get("nodes") != int(snowed.sum())):
+        return False
+    mid, end = sample.get("mid_m"), sample.get("end_m")
+    if not all(type(v) in (float, int) and abs(v) <= encode.SL_MAX_M for v in (mid, end)):
+        return False
+    # The pre-encoding end measurement must agree to half a PNG code.
+    if abs(end_gap - end) > encode.SL_STEP_M / 2 + 1e-3:
+        return False
+    valid = prev_aux[..., 2][snowed] == encode.FLAG_NBM
+    if valid.sum() < SL_MIN_NODES:
+        return False
+    start = float(np.median(np.where(valid, encode.sl_decode(prev_aux[..., 0][snowed]) - zhi[snowed], np.inf)))
+    # Require a rise through the midpoint and retain the 1.5 km guard on both
+    # that reading and the time-weighted average of the two three-hour spans.
+    return start < mid <= SL_ABOVE_SUMMIT_MAX_M < end_gap and (start + 2 * mid + end) / 4 <= SL_ABOVE_SUMMIT_MAX_M
+
+
 def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, limits: dict | None = None) -> dict:
     """Check a staged or published run folder against C2-C6 (and C9 for `replay=True`). Raises ValidationError listing every
     problem; returns {"steps_mb", "lifts_mb", "points_mb", "run_mb", "n_steps"} on success.
@@ -282,9 +331,10 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
     Rejects: missing/unreadable index or files, wrong version/run/grid/levels/code, steps not sorted or not starting at 0 or
     valid_time != origin + h, PNG dims or mode wrong, A != 255, unknown flags, cumulative bytes decreasing at any node/level,
     snow level apparently in feet (median of decoded snow level - zhi above SL_ABOVE_SUMMIT_MAX_M where the summit level
-    snowed, or most precipitating land nodes at the 5100 m clamp), lift files missing or wrong shape/mode, ground wrong,
-    points.json invalid (C6 rules incl. 24/72 h windows starting at/after origin and p10 <= p50 <= p90), credits not exactly the
-    sources used (C4 short names), a size over the DESIGN 3.3 budget, and (replay) a missing or malformed replay.json/obs.json.
+    snowed without corroborating six-hour warming, or most precipitating land nodes at the 5100 m clamp), lift files missing
+    or wrong shape/mode, ground wrong, points.json invalid (C6 rules incl. 24/72 h windows starting at/after origin and
+    p10 <= p50 <= p90), credits not exactly the sources used (C4 short names), a size over the DESIGN 3.3 budget, and
+    (replay) a missing or malformed replay.json/obs.json.
     """
     run_dir = Path(run_dir)
     lim = dict(LIMITS_MB, **(limits or {}))
@@ -329,7 +379,8 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
         if not isinstance(lift.get("shown"), bool) or not (lift.get("sMaxMmH", 0) > 0):
             errs.append("lift.shown / lift.sMaxMmH malformed")
     sizes = {"steps": 0, "lifts": 0, "points": 0, "other": 0}
-    prev = None
+    prev = prev_aux = prev_h = None
+    method = (idx.get("method") or {}).get("id")
     sl_bad = []
     clamp_bad = []
     for n, s in enumerate(steps):
@@ -370,19 +421,18 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
         else:
             errs.append(f"step h {s.get('h')}: max_in missing")
         # snow level sanity (feet guard)
-        sl_m = encode.sl_decode(q[3, ..., 0])
         prec = (q[3, ..., 1] > 0) & ((land if land is not None else True))
         if prec.sum() >= SL_MIN_NODES:
             frac = float((q[3, ..., 0][prec] == 255).mean())
             if frac > SL_CLAMP_FRAC_MAX:
                 clamp_bad.append((s.get("h"), frac))
         if prev is not None and zhi is not None:
-            snowed = (lev[LEVELS - 1] > prev[LEVELS - 1]) & (q[3, ..., 1] > 0)
+            snowed = _snowing(lev[LEVELS - 1], prev[LEVELS - 1], q)
             if snowed.sum() >= SL_MIN_NODES:
-                d = float(np.median(sl_m[snowed] - zhi[snowed]))
-                if d > SL_ABOVE_SUMMIT_MAX_M:
+                d = float(np.median(encode.sl_decode(q[3, ..., 0][snowed]) - zhi[snowed]))
+                if d > SL_ABOVE_SUMMIT_MAX_M and not _warming_interval(s, prev_h, method, prev_aux, snowed, zhi, d):
                     sl_bad.append((s.get("h"), d))
-        prev = lev
+        prev, prev_aux, prev_h = lev, q[3].copy(), s.get("h")
         if lift is not None:
             lf = run_dir / str(s.get("lift", ""))
             if not s.get("lift") or not lf.is_file():

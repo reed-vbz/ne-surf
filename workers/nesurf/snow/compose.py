@@ -705,6 +705,7 @@ def _iterate(C: _Composer, bundle, origin, want, t_end, pct_w):
         si = si_loader.load()
         res = _step(C, si, prev_sl)
         C.timing["step"] += time.perf_counter() - ts
+        mid_sl = prev_sl if cfg.mode == "nbm_raw" and h_int == 3 and t1 - t0 == timedelta(hours=3) else None
         prev_sl = res["sl_A"]
         if t1 == origin:          # the step ending at origin: rate for h = 0 only
             if origin in want:
@@ -746,7 +747,12 @@ def _iterate(C: _Composer, bundle, origin, want, t_end, pct_w):
                 ok = (seam_f >= SEAM_MIN_MM) & (seam_n >= SEAM_MIN_MM)
                 if ok.any():
                     seam = float(np.median(seam_f[ok] / seam_n[ok]))
-            yield _fields(C, want[t1], t1, cum, rate, res, ws or None, {"seam_ratio": seam})
+            sf = _fields(C, want[t1], t1, cum, rate, res, ws or None, {"seam_ratio": seam})
+            # Six-hour ASNOW spans two three-hour steps here. Preserve the actual
+            # intermediate NBM level for validation, never infer it from the total.
+            sf.mid_snowlevel_m = mid_sl
+            yield sf
+            del sf
             q_int[:] = 0.0
             h_int = 0.0
             seam_f[:] = 0.0
