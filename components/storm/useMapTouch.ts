@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState, type PointerEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type MouseEvent,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { pullPanel, moveCamera, navigate, type Camera, type Point } from "./gestures";
 
 type Contact = PointerEvent<HTMLDivElement>;
 export function useMapTouch(
   camera: Camera,
-  setCamera: (c: Camera) => void,
+  setCamera: Dispatch<SetStateAction<Camera>>,
   scale: number,
   expanded: boolean,
   toggle: () => void,
@@ -15,21 +23,24 @@ export function useMapTouch(
   const active = useRef<"tap" | "move" | "pull">("tap");
   const pull = useRef(false);
   const frame = useRef(0);
-  const pending = useRef<Camera | null>(null);
+  const pending = useRef<Array<(c: Camera) => Camera>>([]);
   const [moving, setMoving] = useState(false);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   function commit() {
     frame.current = 0;
-    if (pending.current) setCamera(pending.current);
-    pending.current = null;
+    // A new pointer event can arrive after RAF but before React commits the
+    // previous frame. Compose from React's latest state, never a render snapshot.
+    const batch = pending.current;
+    pending.current = [];
+    if (batch.length) setCamera((c) => batch.reduce((current, step) => step(current), c));
   }
-  function schedule(next: Camera) {
-    pending.current = next;
+  function schedule(step: (c: Camera) => Camera) {
+    pending.current.push(step);
     if (!frame.current) frame.current = requestAnimationFrame(commit);
   }
   function zoom(factor: number, p: Point = [0, 0]) {
-    schedule(navigate(pending.current ?? camera, scale, p, p, factor));
+    schedule((c) => navigate(c, scale, p, p, factor));
   }
   function position(e: Contact): Point {
     return [e.clientX - center.current[0], e.clientY - center.current[1]];
@@ -79,7 +90,7 @@ export function useMapTouch(
     const other = pts.size === 2 ? [...pts].find(([id]) => id !== e.pointerId)?.[1] : undefined;
     pts.set(e.pointerId, next);
     setMoving(true);
-    schedule(moveCamera(pending.current ?? camera, scale, old, next, other));
+    schedule((c) => moveCamera(c, scale, old, next, other));
   }
   function finish(e: Contact) {
     const pts = points.current,
