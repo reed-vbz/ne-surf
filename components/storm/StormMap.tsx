@@ -28,19 +28,28 @@ const important = [
 function home(p: Place) {
   return { x: p.lon, y: north(p.lat), zoom: 1 };
 }
-function markers(places: Place[], view: View) {
+function markers(places: Place[], view: View, expanded: boolean) {
   const { x, y, scale, w, h } = view;
   const result: Array<{ p: Place; left: number; top: number; flip: boolean }> = [];
   const blocked: Array<[number, number, number]> = [];
+  // In the expanded layout the player floats over the map. Reserve the
+  // legend and zoom rail above it, including the phone safe area. Keep
+  // the short landscape player on the left (see storm.css).
+  const docked = expanded && h > 530;
+  const footer = docked ? (w < 900 ? 180 : 145) : 0;
   for (const p of places) {
     const left = w / 2 + (p.lon - x) * scale,
       top = h / 2 + (y - north(p.lat)) * scale;
     if (top < (w > 700 ? 98 : 85) || top > h - 54 || left < 18 || left > w - 18) continue;
-    const flip = left > w - 133;
+    const nearRail = top > h - footer - 187 || top < 144;
+    const flip = left > w - 133 || (expanded && nearRail && left > w - 196 && left >= 136);
     const l = left - (flip ? 126 : 14),
       r = l + 140;
-    if (p !== places[0] && ((r > w - 70 && (top > h - 187 || top < 144)) || (top > h - 110 && l < 274)))
-      continue;
+    if (docked && top > h - footer - 26 && l < w / 2 + 224 && r > w / 2 - 224) continue;
+    if (expanded && !docked && top > h - 160 && l < 320) continue;
+    const rail = r > w - 70 && nearRail;
+    const legend = top > h - footer - 110 && l < 274;
+    if ((expanded || p !== places[0]) && (rail || legend)) continue;
     if (blocked.some(([a, b, c]) => a < r && b > l && Math.abs(c - top) < 50)) continue;
     blocked.push([l, r, top]);
     result.push({ p, left, top, flip });
@@ -133,8 +142,8 @@ export default function StormMap({
       .sort((a, b) => rank(a) - rank(b));
   }, [place, places, stars, layer]);
   const pins = useMemo(
-    () => markers(settings.pins ? ranked : [place], view),
-    [ranked, place, view, settings.pins],
+    () => markers(settings.pins ? ranked : [place], view, hidden),
+    [ranked, place, view, settings.pins, hidden],
   );
   const borders = useMemo(() => new Path2D(boundaries.outlines), []);
   useEffect(() => {
