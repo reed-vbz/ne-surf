@@ -121,11 +121,26 @@ for (let slot = 0; slot <= 10; slot++) {
 }'
 ```
 
-Send each link privately to one person, and keep the links out of the repository. Opening a link shows **Create your
-profile**. To register somewhere else, such as in the app installed on a home screen, select **Create profile** and
-paste the link or the code after `#join=`. A username is 3–30 letters, digits, underscores or hyphens, and a password
+Invitation `10` also has a short code for someone who will type it rather than open a link. The code is 10 letters
+and digits, shown as two groups of five. Print it with the same secret:
+
+```sh
+NOREAST_ACCOUNT_SECRET='<production secret>' node -e '
+const { createHmac } = require("node:crypto");
+const invite = "10." + createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET).update("invite:10").digest("base64url");
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const bytes = createHmac("sha256", invite).update("noreaster:short-invite:v1").digest();
+const code = Array.from(bytes.subarray(0, 10), (b) => alphabet[b & 31]).join("");
+console.log(code.slice(0, 5) + "-" + code.slice(5));'
+```
+
+Send each link or code privately to one person, and keep them out of the repository. Opening a link shows **Create your
+profile**. To register somewhere else, such as in the app installed on a home screen, select **Create profile**. Then
+enter the short code or paste the link in **Invitation code or link**. The short code ignores capitalization and accepts
+a hyphen or a space between its groups. A username is 3–30 letters, digits, underscores or hyphens, and a password
 is at least 15 characters. A guest who registers can copy the places saved in that browser into the new profile. Once someone registers, that slot
-is spent: the link then reports that the invitation was used and offers sign-in.
+is spent, and its link reports that the invitation was used and offers sign-in. The short code and the link share slot
+`10`, so either one spends it.
 
 ## Run it
 
