@@ -98,5 +98,11 @@ scoped to the environment being deployed (Preview first). It is read at build ti
 ## If the server is down
 
 The bucket keeps serving the last files, so the app shows a stale forecast and says the radar is paused. The GitHub workflow
-`forecast-refresh` (scheduled once it is on the default branch, and manual) builds one wave run on a GitHub runner and add it to the bucket; it needs the bucket settings
-as repository secrets (names in `.github/workflows/ingest.yml`).
+`forecast-refresh` (`.github/workflows/ingest.yml`, scheduled from the default branch, or run by hand) builds a forecast run
+on a GitHub runner. It publishes the run to the `forecast-data` branch, which Vercel serves without the bucket (README,
+"How it is hosted"). The bucket settings are optional repository secrets (names in `.github/workflows/ingest.yml`). When they are set, the
+workflow also adds the run to the bucket and prunes bucket runs the app no longer reads.
+
+The `radar` workflow (`.github/workflows/radar.yml`) publishes radar frames to the `radar-data` branch without the server.
+The app reads them there when `NEXT_PUBLIC_RADAR_BASE` points at that branch. That path needs a public repository: while
+the repository is private, the workflow's schedule does nothing.
