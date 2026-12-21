@@ -1,3 +1,4 @@
+import { settleSheet } from "../ui/sheetMotion";
 import {
   useEffect,
   useRef,
@@ -10,7 +11,6 @@ import {
 import {
   intent,
   portrait,
-  snapDistance,
   pullPanel,
   moveCamera,
   navigate,
@@ -54,11 +54,13 @@ export function useMapTouch(
   function position(e: Contact): Point {
     return [e.clientX - center.current[0], e.clientY - center.current[1]];
   }
+  const startTime = useRef(0);
   function down(e: Contact) {
     if (e.button !== 0 || (e.target as Element).closest(".storm-key button")) return;
     const pts = points.current;
     if (pts.size >= 2) return;
     if (!pts.size) {
+      startTime.current = e.timeStamp;
       const box = e.currentTarget.parentElement!.getBoundingClientRect();
       center.current = [box.left + box.width / 2, box.top + box.height / 2];
       active.current = "tap";
@@ -119,7 +121,7 @@ export function useMapTouch(
     const released = e.type === "pointerup";
     if (active.current === "pull") {
       pullPanel(e.currentTarget);
-      if (released && position(e)[1] - old[1] >= snapDistance) toggle();
+      if (released && settleSheet(position(e)[1] - old[1], e.timeStamp - startTime.current)) toggle();
     }
     if (active.current === "tap" && released && !(e.target as Element).closest("button")) {
       const last = previousTap.current;
