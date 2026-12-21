@@ -1,5 +1,8 @@
+import { snowExpired } from "../useSnowExpiry";
 import { describe, expect, it } from "vitest";
 import {
+  advance,
+  crossing,
   decodeFrame,
   height,
   latitude,
@@ -69,4 +72,29 @@ describe("Storm Mode", () => {
     expect(() => decodeFrame(grid, new ArrayBuffer(10))).toThrow();
     expect(latitude(north(44.2))).toBeCloseTo(44.2);
   });
+});
+
+describe("Storm controls and contour sampling", () => {
+  it("advances through all 25 positions, looping only when requested", () => {
+    for (let k = 0; k < 24; k++) expect(advance(k, false)).toBe(k + 1);
+    expect(advance(24, false)).toBeNull();
+    expect(advance(24, true)).toBe(0);
+  });
+  it("places the freezing contour between valid cells and leaves gaps unpainted", () => {
+    expect(crossing(28, 36, 32)).toBe(0.5);
+    expect(crossing(33, 29, 32)).toBe(0.25);
+    expect(crossing(32, 32, 32)).toBeNull();
+    expect(crossing(NaN, 35, 32)).toBeNull();
+    expect(crossing(32, 30, 32)).toEqual(-0);
+  });
+});
+
+it("retires live snow at 18 hours, regardless of the selected forecast time", () => {
+  const start = "2026-12-20T00:00:00Z";
+  const cutoff = Date.parse("2026-12-20T18:00:00Z");
+  expect(snowExpired(start, cutoff - 1)).toBe(false);
+  expect(snowExpired(start, cutoff)).toBe(true);
+  expect(snowExpired("invalid", cutoff)).toBe(true);
+  expect(snowExpired(undefined, cutoff)).toBe(false);
+  expect(snowExpired("2026-12-20T17:00:00Z", cutoff)).toBe(false);
 });

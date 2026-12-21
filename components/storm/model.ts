@@ -59,3 +59,12 @@ export function decodeFrame(grid: WeatherPlanes["grid"], bytes: ArrayBuffer): We
 }
 export const north = (lat: number) => (180 / Math.PI) * Math.asinh(Math.tan((lat * Math.PI) / 180));
 export const latitude = (y: number) => (Math.atan(Math.sinh((y * Math.PI) / 180)) * 180) / Math.PI;
+
+// A contour crosses a segment only if it separates two valid temperature samples.
+export function crossing(a: number, b: number, level: number) {
+  return Number.isFinite(a) && Number.isFinite(b) && a < level !== b < level ? (level - a) / (b - a) : null;
+}
+
+export function advance(i: number, repeat: boolean) {
+  return i < STEPS ? i + 1 : repeat ? 0 : null;
+}

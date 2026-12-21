@@ -1,3 +1,4 @@
+import { useSnowExpiry } from "@/lib/useSnowExpiry";
 import { useRef, useState, useEffect, useMemo } from "react";
 import { timeoutSignal } from "@/lib/abort";
 import { loadMountains } from "@/lib/mountains";
@@ -65,15 +66,18 @@ export function useSnowPoints(on: boolean) {
       }
     };
     void load();
-    const id = setInterval(load, 600000);
+    const id = setInterval(load, 300000);
+    window.addEventListener("online", load);
     document.addEventListener("visibilitychange", load);
     return () => {
       c.abort();
       clearInterval(id);
+      window.removeEventListener("online", load);
       document.removeEventListener("visibilitychange", load);
     };
   }, [on]);
-  return { snow, failed };
+  const expired = useSnowExpiry(snow?.origin);
+  return { snow: expired ? null : snow, failed: expired || failed, expired };
 }
 
 // Weather is a regional grid, so one request per time covers every saved place.

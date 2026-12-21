@@ -36,3 +36,11 @@ for (let i = 0; i < dem.length; i++) {
 await sharp(out, { raw: { width, height, channels: 3 } })
   .webp({ quality: 82 })
   .toFile("public/atlas/storm-relief.webp");
+
+// Keep the model's actual height separate from the shaded image. Zero = water or
+// below sea level. One byte per sample, 8 m per step, matching the z7 projection.
+const heights = Buffer.from(dem.map((z) => (z > 0 ? Math.min(255, Math.max(1, Math.round(z / 8))) : 0)));
+await sharp(heights, { raw: { width, height, channels: 1 } })
+  .toColourspace("b-w")
+  .png()
+  .toFile("public/atlas/storm-heights.png");
