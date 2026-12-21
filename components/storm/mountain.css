@@ -312,3 +312,19 @@
     }
   }
 }
+
+/* Reserve room for the home indicator and map tools on installed phones. */
+@media (max-width: 899px) and (min-height: 711px) and (orientation: portrait) {
+  .storm-elevation {
+    height: clamp(114px, calc(17vh - env(safe-area-inset-bottom)), 184px);
+  }
+  .storm-peers button {
+    min-height: 38px;
+  }
+}
+@media (max-width: 365px) {
+  .storm-key.snow-scale span {
+    width: 24px;
+    font-size: 8.5px;
+  }
+}
