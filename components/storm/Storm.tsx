@@ -14,6 +14,7 @@ import { HOUR_MS } from "@/lib/faces";
 import Icon from "../feed/Icon";
 import LogoMark from "../brand/LogoMark";
 import { advance, height, snowTotal, STEPS, stormTimes, stepMs } from "./model";
+import { MapGrip } from "./MapGrip";
 import StormMap from "./StormMap";
 import { useFrames } from "./useFrames";
 import { MountainControls, type Level } from "./MountainControls";
@@ -317,6 +318,7 @@ export default function Storm({
           stamp={frame ? label(frame.t) + " ET" : ""}
         />
         <div className="storm-panel">
+          <MapGrip expanded={expanded} toggle={() => expand((v) => !v)} />
           <div className="storm-summary">
             <button className="storm-place" onClick={() => open("locations")}>
               <span>
@@ -556,6 +558,11 @@ export default function Storm({
             <p>
               Forecast from {date.format(start)} to {date.format(times[STEPS])} ET. Each step advances three
               hours. These are forecasts, not radar observations or official warnings.
+            </p>
+            <h2>Explore the map</h2>
+            <p>
+              Drag to pan. Pinch or double-tap to zoom at a point. On phones, pull the lower edge down for
+              more map. Tap the handle or swipe it up to bring the forecast back.
             </p>
             <h2>Wind and temperature</h2>
             <p>

@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState, type PointerEvent, type MouseEvent } from "react";
+import { pullPanel, moveCamera, navigate, type Camera, type Point } from "./gestures";
+
+type Contact = PointerEvent<HTMLDivElement>;
+export function useMapTouch(
+  camera: Camera,
+  setCamera: (c: Camera) => void,
+  scale: number,
+  expanded: boolean,
+  toggle: () => void,
+) {
+  const points = useRef(new Map<number, Point>());
+  const center = useRef<Point>([0, 0]);
+  const previousTap = useRef<{ time: number; p: Point } | null>(null);
+  const active = useRef<"tap" | "move" | "pull">("tap");
+  const pull = useRef(false);
+  const frame = useRef(0);
+  const pending = useRef<Camera | null>(null);
+  const [moving, setMoving] = useState(false);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  function commit() {
+    frame.current = 0;
+    if (pending.current) setCamera(pending.current);
+    pending.current = null;
+  }
+  function schedule(next: Camera) {
+    pending.current = next;
+    if (!frame.current) frame.current = requestAnimationFrame(commit);
+  }
+  function zoom(factor: number, p: Point = [0, 0]) {
+    schedule(navigate(pending.current ?? camera, scale, p, p, factor));
+  }
+  function position(e: Contact): Point {
+    return [e.clientX - center.current[0], e.clientY - center.current[1]];
+  }
+  function down(e: Contact) {
+    if (e.button !== 0 || (e.target as Element).closest(".storm-key button")) return;
+    const pts = points.current;
+    if (pts.size >= 2) return;
+    if (!pts.size) {
+      const box = e.currentTarget.getBoundingClientRect();
+      center.current = [box.left + box.width / 2, box.top + box.height / 2];
+      active.current = "tap";
+      pull.current =
+        !expanded &&
+        e.pointerType === "touch" &&
+        matchMedia("(max-width:899px) and (orientation:portrait)").matches &&
+        (e.clientY > box.bottom - 50 || (camera.zoom === 1 && e.clientY > box.top + box.height * 0.45));
+    } else {
+      active.current = "move";
+      previousTap.current = null;
+      pullPanel(e.currentTarget);
+      // Capture on the permanent surface, even if the first finger began on
+      // a marker which is about to disappear from the collision layout.
+      for (const id of pts.keys()) e.currentTarget.setPointerCapture(id);
+    }
+    pts.set(e.pointerId, position(e));
+    if (!(e.target as Element).closest("button") || pts.size > 1)
+      e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function move(e: Contact) {
+    const pts = points.current,
+      old = pts.get(e.pointerId);
+    if (!old) return;
+    const next = position(e);
+    const dx = next[0] - old[0],
+      dy = next[1] - old[1];
+    if (active.current === "tap") {
+      if (Math.hypot(dx, dy) < 5) return;
+      active.current = pull.current && dy > Math.abs(dx) * 1.8 ? "pull" : "move";
+      previousTap.current = null;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if (active.current === "pull") {
+      pullPanel(e.currentTarget, dy);
+      return;
+    }
+    const other = pts.size === 2 ? [...pts].find(([id]) => id !== e.pointerId)?.[1] : undefined;
+    pts.set(e.pointerId, next);
+    setMoving(true);
+    schedule(moveCamera(pending.current ?? camera, scale, old, next, other));
+  }
+  function finish(e: Contact) {
+    const pts = points.current,
+      old = pts.get(e.pointerId);
+    if (!old || (e.type === "lostpointercapture" && e.target !== e.currentTarget)) return;
+    pts.delete(e.pointerId);
+    if (pts.size) return;
+    cancelAnimationFrame(frame.current);
+    commit();
+    setMoving(false);
+    const released = e.type === "pointerup";
+    if (active.current === "pull") {
+      pullPanel(e.currentTarget);
+      if (released && position(e)[1] - old[1] >= 44) toggle();
+    }
+    if (active.current === "tap" && released && !(e.target as Element).closest("button")) {
+      const last = previousTap.current;
+      if (last && e.timeStamp - last.time < 330 && Math.hypot(last.p[0] - old[0], last.p[1] - old[1]) < 28) {
+        zoom(1.8, old);
+        previousTap.current = null;
+      } else previousTap.current = { time: e.timeStamp, p: old };
+    } else previousTap.current = null;
+  }
+  function click(e: MouseEvent) {
+    if (active.current !== "tap" && e.detail) e.stopPropagation();
+  }
+  return {
+    moving,
+    zoom,
+    handlers: {
+      onPointerDown: down,
+      onPointerMove: move,
+      onPointerUp: finish,
+      onLostPointerCapture: finish,
+      onPointerCancel: finish,
+      onClickCapture: click,
+    },
+  };
+}
