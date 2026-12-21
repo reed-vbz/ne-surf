@@ -31,12 +31,13 @@
  */
 import { TextLayer } from "@deck.gl/layers";
 import { CollisionFilterExtension, type CollisionFilterExtensionProps } from "@deck.gl/extensions";
-import type { PickingInfo } from "@deck.gl/core";
+import type { PickingInfo, WebMercatorViewport } from "@deck.gl/core";
 import type { Mountain } from "@/lib/mountains";
 import { snowPointValue, type SnowPoints } from "@/lib/snow";
 import { dateFmt, usNumber } from "@/lib/fmt";
 
-import { formatSnowInches, SNOW_CHIP_ZERO_IN, SNOW_RAMP_BREAKS, snowChipColor, snowChipInk, snowRampBand, type Rgba } from "./snowColors";
+import type { Unit } from "@/lib/units";
+import { formatSnowInches, snowLabel, SNOW_CHIP_ZERO_IN, SNOW_RAMP_BREAKS, snowChipColor, snowChipInk, snowRampBand, type Rgba } from "./snowColors";
 // the chip colours and numbers live in snowColors.ts (no deck.gl), so the page's snow card does not pull deck.gl into the first load
 export { formatSnowInches, SNOW_CHIP_ZERO_IN, SNOW_RAMP_BREAKS, snowChipColor, snowChipInk, snowRampBand, type Rgba };
 
@@ -104,8 +105,8 @@ export const skiVertical = (m: Pick<Mountain, "summit_m" | "base_m">): number =>
 
 /** "poi": the label's left edge (text, or the chip's box) sits this many px east of the summit, clear of the camera pin (r <= 8.5) or dot (r 4). */
 export const POI_LABEL_GAP_PX = 13;
-/** The fonts the two layers draw with (`snowNameLayer` 11 px / 600, `snowChipLayer` 13 px / 700) and their width per character without a DOM. */
-export const NAME_LABEL_FONT = "600 11px Geist, Arial, sans-serif", NAME_PX_PER_CHAR = 5.5;
+/** The fonts the two layers draw with (`snowNameLayer` 13 px / 600, `snowChipLayer` 13 px / 700) and their width per character without a DOM. */
+export const NAME_LABEL_FONT = "600 13px Geist, Arial, sans-serif", NAME_PX_PER_CHAR = 6.5;
 export const CHIP_LABEL_FONT = "700 13px Geist, Arial, sans-serif", CHIP_PX_PER_CHAR = 6.4;
 /** the chip layer's box around its text: `backgroundPadding` 5 px + 1 px border, each side */
 export const CHIP_BOX_PX = 6;
@@ -140,9 +141,9 @@ export function poiLabelPosition(m: Pick<Mountain, "summit" | "summit_m">, text:
 // ------------------------------------------------------------------------------------------------------------ poi placement
 
 /** A mark on the map a label must not run across: a camera pin or a summit dot, with its on-screen radius (stroke included). */
-export interface MapMark { lon: number; lat: number; r: number }
-/** half-heights of the two label kinds in px (name text 11 px; chip text 13 px + 2 px padding + 1 px border) and the breathing room round every box */
-const NAME_HALF_H = 5.5, CHIP_HALF_H = 9.5, LABEL_MARGIN_PX = 2;
+export interface MapMark { lon: number; lat: number; r: number; elevation?: number }
+/** half-heights of the two label kinds in px (name text 13 px; chip text 13 px + 4 px padding + 1 px border) and the breathing room round every box */
+const NAME_HALF_H = 6.5, CHIP_HALF_H = 11.5, LABEL_MARGIN_PX = 2;
 /** a placed label's box in px, [width, height], centred on its position: the town and lake names keep clear of it (MarineMap) */
 export const snowLabelSize = (c: Pick<SnowChip, "kind" | "text">): [number, number] => {
   const boxed = c.kind !== "name";
@@ -184,6 +185,74 @@ export function placePoiChips(chips: readonly SnowChip[], marks: readonly MapMar
   }
   return out;
 }
+
+/** Use actual summit coordinates at the regional scale. Keep the same
+ * landmarks as the forecast plays, with the selected one always first. */
+export function regionalSummits(list: readonly Mountain[], selected: string | undefined, zoom: number) {
+  const ordered = list.filter(m => m.curated || m.id === selected).sort((a, b) =>
+    Number(b.id === selected) - Number(a.id === selected) ||
+    Number(b.page) - Number(a.page) || Number(b.kind === "ski") - Number(a.kind === "ski") ||
+    skiVertical(b) - skiVertical(a) || a.id.localeCompare(b.id));
+  const kept: Mountain[] = [], points: [number, number][] = [];
+  const gap = Math.min(62, Math.max(32, 60 - 18 * (zoom - 4.75)));
+  for (const mt of ordered) {
+    const x = xPx(mt.summit[0], zoom), y = yPx(mt.summit[1], zoom);
+    if (points.some(([u, v]) => (x - u)**2 + (y - v)**2 < gap**2)) continue;
+    points.push([x, y]);
+    kept.push(mt);
+  }
+  return kept;
+}
+
+/** Place billboards in the tilted camera, then convert the label centre back to
+ * its summit plane for Deck picking. Keep the pin at its actual coordinates.
+ * Re-evaluate after a pan or rotation without measuring the DOM per frame. */
+export function placeSummitLabels(
+  chips: readonly SnowChip[], marks: readonly MapMark[], vp: WebMercatorViewport,
+  lift: number, controls: readonly [number, number, number, number][],
+): SnowChip[] {
+  const kept: PxBox[] = controls.map(([x0, y0, x1, y1]) => ({x0, y0, x1, y1}));
+  const pins = marks.map(mark => {
+    const [x, y] = vp.project([mark.lon, mark.lat, (mark.elevation ?? 0) * lift]);
+    return { x, y, r: mark.r + LABEL_MARGIN_PX };
+  }).filter(p => p.x >= -p.r && p.x <= vp.width + p.r && p.y >= -p.r && p.y <= vp.height + p.r);
+  const order = [...chips].sort((a,b) => b.priority - a.priority || a.mountain.summit[0] - b.mountain.summit[0]);
+  const placed: SnowChip[] = [];
+  const named: [number, number][] = [];
+  for (const chip of order) {
+    const height = chip.position[2], targetZ = height * lift;
+    const [x, y, z] = vp.project([chip.mountain.summit[0], chip.mountain.summit[1], targetZ]);
+    if (!(x >= 0 && x <= vp.width && y >= 0 && y <= vp.height && z >= -1 && z <= 1)) continue;
+    if (named.some(([a,b]) => (a-x)**2 + (b-y)**2 < 16**2)) continue;
+    const [w, h] = snowLabelSize(chip);
+    const hw = w / 2 + 3, hh = h / 2 + 2;
+    const side = POI_LABEL_GAP_PX + hw, rise = POI_LABEL_GAP_PX + hh;
+    const horizontal = [[x + side, y], [x - side, y]];
+    const vertical = [[x, y - rise], [x, y + rise]];
+    // Prefer the side opposite the downhill run, including a south-facing
+    // camera where a north-up offset would hide the upper trails.
+    if (chip.priority === 1000) {
+      const [bx, by, bz] = chip.mountain.base;
+      const [baseX, baseY] = vp.project([bx, by, bz * lift]);
+      if (baseY < y) vertical.reverse();
+      if (baseX > x) horizontal.reverse();
+    }
+    const centres = chip.priority === 1000
+      ? [vertical[0], ...horizontal, vertical[1]] : [...horizontal, ...vertical];
+    for (const [u, v] of centres) {
+      const box = { x0: u - hw, x1: u + hw, y0: v - hh, y1: v + hh };
+      if (box.x0 < 5 || box.x1 > vp.width - 5 || box.y0 < 5 || box.y1 > vp.height - 24 ||
+          kept.some(k => boxesMeet(k, box)) || pins.some(p => circleMeetsBox(p.x, p.y, p.r, box))) continue;
+      const [lon, lat] = vp.unproject([u, v], {targetZ});
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      kept.push(box);
+      named.push([x, y]);
+      placed.push({...chip, position: [lon, lat, height]});
+      break;
+    }
+  }
+  return placed;
+}
 /** From which zoom a dry ski area's NAME shows ("names" style): the big hills with the region, the small ones close up, the tows closer
  *  still (the catalogue's minZoom is 7 for all but the 22 largest, which would put every rope tow on the overview). */
 export function skiNameZoom(m: Pick<Mountain, "summit_m" | "base_m" | "curated">): number {
@@ -214,8 +283,8 @@ export interface SnowChip {
   mountain: Mountain;
   /** [lon, lat, summit_m + 30] at the summit (true metres; the layer's model matrix applies the 3D z-scale). */
   position: [number, number, number];
-  /** Summit total (in) at the time, blended exactly like the paint. */
-  inches: number;
+  /** Summit total (in) at this time. Null on a terrain-only label. */
+  inches: number | null;
   text: string;
   priority: number;
   bg: Rgba;
@@ -237,16 +306,30 @@ export interface SnowChipInput {
   style?: SnowChipStyle;
   /** "poi": the mountains whose camera pin is on screen right now; each gets its name whatever its zoom gates say (a pin with no name was the first complaint). */
   pinned?: ReadonlySet<string>;
+  /** Show geographic names independent of forecast availability or time. */
+  labelsOnly?: boolean;
+  selected?: string;
+  /** Explorer pins use the same units and precision as the reading panel. */
+  unit?: Unit;
 }
 
 /** The chips for one moment and zoom (no layer; pure). Mountains missing from points.json get no chip. */
-export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new", style = "zeros", pinned }: SnowChipInput): SnowChip[] {
-  if (!points || show === "ground" || !Number.isFinite(t)) return [];
+export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new", style = "zeros", pinned, labelsOnly, selected, unit }: SnowChipInput): SnowChip[] {
+  if (!labelsOnly && (!points || show === "ground" || !Number.isFinite(t))) return [];
   const out: SnowChip[] = [];
   for (const m of mountains) {
-    const pinnedHere = style === "poi" && !!pinned?.has(m.id);
+    const active = selected === m.id;
+    const pinnedHere = style === "poi" && (active || !!pinned?.has(m.id));
     if (!pinnedHere && !isSnowChipCandidate(m, zoom)) continue;
-    const v = snowPointValue(points, m.id, 0, t);
+    const v = labelsOnly || !points ? null : snowPointValue(points, m.id, 0, t);
+    if (labelsOnly || (active && (v === null || !Number.isFinite(v)))) {
+      if (!pinnedHere && !m.curated && zoom < (m.kind === "ski" ? skiNameZoom(m) : 8.5)) continue;
+      const text = shortMountainName(m.name);
+      const priority = active ? 1000 : pinnedHere ? 900 : m.curated ? 800 : m.kind === "ski" ? 700 : 0;
+      out.push({ id:m.id, kind:"name", mountain:m, position:poiLabelPosition(m, text, false, zoom),
+        inches:null, text, priority, bg:[...NO_BG], ink:dark ? [...NAME_INK_DARK] : [...NAME_INK_LIGHT] });
+      continue;
+    }
     if (v === null || !Number.isFinite(v)) continue;
     const inches = Math.max(0, v);
     // a dry catalogue peak gets no chip: only the curated headline mountains read "0" (a wall of "0 in" labels over a dry range
@@ -262,7 +345,7 @@ export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new",
       if (labelled) {
         // headline mountains outrank ski areas; among ski areas the bigger vertical wins the room. "poi": the short name, moved east
         // of the summit so it reads beside the summit dot / camera pin that stays exactly on the summit (poiLabelPosition)
-        const priority = m.curated ? SNOW_CHIP_ZERO_PRIORITY : SNOW_CHIP_ZERO_PRIORITY - 300 + Math.max(0, Math.min(190, Math.round(skiVertical(m) / 5)));
+        const priority = active ? 1000 : m.curated ? SNOW_CHIP_ZERO_PRIORITY : SNOW_CHIP_ZERO_PRIORITY - 300 + Math.max(0, Math.min(190, Math.round(skiVertical(m) / 5)));
         const text = style === "poi" ? shortMountainName(m.name) : m.name;
         out.push({ id: m.id, kind: "name", mountain: m, position: style === "poi" ? poiLabelPosition(m, text, false, zoom) : position, inches, text, priority, bg: [...NO_BG], ink: dark ? [...NAME_INK_DARK] : [...NAME_INK_LIGHT] }); continue;
       }
@@ -271,10 +354,14 @@ export function buildSnowChips({ mountains, points, t, zoom, dark, show = "new",
       out.push({ id: m.id, kind: "zero", mountain: m, position, inches, text: snowChipText(m.name, inches, zoom), priority: SNOW_CHIP_ZERO_PRIORITY, bg: bg0, ink: snowChipInk(bg0) });
       continue;
     }
-    const bg = snowChipColor(inches, dark), text = snowChipText(style === "poi" ? shortMountainName(m.name) : m.name, inches, zoom);
+    const name = style === "poi" ? shortMountainName(m.name) : m.name;
+    const precise = unit && (active || zoom >= SNOW_CHIP_NAME_ZOOM);
+    const amount = unit ? snowLabel(inches,unit) : "";
+    const text = precise ? name + " " + amount : unit ? amount.split(" ")[0] : snowChipText(name,inches,zoom);
+    const bg: Rgba = precise ? [9,19,28,242] : snowChipColor(inches, dark);
     out.push({
       id: m.id, kind: "snow", mountain: m, position: style === "poi" ? poiLabelPosition(m, text, true, zoom) : position, inches,
-      text, priority: snowChipPriority(inches), bg, ink: snowChipInk(bg),
+      text, priority: active ? 1000 : snowChipPriority(inches), bg, ink: precise ? [237,245,251,255] : snowChipInk(bg),
     });
   }
   return out;
@@ -318,6 +405,7 @@ export function formatSnowTime(t: number, tz: string): string {
 export function snowChipTooltip(chip: Pick<SnowChip, "mountain" | "inches">, t: number, end?: number): string {
   const m = chip.mountain;
   const ft = usNumber.format(Math.round(m.summit_m * 3.28084));
+  if (chip.inches === null) return `${m.name} · summit ${ft} ft`;
   if (!(chip.inches >= SNOW_CHIP_ZERO_IN) && end !== undefined) return `${m.name} · summit ${ft} ft · no new snow through ${formatSnowTime(end, m.tz)}`;
   return `${m.name} · summit ${ft} ft · ${formatSnowInches(chip.inches)} in by ${formatSnowTime(t, m.tz)}`;
 }
@@ -381,6 +469,7 @@ export interface SnowChipLayerOptions {
   onHover?: (chip: SnowChip | null, x: number, y: number) => void;
   visible?: boolean;
   id?: string;
+  activeId?: string;
 }
 
 /** The chip layer (TextLayer + CollisionFilterExtension, group `snow-chips`). */
@@ -406,15 +495,16 @@ export function snowChipLayer(o: SnowChipLayerOptions): ChipLayer {
     fontSettings: { sdf: true, fontSize: 64, buffer: 8, radius: 16 },
     background: true,
     getBackgroundColor: (c) => c.bg,
-    getBorderColor: o.dark ? [6, 12, 18, 200] : [255, 255, 255, 230],
+    getBorderColor: (c) => c.id === o.activeId ? [255,151,92,255] :
+      o.activeId ? [120,151,170,230] : o.dark ? [6, 12, 18, 200] : [255, 255, 255, 230],
     getBorderWidth: (c) => (c.kind === "dash" ? 0 : 1),
     backgroundBorderRadius: 4,
-    backgroundPadding: [5, 2],
+    backgroundPadding: [5, 4],
     getTextAnchor: "middle",
     getAlignmentBaseline: "center",
     // no `getPixelOffset` here: any value (constant or accessor) made this layer draw nothing (deck 9.4 TextLayer +
     // CollisionFilterExtension + modelMatrix, verified 2026-10-13); the camera marks step aside instead (MarineMap, snow mode)
-    updateTriggers: { getBorderColor: o.dark },
+    updateTriggers: { getBorderColor: [o.dark, o.activeId] },
     pickable: !!(o.onPick || o.onHover),
     onClick: o.onPick ? (info: PickingInfo<SnowChip>) => { if (info.object) o.onPick?.(info.object.mountain); return !!info.object; } : undefined,
     onHover: o.onHover ? (info: PickingInfo<SnowChip>) => { o.onHover?.(info.object ?? null, info.x, info.y); } : undefined,
@@ -436,7 +526,7 @@ export function snowNameLayer(o: SnowChipLayerOptions): ChipLayer {
     billboard: true,
     getPosition: (c) => c.position,
     getText: (c) => c.text,
-    getSize: 11,
+    getSize: 13,
     getColor: (c) => c.ink,
     fontFamily: "Geist, Arial, sans-serif",
     fontWeight: 600,

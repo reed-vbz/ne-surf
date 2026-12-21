@@ -150,7 +150,7 @@ export function HeroPlayer({ cam, now }: { cam: Webcam; now: number }) {
   return (
     <div className="nesurf-camera-media">
       {src && !broken && (cam.kind === "youtube" || cam.kind === "iframe") &&
-        <iframe src={src} title={`${cam.name} camera from ${cam.provider}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
+        <iframe src={src} title={`${cam.name} camera from ${cam.provider}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />}
       {src && !broken && cam.kind === "image" &&
         // eslint-disable-next-line @next/next/no-img-element -- the owner's live still, not a static asset
         <img src={cam.bust === false ? src : freshImage(src, now)} alt={`Latest still from the ${cam.name} camera`} onError={() => setBroken(true)} />}

@@ -3,7 +3,7 @@ import type { LiveBuoys } from "../liveBuoys/types";
 // Keep stable keys through browser upgrades. A future native store can hydrate a
 // synchronous snapshot before mounting React. Never put a member session here.
 export type PreferenceKey =
-  | "ne-surf-stars" | "ne-account-change" | "ne-surf-units"
+  | "ne-map-views-v1" | "ne-surf-stars" | "ne-account-change" | "ne-surf-units"
   | "ne-surf-theme" | "ne-surf-palette" | "ne-surf-bathy" | "ne-surf-swell"
   | "ne-surf-graph" | "ne-surf-spots" | "ne-surf-top" | "ne-surf-onboarded"
   | "ne-surf-install" | "noreaster-install-seen-v1" | "noreaster-pending-forecast";

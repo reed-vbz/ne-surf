@@ -6,7 +6,7 @@ import { snowPointValue, type SnowPoints } from "../snow";
 import {
   SNOW_CHIP_GROUP, SNOW_CHIP_LIFT_M, SNOW_CHIP_NAME_ZOOM, SNOW_CHIP_ZERO_PRIORITY, SNOW_RAMP_BREAKS, buildSnowChips,
   formatSnowInches, isSnowChipCandidate, snowChipCharacterSet, snowChipColor, snowChipInk, snowChipPriority, snowChipText,
-  snowChipTooltip, snowRampBand, stableSnowChips, type Rgba,
+  chipWidthPx, snowChipTooltip, snowRampBand, stableSnowChips, type Rgba,
 } from "@/components/map/snowChips";
 
 const HOUR = 3_600_000;
@@ -313,10 +313,12 @@ describe("placePoiChips (poi layout: right of the mark, else left, else dropped)
   it("drops a label hemmed in on both sides, and one whose only free side would run into a placed label", () => {
     const pins: MapMark[] = [{ lon: -71.3033 + 40 * px, lat: 44.2706, r: 8 }, { lon: -71.3033 - 40 * px, lat: 44.2706, r: 8 }];
     expect(placePoiChips(built(), [...own, ...pins], Z).map((c) => c.id)).toEqual(["wildcat"]);
-    // a ski area 120 px east of Washington on its latitude, a pin 160 px east: right of its mark is the pin, left is Washington's name
-    const near = [...ms, mountain("tuck", { name: "Tuckerman Ravine", summit: [-71.3033 + 120 * px, 44.2706, 1500], summit_m: 1500, base_m: 600 })];
+    // Leave the same 32 px of clearance beyond the current font's label width.
+    // Right of Tuckerman is the pin, left is the already placed name.
+    const east = chipWidthPx("Mount Washington", false) + 32;
+    const near = [...ms, mountain("tuck", { name: "Tuckerman Ravine", summit: [-71.3033 + east * px, 44.2706, 1500], summit_m: 1500, base_m: 600 })];
     const chips = buildSnowChips({ mountains: near, points: points({ washington: [0, 0, 0], wildcat: [0, 0, 0], tuck: [0, 0, 0] }), t: T0 + 3 * HOUR, zoom: Z, dark: true, style: "poi" });
-    const marks = [...near.map((m) => ({ lon: m.summit[0], lat: m.summit[1], r: 8 })), { lon: -71.3033 + 160 * px, lat: 44.2706, r: 8 }];
+    const marks = [...near.map((m) => ({ lon: m.summit[0], lat: m.summit[1], r: 8 })), { lon: -71.3033 + (east + 40) * px, lat: 44.2706, r: 8 }];
     const out = placePoiChips(chips, marks, Z);
     expect(out.map((c) => c.id).sort()).toEqual(["washington", "wildcat"]);
     expect(out.find((c) => c.id === "washington")!.position[0]).toBeGreaterThan(-71.3033);   // Washington kept its right side
