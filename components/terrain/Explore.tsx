@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import type { Mountain } from "@/lib/mountains";
+import { useInstalledFrame } from "@/lib/useInstalledFrame";
 import { useUnit } from "@/lib/units";
 import {
   ELEV_WORD,
@@ -41,6 +42,7 @@ function Scene({ mountain: m, days, at, level = 0, close }: Props & { close: () 
     canvas = useRef<HTMLCanvasElement>(null),
     pin = useRef<HTMLDivElement>(null),
     compass = useRef<HTMLDivElement>(null);
+  useInstalledFrame(modal);
   const [elev, select] = useState(level),
     [date, change] = useState(() =>
       localDayKey(Number.isFinite(new Date(at).getTime()) && at ? at : Date.now(), m.tz),

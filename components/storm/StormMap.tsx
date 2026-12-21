@@ -1,4 +1,5 @@
 import { useLayoutEffect, useEffect, useRef, useState, useMemo } from "react";
+import { portrait } from "./gestures";
 import { useMapTouch } from "./useMapTouch";
 import { north } from "./model";
 import { paint, ramp, type Layer, type View } from "./field";
@@ -105,12 +106,33 @@ export default function StormMap({
   const [cam, setCam] = useState(() => home(place));
 
   const baseScale = Math.max(20, Math.min(size.w / 6.4, size.h / 8.7));
-  const { moving, zoom, handlers } = useMapTouch(cam, setCam, baseScale, hidden, togglePanel);
+  const { moving, zoom, handlers } = useMapTouch(setCam, baseScale, hidden, togglePanel);
   const [tiles, setTiles] = useState<HTMLImageElement[]>([]);
   useEffect(() => {
     const el = ref.current!;
-    const observer = new ResizeObserver(([e]) => resize({ w: e.contentRect.width, h: e.contentRect.height }));
-    observer.observe(el);
+    const container = el.parentElement!;
+    const summary = container.querySelector<HTMLElement>(".storm-summary")!;
+    const player = container.querySelector<HTMLElement>(".storm-player")!;
+    const phone = matchMedia(portrait);
+    // In portrait the sheet reveals a single centered map. Only the clip
+    // changes while pulling, so we never resample snow for a drag frame.
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = phone.matches ? container.clientHeight : el.clientHeight;
+      resize((old) => old.w === w && old.h === h ? old : { w, h });
+      if (!phone.matches) return;
+      container.style.setProperty("--storm-height", h + "px");
+      container.style.setProperty("--player-height", player.offsetHeight + "px");
+      container.style.setProperty("--summary-height", summary.offsetHeight + "px");
+    };
+    const observer = new ResizeObserver(measure);
+    const watch = () => {
+      observer.disconnect();
+      for (const node of phone.matches ? [container, summary, player] : [el]) observer.observe(node);
+      measure();
+    };
+    watch();
+    phone.addEventListener("change", watch);
     let live = true;
     for (const url of ["/atlas/storm-relief.webp", "/atlas/basin.svg"]) {
       const image = new Image();
@@ -121,6 +143,7 @@ export default function StormMap({
     }
     return () => {
       observer.disconnect();
+      phone.removeEventListener("change", watch);
       live = false;
     };
   }, []);

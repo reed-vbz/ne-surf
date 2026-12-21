@@ -275,10 +275,6 @@
 }
 
 @media (max-width: 899px) and (orientation: portrait) {
-  .storm:not(.is-wide) .storm-panel {
-    max-height: calc(100% - 192px);
-    overflow: auto;
-  }
   .storm-map {
     container-type: size;
   }

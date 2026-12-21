@@ -22,9 +22,12 @@ export function moveCamera(c: Camera, scale: number, old: Point, next: Point, ot
   return navigate(c, scale, midpoint(old), midpoint(next), span(next) / span(old));
 }
 
+export const portrait = "(max-width:899px) and (orientation:portrait)";
+export const snapDistance = 42;
+
 // The browser coalesces these writes before layout. The map stays attached to
 // the moving edge, without a React update for every raw pointer event.
-export function pullPanel(surface: HTMLElement, distance?: number, threshold = 44) {
+export function pullPanel(surface: HTMLElement, distance?: number) {
   const root = surface.closest<HTMLElement>(".storm");
   if (!root) return;
   if (distance === undefined) {
@@ -32,6 +35,6 @@ export function pullPanel(surface: HTMLElement, distance?: number, threshold = 4
     root.style.removeProperty("--storm-pull");
     return;
   }
-  root.dataset.pulling = distance >= threshold ? "ready" : "drag";
-  root.style.setProperty("--storm-pull", -clamp(distance, 0, 120) + "px");
+  root.dataset.pulling = distance >= snapDistance ? "ready" : "drag";
+  root.style.setProperty("--storm-pull", Math.max(0, distance) + "px");
 }

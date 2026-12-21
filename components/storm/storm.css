@@ -1,9 +1,14 @@
 .storm {
+  --phone-top: env(safe-area-inset-top, 0px);
   --line: #34434f;
   --muted: #a9bdcb;
   --ice: #a3dcff;
   position: fixed;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: var(--installed-height, 100dvh);
+  overflow: clip;
+  overscroll-behavior: none;
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -408,7 +413,12 @@
 }
 .storm-track input::-webkit-slider-thumb {
   appearance: none;
-  background: linear-gradient(to right, transparent 9px, var(--orange) 9px 11px, transparent 11px);
+  background: linear-gradient(
+    to right,
+    transparent 9px,
+    var(--orange) 9px 11px,
+    transparent 11px
+  );
   height: 48px;
   width: 20px;
   border-top: 4px solid var(--orange);
@@ -810,7 +820,11 @@
 }
 .storm-track > div {
   height: 38px;
-  background: repeating-linear-gradient(0deg, #a9d3ed14 0 1px, transparent 1px 33.33%);
+  background: repeating-linear-gradient(
+    0deg,
+    #a9d3ed14 0 1px,
+    transparent 1px 33.33%
+  );
   border-bottom: 1px solid #485965;
 }
 .storm-track i {
@@ -1073,73 +1087,144 @@
   overscroll-behavior: contain;
   -webkit-touch-callout: none;
 }
+.storm-fold {
+  display: contents;
+}
+html:has(.storm),
+body:has(.storm) {
+  overscroll-behavior: none;
+  overflow: hidden;
+  background: #0c1319;
+}
 @media (max-width: 899px) and (orientation: portrait) {
-  .storm:not(.is-wide) .storm-panel {
+  .storm .storm-panel {
+    --bottom: env(safe-area-inset-bottom, 0px);
+    flex: none;
     position: relative;
+    inset: auto;
+    width: 100%;
+    transform: none;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: #0c1319;
+    padding-bottom: var(--bottom);
+  }
+  .storm .storm-globe {
+    height: var(--storm-height, 100%);
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .storm .storm-map :is(.storm-zoom, .storm-key) {
+    bottom: 21px;
+  }
+  .storm .storm-map .storm-credit {
+    bottom: 5px;
+  }
+  .storm .storm-globe .storm-key {
+    bottom: calc(50% - 50cqh + 21px);
+  }
+  .storm .storm-map .storm-key {
+    padding-block: 5px;
+  }
+  .storm-key strong {
+    margin-bottom: 4px;
   }
   .storm .storm-grip {
     display: flex;
-    position: absolute;
-    top: 0;
-    left: calc(50% - 42px);
-    width: 84px;
+    position: relative;
+    width: 100%;
     min-height: 0;
-    height: 29px;
-    align-items: flex-start;
-    padding-top: 6px;
-    z-index: 3;
+    height: 17px;
+    touch-action: none;
+    cursor: ns-resize;
+    border-radius: 0;
+  }
+  .storm-grip span {
+    width: 48px;
+    height: 4px;
+    border-radius: 4px;
+    background: #8598a7;
+  }
+  .storm-fold {
+    display: block;
+    overflow: clip;
+    max-height: max(
+      0px,
+      calc(var(--summary-height, 100vh) - var(--storm-pull, 0px))
+    );
+    background: #10171d;
+  }
+  .storm.is-wide .storm-fold {
+    max-height: min(var(--summary-height, 100vh), var(--storm-pull, 0px));
+  }
+  .storm .storm-panel .storm-summary {
+    display: block;
+    padding-top: 0;
+    max-height: calc(
+      var(--storm-height, 100dvh) - var(--player-height, 150px) -
+        var(--bottom) - 210px
+    );
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .storm .storm-place {
+    position: sticky;
+    top: 0;
+    background: #10171d;
+    z-index: 2;
+    min-height: 46px;
+    padding-bottom: 4px;
+  }
+  .storm .storm-place small {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .storm .storm-place strong {
+    font-size: 20px;
+    line-height: 1.18;
+  }
+  .storm .storm-place svg {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+  .storm .storm-panel :is(.storm-grip, .storm-place, .storm-time) {
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
-    cursor: ns-resize;
+    -webkit-touch-callout: none;
   }
-  .storm-grip span {
-    width: 46px;
-    height: 4px;
-    border-radius: 3px;
-    background: #7991a2;
-    transition:
-      background-color 0.12s,
-      transform 0.14s;
+  .storm .storm-panel :is(.storm-grip, .storm-place):active {
+    transform: none;
+    box-shadow: none;
   }
-  .storm .storm-summary {
-    padding-top: 12px;
-  }
-  @media (max-height: 710px) {
-    .storm .storm-summary {
-      padding-top: 6px;
-    }
+  .storm .storm-player {
+    padding: 7px 15px 0;
   }
   .storm.is-wide .storm-player {
-    padding-top: 16px;
+    padding-top: 0;
   }
-  .storm .storm-panel .storm-grip:active {
-    box-shadow: none;
-    transform: none;
+  .storm .storm-panel .storm-track section {
+    display: flex;
   }
-  .storm .storm-panel .storm-grip:active span,
+  .storm .storm-toolbar {
+    padding-bottom: max(7px, calc(12px - var(--bottom)));
+  }
+  .storm .storm-track input {
+    touch-action: none;
+  }
+  .storm .storm-grip:active span,
   .storm[data-pulling] .storm-grip span {
     background: var(--orange);
-    transform: scaleX(1.24);
-  }
-  .storm[data-pulling="ready"] .storm-panel {
-    border-top-color: var(--orange);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .storm:not(.is-wide)[data-pulling] .storm-panel {
-      margin-bottom: var(--storm-pull);
+    .storm:not([data-pulling]) .storm-fold {
+      transition: max-height 210ms cubic-bezier(0.2, 0.8, 0.25, 1);
     }
-    .storm.is-wide[data-pulling] .storm-panel {
-      translate: 0 var(--storm-pull);
-    }
-    .storm.is-wide .storm-panel {
-      animation: storm-dock-in 0.18s ease-out;
-    }
-  }
-}
-@keyframes storm-dock-in {
-  from {
-    opacity: 0.65;
-    translate: 0 22px;
   }
 }
