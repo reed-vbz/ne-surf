@@ -5,7 +5,7 @@ import { useRef, type MouseEvent, type PointerEvent } from "react";
 // A tap still activates the control underneath. Once dragging, keep the
 // gesture until release, even if the finger leaves the moving header.
 export function usePanelDrag(expanded: boolean, toggle: () => void) {
-  const start = useRef<{ id: number; y: number; x: number; at: number } | null>(null);
+  const start = useRef<{ id: number; y: number; x: number; at: number; offset: number } | null>(null);
   const dragged = useRef(false);
   function end(e: PointerEvent<HTMLElement>) {
     if (start.current?.id !== e.pointerId) return;
@@ -20,7 +20,12 @@ export function usePanelDrag(expanded: boolean, toggle: () => void) {
       if (!e.isPrimary || e.button !== 0 || !matchMedia(portrait).matches) return;
       dragged.current = false;
       e.currentTarget.setPointerCapture(e.pointerId);
-      start.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp };
+      const fold = e.currentTarget.closest(".storm-panel")?.querySelector(".storm-fold");
+      const visible = fold?.getBoundingClientRect().height ?? 0;
+      const total = fold?.firstElementChild?.getBoundingClientRect().height ?? 0;
+      const offset = expanded ? visible : Math.max(0, total - visible);
+      if (offset > 0.5) pullPanel(e.currentTarget, offset);
+      start.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp, offset };
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const origin = start.current;
@@ -28,7 +33,7 @@ export function usePanelDrag(expanded: boolean, toggle: () => void) {
       const dy = (e.clientY - origin.y) * (expanded ? -1 : 1);
       if (Math.hypot(dy, e.clientX - origin.x) < 5 && !dragged.current) return;
       dragged.current = true;
-      pullPanel(e.currentTarget, dy);
+      pullPanel(e.currentTarget, origin.offset + dy);
     },
     onPointerUp: end,
     onPointerCancel: end,

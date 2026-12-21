@@ -239,6 +239,7 @@ body .nesurf-overview .d-top .nesurf-status > summary {
 }
 body .nesurf-overview .d-top .nesurf-status > summary > span {
   white-space:normal;
+  text-wrap:balance;
   line-height:1.2;
   display:-webkit-box;
   -webkit-line-clamp:2;

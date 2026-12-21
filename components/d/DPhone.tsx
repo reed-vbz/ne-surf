@@ -115,7 +115,7 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
   const lastTop = useRef<number | null>(null), gliding = useRef(0), awayRef = useRef(away);
   useEffect(() => { awayRef.current = away; });
   useLayoutEffect(() => {
-    const el = ref.current; if (!el) return;
+    const el = ref.current; if (!el || el.hasAttribute("data-dragging")) return;
     const top = el.getBoundingClientRect().top, was = lastTop.current;
     if (was == null || awayRef.current || Math.abs(was - top) < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.style.transition = "none"; el.style.translate = `0 ${Math.round(was - top)}px`;
@@ -150,8 +150,16 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
   useEffect(() => () => { document.documentElement.style.removeProperty("--d-foot"); }, []);
   // Keep the map camera still while the sheet tracks the finger. The
   // existing transform transition handles the remainder once released.
-  const drag = useRef<{ id: number; y: number; x: number; at: number; height: number; travel: number; folded: boolean } | null>(null);
+  const drag = useRef<{ id: number; y: number; x: number; at: number; height: number; travel: number; offset: number; folded: boolean } | null>(null);
   const ignoreClick = useRef(false);
+  const track = (el: HTMLElement, offset: number, height: number) => {
+    el.dataset.dragging = "";
+    // Forecast rows may arrive mid-drag. Anchor a folded sheet to the dock.
+    if (!folded) el.style.height = height + "px";
+    el.style.transform = folded
+      ? "translateY(max(0px, calc(100% - var(--sheet-peek, 74px) - " + offset + "px)))"
+      : "translateY(" + offset + "px)";
+  };
   const down = (e: React.PointerEvent<HTMLElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
     ignoreClick.current = false;
@@ -159,10 +167,17 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
     const handle = target.closest<HTMLElement>(".d-grab,.atlas-compact,.d-head");
     if (!handle || target.closest(".d-head button,a,input,select")) return;
     const el = e.currentTarget;
-    const peek = parseFloat(getComputedStyle(el).getPropertyValue("--sheet-peek")) || 74;
+    const style = getComputedStyle(el);
+    const peek = parseFloat(style.getPropertyValue("--sheet-peek")) || 74;
     handle.setPointerCapture(e.pointerId);
     const height = el.getBoundingClientRect().height;
-    drag.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp, height, travel: height - peek, folded };
+    // A second grab can interrupt the return animation. Freeze its visible
+    // position immediately, then track movement relative to that frame.
+    const travel = height - peek;
+    const y = style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42;
+    const offset = followSheet(folded ? travel - y : y, travel);
+    drag.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp, height, travel, folded, offset };
+    if (offset > 0.5) track(el, offset, height);
   };
   const move = (e: React.PointerEvent<HTMLElement>) => {
     const g = drag.current;
@@ -170,15 +185,7 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
     const dy = (e.clientY - g.y) * (folded ? -1 : 1);
     if (!ignoreClick.current && (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(e.clientX - g.x))) return;
     ignoreClick.current = true;
-    const offset = followSheet(dy, g.travel);
-    const el = e.currentTarget;
-    el.dataset.dragging = "";
-    // Forecast rows can arrive in the middle of a drag. Pin the open
-    // height and anchor a folded sheet to its actual bottom edge.
-    if (!folded) el.style.height = g.height + "px";
-    el.style.transform = folded
-      ? "translateY(max(0px, calc(100% - var(--sheet-peek, 74px) - " + offset + "px)))"
-      : "translateY(" + offset + "px)";
+    track(e.currentTarget, followSheet(g.offset + dy, g.travel), g.height);
   };
   const up = (e: React.PointerEvent<HTMLElement>) => {
     const g = drag.current;
@@ -189,7 +196,8 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
     el.style.removeProperty("transform");
     el.style.removeProperty("height");
     const dy = (e.clientY - g.y) * (folded ? -1 : 1);
-    if (ignoreClick.current && e.type === "pointerup" && g.folded === folded && settleSheet(dy, e.timeStamp - g.at)) {
+    const change = settleSheet(dy, e.timeStamp - g.at) || g.offset + dy > g.travel / 2;
+    if (ignoreClick.current && e.type === "pointerup" && g.folded === folded && change) {
       setFolded(!folded);
     }
   };
