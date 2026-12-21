@@ -151,6 +151,7 @@ export const PositionMap = memo(function PositionMap({ place, places }: { place:
   );
 });
 export default function MapInset({
+  pendingId,
   place,
   places,
   showMap,
@@ -164,10 +165,11 @@ export default function MapInset({
   time: number;
   warmMap: () => void;
   label: string;
+  pendingId?: string;
 }) {
   return (
     <section className="region paper">
-      <button className="miniMap" onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap} aria-label={"Explore map layers at " + place.name}>
+      {!pendingId && <button className="miniMap" onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap} aria-label={"Explore map layers at " + place.name}>
         <PositionMap place={place} places={places} />
         <span className="miniHeading">
           <Icon name="map" />
@@ -185,8 +187,8 @@ export default function MapInset({
           Open map <Icon name="expand" />
         </span>
         <span className="miniCredit">© OSM · NOAA · AWS</span>
-      </button>
-      <button className="storm-entry" onClick={() => openStorm(place.id, time)}><Icon name="wind" />Storm Mode</button>
+      </button>}
+      <button className="storm-entry" onClick={() => openStorm(pendingId ?? place.id, time)}><Icon name="wind" />Storm Mode</button>
     </section>
   );
 }
