@@ -28,8 +28,8 @@ export default function About() {
       <TopBar />
 
       <section className="sp-card nesurf-glass sp-doc-intro">
-        <h1>How Nor’east works</h1>
-        <p>Nor’east is a free, open-source forecast for New England: the surf at every break from Rhode Island to Maine, snow for the mountains, and radar, wind and temperature on the map. For the surf it takes the public wave, wind and tide models that NOAA publishes, adds ECMWF&apos;s wave model through Open-Meteo, and works out what each break should be doing hour by hour for the week ahead.</p>
+        <h1>How Nor’easter works</h1>
+        <p>Nor’easter is a free, open-source forecast for New England: the surf at every break from Rhode Island to Maine, snow for the mountains, and radar, wind and temperature on the map. For the surf it takes the public wave, wind and tide models that NOAA publishes, adds ECMWF&apos;s wave model through Open-Meteo, and works out what each break should be doing hour by hour for the week ahead.</p>
         <p>Every break gets one of three words, Good, Fair or Poor, from how the swell, the wind and the tide line up with what that spot likes. The face heights and the ratings are estimates from physics and hand-entered local knowledge; no human forecaster checks or corrects them, so treat them as a starting point rather than a report from the beach.</p>
         <p>The buoys and the tides are live: observations refresh every few minutes, and where a buoy shows the model running high or low, the forecast is nudged towards it for the next day or two. Nothing is sold or tracked, and the code and every spot definition are open. <Link href="/">Back to the map</Link>.</p>
       </section>
@@ -51,7 +51,8 @@ export default function About() {
         <ol>
           <li><strong>Swell reach</strong>. Every swell train is checked against the spot&apos;s exposure window and ideal direction, then attenuated by land shadows (Block Island, Long Island, Martha&apos;s Vineyard, Nantucket, Cape Cod, Cape Ann) that were ray-cast from a land mask. Energy that survives is summed into a usable height.</li>
           <li><strong>Buoy correction</strong>. Each buoy&apos;s recent observed wave height, divided by the height this site forecast at that buoy, gives a multiplier (kept within 0.6–1.6). It applies at full strength for the first 12 hours of a run and fades linearly to nothing at 48 hours: a flat correction was found to make forecasts beyond 12 hours worse. It is switched on per buoy, only where a held-out test on past forecasts of the same kind of heights (blended with ECMWF, or GFS-Wave alone) shows it cuts the error, and it corrects only heights of that kind, only while that buoy has reported within the last day and the correction belongs to the run being shown. Each spot uses the first buoy listed for its stretch of coast, or the next listed one only when that buoy has stopped reporting (or has no correction on file); if that buoy&apos;s test fails, the spot gets no correction. Periods and directions are never corrected. It was tested on one autumn period; winter storms are untested.</li>
-          <li><strong>Breaking</strong>. Period-dependent transfers are weighted by each partition’s usable variance to estimate breaking height (Komar &amp; Gaughan 1972). The bottom slope from the Coastal Relief Model gives the Iribarren number, which says whether the wave spills, plunges or surges. Face heights shown are this breaking height; treat them as a physics-based estimate, not a report from the beach.</li>
+          <li><strong>Breaking waves.</strong> We estimate wave faces from the height, direction and period of each swell that reaches the break. Bottom slope informs the breaker type. Beach estimates use a comparison with six days of October 2026 forecasts at five beaches. The Wall, Good Harbor, Nauset and Misquamicut use provisional local adjustments. Other beach breaks share the regional beach estimate. Reefs, points and river mouths use a separate period correction. We have yet to validate these estimates against waves observed at the beach.</li>
+          <li><strong>Model range.</strong> We run the same calculation with GFS-Wave and ECMWF offshore heights, keeping the GFS swell directions and periods fixed. The range shows how those inputs affect the estimate. It can miss larger sets. Buoy readings and NWS nearshore heights describe conditions in the water at their own locations.</li>
           <li><strong>Wind</strong>. HRRR wind is split into offshore, cross-shore and onshore components against the spot&apos;s offshore bearing.</li>
           <li><strong>Tide</strong>. The predicted height is placed within the surrounding low–high swing (low / mid / high thirds) and matched to the spot&apos;s preference.</li>
         </ol>
@@ -79,6 +80,7 @@ export default function About() {
           <li><strong>Radar in 3D</strong>: NOAA MRMS&apos;s 3D reflectivity mosaic (28 altitudes, 0.5–19 km): each storm&apos;s echo top (where the echo falls below 18 dBZ in rain, 11 dBZ in snow and sleet), coloured by MRMS&apos;s surface precipitation type and NOAA HRRR&apos;s, drawn to scale with the hills (both exaggerated the same amount).</li>
           <li><strong>Temperature and wind</strong>: NOAA HRRR (3 km) for the next two days, blended into NOAA GFS (0.25°) beyond HRRR&apos;s grid and out to five days; 2 m temperature and 10 m wind.</li>
           <li><strong>Ocean depth</strong>: NOAA ETOPO1 offshore and NOAA NCEI ETOPO 2022 under the Depth layer; NOAA NCEI Coastal Relief Model near shore.</li>
+          <li><strong>Ski area illustrations</strong> use mapped runs and lifts from <a href="https://openskimap.org/">OpenSkiMap</a> and <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL). Resort maps and trail lists inform selected highlights. The sketches exaggerate relief and do not show current trail openings.</li>
           <li><strong>Land relief</strong>: Terrain Tiles on AWS Open Data (Mapzen): United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration; Canada terrain data contains information licensed under the Open Government Licence – Canada. Natural Earth.</li>
           <li><strong>Lakes, rivers and names</strong>: OpenFreeMap vector tiles, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>State and national borders</strong>: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
@@ -104,7 +106,7 @@ export default function About() {
         </>}
         {cams.length > 0 && <>
           <h3>Webcams ({cams.length})</h3>
-          <p>Only cameras that show a beach with waves breaking on it. Each camera belongs to its owner and plays through the owner&apos;s own player, or opens on the owner&apos;s page; Nor’east only points to it. Owners: {camProviders.join(", ")}.</p>
+          <p>Only cameras that show a beach with waves breaking on it. Each camera belongs to its owner and plays through the owner&apos;s own player, or opens on the owner&apos;s page; Nor’easter only points to it. Owners: {camProviders.join(", ")}.</p>
         </>}
       </Fold>
 

@@ -1,5 +1,5 @@
 /*
- * Nor’east’s service worker (registered by components/app/AppShell.tsx). Small on purpose: the app and its data always come from
+ * Nor’easter’s service worker (registered by components/app/AppShell.tsx). Small on purpose: the app and its data always come from
  * the network. The forecast, the radar and the tiles change by the minute, and a deploy has to reach every phone at once
  * (AppShell moves open copies onto it), so nothing here keeps a copy of a page or of any data. It does two things:
  *  - an offline screen (offline.html) when a page can't load, in place of the browser's error page; in the installed app that
@@ -9,7 +9,7 @@
  * the worker away for good, ship a version whose "activate" calls self.registration.unregister().
  */
 const OFFLINE_CACHE = "nesurf-offline-1";
-const OFFLINE_URL = "/offline.html";
+const OFFLINE_URL = "/offline.html?v=breakline";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

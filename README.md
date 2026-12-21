@@ -1,9 +1,12 @@
-# ne-surf — New England surf forecast (open source)
+# Nor’easter
 
-**Live:** https://ne-surf.vercel.app · **Source:** https://github.com/reed-vbz/ne-surf
+[Open the app](https://ne-surf.vercel.app) · [Source](https://github.com/reed-vbz/ne-surf)
 
-Free, open-source regional surf forecast for RI · MA · NH · ME.
-Bounding box: **40.0°N–45.0°N, 72.5°W–66.0°W**.
+Surf, mountain snow and weather forecasts for New England. The current app runs in a browser or from the Home Screen.
+
+**Building a feature?** Keep it usable in the web app and a future packaged phone app.
+Read the [mobile portability guide](docs/mobile-portability.md). Device access goes through
+[`lib/platform`](lib/platform/index.ts). Forecast calculations belong in shared modules.
 
 ## Folder layout
 
@@ -17,7 +20,7 @@ ne-surf/
 │
 ├── app/                           # Next.js 16 App Router (client-rendered map page)
 │   ├── layout.tsx
-│   ├── page.tsx                   # the map + ranked list + spot panel + timeline
+│   ├── page.tsx                   # feed, map and Storm Mode entry point
 │   ├── spots/[id]/page.tsx        # 7-day chart + day tables for one spot
 │   └── about/page.tsx             # methodology + sources
 ├── components/
@@ -65,13 +68,10 @@ ne-surf/
         └── fetch_tides.py         # step 2
 ```
 
-Design rule: **Python writes small static JSON; Next.js only reads it.** No database, no
-server-side model parsing at request time, so the whole thing hosts free on Vercel/Netlify
-and the workers run free on GitHub Actions.
-
 ## How it is hosted
 
-- **Site**: Vercel, auto-deploys from `main` (Next.js static build; every route is prerendered).
+- **Site**: Vercel, auto-deploys from `main`. It serves the Next.js interface, prerendered reports and request-time
+  services for accounts, buoy observations and web updates. Account storage stays private on the server.
 - **Data**: the `forecast-refresh` workflow (`.github/workflows/ingest.yml`) builds one forecast run on a GitHub runner:
   waves, wind, ECMWF, buoys and tides. It also builds the weather frames, the NBM snow forecast and the resort snow
   reports. Each is best-effort: a failure keeps that layer's previous files. The snow terrain is built only when the Actions
@@ -82,11 +82,12 @@ and the workers run free on GitHub Actions.
   The workflow force-pushes the result as that branch's single commit, so `main` never grows. No server, bucket or keys are needed.
 - **Schedule**: eight cron slots a day (`40 5,11,17,23` and `10 2,8,14,20` UTC), spread across each 6-hourly NOAA cycle's
   arrival window because GitHub starts scheduled jobs late. A slot that finds the newest cycle already published does
-  nothing. GitHub runs scheduled workflows only from the default branch; run it by hand with `workflow_dispatch`.
+  nothing. GitHub runs scheduled workflows only from the default branch; run it by hand with `workflow_dispatch`. Its
+  `snow_only` input rebuilds the snow forecast and keeps the surf and weather runs already published.
 - **Serving the data**: Vercel deploys every branch, and the `vercel.json` on `forecast-data` says plain files, no build,
   CORS `*`. The app reads the branch's stable address through `NEXT_PUBLIC_CACHE_BASE`
   (`https://ne-surf-git-forecast-data-vbz-s-projects.vercel.app`, see `.env.example`), set in the Vercel project
-  environment and read at build time. Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
+  environment and read at build time by [the cache module](lib/cache.ts). Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
 - **Radar**: the `radar` workflow (`.github/workflows/radar.yml`) runs one long job that renders each new MRMS scan, and
   the 3D storm tops every 6 minutes. It force-pushes the last two hours of frames as the single commit of the
   **`radar-data`** branch, whose `vercel.json` turns off Vercel deployments for that branch. GitHub starts scheduled jobs

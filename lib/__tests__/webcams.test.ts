@@ -9,6 +9,10 @@ describe("webcams", () => {
   it("plays YouTube through the no-cookie embed, muted so autoplay is allowed", () => {
     expect(camPlayerSrc(cam("a", 43, -70.7, { kind: "youtube", embed: "abcDEF12345" }))).toBe("https://www.youtube-nocookie.com/embed/abcDEF12345?autoplay=1&mute=1&playsinline=1&rel=0");
   });
+  it("starts ipcamlive players without a tap, and leaves other players as published", () => {
+    expect(camPlayerSrc(cam("a", 43, -70.7, { kind: "iframe", embed: "https://g1.ipcamlive.com/player/player.php?alias=tidesmaine" }))).toBe("https://g1.ipcamlive.com/player/player.php?alias=tidesmaine&autoplay=1");
+    expect(camPlayerSrc(cam("a", 43, -70.7, { kind: "iframe", embed: "https://v.angelcam.com/iframe?v=91yxbzmvro" }))).toBe("https://v.angelcam.com/iframe?v=91yxbzmvro");
+  });
   it("never plays a link-only camera in the app", () => {
     expect(camPlayerSrc(cam("a", 43, -70.7, { kind: "link", embed: "https://surfline.example/stream.m3u8" }))).toBeNull();
     expect(camHow(cam("a", 43, -70.7, { provider: "Surfline", free: false }))).toBe("Watch on Surfline (account needed)");

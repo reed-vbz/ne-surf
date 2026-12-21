@@ -1,7 +1,7 @@
 "use client";
 /**
  * The spot list (2026-10-12 "coast hero"): every forecast break with its rating, size and webcams, grouped by state north to
- * south, searchable, with Near me (sorted by distance once the browser gives a position), Starred, Best now and With cams.
+ * south, searchable, with Near me (sorted by distance once the browser gives a position), Starred, Top rated and With cams.
  * A row selects the break (the page opens its forecast and frames it); the star beside it stars the break.
  * On wide screens OverviewScreen stands it at the left of the map; on phones it is a bottom sheet.
  */
@@ -70,7 +70,7 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
           <i className="sl-dot" aria-hidden="true" />
           <span className="sl-name">{short(r.name)}{flat && <small className="sl-state">{r.state}</small>}</span>
           {r.cams > 0 && <span className="sl-cam" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24"><path fill="currentColor" d="M3.5 7h10a2 2 0 0 1 2 2v1.3l4.3-2.7a.6.6 0 0 1 .9.5v7.8a.6.6 0 0 1-.9.5l-4.3-2.7V15a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" /></svg>{r.cams > 1 ? r.cams : ""}</span>}
-          <span className="sl-size">{faceLabel(r.faceFt, unit)}</span>
+          <span className="sl-size">{faceLabel(r.faceFt, unit).replace(/^~/, "")}</span>
           <span className="sl-rate">{mode === "near" && located && r.km != null ? miles(r.km) : TIER_WORD[r.tier]}</span>
         </button>
         <button type="button" className="sl-star hit44" aria-pressed={r.starred} aria-label={r.starred ? `Unstar ${short(r.name)}` : `Star ${short(r.name)}`} onClick={() => onStar(r.id)}>
@@ -88,7 +88,7 @@ export default function SpotList({ rows, unit, selectedId, located, onPick, onSt
         {query && <button type="button" className="sl-clear" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
       </div>
       <div className="sl-chips" role="group" aria-label="Filter">
-        {chip("near", "Near me", onNearMe)}{chip("starred", "Starred")}{chip("best", "Best now")}{chip("cams", "With cams")}
+        {chip("near", "Near me", onNearMe)}{chip("starred", "Starred")}{chip("best", "Top rated")}{chip("cams", "With cams")}
       </div>
       {mode === "near" && !located && <p className="sl-hint">Allow location to sort the breaks by distance.</p>}
       <div className="sl-body">

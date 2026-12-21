@@ -15,10 +15,11 @@
  * than one per round of stations, which measured 40 s), and the whole pass stops waiting at 12 s, answering with what it has.
  */
 
+import type { StationOut, LiveBuoys } from "./types";
 import { setMaxListeners } from "node:events";
 import {
   cdipObs, erddapObs, mergeWithNdbc, ndbcObs, ndbcSplit, parseCdipAscii, parseCdipDdsLength, parseErddapCsv, parseNdbcSpec,
-  parseNdbcTxt, summarize, iso, HISTORY_H, type Obs, type Split, type Status,
+  parseNdbcTxt, summarize, iso, HISTORY_H, type Obs,
 } from "./parse";
 import { STATIONS, type StationDef, type WaveSource } from "./stations";
 
@@ -32,20 +33,6 @@ const TIMEOUT_MS = 8_000, DEADLINE_MS = 12_000, TRIP_AFTER = 2, POOL = 8, REVALI
 const TXT_BYTES = 45_000, SPEC_BYTES = 12_000;
 /** Newest CDIP samples requested: 48 h of 30-min samples is 96. */
 const CDIP_SAMPLES = 100;
-
-export interface StationOut {
-  id: string; name: string; lat: number; lon: number; owner: string; source: WaveSource;
-  dir_kind: StationDef["dirKind"];
-  status: Status; age_min: number | null; reason?: string;
-  latest: Obs | null; history: Obs[]; split?: Split;
-  /** upstream problems that did not decide the status (e.g. CDIP timed out and NDBC .txt carried the waves) */
-  notes?: string[];
-}
-export interface LiveBuoys {
-  generated_at: string;
-  sources: Record<WaveSource, { base: string; requests: number; failed: number }>;
-  stations: StationOut[];
-}
 
 type Tally = LiveBuoys["sources"];
 

@@ -45,7 +45,10 @@ KEEP_RUNS = 3
 # 2026-11-27 (blendv5.0 2026112700, live NBM on the free runner): lifts came to 64.4 MB, about 0.84 MB per step or more, over
 # the 60 MB set from E09 alone. That is ordinary weather, a quarter of an incompressible encode, so lifts get 1.2 MB per step
 # (92 MB at 77 steps) and the run total moves up by the same 32 MB.
-LIMITS_MB = {"steps": 40.0, "lifts": 92.0, "points": 3.0, "run": 132.0}
+# The Dec 20 2026 18Z run took 45.1039 MB for 77 time steps. Widespread snow
+# increases PNG entropy. Allow 1 MB per step, retaining a finite cap for bad
+# encodes and room for lift, points, ground and metadata in the aggregate.
+LIMITS_MB = {"steps": 77.0, "lifts": 92.0, "points": 3.0, "run": 175.0}
 BUDGET_STEPS = 77     # the run length those limits were measured on; validate_run scales them for longer runs
 # C4 short credit names (the long strings are C14's; F-D copies those)
 CREDIT_NBM = "NOAA NBM"

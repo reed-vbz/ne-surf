@@ -40,7 +40,8 @@ export interface CamGroup { id: string; lon: number; lat: number; faces: number 
 export const camPos = (c: Webcam): [number, number] => c.shore ?? [c.lon, c.lat];
 const km2 = (a: [number, number], b: [number, number]) => kmBetween({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] });
 /** Cameras that play here first, then the ones that open on the owner's site. */
-const playOrder = (c: Webcam) => (c.status === "offline" ? 2 : c.kind === "link" ? 1 : 0);
+export const playOrder = (c: Webcam) =>
+  c.status === "offline" ? 3 : c.kind === "link" ? 2 : c.status === "unknown" ? 1 : 0;
 
 /**
  * One group per beach. A camera within `spotKm` of a forecast spot joins that spot's group (so the spot's name chip carries it and
@@ -87,16 +88,21 @@ export interface WebcamIndex { generated_at: string; cams: Webcam[] }
 /** Where the in-app player points, or null when the camera can only be watched on the owner's site. */
 export function camPlayerSrc(c: Webcam): string | null {
   if (c.kind === "youtube" && c.embed) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(c.embed)}?autoplay=1&mute=1&playsinline=1&rel=0`;
-  if (c.kind === "iframe" && c.embed) return c.embed;
+  // ipcamlive's player waits for a tap unless asked to start; the in-app viewer opens because someone asked to watch
+  if (c.kind === "iframe" && c.embed) return /ipcamlive\.com\/player\/player\.php/.test(c.embed) && !/[?&]autoplay=/.test(c.embed) ? `${c.embed}&autoplay=1` : c.embed;
   if (c.kind === "image" && c.embed) return c.embed;
   return null;
 }
 
 /** A still image URL that changes every `periodS` seconds so the browser fetches the owner's newest frame. */
 export function freshImage(url: string, nowMs: number, periodS = 60): string {
-  const u = new URL(url);
-  u.searchParams.set("nesurf", String(Math.floor(nowMs / 1000 / periodS)));
-  return u.toString();
+  try {
+    const u = new URL(url);
+    u.searchParams.set("nesurf", String(Math.floor(nowMs / 1000 / periodS)));
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 /** Other beaches with cameras within `km`, nearest first. */
@@ -111,8 +117,9 @@ export function nearbyGroups(g: CamGroup, all: CamGroup[], km = 40, n = 6): Arra
 
 /** One line on how the camera plays, for the viewer and the marker label. */
 export function camHow(c: Webcam): string {
-  if (c.kind === "youtube") return "Live stream";
-  if (c.kind === "iframe") return "Live player";
-  if (c.kind === "image") return "Still, refreshed every minute";
+  if (c.status === "unknown" && c.kind !== "link") return "Playback unconfirmed";
+  if (c.kind === "youtube") return "Video stream";
+  if (c.kind === "iframe") return "Video player";
+  if (c.kind === "image") return "Still · checked every minute";
   return c.free ? `Watch on ${c.provider}` : `Watch on ${c.provider} (account needed)`;
 }

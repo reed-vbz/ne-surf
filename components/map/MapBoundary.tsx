@@ -3,9 +3,11 @@
  * The map's error boundary (next/error catchError). When the map cannot start or crashes (WebGL 2 turned off or unsupported,
  * a lost GPU, a bug), the page keeps its forecast cards and says so where the map was, with a retry, instead of going blank.
  */
+import { useEffect } from "react";
 import { catchError, type ErrorInfo } from "next/error";
 
 function MapFailed(_props: Record<string, unknown>, { error, retry }: ErrorInfo) {
+  useEffect(() => { window.dispatchEvent(new Event("noreast-chart-failed")); }, []);
   const gpu = /webgl|context|gpu/i.test(error instanceof Error ? error.message : String(error));
   return <div className="nesurf-map-failed" role="alert">
     <div className="nesurf-map-failed-card nesurf-glass">

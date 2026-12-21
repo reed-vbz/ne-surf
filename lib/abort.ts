@@ -5,10 +5,14 @@
  */
 export function timeoutSignal(ms: number, parent?: AbortSignal): AbortSignal {
   const c = new AbortController();
-  setTimeout(() => { if (!c.signal.aborted) c.abort(new DOMException("The operation timed out.", "TimeoutError")); }, ms);
+  const onParentAbort = () => { clearTimeout(timer); c.abort(parent!.reason); };
+  const timer = setTimeout(() => {
+    parent?.removeEventListener("abort", onParentAbort);
+    if (!c.signal.aborted) c.abort(new DOMException("The operation timed out.", "TimeoutError"));
+  }, ms);
   if (parent) {
-    if (parent.aborted) c.abort(parent.reason);
-    else parent.addEventListener("abort", () => c.abort(parent.reason), { once: true });
+    if (parent.aborted) { clearTimeout(timer); c.abort(parent.reason); }
+    else parent.addEventListener("abort", onParentAbort, { once: true });
   }
   return c.signal;
 }

@@ -1,0 +1,372 @@
+.sp.ne-report {
+  max-width: 810px;
+  gap: 10px;
+}
+.sp.ne-report .ne-hero {
+  padding: 0;
+  overflow: hidden;
+}
+.ne-landscape {
+  position:relative;
+  isolation:isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background:
+    linear-gradient(90deg, #11181fee 0%, #11181fee 31%, #11181fa1 55%, #10171d1c 80%),
+    linear-gradient(0deg, #10171d99, transparent 35%),
+    linear-gradient(#668faa1a 1px, transparent 1px) 0 0/36px 36px,
+    linear-gradient(90deg, #668faa1a 1px, transparent 1px) 0 0/36px 36px,
+    #101920;
+  padding: clamp(16px, 3vw, 26px);
+  gap: 5px;
+}
+.ne-landscape.forecast-art::after {
+  z-index:-1;
+  opacity:.86;
+  inset:8% -5% 0 32%;
+}
+@media (max-width:680px) {
+  .ne-landscape.forecast-art::after {inset:22% -21% 1% 27%}
+}
+.ne-landscape h1 {
+  font: 600 clamp(24px, 4vw, 32px) / 1.1 var(--display);
+  letter-spacing: -0.045em;
+  margin: 0;
+  text-shadow: 0 1px 5px #07121c;
+}
+.ne-meta,
+.ne-kicker,
+.ne-trio span,
+.ne-days span,
+.ne-report summary,
+.ne-grade,
+.ne-axis button {
+  font: 500 12px/1.4 var(--numbers);
+  letter-spacing: 0.045em;
+  color: #afc0ce;
+  text-transform: uppercase;
+}
+.ne-meta {
+  letter-spacing: 0;
+  text-transform: none;
+  color: #c8d5e0;
+  text-shadow: 0 1px 4px #000;
+}
+.ne-landscape .ne-kicker {
+  margin-top: 19px;
+}
+.ne-number {
+  display: block;
+  font: 550 clamp(60px, 12vw, 82px) / 1.05 var(--display);
+  letter-spacing: -0.07em;
+  margin: 0 0 6px;
+}
+.ne-number small {
+  margin-left: 8px;
+  font-size: 0.42em;
+  color: #b4c9da;
+  letter-spacing: -0.045em;
+}
+.ne-grade {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: #10181fed;
+}
+.ne-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--rule);
+}
+.ne-trio > * {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 4px;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 14px clamp(9px, 3.2vw, 22px);
+  color: inherit;
+  min-width: 0;
+}
+.ne-trio > * + * {
+  border-left: 1px solid var(--rule);
+}
+.ne-trio b {
+  font: 580 clamp(17px, 4.6vw, 23px) / 1.2 var(--display);
+  letter-spacing: -0.035em;
+}
+.ne-trio small,
+.ne-line,
+.ne-best {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #aec1cf;
+  font-weight: 450;
+}
+.ne-trio button[aria-pressed="true"],
+.ne-days button[aria-pressed="true"] {
+  background: linear-gradient(#ff925d12, #ff925d04);
+  box-shadow: inset 0 2px var(--orange);
+}
+.ne-trio button[aria-pressed="true"] span,
+.ne-days button[aria-pressed="true"] span,
+.ne-switch button[aria-pressed="true"] {
+  color: var(--orange);
+}
+.ne-row,
+.ne-best,
+.ne-line,
+.ne-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ne-line,
+.ne-best {
+  border-top: 1px solid var(--rule);
+  padding: 10px 0;
+}
+.ne-hero > .ne-line {
+  padding: 11px 16px;
+}
+.ne-line > *:last-child {
+  text-align: right;
+}
+.ne-line b,
+.ne-best b {
+  color: var(--light);
+  font-weight: 550;
+  font-size: 15px;
+}
+.ne-best {
+  border: none;
+  background: none;
+  min-height: 44px;
+  width: 100%;
+  text-align: left;
+}
+.ne-best b {
+  color: #b5dcf4;
+  text-align: right;
+}
+.ne-switch {
+  display: flex;
+  gap: 16px;
+}
+.ne-switch button,
+.ne-link,
+.ne-axis button {
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #b5c6d2;
+  font-size: 13px;
+}
+.ne-switch button:disabled {
+  opacity: 0.5;
+}
+.ne-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 4px 0 12px;
+}
+.ne-days:has(> :nth-child(8)) {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.ne-days button {
+  border: 0;
+  border-radius: 3px;
+  background: #1a222a88;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 0 8px;
+  color: #eaf3fa;
+  font: 500 13px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.ne-days small {
+  color: #b5c5d0;
+  font-size: 12px;
+}
+.ne-days i {
+  display: flex;
+  align-items: end;
+  height: 46px;
+  width: 42%;
+  margin: 6px 0;
+  border-bottom: 1px solid #506170;
+}
+.ne-days em {
+  width: 100%;
+  color: #91d0f4;
+  background: linear-gradient(currentColor, transparent 140%);
+  box-shadow: inset 0 2px currentColor;
+  border-radius: 2px 2px 0 0;
+}
+.ne-report summary {
+  display: list-item;
+  line-height: 1.5;
+  min-height: 44px;
+  padding: 13px 0;
+  cursor: pointer;
+}
+.ne-report details.sp-card {
+  padding-block: 3px;
+}
+.ne-report details[open] {
+  padding-bottom: 14px;
+}
+.ne-report .mp-days {
+  border-top: 1px solid var(--rule);
+  margin: 0;
+}
+.ne-report .mp-credits {
+  overflow-wrap: anywhere;
+}
+.ne-report .mp-credits p {
+  margin-block: 10px;
+}
+.ne-report .sp-credit {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 4px;
+  color: #acbdc9;
+}
+.ne-report .ne-curve {
+  position: relative;
+  height: 64px;
+  margin: 0 9px;
+  background: repeating-linear-gradient(0deg, var(--rule) 0 1px, transparent 1px 16px);
+}
+.ne-curve svg {
+  width: 100%;
+  height: 100%;
+}
+.ne-curve input {
+  position: absolute;
+  inset: 0 -9px;
+  appearance: none;
+  width: calc(100% + 18px);
+  height: 100%;
+  background: transparent;
+  cursor: ew-resize;
+  margin: 0;
+  touch-action: pan-y;
+}
+.ne-curve input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 64px;
+  background: linear-gradient(90deg, transparent 8px, var(--orange) 8px 10px, transparent 10px);
+}
+.ne-curve input::-moz-range-thumb {
+  width: 3px;
+  height: 64px;
+  background: var(--orange);
+  border: 0;
+}
+.ne-hours details {
+  border-top: 1px solid var(--rule);
+}
+.ne-report .nesurf-wxb,
+.nesurf-mpanel .nesurf-wxb {
+  font-family: var(--display);
+  font-weight: 470;
+}
+.nesurf-wxb .nesurf-wxb-periods li {
+  align-items: center;
+  padding: 10px 0;
+  gap: 9px;
+}
+.nesurf-wxb .nesurf-wxb-pname,
+.nesurf-wxb .nesurf-wxb-pshort {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.ne-report button:not(:disabled) {
+  cursor: pointer;
+}
+@media (max-width: 380px) {
+  .ne-days button,
+  .ne-days span {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .ne-trio small {
+    font-size: 12px;
+  }
+}
+.sp.ne-report .sp-top button.sp-seg-btn[aria-pressed="true"] {
+  background: #2f3d48 !important;
+  color: #f5fbff !important;
+  box-shadow: none;
+}
+.nesurf-mpanel .ne-trio {
+  margin-top: 10px;
+}
+.nesurf-mpanel .ne-trio button {
+  padding: 12px 7px;
+  font-family: var(--display);
+  cursor: pointer;
+}
+.nesurf-mpanel .ne-trio b {
+  font-size: 18px;
+}
+
+.ne-curve > i {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: var(--orange);
+  border: 2px solid #101920;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  z-index: 1;
+}
+.ne-report .mp-range-row {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding-block: 3px;
+}
+.ne-report .mp-range-row > span:first-child {
+  letter-spacing: 0.02em;
+  font-weight: 500;
+}
+.ne-report .mp-range-row > span:last-child small {
+  display: block;
+}
+.ne-report .mp-range-row > span:last-child {
+  min-width: 47px;
+}
+.ne-periods summary {
+  color: #afc0ce;
+  font: 500 12px var(--numbers);
+  cursor: pointer;
+  padding-block: 14px;
+  text-transform: uppercase;
+}
+.ne-report .ne-axis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.ne-axis button:first-child {
+  text-align: left;
+}
+.ne-axis button:last-child {
+  text-align: right;
+  grid-column: 3;
+}
+.ne-report .ne-days:has(> :nth-child(9)) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}

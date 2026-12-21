@@ -97,9 +97,19 @@ interface Cache { box?: [number, number, number, number]; at?: unknown; sv?: num
 /** The surf zone for this frame (from zoom ~9; nothing further out, where it would be a smear along the coast). */
 export function surfLayers(frame: StyleFrame, cacheIn: Record<string, unknown>): Layer[] {
   const { zoom, view, at } = frame, fade = smooth((zoom - 8.8) / 1.0);
-  if (fade <= 0 || !chunks.length) return [];
+  if (zoom < 8.2 || !chunks.length) return [];
   const c = cacheIn as Cache;
   if (c.at !== at || c.sv !== shelterVersion() || c.cv !== coastVersion) { c.at = at; c.sv = shelterVersion(); c.cv = coastVersion; c.surf = new Map(); c.box = undefined; }
+  if (fade <= 0) {
+    // zooming in toward the zone: work out the surf of the stretches in view a little each frame (2 ms), so the frame the
+    // zone first shows in does not have to do them all at once (that was a 0.1 s hitch at zoom 8.8)
+    const end = performance.now() + 2;
+    for (let i = 0; i < chunks.length; i++) {
+      const k = chunks[i]; if (k.e < view[0] || k.w > view[2] || k.n < view[1] || k.s > view[3] || c.surf!.has(i)) continue;
+      c.surf!.set(i, surfAt(k, at)); if (performance.now() >= end) break;
+    }
+    return [];
+  }
   const inside = (b: number[]) => view[0] >= b[0] && view[1] >= b[1] && view[2] <= b[2] && view[3] <= b[3];
   if (!c.box || !inside(c.box)) {
     // a margin of 15 % each side: every frame redraws every stretch in the box, and a rebuild is cheap (the surf per stretch is kept)

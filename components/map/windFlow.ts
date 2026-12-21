@@ -4,7 +4,7 @@
  * PX_PER_MS screen pixels a second for each m/s of wind at any zoom, so calm air barely drifts and a gale streaks. Rebuilt when the
  * camera settles or the hour changes (the lines are geographic, so they stay put while the map moves). Pure.
  */
-import { windAt, type WeatherPlanes } from "@/lib/useWeather";
+import { windAt, type WeatherPlanes } from "@/lib/weatherGrid";
 
 export interface WindTrip { path: [number, number][]; times: number[] }
 export interface WindFlow {

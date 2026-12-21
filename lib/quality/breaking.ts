@@ -26,6 +26,8 @@ export interface FaceCalibration {
   seed: { a: number; b: number; lo: number; hi: number };
   fitted: Array<{ tp_lo: number; tp_hi: number; k: number | null; n: number; days: number }>;
   min_pairs: number; min_days: number;
+  /** Offline comparison only, pending independent beach observations. */
+  smoothTransitions?: boolean;
 }
 export const FACE_CALIBRATION = calibration as FaceCalibration;
 
@@ -38,10 +40,30 @@ export const FACE_CALIBRATION = calibration as FaceCalibration;
  * archived NWS pairs replaces the seed for that bin once it has enough pairs over enough days (min_pairs / min_days).
  */
 export function faceCalibration(tp: number, cal: FaceCalibration = FACE_CALIBRATION): number {
-  const bin = cal.fitted.find((b) => b.k !== null && b.n >= cal.min_pairs && b.days >= cal.min_days && tp >= b.tp_lo && tp < b.tp_hi);
-  if (bin && bin.k !== null) return Math.min(1.2, Math.max(0.3, bin.k));
   const { a, b, lo, hi } = cal.seed;
-  return Math.min(hi, Math.max(lo, a + b * tp));
+  const seed = Math.min(hi, Math.max(lo, a + b * tp));
+  const factor = (bin: FaceCalibration["fitted"][number]) =>
+    bin.k !== null && bin.n >= cal.min_pairs && bin.days >= cal.min_days
+      ? Math.min(1.2, Math.max(0.3, bin.k)) : seed;
+
+  // Sorted, contiguous period bins from calibrate-faces. Blend over at most
+  // one second around each shared edge so a tiny period change cannot switch
+  // the entire transfer at once. Unsupported neighbors contribute only the seed.
+  const bins = cal.fitted;
+  const i = bins.findIndex(bin => tp >= bin.tp_lo && tp < bin.tp_hi);
+  if (i < 0) return seed;
+  const current = bins[i];
+  const value = factor(current);
+  if (!cal.smoothTransitions) return value;
+  const lower = tp - current.tp_lo < current.tp_hi - tp;
+  const neighbor = bins[lower ? i - 1 : i + 1];
+  const edge = lower ? current.tp_lo : current.tp_hi;
+  if (!neighbor || (lower ? neighbor.tp_hi : neighbor.tp_lo) !== edge) return value;
+  const width = Math.min(0.5, (current.tp_hi - current.tp_lo) / 2, (neighbor.tp_hi - neighbor.tp_lo) / 2);
+  const distance = Math.abs(tp - edge);
+  if (distance >= width) return value;
+  const t = (1 - distance / width) / 2;
+  return value + (factor(neighbor) - value) * t * t * (3 - 2 * t);
 }
 
 export function iribarren(slopeTan: number, h0: number, tp: number): number | null {
@@ -73,10 +95,10 @@ export function shapeFactor(xi: number | null): number {
 
 export interface Nearshore { face_m: number; xi: number | null; breaker: BreakerType; shape: number; method: "komar-gaughan+crm" | "komar-gaughan" | "shoaling_factor" }
 
-export function nearshore(h0: number, tp: number, bathy: Bathy | null, shoalingFactor = 1): Nearshore {
+export function nearshore(h0: number, tp: number, bathy: Bathy | null, shoalingFactor = 1, cal: FaceCalibration = FACE_CALIBRATION): Nearshore {
   const usable = bathy && bathy.slope_tan !== null && bathy.slope_tan > 0 && bathy.quality !== "no_water";
   if (tp <= 0 || h0 <= 0) return { face_m: 0, xi: null, breaker: "unknown", shape: 0.85, method: "shoaling_factor" };
-  const hb = breakingHeightM(h0, tp) * faceCalibration(tp);
+  const hb = breakingHeightM(h0, tp) * faceCalibration(tp, cal);
   if (usable) {
     const xi = iribarren(bathy!.slope_tan!, h0, tp);
     return { face_m: hb, xi, breaker: breakerType(xi), shape: shapeFactor(xi), method: "komar-gaughan+crm" };

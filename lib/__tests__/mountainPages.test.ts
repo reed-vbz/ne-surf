@@ -329,7 +329,10 @@ describe("MountainView static HTML (what the prerender carries before any fetch)
       expect(html, m.id).toContain("Estimated snow on the ground");
       expect(html, m.id).toContain(PAGE_FOOTER);
       expect(html, m.id).toContain(SNOW_CREDITS.mountains.replace("©", "©"));
-      expect(html, m.id).toContain("2 live webcams");
+      expect(html, m.id).toContain("2 webcams");
+      expect(html, m.id).toContain("More forecast options");
+      expect(html, m.id).toContain("Back to my feed");
+      expect(html, m.id).toContain("Share this forecast");
       expect(html, m.id).not.toContain("next 24");
     }
     // an id the catalogue does not know (the build never emits it, but the client guards it too)
@@ -347,32 +350,24 @@ describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from th
   };
   const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
 
-  it("draws one column per past and forecast day, hatched past, n/a where Canada has no observed snowfall, a now rule and the summit total", async () => {
-    const { createElement } = await import("react");
-    const { DayChart } = await import("@/components/mountains/MountainView");
+  it("separates history from the forecast, limits each page to a week and distinguishes missing measurements from zero", async () => {
+    const {createElement} = await import("react");
+    const {default:SnowDays}=await import("@/components/mountains/SnowDays");
     const us = pages.find(m => m.tz === NY && readPast(m.id)?.days.some(d => d.new_source !== null));
     const ca = pages.find(m => m.tz !== NY && readPast(m.id));
     expect(us && ca).toBeTruthy();
-    for (const m of [us!, ca!]) {
-      const p = readPast(m.id)!, s = snowPointSeries(points, m.id)!, f = forecastDays(s, m.tz), rows = joinDays(p, f);
-      const now = s.times[0] + 3 * HOUR;
-      const html = await render(createElement(DayChart, { rows, tz: m.tz, now }));
-      expect(count(html, /class="mp-col"/g), m.id).toBe(rows.length);
-      expect(count(html, /class="mp-col" data-kind="past"/g), m.id).toBe(p.days.length);
-      expect(count(html, /class="mp-col" data-kind="forecast"/g), m.id).toBe(f.length);
-      expect(html, m.id).toContain(">now<");
-      expect(html, m.id).toContain(`${inches(f[f.length - 1].cumIn[0])} in</span>`);
-      expect(html, m.id).toContain(`--n:${rows.length}`);
-      const na = count(html, /class="mp-na">n\/a</g);
-      if (m.tz !== NY) expect(na, m.id).toBe(p.days.length);                         // no observed snowfall in Canada
-      else expect(na, m.id).toBe(p.days.filter(d => !d.new_in || d.new_in.every(v => v === null)).length);
-      expect(html, m.id).not.toMatch(/font-size:\s*1[01]px/);
+    for(const m of [us!,ca!]){
+      const p=readPast(m.id)!, f=forecastDays(snowPointSeries(points,m.id)!,m.tz);
+      const renderDays=(rows:ReturnType<typeof joinDays>)=>render(createElement(SnowDays,{rows,tz:m.tz,level:0}));
+      const html=await renderDays(joinDays(p,f));
+      expect(count(html,/<em /g)).toBe(Math.min(f.length,7));
+      expect(html).toContain("Forecast");
+      expect(html).toContain("Past week");
+      expect(html).toContain(">"+Number(inches(f[0].newIn[0]))+"</b>");
+      const history=await renderDays(joinDays(p,[]));
+      expect(count(history,/<b>—<\/b>/g)).toBe(p.days.filter(d=>d.new_in?.[0]==null).length);
+      expect(count(await renderDays(joinDays(null,f)),/<em /g)).toBe(Math.min(f.length,7));
     }
-    // no past file: only forecast columns, no boundary before the first one
-    const s = snowPointSeries(points, us!.id)!, f = forecastDays(s, us!.tz);
-    const html = await render(createElement(DayChart, { rows: joinDays(null, f), tz: us!.tz, now: 0 }));
-    expect(count(html, /class="mp-col"/g)).toBe(f.length);
-    expect(html).not.toContain(">now<");
   });
 
   it("names both windows by their span in the mountain's local time and shows p50 with the p10 to p90 range", async () => {
@@ -387,7 +382,9 @@ describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from th
     expect(html.toLowerCase()).not.toContain("next 24"); expect(html.toLowerCase()).not.toContain("next 72");
     expect(count(html, /class="mp-range-row"/g)).toBe(6);
     const [p10, p50, p90] = s.pctIn["72h"][0];
-    expect(html).toContain(`${inches(p50)} in <small>(${inches(p10)}–${inches(p90)})</small>`);
+    expect(html).toContain(`${inches(p50)} in`);
+    if(inches(p10)!==inches(p90))expect(html).toContain(`<small>(${inches(p10)}–${inches(p90)})</small>`);
+    else expect(html).not.toContain(`<small>(${inches(p10)}–${inches(p90)})</small>`);
   });
 
   it("credits only the sources the page shows: SNODAS + NOHRSC for the US, CaLDAS for Canada, ECMWF where the flag is 255", async () => {

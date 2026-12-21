@@ -10,8 +10,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { faceLabel, heightLabel } from "@/lib/display";
+import { compass, hourNumberWord as hourWord, M_TO_FT } from "@/lib/fmt";
 import { pickHour } from "@/lib/hourly";
-import { M_TO_FT } from "@/lib/timeline";
 import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import type { HourPoint } from "@/lib/hourly";
 import type { Unit } from "@/lib/units";
@@ -34,13 +34,12 @@ interface Props {
   starred: boolean; onStar: () => void; onShare: () => void;
   /** live webcams at the break (0 = none); the mark opens the map's viewer */
   cams?: number; onCams?: () => void;
+  /** the break report (components/report/BreakReport.tsx): when given, it is the Forecast tab in place of 24-Hour and 7-Day */
+  report?: ReactNode;
 }
-const compass = (d: number) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(d / 22.5) % 16];
 const PAD = 4;   // chart inset: room for the end arrows and the picked-hour dot
 const path = (pts: Array<[number, number]>) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 const label: React.CSSProperties = { fontSize: 12, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#9fb1bc" };
-/** "5 PM", as the top widget words an hour; the chart axis keeps the compact tick() form */
-const hourWord = (h: number) => (h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`);
 const tick = (h: number) => (h === 0 ? "12a" : h < 12 ? `${h}a` : h === 12 ? "12p" : `${h - 12}p`);
 /** station metres in the viewer's unit, one decimal, never "-0.0" */
 const tideLabel = (m: number, unit: Unit) => heightLabel(((Math.round(m * M_TO_FT * 10) / 10) || 0), unit);
@@ -70,7 +69,7 @@ function Row({ title, value, max, w, h = 54, children }: { title: string; value:
   );
 }
 
-export default function ForecastDrawer({ open, onClose, spotName, tier, score, dayLabel, hours, tide, activeTime, onPickTime, days, onPickDay, windAt, defaultTime, tab, onTab, charts, unit, starred, onStar, onShare, cams = 0, onCams }: Props) {
+export default function ForecastDrawer({ open, onClose, spotName, tier, score, dayLabel, hours, tide, activeTime, onPickTime, days, onPickDay, windAt, defaultTime, tab, onTab, charts, unit, starred, onStar, onShare, cams = 0, onCams, report }: Props) {
   // One viewBox unit is one pixel of the body, so a wide sheet stretches the lines and never scales the text.
   const bodyRef = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(320);
@@ -150,13 +149,14 @@ export default function ForecastDrawer({ open, onClose, spotName, tier, score, d
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
           <div role="group" aria-label="Forecast range" style={{ display: "flex", gap: 4 }}>
-            {(["hourly", "daily", "charts"] as const).map((k) => <button key={k} type="button" className="nesurf-glass-btn nesurf-drawer-tab" aria-pressed={tab === k} onClick={() => onTab(k)}>{k === "hourly" ? "24-Hour" : k === "daily" ? "7-Day" : "Charts"}</button>)}
+            {(report ? (["hourly", "charts"] as const) : (["hourly", "daily", "charts"] as const)).map((k) => <button key={k} type="button" className="nesurf-glass-btn nesurf-drawer-tab" aria-pressed={k === "hourly" && report ? tab !== "charts" : tab === k} onClick={() => onTab(k)}>{k === "hourly" ? (report ? "Forecast" : "24-Hour") : k === "daily" ? "7-Day" : "Charts"}</button>)}
           </div>
-          {tab !== "charts" && <span className="nesurf-rating" style={{ "--c": TIER[curTier] } as React.CSSProperties}><span className="nesurf-rating-chip">{TIER_WORD[curTier]}</span>{curScore != null && <span>{curScore}<span style={{ color: "#6f818c" }}>/100</span></span>}</span>}
+          {tab !== "charts" && !report && <span className="nesurf-rating" style={{ "--c": TIER[curTier] } as React.CSSProperties}><span className="nesurf-rating-chip">{TIER_WORD[curTier]}</span>{curScore != null && <span>{curScore}<span style={{ color: "#6f818c" }}>/100</span></span>}</span>}
         </div>
 
         <div ref={bodyRef} className="nesurf-drawer-body" style={{ display: "flex", flexDirection: "column", gap: tab === "hourly" ? 10 : tab === "charts" ? 8 : 4, touchAction: "pan-y" }}>
           {tab === "charts" ? (charts ?? <div style={{ fontSize: 12, color: "#9fb1bc" }}>No charts for this break yet.</div>)
+          : report ? report
           : tab === "daily" ? days.map((d, i) => (
             <button key={d.key} onClick={() => onPickDay(i)} style={{ display: "grid", gridTemplateColumns: "58px 18px 1fr auto", alignItems: "center", gap: 8, minHeight: 44, padding: "0 8px", borderRadius: 10, border: 0, cursor: "pointer", textAlign: "left", background: d.active ? "rgba(145,237,255,.14)" : "rgba(255,255,255,.04)", color: "#e8eef2", boxShadow: d.active ? "inset 0 0 0 1px rgba(145,237,255,.45)" : undefined }}>
               <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" }}>{d.label}</span>

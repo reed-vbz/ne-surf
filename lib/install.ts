@@ -1,5 +1,5 @@
 /**
- * How this browser puts Nor’east on a home screen, for the Install button (components/app/InstallButton.tsx). Chromium hands the
+ * How this browser puts Nor’easter on a home screen, for the Install button (components/app/InstallButton.tsx). Chromium hands the
  * page its own install dialog (`beforeinstallprompt`, once the visitor has tapped and stayed about 30 s); Safari and the rest
  * have none, so the button opens that browser's steps instead. Pure: the user-agent rules are tested (lib/__tests__/install.test.ts).
  */
@@ -44,3 +44,35 @@ export const PROMPT_EVENT = "nesurf-install-prompt";
 
 /** "Not now" keeps the button away this long; an install keeps it away for good on this device. */
 export const SNOOZE_MS = 30 * 24 * 3_600_000;
+
+export { isForecastLink, forecastDestination } from "./forecastLink";
+
+export type WelcomeWay = InstallWay | "desktop-chrome" | "desktop-edge";
+
+/** Desktop Chromium can take a while to offer its native dialog. Show menu
+ * instructions immediately and upgrade them if the event arrives. */
+export function welcomeWay(browser: Browser): WelcomeWay | null {
+  const way = installWay(browser);
+  if (way) return way;
+  if (/Edg\//.test(browser.ua)) return "desktop-edge";
+  return /Chrome\//.test(browser.ua) && !/OPR\//.test(browser.ua) ? "desktop-chrome" : null;
+}
+
+/** A standalone window, not a browser tab that entered full screen. */
+export const appWindowQuery = "(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)";
+
+export function phoneInstall(ua: string, touchPoints: number) {
+  const way = installWay({ua, touchPoints, prompt:false});
+  return !!way && (way.startsWith("ios-") || way.startsWith("android"));
+}
+
+/** Only a full-width, installed iPhone in portrait can use the physical CSS
+ * screen bounds. Ignore keyboard-sized changes, split windows and rotation. */
+export function installedPhoneHeight(
+  standalone: boolean, screen: {width: number; height: number},
+  width: number, height: number, topInset: number,
+): number | null {
+  if (!standalone || screen.width !== width || screen.height <= width || topInset <= 0) return null;
+  const gap = screen.height - height;
+  return gap >= 0 && gap <= topInset + 1 ? screen.height : null;
+}
