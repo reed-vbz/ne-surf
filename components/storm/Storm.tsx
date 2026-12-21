@@ -180,6 +180,12 @@ export default function Storm({
     setDialog(section);
   }
   function choose(p: Place) {
+    // Switching categories in search follows their starting layer. Keep
+    // temperature comparisons and ordinary taps on the map uninterrupted.
+    if (dialog === "locations" && !!p.spot !== !!place.spot && layer !== "Temperature") {
+      ready(null);
+      show(p.spot ? "Wind" : "Snow");
+    }
     setId(p.id);
     setDialog(null);
   }
