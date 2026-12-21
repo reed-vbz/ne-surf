@@ -1,42 +1,55 @@
-import { pullPanel } from "./gestures";
-import { useRef, type PointerEvent } from "react";
+import { portrait, pullPanel, snapDistance } from "./gestures";
+import { useRef, type MouseEvent, type PointerEvent } from "react";
 
-export function MapGrip({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
-  const start = useRef<number | null>(null);
+// A tap still activates the control underneath. Once dragging, keep the
+// gesture until release, even if the finger leaves the moving header.
+export function usePanelDrag(expanded: boolean, toggle: () => void) {
+  const start = useRef<{ id: number; y: number; x: number } | null>(null);
   const dragged = useRef(false);
-  function distance(e: PointerEvent) {
-    return (e.clientY - (start.current ?? e.clientY)) * (expanded ? -1 : 1);
-  }
-  function end(e: PointerEvent<HTMLButtonElement>) {
-    if (!e.isPrimary || start.current === null) return;
-    const change = e.type === "pointerup" && distance(e) >= 32;
+  function end(e: PointerEvent<HTMLElement>) {
+    if (start.current?.id !== e.pointerId) return;
+    const dy = (e.clientY - start.current.y) * (expanded ? -1 : 1);
+    const change = e.type === "pointerup" && dy >= snapDistance && dragged.current;
     start.current = null;
     pullPanel(e.currentTarget);
     if (change) toggle();
   }
+  return {
+    onPointerDown(e: PointerEvent<HTMLElement>) {
+      dragged.current = false;
+      if (!e.isPrimary || e.button !== 0 || !matchMedia(portrait).matches) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      start.current = { id: e.pointerId, y: e.clientY, x: e.clientX };
+    },
+    onPointerMove(e: PointerEvent<HTMLElement>) {
+      const origin = start.current;
+      if (origin?.id !== e.pointerId) return;
+      const dy = (e.clientY - origin.y) * (expanded ? -1 : 1);
+      if (Math.hypot(dy, e.clientX - origin.x) < 5 && !dragged.current) return;
+      dragged.current = true;
+      pullPanel(e.currentTarget, dy);
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onLostPointerCapture: end,
+    onClickCapture(e: MouseEvent<HTMLElement>) {
+      if (e.detail && dragged.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+  };
+}
+
+export function MapGrip({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
+  const drag = usePanelDrag(expanded, toggle);
   return (
     <button
       className="storm-grip"
       aria-label={expanded ? "Pull up to restore forecast" : "Pull down to enlarge map"}
       aria-expanded={expanded}
-      onPointerDown={(e) => {
-        if (!e.isPrimary || e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = e.clientY;
-        dragged.current = false;
-      }}
-      onPointerMove={(e) => {
-        if (!e.isPrimary || start.current === null) return;
-        const dy = distance(e);
-        if (Math.abs(dy) > 4) dragged.current = true;
-        pullPanel(e.currentTarget, dy, 32);
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
-      onClick={(e) => {
-        if (!e.detail || !dragged.current) toggle();
-      }}
+      {...drag}
+      onClick={toggle}
     >
       <span />
     </button>

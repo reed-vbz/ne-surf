@@ -14,7 +14,8 @@ import { HOUR_MS } from "@/lib/faces";
 import Icon from "../feed/Icon";
 import LogoMark from "../brand/LogoMark";
 import { advance, height, snowTotal, STEPS, stormTimes, stepMs } from "./model";
-import { MapGrip } from "./MapGrip";
+import { MapGrip, usePanelDrag } from "./MapGrip";
+import { useInstalledFrame } from "@/lib/useInstalledFrame";
 import StormMap from "./StormMap";
 import { useFrames } from "./useFrames";
 import { MountainControls, type Level } from "./MountainControls";
@@ -54,7 +55,10 @@ function useWaves(place: Place, input: LoadedData) {
   );
 
   const selected = useMemo(() => waveSeries(place, data), [place, data]);
-  const [all, publish] = useState<{ data: LoadedData; map: Map<string, Series> } | null>(null);
+  const [all, publish] = useState<{
+    data: LoadedData;
+    map: Map<string, Series>;
+  } | null>(null);
   useEffect(() => {
     if (!data.ww3) return;
     const map = new Map<string, Series>();
@@ -102,10 +106,19 @@ export default function Storm({
     coast.some((p) => p.id === id) ? "Wind" : "Snow",
   );
   const [mapped, ready] = useState<number | null>(null);
-  const [settings, adjust] = useState({ pins: true, flow: true, borders: true, contours: true });
+  const [settings, adjust] = useState({
+    pins: true,
+    flow: true,
+    borders: true,
+    contours: true,
+  });
   const [speed, rate] = useState(1);
   const [repeat, loop] = useState(false);
   const [expanded, expand] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  useInstalledFrame(root);
+  const togglePanel = () => expand((v) => !v);
+  const drag = usePanelDrag(expanded, togglePanel);
   const [dialog, setDialog] = useState<"locations" | "sources" | "overlays" | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const [query, search] = useState("");
@@ -167,6 +180,12 @@ export default function Storm({
     setDialog(section);
   }
   function choose(p: Place) {
+    // Switching categories in search follows their starting layer. Keep
+    // temperature comparisons and ordinary taps on the map uninterrupted.
+    if (dialog === "locations" && !!p.spot !== !!place.spot && layer !== "Temperature") {
+      ready(null);
+      show(p.spot ? "Wind" : "Snow");
+    }
     setId(p.id);
     setDialog(null);
   }
@@ -178,7 +197,12 @@ export default function Storm({
     window.history.replaceState(
       null,
       "",
-      "/?" + new URLSearchParams({ place: place.id, mode: place.spot ? "surf" : "snow", at: String(time) }),
+      "/?" +
+        new URLSearchParams({
+          place: place.id,
+          mode: place.spot ? "surf" : "snow",
+          at: String(time),
+        }),
     );
     window.scrollTo(0, 0);
   }
@@ -225,7 +249,7 @@ export default function Storm({
   const warning = status();
   if (id !== place.id)
     return (
-      <main className="storm">
+      <main ref={root} className="storm">
         <section className="storm-unavailable" role="status">
           <LogoMark size={40} />
           <h1>{mountains === null ? "Loading locations…" : "Location unavailable"}</h1>
@@ -269,7 +293,7 @@ export default function Storm({
           )
       : [];
   return (
-    <main className={"storm" + (expanded ? " is-wide" : "")} data-mode={layer}>
+    <main ref={root} className={"storm" + (expanded ? " is-wide" : "")} data-mode={layer}>
       <header>
         <button className="storm-back" aria-label="Back to feed" onClick={back}>
           <Icon name="next" />
@@ -296,7 +320,7 @@ export default function Storm({
           settings={settings}
           expand={() => open("overlays")}
           hidden={expanded}
-          togglePanel={() => expand(!expanded)}
+          togglePanel={togglePanel}
           snow={{
             start,
             time,
@@ -318,96 +342,98 @@ export default function Storm({
           stamp={frame ? label(frame.t) + " ET" : ""}
         />
         <div className="storm-panel">
-          <MapGrip expanded={expanded} toggle={() => expand((v) => !v)} />
-          <div className="storm-summary">
-            <button className="storm-place" onClick={() => open("locations")}>
-              <span>
-                <small>
-                  {selected ? "Surf break" : "Mountain"} · {place.region}
-                </small>
-                <strong>{mountains === null && id !== place.id ? "Locating…" : place.name}</strong>
-              </span>
-              <Icon name="find" />
-            </button>
-            {selected ? (
-              <>
-                {weather}
-                <div className="storm-metrics">
-                  {stats.map(([name, n]) => (
-                    <div key={name}>
-                      <small>{name}</small>
-                      <b>{n}</b>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <MountainControls
-                {...{
-                  place,
-                  places,
-                  stars,
-                  snow,
-                  times,
-                  index,
-                  level,
-                  unit,
-                  choose,
-                  changeLevel,
-                  seek,
-                  label,
-                  series,
-                  weather,
-                }}
-              />
-            )}
-            <div className="storm-note">
-              {warning
-                ? selected
-                  ? ""
-                  : "Since " + label(start) + " · "
-                : selected
-                  ? (extra ?? "Estimated breaking height")
-                  : "New snow since " + label(start) + " ET"}
-              {warning}
-              <a href={(selected ? "/spots/" : "/mountains/") + place.id + "?at=" + time}>
-                Full report <Icon name="next" />
-              </a>
+          <MapGrip expanded={expanded} toggle={togglePanel} />
+          <div className="storm-fold" inert={expanded}>
+            <div className="storm-summary">
+              <button className="storm-place" {...drag} onClick={() => open("locations")}>
+                <span>
+                  <small>
+                    {selected ? "Surf break" : "Mountain"} · {place.region}
+                  </small>
+                  <strong>{mountains === null && id !== place.id ? "Locating…" : place.name}</strong>
+                </span>
+                <Icon name="find" />
+              </button>
+              {selected ? (
+                <>
+                  {weather}
+                  <div className="storm-metrics">
+                    {stats.map(([name, n]) => (
+                      <div key={name}>
+                        <small>{name}</small>
+                        <b>{n}</b>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <MountainControls
+                  {...{
+                    place,
+                    places,
+                    stars,
+                    snow,
+                    times,
+                    index,
+                    level,
+                    unit,
+                    choose,
+                    changeLevel,
+                    seek,
+                    label,
+                    series,
+                    weather,
+                  }}
+                />
+              )}
+              <div className="storm-note">
+                {warning
+                  ? selected
+                    ? ""
+                    : "Since " + label(start) + " · "
+                  : selected
+                    ? (extra ?? "Estimated breaking height")
+                    : "New snow since " + label(start) + " ET"}
+                {warning}
+                <a href={(selected ? "/spots/" : "/mountains/") + place.id + "?at=" + time}>
+                  Full report <Icon name="next" />
+                </a>
+              </div>
             </div>
+            {selected && (
+              <section className="storm-compare">
+                <small>Around New England</small>
+                {compare.map((p) => {
+                  const values = times.map((t) => value(p, t));
+                  const peak = Math.max(0.1, ...values.map((v) => v ?? 0));
+                  return (
+                    <button key={p.id} onClick={() => choose(p)}>
+                      <Icon name={p.spot ? "Surf" : "peak"} />
+                      <span>{p.name.replace(/ (Mountain Resort|Resort|Mountain)$/, "")}</span>
+                      <svg viewBox="0 0 74 27" aria-hidden="true">
+                        {values.map((n, i) =>
+                          n === null ? null : (
+                            <rect
+                              key={i}
+                              x={i * 3}
+                              y={25 - (22 * n) / peak}
+                              width="2"
+                              height={1 + (22 * n) / peak}
+                              fill={i === index ? "#ff925d" : "#689cb8"}
+                            />
+                          ),
+                        )}
+                        <path d={"M" + (index * 3 + 1) + " 0v27"} stroke="var(--orange)" />
+                      </svg>
+                      <b>{read(p)}</b>
+                    </button>
+                  );
+                })}
+              </section>
+            )}
           </div>
-          {selected && (
-            <section className="storm-compare">
-              <small>Around New England</small>
-              {compare.map((p) => {
-                const values = times.map((t) => value(p, t));
-                const peak = Math.max(0.1, ...values.map((v) => v ?? 0));
-                return (
-                  <button key={p.id} onClick={() => choose(p)}>
-                    <Icon name={p.spot ? "Surf" : "peak"} />
-                    <span>{p.name.replace(/ (Mountain Resort|Resort|Mountain)$/, "")}</span>
-                    <svg viewBox="0 0 74 27" aria-hidden="true">
-                      {values.map((n, i) =>
-                        n === null ? null : (
-                          <rect
-                            key={i}
-                            x={i * 3}
-                            y={25 - (22 * n) / peak}
-                            width="2"
-                            height={1 + (22 * n) / peak}
-                            fill={i === index ? "#ff925d" : "#689cb8"}
-                          />
-                        ),
-                      )}
-                      <path d={"M" + (index * 3 + 1) + " 0v27"} stroke="var(--orange)" />
-                    </svg>
-                    <b>{read(p)}</b>
-                  </button>
-                );
-              })}
-            </section>
-          )}
           <div className="storm-player">
-            <div className="storm-time">
+            <div className="storm-time" {...drag}>
               <b>{date.format(time)} ET</b>
               <span>
                 {index ? "+" + index * 3 + "h" : "Start"} ·{" "}
@@ -460,7 +486,9 @@ export default function Storm({
                     <i
                       className={index === i ? "active" : i < index ? "played" : ""}
                       key={i}
-                      style={{ height: v == null ? 0 : Math.max(3, (100 * v) / max) + "%" }}
+                      style={{
+                        height: v == null ? 0 : Math.max(3, (100 * v) / max) + "%",
+                      }}
                     />
                   ))}
                 </div>

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useEffect, useRef, useState, useMemo } from "react";
+import { portrait } from "./gestures";
 import { useMapTouch } from "./useMapTouch";
 import { north } from "./model";
 import { paint, ramp, type Layer, type View } from "./field";
@@ -102,15 +103,45 @@ export default function StormMap({
     field = useRef<HTMLCanvasElement>(null),
     motion = useRef<HTMLCanvasElement>(null);
   const [size, resize] = useState({ w: 0, h: 0 });
+  const [clip, setClip] = useState<{ open: number; closed: number } | null>(null);
   const [cam, setCam] = useState(() => home(place));
 
   const baseScale = Math.max(20, Math.min(size.w / 6.4, size.h / 8.7));
-  const { moving, zoom, handlers } = useMapTouch(cam, setCam, baseScale, hidden, togglePanel);
+  const { moving, zoom, handlers } = useMapTouch(setCam, baseScale, hidden, togglePanel);
   const [tiles, setTiles] = useState<HTMLImageElement[]>([]);
   useEffect(() => {
     const el = ref.current!;
-    const observer = new ResizeObserver(([e]) => resize({ w: e.contentRect.width, h: e.contentRect.height }));
-    observer.observe(el);
+    const container = el.parentElement!;
+    const summary = container.querySelector<HTMLElement>(".storm-summary")!;
+    const panel = container.querySelector<HTMLElement>(".storm-panel")!;
+    const fold = container.querySelector<HTMLElement>(".storm-fold")!;
+    const player = container.querySelector<HTMLElement>(".storm-player")!;
+    const phone = matchMedia(portrait);
+    // In portrait the sheet reveals a single centered map. Only the clip
+    // changes while pulling, so we never resample snow for a drag frame.
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = phone.matches ? container.clientHeight : el.clientHeight;
+      resize((old) => old.w === w && old.h === h ? old : { w, h });
+      if (!phone.matches) {
+        setClip(null);
+        return;
+      }
+      container.style.setProperty("--storm-height", h + "px");
+      container.style.setProperty("--player-height", player.offsetHeight + "px");
+      const reportHeight = summary.offsetHeight;
+      container.style.setProperty("--summary-height", reportHeight + "px");
+      const open = h - (panel.offsetHeight - fold.offsetHeight);
+      setClip({ open, closed: open - reportHeight });
+    };
+    const observer = new ResizeObserver(measure);
+    const watch = () => {
+      observer.disconnect();
+      for (const node of phone.matches ? [container, summary, player] : [el]) observer.observe(node);
+      measure();
+    };
+    watch();
+    phone.addEventListener("change", watch);
     let live = true;
     for (const url of ["/atlas/storm-relief.webp", "/atlas/basin.svg"]) {
       const image = new Image();
@@ -121,6 +152,7 @@ export default function StormMap({
     }
     return () => {
       observer.disconnect();
+      phone.removeEventListener("change", watch);
       live = false;
     };
   }, []);
@@ -141,10 +173,16 @@ export default function StormMap({
       .filter((p) => layer !== "Snow" || p.id === place.id || !p.spot)
       .sort((a, b) => rank(a) - rank(b));
   }, [place, places, stars, layer]);
-  const pins = useMemo(
-    () => markers(settings.pins ? ranked : [place], view, hidden),
-    [ranked, place, view, settings.pins, hidden],
-  );
+  const pins = useMemo(() => {
+    const candidates = settings.pins ? ranked : [place];
+    if (!clip) return markers(candidates, view, hidden);
+    // Only place labels inside the revealed part of the canvas. The playback
+    // controls are outside that area in portrait, even with the report folded.
+    const visible = hidden ? clip.open : clip.closed;
+    const offset = (view.h - visible) / 2;
+    return markers(candidates, { ...view, h: visible }, false)
+      .map((pin) => ({ ...pin, top: pin.top + offset }));
+  }, [ranked, place, view, settings.pins, hidden, clip]);
   const borders = useMemo(() => new Path2D(boundaries.outlines), []);
   useEffect(() => {
     if (!w || !h) return;
