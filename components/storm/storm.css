@@ -1,9 +1,14 @@
 .storm {
+  --phone-top: env(safe-area-inset-top, 0px);
   --line: #34434f;
   --muted: #a9bdcb;
   --ice: #a3dcff;
   position: fixed;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: var(--installed-height, 100dvh);
+  overflow: clip;
+  overscroll-behavior: none;
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -1056,5 +1061,161 @@
   }
   .storm.is-wide .storm-credit {
     bottom: 8px;
+  }
+}
+
+.storm .storm-grip {
+  display: none;
+}
+.storm-map .storm-key,
+.storm-map .storm-credit {
+  pointer-events: none;
+}
+.storm-map .storm-key button {
+  pointer-events: auto;
+}
+.storm-globe {
+  overscroll-behavior: contain;
+  -webkit-touch-callout: none;
+}
+.storm-fold {
+  display: contents;
+}
+html:has(.storm),
+body:has(.storm) {
+  overscroll-behavior: none;
+  overflow: hidden;
+  background: #0c1319;
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  .storm .storm-body .storm-panel {
+    --bottom: env(safe-area-inset-bottom, 0px);
+    flex: none;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    transform: none;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: #0c1319;
+    padding-bottom: var(--bottom);
+  }
+  .storm .storm-globe {
+    height: var(--storm-height, 100%);
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .storm .storm-map :is(.storm-zoom, .storm-key) {
+    bottom: 21px;
+  }
+  .storm .storm-map .storm-credit {
+    bottom: 5px;
+  }
+  .storm .storm-globe .storm-key {
+    bottom: calc(50% - 50cqh + 21px);
+  }
+  .storm .storm-map .storm-key {
+    padding-block: 5px;
+  }
+  .storm-key strong {
+    margin-bottom: 4px;
+  }
+  .storm .storm-grip {
+    display: flex;
+    position: relative;
+    width: 100%;
+    min-height: 0;
+    height: 17px;
+    touch-action: none;
+    cursor: ns-resize;
+    border-radius: 0;
+  }
+  .storm-grip span {
+    width: 48px;
+    height: 4px;
+    border-radius: 4px;
+    background: #8598a7;
+  }
+  .storm-fold {
+    display: block;
+    overflow: clip;
+    max-height: max(0px, calc(var(--summary-height, 100vh) - var(--storm-pull, 0px)));
+    background: #10171d;
+  }
+  .storm.is-wide .storm-fold {
+    max-height: min(var(--summary-height, 100vh), var(--storm-pull, 0px));
+  }
+  .storm .storm-panel .storm-summary {
+    display: block;
+    padding-top: 0;
+    max-height: calc(var(--storm-height, 100dvh) - var(--player-height, 150px) - var(--bottom) - 210px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .storm .storm-place {
+    position: sticky;
+    top: 0;
+    background: #10171d;
+    z-index: 2;
+    min-height: 46px;
+    padding-bottom: 4px;
+  }
+  .storm .storm-place small {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .storm .storm-place strong {
+    font-size: 20px;
+    line-height: 1.18;
+  }
+  .storm .storm-place svg {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+  .storm .storm-panel :is(.storm-grip, .storm-place, .storm-time) {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .storm .storm-panel :is(.storm-grip, .storm-place):active {
+    transform: none;
+    box-shadow: none;
+  }
+  .storm .storm-player {
+    padding: 7px 15px 0;
+  }
+  .storm.is-wide .storm-player {
+    padding: 7px 15px 0;
+    border-top: 1px solid var(--line);
+  }
+  .storm.is-wide .storm-panel .storm-track section {
+    display: flex;
+  }
+  @media (max-height: 650px) {
+    .storm.is-wide .storm-panel:has(.storm-elevation) .storm-track section {
+      display: none;
+    }
+  }
+  .storm .storm-toolbar {
+    padding-bottom: max(7px, calc(12px - var(--bottom)));
+  }
+  .storm .storm-track input {
+    touch-action: none;
+  }
+  .storm .storm-grip:active span,
+  .storm[data-pulling] .storm-grip span {
+    background: var(--orange);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .storm:not([data-pulling]) .storm-fold {
+      transition: max-height 210ms cubic-bezier(0.2, 0.8, 0.25, 1);
+    }
   }
 }

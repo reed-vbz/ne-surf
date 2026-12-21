@@ -8,6 +8,13 @@ describe("invite-only profile entry", () => {
     expect(invitationCode("#join=" + code)).toBe(code);
     expect(invitationCode(code)).toBe(code);
   });
+  it("normalizes typed short codes without changing signed invitations", () => {
+    expect(invitationCode("  abcde-fghjk  ")).toBe("ABCDEFGHJK");
+    expect(invitationCode("abcde fghjk")).toBe("ABCDEFGHJK");
+    expect(invitationCode("https://ne-surf.vercel.app/#join=abcdefghjk")).toBe("ABCDEFGHJK");
+    expect(invitationCode("ABCDEF")).toBeNull();
+    expect(invitationCode("https://example.org/#join=ABCDEFGHJK")).toBeNull();
+  });
   it("rejects unrelated links, incomplete codes and extra slots", () => {
     expect(invitationCode("https://example.org/#join=" + code)).toBeNull();
     expect(invitationCode(code.slice(1, -1))).toBeNull();

@@ -356,7 +356,11 @@ html body .relief :is(button,input):focus-visible { outline-offset: -2px; outlin
 @media (max-width: 700px), (max-height: 610px) {
   dialog.relief {
     width: 100vw;
-    height: 100dvh;
+    --phone-top: env(safe-area-inset-top, 0px);
+    margin: 0;
+    bottom: auto;
+    height: var(--installed-height, 100dvh);
+    max-height: var(--installed-height, 100dvh);
     border: 0;
     border-radius: 0;
   }
