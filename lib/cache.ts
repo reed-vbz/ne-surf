@@ -15,7 +15,7 @@ const memo = new Map<string, { expires: number; promise: Promise<unknown> }>();
 
 /**
  * Where the data lives. Locally the workers write to public/cache and Next serves it from /cache. In production the workers run
- * on a server and publish the same tree to object storage (docs/hosting.md), which the site reads directly, so no rebuild is needed
+ * on a server and publish the same tree to object storage (workers/nesurf/publish_bucket.py), so no rebuild is needed
  * per model run:
  *   NEXT_PUBLIC_CACHE_BASE=https://<the bucket's public address>
  * A `data` branch read through raw.githubusercontent.com (the earlier GitHub Actions publisher) is still understood.
@@ -61,20 +61,27 @@ export function loadJson<T>(path: string, remember = true): Promise<T | null> {
 
 /** The mutable manifest points at an immutable, retained data commit. */
 export async function resolveDataSource(): Promise<{ base: string; revision: string; published: string | null }> {
-  const m = await loadJson<{ revision?: string; generated_at?: string }>(`${CACHE_BASE}/manifest.json`);
+  const manifest = `${CACHE_BASE}/manifest.json`;
+  const m = await loadJson<{ revision?: string; generated_at?: string }>(manifest);
   // refresh_forecast.py's runs: the manifest names an immutable folder under runs/, wherever the tree is served from (on storage
   // too: pinned only for a relative base, production read the root, where no forecast is)
-  if (m?.revision && /^\d{10}-[a-f0-9]{8}$/.test(m.revision))
+  if (typeof m?.revision === "string" && /^\d{10}-[a-f0-9]{8}$/.test(m.revision))
     return {base:`${CACHE_BASE}/runs/${m.revision}`,revision:m.revision,published:m.generated_at??null};
   const match = CACHE_BASE.match(/^(https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+)\/[^/]+\/public\/cache$/);
-  if (match && m?.revision && /^[a-f0-9]{40}$/.test(m.revision))
+  if (match && typeof m?.revision === "string" && /^[a-f0-9]{40}$/.test(m.revision))
     return { base: `${match[1]}/${m.revision}/public/cache`, revision: m.revision, published: m.generated_at ?? null };
   if (match) {
     // Migration path for the previous publisher: pin its current commit, never mix mutable files.
     const ownerRepo = match[1].slice("https://raw.githubusercontent.com/".length);
     const branch = CACHE_BASE.slice(match[1].length + 1).split("/")[0];
     const ref = await loadJson<{ object?: { sha?: string } }>(`https://api.github.com/repos/${ownerRepo}/git/ref/heads/${encodeURIComponent(branch)}`);
-    if (ref?.object?.sha && /^[a-f0-9]{40}$/.test(ref.object.sha)) return { base: `${match[1]}/${ref.object.sha}/public/cache`, revision: ref.object.sha, published: null };
+    if (typeof ref?.object?.sha === "string" && /^[a-f0-9]{40}$/.test(ref.object.sha)) return { base: `${match[1]}/${ref.object.sha}/public/cache`, revision: ref.object.sha, published: null };
+  }
+  // Published snapshots have no unversioned model files. A canceled manifest
+  // read during navigation must not start downloads from that empty root.
+  // Relative development caches can still serve older, flat fixtures.
+  if (/^(?:https?:)?\/\//i.test(CACHE_BASE)) {
+    memo.delete(manifest);
     throw new Error("Forecast publication manifest unavailable");
   }
   return { base: CACHE_BASE, revision: "unversioned", published: null };
