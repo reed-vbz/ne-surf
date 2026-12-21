@@ -39,14 +39,15 @@ export function paint(
   p: WeatherPlanes,
   layer: Layer,
   flow: boolean,
+  moving = false,
 ) {
   const { w, h, x, y, scale } = view;
   const lon = (i: number) => x + (i - w / 2) / scale,
     lat = (j: number) => latitude(y - (j - h / 2) / scale);
   const buf = document.createElement("canvas");
   // Sample at or just above the source resolution. No full-screen pixel loop.
-  buf.width = Math.min(340, Math.ceil((w / scale / p.grid.res) * 2));
-  buf.height = Math.min(290, Math.ceil((h / scale / p.grid.res) * 2));
+  buf.width = Math.min(moving ? 100 : 340, Math.ceil((w / scale / p.grid.res) * 2));
+  buf.height = Math.min(moving ? 90 : 290, Math.ceil((h / scale / p.grid.res) * 2));
   const paths = new Path2D();
   const g = buf.getContext("2d");
   if (!g) return paths;

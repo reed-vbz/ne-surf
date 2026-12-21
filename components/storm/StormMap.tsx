@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, useMemo } from "react";
+import { useMapTouch } from "./useMapTouch";
 import { north } from "./model";
 import { paint, ramp, type Layer, type View } from "./field";
 import type { Place } from "../feed/model";
@@ -23,7 +24,7 @@ const important = [
   "nobadeer-ma",
   "good-harbor-ma",
 ];
-const bounded = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
 function home(p: Place) {
   return { x: p.lon, y: north(p.lat), zoom: 1 };
 }
@@ -94,6 +95,8 @@ export default function StormMap({
   const [size, resize] = useState({ w: 0, h: 0 });
   const [cam, setCam] = useState(() => home(place));
 
+  const baseScale = Math.max(20, Math.min(size.w / 6.4, size.h / 8.7));
+  const { moving, zoom, handlers } = useMapTouch(cam, setCam, baseScale, hidden, togglePanel);
   const [tiles, setTiles] = useState<HTMLImageElement[]>([]);
   useEffect(() => {
     const el = ref.current!;
@@ -112,10 +115,7 @@ export default function StormMap({
       live = false;
     };
   }, []);
-  const view = useMemo(
-    () => ({ ...size, ...cam, scale: Math.max(20, Math.min(size.w / 6.4, size.h / 8.7)) * cam.zoom }),
-    [size, cam],
-  );
+  const view = useMemo(() => ({ ...size, ...cam, scale: baseScale * cam.zoom }), [size, cam, baseScale]);
   const { x, y, w, h, scale } = view;
   const ranked = useMemo(() => {
     const rank = (p: Place) =>
@@ -143,9 +143,11 @@ export default function StormMap({
       ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio, 2, Math.sqrt(3000000 / (w * h)));
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.scale(dpr, dpr);
+    if (canvas.width !== Math.floor(w * dpr)) canvas.width = w * dpr;
+    if (canvas.height !== Math.floor(h * dpr)) canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, w, h);
     const left = (lon: number) => w / 2 + (lon - x) * scale,
       top = (n: number) => h / 2 + (y - n) * scale;
     const relief = tiles.find((i) => i.src.endsWith("webp")),
@@ -178,15 +180,18 @@ export default function StormMap({
     }
     ctx.stroke();
   }, [x, y, w, h, scale, tiles]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = field.current!,
       ctx = canvas.getContext("2d");
     if (!ctx || !w || !h) return;
     const dpr = Math.min(window.devicePixelRatio, 2, Math.sqrt(2400000 / (w * h)));
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.scale(dpr, dpr);
-    const paths = planes && layer !== "Snow" ? paint(ctx, view, planes, layer, settings.flow) : null;
+    if (canvas.width !== Math.floor(w * dpr)) canvas.width = w * dpr;
+    if (canvas.height !== Math.floor(h * dpr)) canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, w, h);
+    const paths =
+      planes && layer !== "Snow" ? paint(ctx, view, planes, layer, settings.flow && !moving, moving) : null;
     if (settings.borders) {
       ctx.save();
       ctx.translate(w / 2 - x * scale, h / 2 + y * scale);
@@ -227,11 +232,7 @@ export default function StormMap({
       cancelAnimationFrame(id);
       fx.clearRect(0, 0, w, h);
     };
-  }, [view, w, h, planes, layer, playing, settings.flow, settings.borders, borders, scale, x, y]);
-  const touches = useRef(new Map<number, [number, number]>());
-  const suppress = useRef(false);
-  const origin = useRef([0, 0]);
-  const zoom = (f: number) => setCam((c) => ({ ...c, zoom: bounded(c.zoom * f, 0.7, 12) }));
+  }, [view, w, h, planes, layer, moving, playing, settings.flow, settings.borders, borders, scale, x, y]);
   function reset() {
     setCam({ ...home(place), x: place.lon, y: north(place.lat) });
   }
@@ -242,53 +243,7 @@ export default function StormMap({
   }
   return (
     <div className="storm-map" ref={ref}>
-      <div
-        className="storm-globe"
-        onDoubleClick={(e) => {
-          if (!(e.target as Element).closest("button,.storm-key")) zoom(1.5);
-        }}
-        onPointerDown={(e) => {
-          if (e.button !== 0 || (e.target as Element).closest(".storm-key")) return;
-          const pts = touches.current;
-          if (!pts.size) {
-            suppress.current = false;
-            origin.current = [e.clientX, e.clientY];
-          }
-          pts.set(e.pointerId, [e.clientX, e.clientY]);
-          (e.target as Element).setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          const pts = touches.current,
-            old = pts.get(e.pointerId);
-          if (!old) return;
-          if (pts.size > 1 || Math.hypot(e.clientX - origin.current[0], e.clientY - origin.current[1]) > 5)
-            suppress.current = true;
-          if (!suppress.current) return;
-          const other = [...pts].find(([id]) => id !== e.pointerId)?.[1];
-          const dx = e.clientX - old[0],
-            dy = e.clientY - old[1];
-          pts.set(e.pointerId, [e.clientX, e.clientY]);
-          if (other)
-            zoom(
-              Math.hypot(e.clientX - other[0], e.clientY - other[1]) /
-                Math.max(1, Math.hypot(old[0] - other[0], old[1] - other[1])),
-            );
-          else
-            setCam((c) => ({
-              ...c,
-              x: bounded(c.x - dx / scale, -78, -55),
-              y: bounded(c.y + dy / scale, north(35), north(50)),
-            }));
-        }}
-        onPointerUp={(e) => touches.current.delete(e.pointerId)}
-        onPointerCancel={(e) => touches.current.delete(e.pointerId)}
-        onClickCapture={(e) => {
-          if (suppress.current && e.detail) {
-            e.stopPropagation();
-            suppress.current = false;
-          }
-        }}
-      >
+      <div className="storm-globe" {...handlers}>
         <canvas ref={base} />
         {layer === "Snow" && <SnowOverlay view={view} request={snow} unit={unit} />}
         <canvas ref={field} />
