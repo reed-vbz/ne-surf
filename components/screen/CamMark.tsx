@@ -17,6 +17,6 @@ export default function CamMark({ count, name, onClick, href, className = "", si
   const inner = <><svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={CAM_GLYPH} /></svg>{count > 1 && <b>{count}</b>}</>;
   const cls = `nesurf-cammark${className ? ` ${className}` : ""}`;
   if (onClick) return <button type="button" className={cls} aria-label={`${what}: open`} title={`${what} · open`} onClick={onClick}>{inner}</button>;
-  if (href) return <Link href={href} className={cls} aria-label={`${what}: open on the map`} title={`${what} · open on the map`}>{inner}</Link>;
+  if (href) return <Link href={href} prefetch={false} className={cls} aria-label={`${what}: open on the map`} title={`${what} · open on the map`}>{inner}</Link>;
   return <span className={cls} role="img" aria-label={what} title={what}>{inner}</span>;
 }

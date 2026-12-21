@@ -59,7 +59,7 @@ export default function TopBar({ spotId, mountainId, place, cams = 0 }: Props) {
 
   return (
     <nav className="report-nav" aria-label="Forecast navigation">
-      <Link href={mapHref} aria-label={mountainId ? "Back to the snow map" : "Back to the map"}>
+      <Link href={mapHref} prefetch={false} aria-label={mountainId ? "Back to the snow map" : "Back to the map"}>
         <svg
           width="17"
           height="17"
