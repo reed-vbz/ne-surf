@@ -1477,3 +1477,10 @@
   .forecast-home .region .storm-entry { bottom:10px; left:10px; padding:0 9px; font-size:12px; }
   .forecast-home .region .miniCredit { top:37px; }
 }
+
+.forecast-home .mountain-pending {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ink);
+}
