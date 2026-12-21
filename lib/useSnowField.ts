@@ -22,6 +22,7 @@ import {
   type SnowDecodeRequest, type SnowDecodeResponse, type SnowFrame, type SnowImageKind, type SnowImageSpec, type SnowIndex,
   type SnowPoints, type SnowTex, type SnowView,
 } from "./snow";
+import { useSnowExpiry } from "./useSnowExpiry";
 import { timeoutSignal } from "./abort";
 
 /** What `useSnowField` returns (C12). */
@@ -356,5 +357,7 @@ export function useSnowField(on: boolean, base: string, time: number | null, vie
     };
   }, [on, base, store, retry]);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, serverSnapshot);
+  const expired = useSnowExpiry(on && !isDirectSnowIndex(base) ? snap.index?.origin : undefined);
+  if (expired) return { ...EMPTY, error: "Snow update delayed. Waiting for a fresh forecast." };
   return on ? snap : EMPTY;
 }

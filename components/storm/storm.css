@@ -689,3 +689,372 @@
   color: var(--orange);
   min-height: 44px;
 }
+
+/* Storm instruments */
+.storm header {
+  background: #0b1015;
+}
+.storm-map {
+  background: #091b2a;
+}
+.storm-globe:after {
+  background:
+    radial-gradient(ellipse, transparent 45%, #00091855),
+    linear-gradient(#05101f60, transparent 20%, transparent 80%, #030e19a8);
+}
+.storm-tools {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 6px;
+}
+.storm-tools button,
+.storm-layers,
+.storm-zoom,
+.storm-key {
+  border: 1px solid #516574ad;
+  background: #0a141eee;
+  box-shadow: 0 3px 13px #0003;
+  border-radius: 6px;
+}
+.storm-tools button {
+  width: 43px;
+  min-height: 44px;
+}
+.storm-tools [aria-pressed="true"],
+.storm-toolbar [aria-pressed="true"] {
+  color: var(--orange);
+  background: #ff935d1c;
+}
+.storm .storm-layers button {
+  min-height: 38px;
+  letter-spacing: -0.01em;
+  font-weight: 550;
+}
+.storm-layers [aria-pressed="true"] {
+  background: #263846;
+  box-shadow: inset 0 0 0 1px #69849a44;
+}
+.storm-zoom {
+  right: 16px;
+}
+.storm-key {
+  z-index: 2;
+  font-size: 10px;
+  padding: 9px 11px;
+}
+.storm-key strong {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font: 500 10px var(--numbers);
+  color: #d8e9f3;
+  margin-bottom: 7px;
+}
+.storm-key.snow-scale div {
+  display: flex;
+  gap: 1px;
+  height: auto;
+  margin: 0;
+}
+.snow-scale div span {
+  width: 25px;
+  font-size: 10px;
+  text-align: center;
+  border-top: 5px solid;
+  line-height: 1;
+  padding-top: 6px;
+}
+.storm .storm-pin i {
+  border-radius: 50%;
+  border-color: #a6cce5b0;
+  background: #0b1d2c;
+}
+.storm .storm-pin[aria-pressed="true"] i {
+  background: var(--orange);
+  box-shadow:
+    0 0 0 4px #ff935d44,
+    0 0 0 9px #ff935d17;
+  border: 2px solid #ffe2cd;
+}
+.storm .storm-pin span {
+  padding: 5px 8px;
+  background: #09131eea;
+  border-radius: 4px;
+  border-color: #658197a6;
+  font-size: 11px;
+}
+.storm .storm-pin[aria-pressed="true"] span {
+  border-color: var(--orange);
+  background: #0b131c;
+}
+.storm-pin b {
+  font: 600 14px var(--display);
+  margin-top: 1px;
+  letter-spacing: -0.02em;
+}
+.storm-metrics {
+  background: linear-gradient(90deg, #80c7ff10, transparent);
+  padding-left: 8px;
+}
+.storm-controls {
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 6px;
+}
+.storm-track {
+  width: 100%;
+  flex: none;
+  order: -1;
+}
+.storm-track > div {
+  height: 38px;
+  background: repeating-linear-gradient(0deg, #a9d3ed14 0 1px, transparent 1px 33.33%);
+  border-bottom: 1px solid #485965;
+}
+.storm-track i {
+  width: 2.3%;
+  background: linear-gradient(#709db8, #273e53);
+}
+.storm-track i.played {
+  background: linear-gradient(#ccf1ff, #548fbd);
+}
+.storm-track i.active {
+  background: var(--orange);
+}
+.storm-track input {
+  margin: 0;
+}
+.storm-track input::-webkit-slider-thumb {
+  height: 44px;
+  border-radius: 1px;
+  border-top-width: 3px;
+}
+.storm-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 1px 0 11px;
+}
+.storm-toolbar button {
+  background: #16232e;
+  color: #cfe2ef;
+  width: 44px;
+  min-height: 44px;
+  border: 1px solid #334957;
+  border-radius: 6px;
+  font: 500 13px var(--numbers);
+}
+.storm-toolbar button:nth-child(2) svg {
+  transform: rotate(180deg);
+}
+.storm-toolbar .storm-play {
+  border: 0;
+  box-shadow: 0 0 0 4px #ff95551c;
+}
+.storm-toolbar svg {
+  width: 20px;
+  height: 20px;
+}
+.storm-track button {
+  min-height: 38px;
+}
+.storm-options button {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.storm-options i {
+  width: 34px;
+  border-radius: 18px;
+  padding: 3px;
+  background: #304556;
+}
+.storm-options i:before {
+  content: "";
+  display: block;
+  background: white;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.storm-options [aria-checked="true"] i {
+  background: #d26c38;
+}
+.storm-options [aria-checked="true"] i:before {
+  margin-left: auto;
+}
+.storm.is-wide .storm-panel {
+  display: none;
+}
+.storm.is-wide .storm-map {
+  width: 100%;
+}
+.storm .storm-player {
+  padding-bottom: 0;
+}
+@media (min-width: 900px) {
+  .storm-tools {
+    top: 24px;
+    right: 24px;
+  }
+  .storm .storm-summary {
+    padding: 18px 22px 6px;
+  }
+  .storm .storm-metrics {
+    padding-block: 12px;
+  }
+  .storm .storm-atmos {
+    margin: 14px 0;
+  }
+  .storm .storm-player {
+    padding-top: 16px;
+  }
+  .storm-compare button {
+    height: clamp(42px, 6.2vh, 65px);
+  }
+}
+@media (max-width: 899px) {
+  .storm-tools {
+    top: 10px;
+    right: 10px;
+    flex-direction: column;
+  }
+  .storm .storm-layers button {
+    padding: 0 10px;
+    min-height: 38px;
+    gap: 5px;
+  }
+  .storm-zoom {
+    right: 10px;
+  }
+  .storm-key {
+    padding: 7px 9px;
+  }
+  .storm .storm-player {
+    padding-top: 9px;
+  }
+  .storm-track > div {
+    height: 32px;
+  }
+  .storm-track input::-webkit-slider-thumb {
+    height: 37px;
+  }
+  .storm-track input {
+    height: 36px;
+  }
+  .storm-track button {
+    min-height: 34px;
+    font-size: 11px;
+  }
+  .storm-toolbar {
+    padding-bottom: 9px;
+  }
+  .storm-note {
+    gap: 5px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 365px) {
+  .storm .storm-layers button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .storm .storm-layers button svg {
+    width: 15px;
+  }
+  .storm-key.snow-scale span {
+    width: 22px;
+    font-size: 9px;
+  }
+}
+@media (max-height: 710px) and (max-width: 899px) and (orientation: portrait) {
+  .storm .storm-atmos {
+    display: none;
+  }
+  .storm-zoom button {
+    min-height: 36px;
+    width: 38px;
+  }
+  .storm .storm-summary {
+    padding-top: 2px;
+  }
+  .storm .storm-note a {
+    min-height: 32px;
+  }
+  .storm .storm-track > div {
+    height: 26px;
+  }
+  .storm .storm-track input::-webkit-slider-thumb {
+    height: 30px;
+  }
+  .storm .storm-track input {
+    height: 30px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .storm-body {
+    flex-direction: row;
+  }
+  .storm-panel {
+    width: min(42vw, 340px);
+    overflow: auto;
+  }
+  .storm .storm-summary {
+    padding: 4px 12px;
+  }
+  .storm .storm-player {
+    padding: 6px 12px 0;
+  }
+  .storm .storm-layers button {
+    padding: 0 7px;
+  }
+}
+.storm.is-wide .storm-panel {
+  display: block;
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px));
+  background: #09131df5;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 4px 24px #03091170;
+}
+.storm.is-wide :is(.storm-summary, .storm-compare, .storm-track section) {
+  display: none;
+}
+.storm.is-wide .storm-player {
+  padding: 10px 14px 0;
+  border-top: 0;
+}
+.storm.is-wide :is(.storm-credit, .storm-key, .storm-zoom) {
+  bottom: calc(168px + env(safe-area-inset-bottom));
+}
+.storm.is-wide .storm-credit {
+  bottom: calc(148px + env(safe-area-inset-bottom));
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .storm.is-wide .storm-panel {
+    left: 12px;
+    transform: none;
+    width: 300px;
+    bottom: 8px;
+  }
+  .storm.is-wide .storm-zoom {
+    bottom: 8px;
+  }
+  .storm.is-wide .storm-key,
+  .storm.is-wide .storm-credit {
+    left: 325px;
+    bottom: 32px;
+  }
+  .storm.is-wide .storm-credit {
+    bottom: 8px;
+  }
+}
