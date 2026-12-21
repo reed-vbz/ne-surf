@@ -9,6 +9,23 @@ export const STEPS = 24;
 export const stepMs = 3 * HOUR_MS;
 export const stormTimes = (now: number) =>
   Array.from({ length: STEPS + 1 }, (_, i) => floorHour(now) + i * stepMs);
+// A run published partway through the hour can start at the next whole hour.
+// Only snow views shift the timeline. Mountain pins on a coastal view still
+// need a covered baseline, even when their first reading is unavailable.
+export function stormWindow(now: number, origin: string | undefined, followsSnow: boolean) {
+  const hour = floorHour(now);
+  const first = origin ? Date.parse(origin) : NaN;
+  const snowStart = Number.isFinite(first) ? Math.max(hour, Math.ceil(first / HOUR_MS) * HOUR_MS) : hour;
+  return { snowStart, times: stormTimes(followsSnow ? snowStart : hour) };
+}
+
+// A feed link identifies a time, not an index in the provisional timeline.
+export function stormEntryIndex(start: number, at: number | null, fallback: number) {
+  return at !== null && at >= start && at <= start + STEPS * stepMs
+    ? Math.round((at - start) / stepMs)
+    : fallback;
+}
+
 export function snowTotal(
   snow: SnowPoints | null,
   id: string,
