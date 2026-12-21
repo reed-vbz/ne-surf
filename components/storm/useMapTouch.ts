@@ -8,6 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import {
+  intent,
   portrait,
   snapDistance,
   pullPanel,
@@ -41,8 +42,7 @@ export function useMapTouch(
     // previous frame. Compose from React's latest state, never a render snapshot.
     const batch = pending.current;
     pending.current = [];
-    if (batch.length)
-      setCamera((c) => batch.reduce((current, step) => step(current), c));
+    if (batch.length) setCamera((c) => batch.reduce((current, step) => step(current), c));
   }
   function schedule(step: (c: Camera) => Camera) {
     pending.current.push(step);
@@ -55,8 +55,7 @@ export function useMapTouch(
     return [e.clientX - center.current[0], e.clientY - center.current[1]];
   }
   function down(e: Contact) {
-    if (e.button !== 0 || (e.target as Element).closest(".storm-key button"))
-      return;
+    if (e.button !== 0 || (e.target as Element).closest(".storm-key button")) return;
     const pts = points.current;
     if (pts.size >= 2) return;
     if (!pts.size) {
@@ -93,9 +92,8 @@ export function useMapTouch(
     const dx = next[0] - old[0],
       dy = next[1] - old[1];
     if (active.current === "tap") {
-      if (Math.hypot(dx, dy) < 5) return;
-      active.current =
-        pull.current && dy > Math.abs(dx) * 1.8 ? "pull" : "move";
+      active.current = intent(dx, dy, pull.current);
+      if (active.current === "tap") return;
       previousTap.current = null;
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -104,10 +102,7 @@ export function useMapTouch(
       pullPanel(e.currentTarget, dy);
       return;
     }
-    const other =
-      pts.size === 2
-        ? [...pts].find(([id]) => id !== e.pointerId)?.[1]
-        : undefined;
+    const other = pts.size === 2 ? [...pts].find(([id]) => id !== e.pointerId)?.[1] : undefined;
     pts.set(e.pointerId, next);
     setMoving(true);
     schedule((c) => moveCamera(c, scale, old, next, other));
@@ -115,11 +110,7 @@ export function useMapTouch(
   function finish(e: Contact) {
     const pts = points.current,
       old = pts.get(e.pointerId);
-    if (
-      !old ||
-      (e.type === "lostpointercapture" && e.target !== e.currentTarget)
-    )
-      return;
+    if (!old || (e.type === "lostpointercapture" && e.target !== e.currentTarget)) return;
     pts.delete(e.pointerId);
     if (pts.size) return;
     cancelAnimationFrame(frame.current);
@@ -130,17 +121,9 @@ export function useMapTouch(
       pullPanel(e.currentTarget);
       if (released && position(e)[1] - old[1] >= snapDistance) toggle();
     }
-    if (
-      active.current === "tap" &&
-      released &&
-      !(e.target as Element).closest("button")
-    ) {
+    if (active.current === "tap" && released && !(e.target as Element).closest("button")) {
       const last = previousTap.current;
-      if (
-        last &&
-        e.timeStamp - last.time < 330 &&
-        Math.hypot(last.p[0] - old[0], last.p[1] - old[1]) < 28
-      ) {
+      if (last && e.timeStamp - last.time < 330 && Math.hypot(last.p[0] - old[0], last.p[1] - old[1]) < 28) {
         zoom(1.8, old);
         previousTap.current = null;
       } else previousTap.current = { time: e.timeStamp, p: old };

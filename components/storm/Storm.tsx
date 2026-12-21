@@ -51,15 +51,7 @@ function useWaves(place: Place, input: LoadedData) {
   const data = useMemo(
     () => input,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      input.ww3,
-      input.hrrr,
-      input.ecmwf,
-      input.tides,
-      input.cal,
-      input.bathy,
-      correction,
-    ],
+    [input.ww3, input.hrrr, input.ecmwf, input.tides, input.cal, input.bathy, correction],
   );
 
   const selected = useMemo(() => waveSeries(place, data), [place, data]);
@@ -81,12 +73,7 @@ function useWaves(place: Place, input: LoadedData) {
     return () => cancelAnimationFrame(timer);
   }, [data]);
   return (p: Place, t: number) =>
-    (p === place
-      ? selected
-      : all?.data === data
-        ? all.map.get(p.id)
-        : null
-    )?.get(t);
+    (p === place ? selected : all?.data === data ? all.map.get(p.id) : null)?.get(t);
 }
 export default function Storm({
   data,
@@ -104,9 +91,7 @@ export default function Storm({
   const [id, setId] = useState(initial || stars[0] || "rye-rocks-nh");
   const place = places.find((p) => p.id === id) ?? coast[0];
   const wave = useWaves(place, data);
-  const [start, setStart] = useState(
-    () => Math.floor(Date.now() / HOUR_MS) * HOUR_MS,
-  );
+  const [start, setStart] = useState(() => Math.floor(Date.now() / HOUR_MS) * HOUR_MS);
   const times = useMemo(() => stormTimes(start), [start]);
   // A zero-length accumulation has no planning value on the first snow view.
   const [index, jump] = useState(() =>
@@ -134,9 +119,7 @@ export default function Storm({
   useInstalledFrame(root);
   const togglePanel = () => expand((v) => !v);
   const drag = usePanelDrag(expanded, togglePanel);
-  const [dialog, setDialog] = useState<
-    "locations" | "sources" | "overlays" | null
-  >(null);
+  const [dialog, setDialog] = useState<"locations" | "sources" | "overlays" | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const [query, search] = useState("");
   const time = times[index];
@@ -154,14 +137,7 @@ export default function Storm({
   );
   const pin = pins.find((p) => p.id === place.id) ?? place;
 
-  const {
-    frame,
-    planes,
-    loading,
-    failed: weatherFailed,
-    retry,
-    generated,
-  } = useFrames(time, times[STEPS]);
+  const { frame, planes, loading, failed: weatherFailed, retry, generated } = useFrames(time, times[STEPS]);
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     const update = () => {
@@ -173,9 +149,7 @@ export default function Storm({
       const next = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
       if (next !== start) {
         play(false);
-        jump((i) =>
-          Math.max(0, Math.min(STEPS, i - Math.round((next - start) / stepMs))),
-        );
+        jump((i) => Math.max(0, Math.min(STEPS, i - Math.round((next - start) / stepMs))));
         setStart(next);
       }
     };
@@ -186,10 +160,7 @@ export default function Storm({
       document.removeEventListener("visibilitychange", update);
     };
   }, [start]);
-  const waiting =
-    layer === "Snow"
-      ? (!failed && !snow) || (!!snow && mapped !== time)
-      : loading;
+  const waiting = layer === "Snow" ? (!failed && !snow) || (!!snow && mapped !== time) : loading;
   useEffect(() => {
     if (!playing || !visible || waiting) return;
     const timer = setTimeout(() => {
@@ -230,9 +201,7 @@ export default function Storm({
     window.scrollTo(0, 0);
   }
   const value = (p: Place, t: number) =>
-    p.spot
-      ? (wave(p, t)?.result.face_ft ?? null)
-      : snowTotal(snow, p.id, start, t, level);
+    p.spot ? (wave(p, t)?.result.face_ft ?? null) : snowTotal(snow, p.id, start, t, level);
   const read = (p: Place) => height(value(p, time), !!p.spot, unit);
   const series = times.map((t) => value(place, t));
   const max = Math.max(0.1, ...series.map((n) => n ?? 0));
@@ -240,26 +209,17 @@ export default function Storm({
     swell = current?.result.dominant;
   const temp = planes ? tempAt(planes, place.lon, place.lat) : null;
   const breeze = planes ? windAt(planes, place.lon, place.lat) : null;
-  const dir = breeze
-    ? compass((Math.atan2(-breeze[0], -breeze[1]) * 180) / Math.PI)
-    : "";
+  const dir = breeze ? compass((Math.atan2(-breeze[0], -breeze[1]) * 180) / Math.PI) : "";
   const kt = breeze ? Math.round(Math.hypot(...breeze) * 1.94384) : null;
   const wind = current?.cond.wind;
-  const windLabel = wind
-    ? Math.round(wind.speed_kts) + " kt " + compass(wind.dir_from_deg)
-    : "—";
+  const windLabel = wind ? Math.round(wind.speed_kts) + " kt " + compass(wind.dir_from_deg) : "—";
   const selected = !!place.spot;
-  const extra = selected
-    ? faceRangeLabel(current?.result.faceRange, unit)
-    : null;
+  const extra = selected ? faceRangeLabel(current?.result.faceRange, unit) : null;
   const source = snow?.points[place.id]?.flag;
   const stats = selected
     ? [
         ["Surf face", read(place)],
-        [
-          "Swell",
-          swell ? Math.round(swell.tp) + "s " + compass(swell.dp) : "—",
-        ],
+        ["Swell", swell ? Math.round(swell.tp) + "s " + compass(swell.dp) : "—"],
         ["Local wind", windLabel],
       ]
     : [];
@@ -286,13 +246,8 @@ export default function Storm({
       <main ref={root} className="storm">
         <section className="storm-unavailable" role="status">
           <LogoMark size={40} />
-          <h1>
-            {mountains === null ? "Loading locations…" : "Location unavailable"}
-          </h1>
-          <button
-            type="button"
-            onClick={() => window.history.replaceState(null, "", "/")}
-          >
+          <h1>{mountains === null ? "Loading locations…" : "Location unavailable"}</h1>
+          <button type="button" onClick={() => window.history.replaceState(null, "", "/")}>
             Back to feed
           </button>
         </section>
@@ -319,31 +274,20 @@ export default function Storm({
           "misquamicut-ri",
         ]),
       )
-        .flatMap(
-          (key) => places.find((p) => p.id === key && p.id !== place.id) ?? [],
-        )
+        .flatMap((key) => places.find((p) => p.id === key && p.id !== place.id) ?? [])
         .slice(0, 5)
     : [];
   const results =
     dialog === "locations"
       ? places
-          .filter((p) =>
-            (p.name + " " + p.region)
-              .toLowerCase()
-              .includes(query.trim().toLowerCase()),
-          )
+          .filter((p) => (p.name + " " + p.region).toLowerCase().includes(query.trim().toLowerCase()))
           .sort(
             (a, b) =>
-              Number(stars.includes(b.id)) - Number(stars.includes(a.id)) ||
-              a.name.localeCompare(b.name),
+              Number(stars.includes(b.id)) - Number(stars.includes(a.id)) || a.name.localeCompare(b.name),
           )
       : [];
   return (
-    <main
-      ref={root}
-      className={"storm" + (expanded ? " is-wide" : "")}
-      data-mode={layer}
-    >
+    <main ref={root} className={"storm" + (expanded ? " is-wide" : "")} data-mode={layer}>
       <header>
         <button className="storm-back" aria-label="Back to feed" onClick={back}>
           <Icon name="next" />
@@ -353,10 +297,7 @@ export default function Storm({
           <LogoMark size={24} />
           Storm Mode
         </h1>
-        <button
-          aria-label="Forecast sources and timing"
-          onClick={() => open("sources")}
-        >
+        <button aria-label="Forecast sources and timing" onClick={() => open("sources")}>
           <Icon name="info" />
         </button>
       </header>
@@ -398,20 +339,12 @@ export default function Storm({
           <MapGrip expanded={expanded} toggle={togglePanel} />
           <div className="storm-fold" inert={expanded}>
             <div className="storm-summary">
-              <button
-                className="storm-place"
-                {...drag}
-                onClick={() => open("locations")}
-              >
+              <button className="storm-place" {...drag} onClick={() => open("locations")}>
                 <span>
                   <small>
                     {selected ? "Surf break" : "Mountain"} · {place.region}
                   </small>
-                  <strong>
-                    {mountains === null && id !== place.id
-                      ? "Locating…"
-                      : place.name}
-                  </strong>
+                  <strong>{mountains === null && id !== place.id ? "Locating…" : place.name}</strong>
                 </span>
                 <Icon name="find" />
               </button>
@@ -456,14 +389,7 @@ export default function Storm({
                     ? (extra ?? "Estimated breaking height")
                     : "New snow since " + label(start) + " ET"}
                 {warning}
-                <a
-                  href={
-                    (selected ? "/spots/" : "/mountains/") +
-                    place.id +
-                    "?at=" +
-                    time
-                  }
-                >
+                <a href={(selected ? "/spots/" : "/mountains/") + place.id + "?at=" + time}>
                   Full report <Icon name="next" />
                 </a>
               </div>
@@ -477,12 +403,7 @@ export default function Storm({
                   return (
                     <button key={p.id} onClick={() => choose(p)}>
                       <Icon name={p.spot ? "Surf" : "peak"} />
-                      <span>
-                        {p.name.replace(
-                          / (Mountain Resort|Resort|Mountain)$/,
-                          "",
-                        )}
-                      </span>
+                      <span>{p.name.replace(/ (Mountain Resort|Resort|Mountain)$/, "")}</span>
                       <svg viewBox="0 0 74 27" aria-hidden="true">
                         {values.map((n, i) =>
                           n === null ? null : (
@@ -496,10 +417,7 @@ export default function Storm({
                             />
                           ),
                         )}
-                        <path
-                          d={"M" + (index * 3 + 1) + " 0v27"}
-                          stroke="var(--orange)"
-                        />
+                        <path d={"M" + (index * 3 + 1) + " 0v27"} stroke="var(--orange)" />
                       </svg>
                       <b>{read(p)}</b>
                     </button>
@@ -525,11 +443,7 @@ export default function Storm({
                 >
                   {speed}×
                 </button>
-                <button
-                  aria-label="Previous 3 hours"
-                  disabled={!index}
-                  onClick={() => seek(index - 1)}
-                >
+                <button aria-label="Previous 3 hours" disabled={!index} onClick={() => seek(index - 1)}>
                   <Icon name="next" />
                 </button>
                 <button
@@ -540,32 +454,14 @@ export default function Storm({
                     play(!playing);
                   }}
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    fill="currentColor"
-                  >
-                    <path
-                      d={
-                        playing
-                          ? "M5 4h5v16H5zM14 4h5v16h-5z"
-                          : "M6 3l15 9-15 9z"
-                      }
-                    />
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                    <path d={playing ? "M5 4h5v16H5zM14 4h5v16h-5z" : "M6 3l15 9-15 9z"} />
                   </svg>
                 </button>
-                <button
-                  aria-label="Next 3 hours"
-                  disabled={index === STEPS}
-                  onClick={() => seek(index + 1)}
-                >
+                <button aria-label="Next 3 hours" disabled={index === STEPS} onClick={() => seek(index + 1)}>
                   <Icon name="next" />
                 </button>
-                <button
-                  aria-label="Loop playback"
-                  aria-pressed={repeat}
-                  onClick={() => loop(!repeat)}
-                >
+                <button aria-label="Loop playback" aria-pressed={repeat} onClick={() => loop(!repeat)}>
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -582,26 +478,17 @@ export default function Storm({
                 <div aria-hidden="true">
                   {series.map((v, i) => (
                     <i
-                      className={
-                        index === i ? "active" : i < index ? "played" : ""
-                      }
+                      className={index === i ? "active" : i < index ? "played" : ""}
                       key={i}
                       style={{
-                        height:
-                          v == null ? 0 : Math.max(3, (100 * v) / max) + "%",
+                        height: v == null ? 0 : Math.max(3, (100 * v) / max) + "%",
                       }}
                     />
                   ))}
                 </div>
                 <input
-                  aria-label={
-                    selected
-                      ? "Surf forecast time"
-                      : "Accumulated snow forecast time"
-                  }
-                  aria-valuetext={
-                    date.format(time) + " Eastern, " + read(place)
-                  }
+                  aria-label={selected ? "Surf forecast time" : "Accumulated snow forecast time"}
+                  aria-valuetext={date.format(time) + " Eastern, " + read(place)}
                   type="range"
                   min={0}
                   max={STEPS}
@@ -611,11 +498,7 @@ export default function Storm({
                 />
                 <section>
                   {[0, 8, 16, 24].map((i) => (
-                    <button
-                      key={i}
-                      onClick={() => seek(i)}
-                      aria-pressed={i === index}
-                    >
+                    <button key={i} onClick={() => seek(i)} aria-pressed={i === index}>
                       {i ? "+" + i * 3 + "h" : "Start"}
                     </button>
                   ))}
@@ -650,13 +533,7 @@ export default function Storm({
         </div>
         {dialog === "overlays" ? (
           <section className="storm-options">
-            {(
-              [
-                "pins",
-                "borders",
-                layer === "Snow" ? "contours" : "flow",
-              ] as const
-            ).map((k) => (
+            {(["pins", "borders", layer === "Snow" ? "contours" : "flow"] as const).map((k) => (
               <button
                 key={k}
                 role="switch"
@@ -686,16 +563,8 @@ export default function Storm({
             />
             <div className="storm-results">
               {results.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => choose(p)}
-                  aria-pressed={p === place}
-                >
-                  <Icon
-                    name={
-                      stars.includes(p.id) ? "Saved" : p.spot ? "Surf" : "peak"
-                    }
-                  />
+                <button key={p.id} onClick={() => choose(p)} aria-pressed={p === place}>
+                  <Icon name={stars.includes(p.id) ? "Saved" : p.spot ? "Surf" : "peak"} />
                   <span>
                     {p.name}
                     <small>{p.region}</small>
@@ -709,67 +578,46 @@ export default function Storm({
         ) : dialog === "sources" ? (
           <article>
             <p>
-              Forecast from {date.format(start)} to {date.format(times[STEPS])}{" "}
-              ET. Each step advances three hours. These are forecasts, not radar
-              observations or official warnings.
+              Forecast from {date.format(start)} to {date.format(times[STEPS])} ET. Each step advances three
+              hours. These are forecasts, not radar observations or official warnings.
             </p>
             <h2>Explore the map</h2>
             <p>
-              Drag to pan. Pinch or double-tap to zoom at a point. On phones,
-              pull the lower edge down for more map. Tap the handle or swipe it
-              up to bring the forecast back.
+              Drag to pan. Pinch or double-tap to zoom at a point. On phones, pull the lower edge down for
+              more map. Tap the handle or swipe it up to bring the forecast back.
             </p>
             <h2>Wind and temperature</h2>
             <p>
-              NOAA HRRR and GFS.{" "}
-              {generated ? "Updated " + date.format(generated) + " ET." : ""}{" "}
-              Arrows point downwind. The white temperature contour marks 32°F
-              (0°C). Regional values sample the grid at 10 m for wind and 2 m
-              for temperature. They may differ from summit and local beach
-              readings.{" "}
-              {frame
-                ? "Valid " + date.format(frame.t) + " ET."
-                : "No matching field."}
+              NOAA HRRR and GFS. {generated ? "Updated " + date.format(generated) + " ET." : ""} Arrows point
+              downwind. The white temperature contour marks 32°F (0°C). Regional values sample the grid at 10
+              m for wind and 2 m for temperature. They may differ from summit and local beach readings.{" "}
+              {frame ? "Valid " + date.format(frame.t) + " ET." : "No matching field."}
             </p>
             <h2>Mountain snow</h2>
             <p>
-              New snow from the timeline start to the cursor, estimated between
-              model steps. Mountain pins and comparison curves follow the
-              selected elevation. The marker on the ridge illustration is
-              schematic. First inch jumps to the first three-hour step with at
-              least one inch of new snow. Below one inch, Peak total goes to the
-              first step at the maximum. Compare shows saved mountains first and
-              fills any empty rows with nearby mountains. The Snow layer shows
-              terrain-adjusted accumulation since {label(start)} ET. Thin lines
-              mark elevation, every 200 m regionally and 100 m when zoomed in.
-              Terrain detail follows the elevation model. Forecast resolution is
-              coarser than the terrain.{" "}
-              {snow
-                ? "Forecast starts " + forecastTime(snow.origin) + "."
-                : "Snow data unavailable."}{" "}
-              Terrain-adjusted NOAA NBM data. NOAA does not endorse these
-              estimates.
+              New snow from the timeline start to the cursor, estimated between model steps. Mountain pins and
+              comparison curves follow the selected elevation. The marker on the ridge illustration is
+              schematic. First inch jumps to the first three-hour step with at least one inch of new snow.
+              Below one inch, Peak total goes to the first step at the maximum. Compare shows saved mountains
+              first and fills any empty rows with nearby mountains. The Snow layer shows terrain-adjusted
+              accumulation since {label(start)} ET. Thin lines mark elevation, every 200 m regionally and 100
+              m when zoomed in. Terrain detail follows the elevation model. Forecast resolution is coarser
+              than the terrain.{" "}
+              {snow ? "Forecast starts " + forecastTime(snow.origin) + "." : "Snow data unavailable."}{" "}
+              Terrain-adjusted NOAA NBM data. NOAA does not endorse these estimates.
             </p>
             <h2>Surf</h2>
             <p>
-              Estimated breaking faces at the selected hour from the feed. Where
-              available, the model range compares projections, not individual
-              waves.{" "}
-              {data.ww3
-                ? "GFS-Wave run " + forecastTime(data.ww3.index.cycle) + "."
-                : ""}{" "}
-              ECMWF via <a href="https://open-meteo.com/">Open-Meteo</a> ·{" "}
-              <a href="https://creativecommons.org/licenses/by/4.0/">
-                CC BY 4.0
-              </a>
-              .
+              Estimated breaking faces at the selected hour from the feed. Where available, the model range
+              compares projections, not individual waves.{" "}
+              {data.ww3 ? "GFS-Wave run " + forecastTime(data.ww3.index.cycle) + "." : ""} ECMWF via{" "}
+              <a href="https://open-meteo.com/">Open-Meteo</a> ·{" "}
+              <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
             </p>
             <p>
               © OpenStreetMap contributors · OpenSkiMap ·{" "}
-              <a href="https://registry.opendata.aws/terrain-tiles/">
-                Mapzen Terrain Tiles on AWS
-              </a>{" "}
-              · <a href="/about#sources">All sources</a>
+              <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles on AWS</a> ·{" "}
+              <a href="/about#sources">All sources</a>
             </p>
           </article>
         ) : null}

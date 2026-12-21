@@ -25,6 +25,12 @@ export function moveCamera(c: Camera, scale: number, old: Point, next: Point, ot
 export const portrait = "(max-width:899px) and (orientation:portrait)";
 export const snapDistance = 42;
 
+// Lock the initial direction. A pinch or pan must not turn into a sheet pull.
+export function intent(dx: number, dy: number, atEdge: boolean) {
+  if (Math.hypot(dx, dy) < 5) return "tap";
+  return atEdge && dy > Math.abs(dx) * 1.8 ? "pull" : "move";
+}
+
 // The browser coalesces these writes before layout. The map stays attached to
 // the moving edge, without a React update for every raw pointer event.
 export function pullPanel(surface: HTMLElement, distance?: number) {

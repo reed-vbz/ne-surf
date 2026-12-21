@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveCamera, navigate, type Point, type Camera } from "../../components/storm/gestures";
+import { intent, moveCamera, navigate, type Point, type Camera } from "../../components/storm/gestures";
 import { north } from "../../components/storm/model";
 
 const camera = { x: -71.7, y: north(44), zoom: 2 };
@@ -42,5 +42,15 @@ describe("Storm map touch", () => {
     match(location(camera, at), location(back, at));
     const collapsed = moveCamera(camera, scale, [0, 0], [0, 0], [0, 0]);
     expect(collapsed).toEqual(camera);
+  });
+});
+
+describe("storm map and sheet interaction", () => {
+  it("reserves a deliberate downward edge gesture for the sheet", () => {
+    expect(intent(1, 3, true)).toBe("tap");
+    expect(intent(1, 55, false)).toBe("move");
+    expect(intent(1, 55, true)).toBe("pull");
+    expect(intent(18, 16, true)).toBe("move");
+    expect(intent(1, -55, true)).toBe("move");
   });
 });

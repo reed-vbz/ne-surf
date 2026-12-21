@@ -413,12 +413,7 @@
 }
 .storm-track input::-webkit-slider-thumb {
   appearance: none;
-  background: linear-gradient(
-    to right,
-    transparent 9px,
-    var(--orange) 9px 11px,
-    transparent 11px
-  );
+  background: linear-gradient(to right, transparent 9px, var(--orange) 9px 11px, transparent 11px);
   height: 48px;
   width: 20px;
   border-top: 4px solid var(--orange);
@@ -820,11 +815,7 @@
 }
 .storm-track > div {
   height: 38px;
-  background: repeating-linear-gradient(
-    0deg,
-    #a9d3ed14 0 1px,
-    transparent 1px 33.33%
-  );
+  background: repeating-linear-gradient(0deg, #a9d3ed14 0 1px, transparent 1px 33.33%);
   border-bottom: 1px solid #485965;
 }
 .storm-track i {
@@ -1097,7 +1088,7 @@ body:has(.storm) {
   background: #0c1319;
 }
 @media (max-width: 899px) and (orientation: portrait) {
-  .storm .storm-panel {
+  .storm .storm-body .storm-panel {
     --bottom: env(safe-area-inset-bottom, 0px);
     flex: none;
     position: relative;
@@ -1150,10 +1141,7 @@ body:has(.storm) {
   .storm-fold {
     display: block;
     overflow: clip;
-    max-height: max(
-      0px,
-      calc(var(--summary-height, 100vh) - var(--storm-pull, 0px))
-    );
+    max-height: max(0px, calc(var(--summary-height, 100vh) - var(--storm-pull, 0px)));
     background: #10171d;
   }
   .storm.is-wide .storm-fold {
@@ -1162,10 +1150,7 @@ body:has(.storm) {
   .storm .storm-panel .storm-summary {
     display: block;
     padding-top: 0;
-    max-height: calc(
-      var(--storm-height, 100dvh) - var(--player-height, 150px) -
-        var(--bottom) - 210px
-    );
+    max-height: calc(var(--storm-height, 100dvh) - var(--player-height, 150px) - var(--bottom) - 210px);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -1207,10 +1192,16 @@ body:has(.storm) {
     padding: 7px 15px 0;
   }
   .storm.is-wide .storm-player {
-    padding-top: 0;
+    padding: 7px 15px 0;
+    border-top: 1px solid var(--line);
   }
-  .storm .storm-panel .storm-track section {
+  .storm.is-wide .storm-panel .storm-track section {
     display: flex;
+  }
+  @media (max-height: 650px) {
+    .storm.is-wide .storm-panel:has(.storm-elevation) .storm-track section {
+      display: none;
+    }
   }
   .storm .storm-toolbar {
     padding-bottom: max(7px, calc(12px - var(--bottom)));

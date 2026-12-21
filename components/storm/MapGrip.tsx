@@ -9,8 +9,7 @@ export function usePanelDrag(expanded: boolean, toggle: () => void) {
   function end(e: PointerEvent<HTMLElement>) {
     if (start.current?.id !== e.pointerId) return;
     const dy = (e.clientY - start.current.y) * (expanded ? -1 : 1);
-    const change =
-      e.type === "pointerup" && dy >= snapDistance && dragged.current;
+    const change = e.type === "pointerup" && dy >= snapDistance && dragged.current;
     start.current = null;
     pullPanel(e.currentTarget);
     if (change) toggle();
@@ -18,8 +17,7 @@ export function usePanelDrag(expanded: boolean, toggle: () => void) {
   return {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       dragged.current = false;
-      if (!e.isPrimary || e.button !== 0 || !matchMedia(portrait).matches)
-        return;
+      if (!e.isPrimary || e.button !== 0 || !matchMedia(portrait).matches) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       start.current = { id: e.pointerId, y: e.clientY, x: e.clientX };
     },
@@ -43,20 +41,12 @@ export function usePanelDrag(expanded: boolean, toggle: () => void) {
   };
 }
 
-export function MapGrip({
-  expanded,
-  toggle,
-}: {
-  expanded: boolean;
-  toggle: () => void;
-}) {
+export function MapGrip({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
   const drag = usePanelDrag(expanded, toggle);
   return (
     <button
       className="storm-grip"
-      aria-label={
-        expanded ? "Pull up to restore forecast" : "Pull down to enlarge map"
-      }
+      aria-label={expanded ? "Pull up to restore forecast" : "Pull down to enlarge map"}
       aria-expanded={expanded}
       {...drag}
       onClick={toggle}
