@@ -13,7 +13,7 @@ import { tempAt, windAt } from "@/lib/useWeather";
 import { HOUR_MS } from "@/lib/faces";
 import Icon from "../feed/Icon";
 import LogoMark from "../brand/LogoMark";
-import { height, snowTotal, STEPS, stormTimes, stepMs } from "./model";
+import { advance, height, snowTotal, STEPS, stormTimes, stepMs } from "./model";
 import StormMap from "./StormMap";
 import { useFrames } from "./useFrames";
 import "./storm.css";
@@ -95,7 +95,15 @@ export default function Storm({
         : 8,
   );
   const [playing, play] = useState(false);
-  const [dialog, setDialog] = useState<"locations" | "sources" | null>(null);
+  const [layer, show] = useState<"Wind" | "Temperature" | "Snow">(() =>
+    coast.some((p) => p.id === id) ? "Wind" : "Snow",
+  );
+  const [mapped, ready] = useState<number | null>(null);
+  const [settings, adjust] = useState({ pins: true, flow: true, borders: true, contours: true });
+  const [speed, rate] = useState(1);
+  const [repeat, loop] = useState(false);
+  const [expanded, expand] = useState(false);
+  const [dialog, setDialog] = useState<"locations" | "sources" | "overlays" | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const [query, search] = useState("");
   const time = times[index];
@@ -123,19 +131,21 @@ export default function Storm({
       document.removeEventListener("visibilitychange", update);
     };
   }, [start]);
+  const waiting = layer === "Snow" ? (!failed && !snow) || (!!snow && mapped !== time) : loading;
   useEffect(() => {
-    if (!playing || !visible || loading) return;
+    if (!playing || !visible || waiting) return;
     const timer = setTimeout(() => {
-      if (index === STEPS) play(false);
-      else jump(index + 1);
-    }, 850);
+      const step = advance(index, repeat);
+      if (step === null) play(false);
+      else jump(step);
+    }, 900 / speed);
     return () => clearTimeout(timer);
-  }, [index, playing, visible, loading]);
+  }, [index, playing, visible, waiting, speed, repeat]);
   useEffect(() => {
     if (dialog) modal.current?.showModal();
     else modal.current?.close();
   }, [dialog]);
-  function open(section: "locations" | "sources") {
+  function open(section: "locations" | "sources" | "overlays") {
     play(false);
     search("");
     setDialog(section);
@@ -235,7 +245,7 @@ export default function Storm({
           )
       : [];
   return (
-    <main className="storm">
+    <main className={"storm" + (expanded ? " is-wide" : "")} data-mode={layer}>
       <header>
         <button className="storm-back" aria-label="Back to feed" onClick={back}>
           <Icon name="next" />
@@ -252,6 +262,26 @@ export default function Storm({
       <section className="storm-body">
         <StormMap
           playing={playing && visible}
+          layer={layer}
+          show={(l) => {
+            if (l !== layer) {
+              ready(null);
+              show(l);
+            }
+          }}
+          settings={settings}
+          expand={() => open("overlays")}
+          hidden={expanded}
+          togglePanel={() => expand(!expanded)}
+          snow={{
+            start,
+            time,
+            run: snow?.run,
+            failed,
+            contours: settings.contours,
+            onReady: ready,
+            playing: playing && visible,
+          }}
           places={places}
           stars={stars}
           place={place}
@@ -291,7 +321,9 @@ export default function Storm({
             </div>
             <div className="storm-note">
               {warning
-                ? ""
+                ? selected
+                  ? ""
+                  : "Since " + label(start) + " · "
                 : selected
                   ? (extra ?? "Estimated breaking height")
                   : "New snow since " + label(start) + " ET"}
@@ -333,26 +365,55 @@ export default function Storm({
           <div className="storm-player">
             <div className="storm-time">
               <b>{date.format(time)} ET</b>
-              <span>Forecast · +{index * 3}h</span>
+              <span>
+                {index ? "+" + index * 3 + "h" : "Start"} · {selected ? "Surf" : "Snow"}
+              </span>
             </div>
             <div className="storm-controls">
-              <button
-                className="storm-play"
-                aria-label={playing ? "Pause forecast" : "Play forecast"}
-                onClick={() => {
-                  if (index === STEPS) jump(0);
-                  play(!playing);
-                }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-                  <path d={playing ? "M5 4h5v16H5zM14 4h5v16h-5z" : "M6 3l15 9-15 9z"} />
-                </svg>
-              </button>
+              <div className="storm-toolbar">
+                <button
+                  aria-label="Playback speed"
+                  title="Change speed"
+                  onClick={() => rate(speed === 1 ? 2 : speed === 2 ? 0.5 : 1)}
+                >
+                  {speed}×
+                </button>
+                <button aria-label="Previous 3 hours" disabled={!index} onClick={() => seek(index - 1)}>
+                  <Icon name="next" />
+                </button>
+                <button
+                  className="storm-play"
+                  aria-label={playing ? "Pause forecast" : "Play forecast"}
+                  onClick={() => {
+                    if (!playing && index === STEPS) jump(0);
+                    play(!playing);
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                    <path d={playing ? "M5 4h5v16H5zM14 4h5v16h-5z" : "M6 3l15 9-15 9z"} />
+                  </svg>
+                </button>
+                <button aria-label="Next 3 hours" disabled={index === STEPS} onClick={() => seek(index + 1)}>
+                  <Icon name="next" />
+                </button>
+                <button aria-label="Loop playback" aria-pressed={repeat} onClick={() => loop(!repeat)}>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m15 2 4 4-4 4M19 6H7a4 4 0 0 0-4 4v2m6 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-2" />
+                  </svg>
+                </button>
+              </div>
               <div className="storm-track">
                 <div aria-hidden="true">
                   {series.map((v, i) => (
                     <i
-                      className={index === i ? "active" : ""}
+                      className={index === i ? "active" : i < index ? "played" : ""}
                       key={i}
                       style={{ height: v == null ? 0 : Math.max(3, (100 * v) / max) + "%" }}
                     />
@@ -365,6 +426,7 @@ export default function Storm({
                   min={0}
                   max={STEPS}
                   value={index}
+                  onPointerDown={() => play(false)}
                   onChange={(e) => seek(Number(e.target.value))}
                 />
                 <section>
@@ -382,15 +444,48 @@ export default function Storm({
       <dialog
         ref={modal}
         onClose={() => setDialog(null)}
-        aria-label={dialog === "sources" ? "Forecast sources" : "Choose location"}
+        aria-label={
+          dialog === "overlays"
+            ? "Map overlays"
+            : dialog === "sources"
+              ? "Forecast sources"
+              : "Choose location"
+        }
       >
         <div className="storm-heading">
-          <strong>{dialog === "sources" ? "Forecast details" : "Find a location"}</strong>
+          <strong>
+            {dialog === "overlays"
+              ? "Map overlays"
+              : dialog === "sources"
+                ? "Forecast details"
+                : "Find a location"}
+          </strong>
           <button aria-label="Close" onClick={() => setDialog(null)}>
             <Icon name="close" />
           </button>
         </div>
-        {dialog === "locations" ? (
+        {dialog === "overlays" ? (
+          <section className="storm-options">
+            {(["pins", "borders", layer === "Snow" ? "contours" : "flow"] as const).map((k) => (
+              <button
+                key={k}
+                role="switch"
+                aria-checked={settings[k]}
+                onClick={() => adjust((old) => ({ ...old, [k]: !old[k] }))}
+              >
+                {
+                  {
+                    pins: "Nearby locations",
+                    borders: "State and national borders",
+                    contours: "Elevation contours",
+                    flow: "Wind arrows",
+                  }[k]
+                }
+                <i />
+              </button>
+            ))}
+          </section>
+        ) : dialog === "locations" ? (
           <>
             <input
               type="search"
@@ -422,14 +517,16 @@ export default function Storm({
             <h2>Wind and temperature</h2>
             <p>
               NOAA HRRR and GFS. {generated ? "Updated " + date.format(generated) + " ET." : ""} Arrows point
-              downwind. Regional values sample the grid at 10 m for wind and 2 m for temperature. They may
-              differ from summit and local beach readings.{" "}
+              downwind. The white temperature contour marks 32°F (0°C). Regional values sample the grid at 10
+              m for wind and 2 m for temperature. They may differ from summit and local beach readings.{" "}
               {frame ? "Valid " + date.format(frame.t) + " ET." : "No matching field."}
             </p>
             <h2>Mountain snow</h2>
             <p>
               New snow from the timeline start to the cursor, estimated between model steps. Pins show
-              summits.{" "}
+              summits. The Snow layer shows terrain-adjusted accumulation since {label(start)} ET. Thin lines
+              mark elevation, every 200 m regionally and 100 m when zoomed in. Terrain detail follows the
+              elevation model. Forecast resolution is coarser than the terrain.{" "}
               {snow ? "Forecast starts " + forecastTime(snow.origin) + "." : "Snow data unavailable."}{" "}
               Terrain-adjusted NOAA NBM data. NOAA does not endorse these estimates.
             </p>
