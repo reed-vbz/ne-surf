@@ -1,25 +1,26 @@
-import { portrait, pullPanel, snapDistance } from "./gestures";
+import { settleSheet } from "../ui/sheetMotion";
+import { portrait, pullPanel } from "./gestures";
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 
 // A tap still activates the control underneath. Once dragging, keep the
 // gesture until release, even if the finger leaves the moving header.
 export function usePanelDrag(expanded: boolean, toggle: () => void) {
-  const start = useRef<{ id: number; y: number; x: number } | null>(null);
+  const start = useRef<{ id: number; y: number; x: number; at: number } | null>(null);
   const dragged = useRef(false);
   function end(e: PointerEvent<HTMLElement>) {
     if (start.current?.id !== e.pointerId) return;
     const dy = (e.clientY - start.current.y) * (expanded ? -1 : 1);
-    const change = e.type === "pointerup" && dy >= snapDistance && dragged.current;
+    const change = e.type === "pointerup" && dragged.current && settleSheet(dy, e.timeStamp - start.current.at);
     start.current = null;
     pullPanel(e.currentTarget);
     if (change) toggle();
   }
   return {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      dragged.current = false;
       if (!e.isPrimary || e.button !== 0 || !matchMedia(portrait).matches) return;
+      dragged.current = false;
       e.currentTarget.setPointerCapture(e.pointerId);
-      start.current = { id: e.pointerId, y: e.clientY, x: e.clientX };
+      start.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp };
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const origin = start.current;
