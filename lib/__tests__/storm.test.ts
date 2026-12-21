@@ -9,6 +9,7 @@ import {
   matchingFrame,
   north,
   snowTotal,
+  snowJump,
   stormTimes,
 } from "../../components/storm/model";
 import type { SnowPoints } from "../snow";
@@ -48,6 +49,21 @@ describe("Storm Mode", () => {
     expect(snowTotal(snow, "missing", start, start + H)).toBeNull();
     expect(snowTotal(snow, "cannon", start, start + 73 * H)).toBeNull();
     expect(snowTotal(null, "cannon", start, start)).toBeNull();
+  });
+  it("jumps at the selected elevation and excludes snow before start", () => {
+    const series = (level: 0 | 1 | 2) =>
+      stormTimes(start).map((t) => snowTotal(snow, "cannon", start, t, level));
+    expect(snowJump(series(0))).toEqual({ kind: "inch", index: 9 });
+    expect(snowJump(series(1))).toEqual({ kind: "inch", index: 9 });
+    expect(snowJump(series(2))).toEqual({ kind: "inch", index: 14 });
+  });
+  it("uses unrounded inches and distinguishes peak, dry, and missing data", () => {
+    expect(snowJump([0, 0.99, 1, 1.7])).toEqual({ kind: "inch", index: 2 });
+    expect(snowJump([0, 0.3, 0.75, 0.75])).toEqual({ kind: "peak", index: 2 });
+    expect(snowJump([0, 0, 0])?.kind).toBe("dry");
+    expect(snowJump([null, 1])).toBeNull();
+    expect(snowJump([0, null, 1.2])).toBeNull();
+    expect(snowJump([0, 0.9, null])).toBeNull();
   });
   it("matches the feed units", () => {
     expect(height(2.7, false, "m")).toBe("6.9 cm");

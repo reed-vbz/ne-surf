@@ -16,7 +16,9 @@ import LogoMark from "../brand/LogoMark";
 import { advance, height, snowTotal, STEPS, stormTimes, stepMs } from "./model";
 import StormMap from "./StormMap";
 import { useFrames } from "./useFrames";
+import { MountainControls, type Level } from "./MountainControls";
 import "./storm.css";
+import "./mountain.css";
 
 const stamp = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
@@ -107,6 +109,19 @@ export default function Storm({
   const modal = useRef<HTMLDialogElement>(null);
   const [query, search] = useState("");
   const time = times[index];
+  const [elevation, changeLevel] = useState<Level>(0);
+  const level = place.spot ? 0 : elevation;
+  const pins = useMemo(
+    () =>
+      places.map((p) => {
+        const m = p.mountain;
+        if (!m) return p;
+        const [lon, lat] = [m.summit, m.mid, m.base][level];
+        return { ...p, lon, lat };
+      }),
+    [places, level],
+  );
+  const pin = pins.find((p) => p.id === place.id) ?? place;
 
   const { frame, planes, loading, failed: weatherFailed, retry, generated } = useFrames(time, times[STEPS]);
   const [visible, setVisible] = useState(true);
@@ -167,7 +182,7 @@ export default function Storm({
     window.scrollTo(0, 0);
   }
   const value = (p: Place, t: number) =>
-    p.spot ? (wave(p, t)?.result.face_ft ?? null) : snowTotal(snow, p.id, start, t);
+    p.spot ? (wave(p, t)?.result.face_ft ?? null) : snowTotal(snow, p.id, start, t, level);
   const read = (p: Place) => height(value(p, time), !!p.spot, unit);
   const series = times.map((t) => value(place, t));
   const max = Math.max(0.1, ...series.map((n) => n ?? 0));
@@ -188,10 +203,7 @@ export default function Storm({
         ["Swell", swell ? Math.round(swell.tp) + "s " + compass(swell.dp) : "—"],
         ["Local wind", windLabel],
       ]
-    : (["Summit", "Mid", "Base"] as const).map((key, i) => [
-        key,
-        height(snowTotal(snow, place.id, start, time, i as 0 | 1 | 2), false, unit),
-      ]);
+    : [];
   const oldWeather = generated && start - generated > 12 * HOUR_MS;
   function status() {
     if (selected) {
@@ -222,19 +234,30 @@ export default function Storm({
         </section>
       </main>
     );
-  const compare = Array.from(
-    new Set([
-      ...stars,
-      "cannon-mountain-nh",
-      "jay-peak-resort-vt",
-      "sugarloaf-me",
-      "rye-rocks-nh",
-      "the-wall-nh",
-      "misquamicut-ri",
-    ]),
-  )
-    .flatMap((key) => places.find((p) => p.id === key && p.id !== place.id) ?? [])
-    .slice(0, 5);
+  const weather = (
+    <div className="storm-atmos">
+      <Icon name="thermo" />
+      {temp == null ? "—" : tempLabel(temp, unit)}
+      <Icon name="wind" />
+      {kt == null ? "—" : kt ? kt + " kt " + dir : "Calm"}
+      <span>{frame ? "Grid · " + label(frame.t) : "Regional grid"}</span>
+    </div>
+  );
+  const compare = selected
+    ? Array.from(
+        new Set([
+          ...stars,
+          "cannon-mountain-nh",
+          "jay-peak-resort-vt",
+          "sugarloaf-me",
+          "rye-rocks-nh",
+          "the-wall-nh",
+          "misquamicut-ri",
+        ]),
+      )
+        .flatMap((key) => places.find((p) => p.id === key && p.id !== place.id) ?? [])
+        .slice(0, 5)
+    : [];
   const results =
     dialog === "locations"
       ? places
@@ -282,9 +305,9 @@ export default function Storm({
             onReady: ready,
             playing: playing && visible,
           }}
-          places={places}
+          places={pins}
           stars={stars}
-          place={place}
+          place={pin}
           choose={choose}
           read={read}
           unit={unit}
@@ -304,21 +327,38 @@ export default function Storm({
               </span>
               <Icon name="find" />
             </button>
-            <div className="storm-atmos">
-              <Icon name="thermo" />
-              {temp == null ? "—" : tempLabel(temp, unit)}
-              <Icon name="wind" />
-              {kt == null ? "—" : kt ? kt + " kt " + dir : "Calm"}
-              <span>{frame ? "Grid · " + label(frame.t) : "Regional grid"}</span>
-            </div>
-            <div className="storm-metrics">
-              {stats.map(([name, n]) => (
-                <div key={name}>
-                  <small>{name}</small>
-                  <b>{n}</b>
+            {selected ? (
+              <>
+                {weather}
+                <div className="storm-metrics">
+                  {stats.map(([name, n]) => (
+                    <div key={name}>
+                      <small>{name}</small>
+                      <b>{n}</b>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            ) : (
+              <MountainControls
+                {...{
+                  place,
+                  places,
+                  stars,
+                  snow,
+                  times,
+                  index,
+                  level,
+                  unit,
+                  choose,
+                  changeLevel,
+                  seek,
+                  label,
+                  series,
+                  weather,
+                }}
+              />
+            )}
             <div className="storm-note">
               {warning
                 ? selected
@@ -333,40 +373,43 @@ export default function Storm({
               </a>
             </div>
           </div>
-          <section className="storm-compare">
-            <small>Around New England</small>
-            {compare.map((p) => {
-              const values = times.map((t) => value(p, t));
-              const peak = Math.max(0.1, ...values.map((v) => v ?? 0));
-              return (
-                <button key={p.id} onClick={() => choose(p)}>
-                  <Icon name={p.spot ? "Surf" : "peak"} />
-                  <span>{p.name.replace(/ (Mountain Resort|Resort|Mountain)$/, "")}</span>
-                  <svg viewBox="0 0 74 27" aria-hidden="true">
-                    {values.map((n, i) =>
-                      n === null ? null : (
-                        <rect
-                          key={i}
-                          x={i * 3}
-                          y={25 - (22 * n) / peak}
-                          width="2"
-                          height={1 + (22 * n) / peak}
-                          fill={i === index ? "#ff925d" : "#689cb8"}
-                        />
-                      ),
-                    )}
-                    <path d={"M" + (index * 3 + 1) + " 0v27"} stroke="var(--orange)" />
-                  </svg>
-                  <b>{read(p)}</b>
-                </button>
-              );
-            })}
-          </section>
+          {selected && (
+            <section className="storm-compare">
+              <small>Around New England</small>
+              {compare.map((p) => {
+                const values = times.map((t) => value(p, t));
+                const peak = Math.max(0.1, ...values.map((v) => v ?? 0));
+                return (
+                  <button key={p.id} onClick={() => choose(p)}>
+                    <Icon name={p.spot ? "Surf" : "peak"} />
+                    <span>{p.name.replace(/ (Mountain Resort|Resort|Mountain)$/, "")}</span>
+                    <svg viewBox="0 0 74 27" aria-hidden="true">
+                      {values.map((n, i) =>
+                        n === null ? null : (
+                          <rect
+                            key={i}
+                            x={i * 3}
+                            y={25 - (22 * n) / peak}
+                            width="2"
+                            height={1 + (22 * n) / peak}
+                            fill={i === index ? "#ff925d" : "#689cb8"}
+                          />
+                        ),
+                      )}
+                      <path d={"M" + (index * 3 + 1) + " 0v27"} stroke="var(--orange)" />
+                    </svg>
+                    <b>{read(p)}</b>
+                  </button>
+                );
+              })}
+            </section>
+          )}
           <div className="storm-player">
             <div className="storm-time">
               <b>{date.format(time)} ET</b>
               <span>
-                {index ? "+" + index * 3 + "h" : "Start"} · {selected ? "Surf" : "Snow"}
+                {index ? "+" + index * 3 + "h" : "Start"} ·{" "}
+                {selected ? "Surf" : ["Summit", "Mid", "Base"][level]}
               </span>
             </div>
             <div className="storm-controls">
@@ -523,10 +566,14 @@ export default function Storm({
             </p>
             <h2>Mountain snow</h2>
             <p>
-              New snow from the timeline start to the cursor, estimated between model steps. Pins show
-              summits. The Snow layer shows terrain-adjusted accumulation since {label(start)} ET. Thin lines
-              mark elevation, every 200 m regionally and 100 m when zoomed in. Terrain detail follows the
-              elevation model. Forecast resolution is coarser than the terrain.{" "}
+              New snow from the timeline start to the cursor, estimated between model steps. Mountain pins and
+              comparison curves follow the selected elevation. The marker on the ridge illustration is
+              schematic. First inch jumps to the first three-hour step with at least one inch of new snow.
+              Below one inch, Peak total goes to the first step at the maximum. Compare shows saved mountains
+              first and fills any empty rows with nearby mountains. The Snow layer shows terrain-adjusted
+              accumulation since {label(start)} ET. Thin lines mark elevation, every 200 m regionally and 100
+              m when zoomed in. Terrain detail follows the elevation model. Forecast resolution is coarser
+              than the terrain.{" "}
               {snow ? "Forecast starts " + forecastTime(snow.origin) + "." : "Snow data unavailable."}{" "}
               Terrain-adjusted NOAA NBM data. NOAA does not endorse these estimates.
             </p>
