@@ -1,3 +1,4 @@
+import { snowExpired } from "../useSnowExpiry";
 import { describe, expect, it } from "vitest";
 import {
   advance,
@@ -86,4 +87,14 @@ describe("Storm controls and contour sampling", () => {
     expect(crossing(NaN, 35, 32)).toBeNull();
     expect(crossing(32, 30, 32)).toEqual(-0);
   });
+});
+
+it("retires live snow at 18 hours, regardless of the selected forecast time", () => {
+  const start = "2026-12-20T00:00:00Z";
+  const cutoff = Date.parse("2026-12-20T18:00:00Z");
+  expect(snowExpired(start, cutoff - 1)).toBe(false);
+  expect(snowExpired(start, cutoff)).toBe(true);
+  expect(snowExpired("invalid", cutoff)).toBe(true);
+  expect(snowExpired(undefined, cutoff)).toBe(false);
+  expect(snowExpired("2026-12-20T17:00:00Z", cutoff)).toBe(false);
 });

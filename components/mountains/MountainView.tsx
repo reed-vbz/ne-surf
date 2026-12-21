@@ -11,7 +11,7 @@ import TopBar from "@/components/spots/TopBar";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { loadMountains, type Mountain } from "@/lib/mountains";
-import { SNOW_ROOT, type SnowIndex, type SnowPointSeries } from "@/lib/snow";
+import { type SnowIndex, type SnowPointSeries } from "@/lib/snow";
 import {
   ELEV_WORD,
   LOWER_CONFIDENCE,
@@ -34,7 +34,6 @@ import {
   kindWord,
   latestDepth,
   metres,
-  parseMountainPast,
   snowLevelWord,
   spanLabel,
   stampLabel,
@@ -53,9 +52,7 @@ const vars = (o: Record<string, string | number>) => o as CSSProperties;
 /** Summit, mid, base: the three bar colours (the page's --summit/--mid/--base). */
 const ELEV_VAR = ["var(--summit)", "var(--mid)", "var(--base)"] as const;
 const WINDOWS = ["24h", "72h"] as const;
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-
-import { LOADING, getJson, loadRun, type Load, type Run } from "./mountainLoad";
+import { useMountainSnow } from "./useMountainSnow";
 
 export default function MountainView({
   id,
@@ -73,8 +70,7 @@ export default function MountainView({
 }) {
   // the live catalogue (one request shared with the map) refreshes the build-time entry; null = not in the catalogue
   const [live, setLive] = useState<Mountain | null | undefined>(undefined);
-  const [run, setRun] = useState<Load<Run>>(LOADING);
-  const [past, setPast] = useState<Load<MountainPast>>(LOADING);
+  const { run, past } = useMountainSnow(id);
   const [linkedTime] = useState(() => typeof window !== "undefined" ? Number(new URLSearchParams(window.location.search).get("at")) : 0);
   const [now, setNow] = useState(0); // 0 on the server: nothing is "now" until the page is on a clock
 
@@ -89,36 +85,6 @@ export default function MountainView({
     return () => {
       alive = false;
     };
-  }, [id]);
-  useEffect(() => {
-    const ac = new AbortController();
-    loadRun(id, ac.signal).then(
-      (r) => setRun({ state: "ok", data: r }),
-      (e) => {
-        if (!ac.signal.aborted)
-          setRun(
-            e instanceof Error && e.message === "404"
-              ? { state: "missing" }
-              : { state: "error", message: errMsg(e, "Snow forecast unavailable") },
-          );
-      },
-    );
-    return () => ac.abort();
-  }, [id]);
-  useEffect(() => {
-    const ac = new AbortController();
-    getJson(`${SNOW_ROOT}/past/${encodeURIComponent(id)}.json`, ac.signal, true).then(
-      (j) => setPast({ state: "ok", data: parseMountainPast(j, id) }),
-      (e) => {
-        if (!ac.signal.aborted)
-          setPast(
-            e instanceof Error && e.message === "404"
-              ? { state: "missing" }
-              : { state: "error", message: errMsg(e, "Past days unavailable") },
-          );
-      },
-    );
-    return () => ac.abort();
   }, [id]);
   useEffect(() => {
     const tick = () => setNow(Date.now());

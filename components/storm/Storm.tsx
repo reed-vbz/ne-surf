@@ -80,7 +80,7 @@ export default function Storm({
   const { places, mountains } = usePlaces(),
     stars = useStars(),
     unit = useUnit();
-  const { snow, failed } = useSnowPoints(true);
+  const { snow, failed, expired } = useSnowPoints(true);
   const [id, setId] = useState(initial || stars[0] || "rye-rocks-nh");
   const place = places.find((p) => p.id === id) ?? coast[0];
   const wave = useWaves(place, data);
@@ -193,16 +193,16 @@ export default function Storm({
         height(snowTotal(snow, place.id, start, time, i as 0 | 1 | 2), false, unit),
       ]);
   const oldWeather = generated && start - generated > 12 * HOUR_MS;
-  const oldSnow = snow && start - Date.parse(snow.origin) > 18 * HOUR_MS;
   function status() {
     if (selected) {
       if (data.loading) return "Updating surf";
       if (!current) return "Surf unavailable";
       if (data.stale) return "Older surf forecast";
     } else {
+      if (expired) return "Snow update delayed";
       if (!snow && !failed) return "Loading snow";
       if (!source || series[index] == null) return "Snow unavailable";
-      if (failed || oldSnow) return "Older snow forecast";
+      if (failed) return "Snow refresh delayed";
       if (source === 255) return "Lower confidence · outside NBM";
     }
     if (weatherFailed) return "Weather update failed";
