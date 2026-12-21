@@ -99,6 +99,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const [picked, pick] = useState(linkedHour);
   const index = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const saved = useMemo(() => stars.flatMap((id) => index.get(id) ?? []), [index, stars]);
+  // The coastal fallback is only for computations while the catalogue loads.
+  // Never expose its reports or navigation targets for a mountain request.
+  const resolvingMountain = natural(chosen) === "snow" && !index.has(chosen);
   const place = index.get(chosen) ?? index.get(natural(chosen) === "snow" ? hill : fallback) ?? coast[0];
   const wet = mode === "surf",
     icy = mode === "snow",
@@ -274,7 +277,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
       ? null
       : times[peak];
   function select(next: Place, nextMode: Face = natural(next.id)) {
-    remember((prev) => ({ ...prev, [natural(place.id)]: place.id }));
+    remember((prev) => ({ ...prev, [natural(chosen)]: chosen }));
     choose(next.id);
     changeMode(nextMode);
     open(null);
@@ -282,13 +285,13 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   }
   function switchMode(f: Face) {
     window.scrollTo(0, 0);
-    if (f === "weather" || natural(place.id) === f) {
+    if (f === "weather" || natural(chosen) === f) {
       changeMode(f);
       return;
     }
     const id = last[f] ?? saved.find((p) => natural(p.id) === f)?.id ?? (f === "surf" ? fallback : hill);
     choose(id);
-    remember((prev) => ({ ...prev, [natural(place.id)]: place.id }));
+    remember((prev) => ({ ...prev, [natural(chosen)]: chosen }));
     changeMode(f);
   }
   const location = place.spot ? "spot" : "m";
@@ -341,7 +344,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
               <Icon name="find" />
               <span>Find a place</span>
             </button>
-            <button aria-label="Open map" onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap}>
+            <button aria-label="Open map" disabled={resolvingMountain} onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap}>
               <Icon name="map" />
               <span>Map</span>
             </button>
@@ -382,7 +385,17 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
           <button onClick={()=>open("find")}>{saved.length?"+ Add place":"+ Find your first break or mountain"}</button>
         </div>}
         <div className="layout">
-          <article>
+          {resolvingMountain ? (
+            <div className="hero mountain-pending">
+              <Icon name="peak" />
+              <span role="status">{mountains === null ? "Loading mountain…" : "Mountain unavailable"}</span>
+              {mountains !== null && (
+                <button className="link" onClick={() => mountains.length ? open("mountains") : window.location.reload()}>
+                  {mountains.length ? "Choose a mountain" : "Try again"}
+                </button>
+              )}
+            </div>
+          ) : <article>
             <div className="hero" key={mode + place.id}>
               <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true" data-ski={icy && place.mountain?.kind === "ski" ? "" : undefined}
                 style={wet ? surfStyle(p,place.spot) : icy ? mountainStyle(place.mountain?.id, snowAt(0)) : undefined} />
@@ -603,10 +616,10 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 <Icon name="next" />
               </Link>
             </section>
-          </article>
+          </article>}
           <aside>
-            <MapInset time={time} place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + (icy ? clock(time) : hourWord(time))} />
-            <div className="ne-side">
+            <MapInset pendingId={resolvingMountain ? chosen : undefined} time={time} place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + (icy ? clock(time) : hourWord(time))} />
+            {!resolvingMountain && <div className="ne-side">
             {icy && <button className="paper mountain-launch" onClick={()=>open("mountains")}>
               <Icon name="peak" /><span>Browse mountains<small>By state or recent snowfall</small></span><Icon name="next" />
             </button>}
@@ -678,7 +691,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 Find a break or mountain
               </button>
             </section>
-            </div>
+            </div>}
           </aside>
         </div>
         <div className="foot">

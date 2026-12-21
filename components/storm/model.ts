@@ -68,3 +68,14 @@ export function crossing(a: number, b: number, level: number) {
 export function advance(i: number, repeat: boolean) {
   return i < STEPS ? i + 1 : repeat ? 0 : null;
 }
+
+// Use native inches before display rounding. A missing step makes "first" ambiguous.
+export function snowJump(values: (number | null)[]) {
+  let peak = 0;
+  for (const [index, n] of values.entries()) {
+    if (n == null || !Number.isFinite(n)) return null;
+    if (n >= 1) return { kind: "inch", index } as const;
+    if (n > (values[peak] ?? 0)) peak = index;
+  }
+  return { kind: peak ? "peak" : "dry", index: peak } as const;
+}
