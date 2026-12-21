@@ -24,9 +24,13 @@ export function useForecastData(): LoadedData {
   useEffect(() => {
     let live = true, busy = false;
     const refresh = async () => {
-      if (busy) return; busy = true;
+      if (!live || busy || document.hidden) return;
+      busy = true;
       try {
         const source = await resolveDataSource();
+        // Don't start wave, wind or tide downloads for a report that closed
+        // while the manifest was in flight. Visibility changes trigger a retry.
+        if (!live || document.hidden) return;
         const auxiliaryBase=source.base.startsWith(`${CACHE_BASE}/runs/`)?CACHE_BASE:source.base;
         // ECMWF is optional and read from the SAME immutable run folder as ww3 (a missing file = GFS-Wave only)
         const core = Promise.all([loadWw3Index(source.base), loadWw3Spots(source.base)]);

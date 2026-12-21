@@ -10,9 +10,12 @@
  * unfolds below, and on phones it folds away while the forecast sheet is open (the sheet carries the hours).
  * Everything else on the screen hangs from the card's bottom edge (topRef).
  */
+import { platform } from "@/lib/platform";
+import { settleSheet } from "../../ui/sheetMotion";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { hsCss, PALETTES, SWELL_THEMES, type PaletteId } from "@/components/map/swellChartLook";
-import { FACES, FACE_WORD } from "@/lib/faces";
+import ForecastNav, {openSaved} from "@/components/feed/ForecastNav";
+import { FACE_WORD } from "@/lib/faces";
 import Link from "next/link";
 import Icon from "@/components/feed/Icon";
 import { useRadarWords } from "@/lib/useRadarWords";
@@ -30,7 +33,7 @@ const subscribeSheet = (cb: () => void) => { const q = window.matchMedia(SHEET_M
 const sheetLayout = () => window.matchMedia(SHEET_MQ).matches;
 /**
  * The card folds to its header row: tap the card (anywhere but a control) or swipe it up; tap or swipe down to open it again.
- * Remembered per viewer (localStorage, with an in-memory fallback when storage is blocked). Until the viewer chooses, it starts
+ * Remembered per viewer (with an in-memory fallback when storage is blocked). Until the viewer chooses, it starts
  * folded on a short window (a phone on its side), where the open card took 249 of 390 px and the time bar ran under it.
  */
 const FOLD_KEY = "ne-surf-top";
@@ -39,18 +42,19 @@ let foldMem: boolean | null = null;
 const foldSubs = new Set<() => void>();
 const readFold = () => {
   if (foldMem !== null) return foldMem;
-  try { const v = localStorage.getItem(FOLD_KEY); if (v) return v === "folded"; } catch { /* per-viewer convenience only */ }
+  const v = platform.preferences.get(FOLD_KEY);
+  if (v) return v === "folded";
   return typeof window !== "undefined" && window.matchMedia(SHORT_MQ).matches;
 };
 const subscribeFold = (f: () => void) => {
   foldSubs.add(f); const q = window.matchMedia(SHORT_MQ); q.addEventListener("change", f);
   return () => { foldSubs.delete(f); q.removeEventListener("change", f); };
 };
-const setFold = (v: boolean) => { foldMem = v; try { localStorage.setItem(FOLD_KEY, v ? "folded" : "open"); } catch { /* per-viewer convenience only */ } foldSubs.forEach((f) => f()); };
+const setFold = (v: boolean) => { foldMem = v; platform.preferences.set(FOLD_KEY, v ? "folded" : "open"); foldSubs.forEach((f) => f()); };
 /** what a tap on the card must leave alone: its controls, the popovers and the hourly graph */
 const CONTROLS = "button, summary, a, input, select, textarea, [role=radio], .nesurf-status-pop, .d-colors-pop, .d-graph";
 /** a vertical drag this long (px), mostly vertical, is a swipe */
-const SWIPE_PX = 22;
+
 
 /** Surf size in feet from a size label: "~5 ft" → 5, "4.5–6 ft" → 6 (the top of the range), "Flat" → 0, anything else → null. */
 function sizeFt(label: string): number | null {
@@ -127,25 +131,37 @@ export default function VariantD({ m, h, feedHref, localPlace, status, timeline,
   const onHourly = collapsed ? () => { setFold(false); if (!graphOpen) toggleGraph(); }
     : folded ? () => { if (!graphOpen) toggleGraph(); h.onForecast(); } : toggleGraph;
   // swipe up folds the card, swipe down opens it; a swipe that starts on a day or a button does not also press it
-  const swipe = useRef<{ id: number; x: number; y: number; done: boolean } | null>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; at: number; done: boolean } | null>(null);
   const swallowClick = useRef(false);
   const dragged = useRef(false);   // the pointer moved: a mouse drag still ends in a click, which must not fold the card
   const onPointerDown = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return;
     swallowClick.current = false; dragged.current = false;
     if (e.button !== 0 || (e.target as Element).closest(".d-graph, .nesurf-status-pop, .d-colors-pop")) { swipe.current = null; return; }
-    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false };
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, done: false };
   };
   const onPointerMove = (e: React.PointerEvent) => {
-    const g = swipe.current; if (!g || g.id !== e.pointerId || g.done) return;
+    const g = swipe.current; if (!g || g.id !== e.pointerId) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (Math.hypot(dx, dy) > 8) dragged.current = true;
-    if (Math.abs(dy) < SWIPE_PX || Math.abs(dy) < Math.abs(dx) * 1.3) return;
-    g.done = true; swallowClick.current = true;
-    try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* the pointer already ended */ }
-    setFold(dy < 0);
+    if (!g.done && (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx) * 1.3)) return;
+    if (!g.done) {
+      g.done = true;
+      swallowClick.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    const pull = collapsed ? Math.max(0, dy) : Math.min(0, dy);
+    (e.currentTarget as HTMLElement).style.translate = "0 " + 18 * Math.tanh(pull / 48) + "px";
   };
-  const onPointerEnd = (e: React.PointerEvent) => { if (swipe.current?.id === e.pointerId) swipe.current = null; };
-  const onClickCapture = (e: React.MouseEvent) => { if (swallowClick.current) { swallowClick.current = false; e.preventDefault(); e.stopPropagation(); } };
+  const onPointerEnd = (e: React.PointerEvent) => {
+    const g = swipe.current;
+    if (g?.id !== e.pointerId) return;
+    swipe.current = null;
+    const el = e.currentTarget as HTMLElement;
+    el.style.removeProperty("translate");
+    if (e.type === "pointerup" && g.done && settleSheet((e.clientY - g.y) * (collapsed ? 1 : -1), e.timeStamp - g.at)) setFold(!collapsed);
+  };
+  const onClickCapture = (e: React.MouseEvent) => { if (swallowClick.current && e.detail !== 0) { swallowClick.current = false; e.preventDefault(); e.stopPropagation(); } };
   const onCardClick = (e: React.MouseEvent) => { if (!dragged.current && !(e.target as Element).closest(CONTROLS)) setFold(!collapsed); };
   // the graph stays mounted through its closing animation, then unmounts (mounted, it redraws on every hover)
   const [shown, setShown] = useState(showGraph);
@@ -184,22 +200,16 @@ export default function VariantD({ m, h, feedHref, localPlace, status, timeline,
     <>
     <div className="atlas-mast">
       <Link className="nesurf-brand" href={feedHref ?? "/"} prefetch={false} aria-label="Back to my feed">
-        <LogoMark size={34} /> Nor’east
+        <LogoMark size={34} /> Nor’easter
       </Link>
-      <nav aria-label="Forecast" className="atlas-modes">
-        {FACES.map(f => (
-          <button key={f} type="button" aria-pressed={face === f} onClick={() => onFace(f)}>
-            <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />{FACE_WORD[f]}
-          </button>
-        ))}
-      </nav>
+      <ForecastNav className="atlas-modes" face={face} select={onFace} openFeed={()=>openSaved(feedHref)} />
       <Link href={feedHref ?? "/"} prefetch={false} className="atlas-return">
         <Chevron dir="left" /> Back to feed
       </Link>
     </div>
     <header data-mode={face} ref={topRef} className="nesurf-ui-d" data-graph={showGraph ? "" : undefined} data-collapsed={collapsed ? "" : undefined}>
       <div className="nesurf-glass d-card" onClickCapture={onClickCapture} onClick={onCardClick}>
-        <div className="d-main" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
+        <div className="d-main" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd}>
           <div className="d-bar">
             <span className="atlas-mode"><Icon name="map" /> {FACE_WORD[face]} map</span>
             <div className="d-status">{status ?? <span className="nesurf-status-pill">{m.dateLabel}</span>}</div>

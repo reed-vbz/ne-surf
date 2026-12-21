@@ -2,15 +2,19 @@
  * Mountain webcams: public cameras on the ski areas and summits of the map (public/data/mountain-cams.json, written by
  * `node scripts/check-webcams.mjs --mountains` from the verified census in data/mountain-cams.json, the same rules as the beach
  * cameras: the owner's own player, still or stream, else a link to the owner's site; only cameras that play inside the app are
- * published). One marker per mountain: every camera on it is a tab in the viewer (Reed, 2026-10-12: "one location can open two cam
+ * published). One report per mountain: every camera on it is a tab in the viewer (Reed, 2026-10-12: "one location can open two cam
  * options"), the same CamViewer, marks and census as the ocean ones.
  */
-import { camPos, type CamGroup, type Webcam } from "./webcams";
+import { playOrder, camPos, type CamGroup, type Webcam } from "./webcams";
 import { kmBetween } from "./useLiveBuoys";
 
 export interface MountainCam extends Webcam {
   /** the catalogue mountain (public/data/mountains.json) the camera belongs to; null for a camera on a mountain the catalogue lacks */
   mountainId: string | null;
+  /** Published instrument elevation, metres above sea level. */
+  siteElevation?: number;
+  siteLabel?: string;
+  siteSource?: string;
   /** what the camera is on: summit, mid-mountain, the base area, a notch or pass road, or a view toward the mountain */
   where?: "summit" | "mid" | "base" | "pass" | "view";
 }
@@ -20,7 +24,7 @@ export const MOUNTAIN_CAMS_URL = "/data/mountain-cams.json";
 export const MOUNTAIN_GROUP_PREFIX = "mtn:";
 export const isMountainGroup = (g: Pick<CamGroup, "id">) => g.id.startsWith(MOUNTAIN_GROUP_PREFIX);
 
-const playOrder = (c: Webcam) => (c.status === "offline" ? 2 : c.kind === "link" ? 1 : 0);
+
 /** the summit, mid, base, pass order of the tabs */
 const WHERE_ORDER: Record<NonNullable<MountainCam["where"]>, number> = { summit: 0, mid: 1, base: 2, pass: 3, view: 4 };
 const whereOrder = (c: MountainCam) => (c.where ? WHERE_ORDER[c.where] : 5);
@@ -45,11 +49,11 @@ export function groupMountainCams(cams: MountainCam[], mountains: ReadonlyArray<
     else rest.push(c);
   }
   const make = (members: MountainCam[], id: string, title: string): CamGroup => {
-    const pts = members.map(camPos);
+
     let sx = 0, sy = 0, nf = 0;
     for (const c of members) if (c.faces != null) { sx += Math.sin((c.faces * Math.PI) / 180); sy += Math.cos((c.faces * Math.PI) / 180); nf++; }
     return { id, spotId: null, title, cams: members,
-      lon: pts.reduce((a, p) => a + p[0], 0) / pts.length, lat: pts.reduce((a, p) => a + p[1], 0) / pts.length,
+      lon: members[0].lon, lat: members[0].lat,
       faces: nf ? ((Math.atan2(sx, sy) * 180) / Math.PI + 360) % 360 : null };
   };
   const out: CamGroup[] = [];

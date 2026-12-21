@@ -81,16 +81,9 @@ html body {
   border-radius: 6px;
   border-color: #3c464e;
 }
-.nesurf-overview .d-tabs,
 .nesurf-overview .d-layers {
   background: #101419 !important;
   border-color: var(--rule) !important;
-}
-.nesurf-overview .d-tabs [aria-pressed="true"] {
-  color: var(--orange) !important;
-}
-.nesurf-overview .d-tabs [aria-pressed="true"]::before {
-  background-color: var(--orange) !important;
 }
 .nesurf-overview .nesurf-rail,
 .nesurf-overview .d-mapbtns button,
@@ -114,4 +107,14 @@ html body {
 .nesurf-overview .nesurf-layers-row[aria-checked="true"],
 .nesurf-overview .d-layer[aria-pressed="true"] {
   background-color: #202931 !important;
+}
+
+.surf-model-range {
+  display: block;
+  margin-block: 3px 6px;
+  font: 500 11px/1.3 var(--mono, monospace);
+  letter-spacing: .04em;
+  color: #b4cfe1;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }

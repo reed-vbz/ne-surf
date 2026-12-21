@@ -242,6 +242,14 @@ class PastTest(unittest.TestCase):
         src = [None if lon > -60 else "SNODAS" for lon, _lat in pts]
         return out, src
 
+    def test_analysis_cycle_starts_at_noon_utc(self):
+        folder = self.tmp / "past"
+        folder.mkdir()
+        (folder / "hill-nh.json").write_text(json.dumps({"generated_at": "2026-01-28T23:00:00Z"}))
+        noon = datetime(2026, 1, 29, 12, tzinfo=timezone.utc)
+        self.assertTrue(products.past_is_current(self.tmp, self.ms, now=noon - timedelta(minutes=1)))
+        self.assertFalse(products.past_is_current(self.tmp, self.ms, now=noon))
+
     def test_past_documents(self):
         end = datetime(2026, 1, 28, 15, tzinfo=timezone.utc)
         with mock.patch("nesurf.snow.snowpack.past", self._fake_past), mock.patch.object(products, "_depth_at", self._fake_depth):
@@ -259,6 +267,10 @@ class PastTest(unittest.TestCase):
         self.assertEqual((r["depth_in"], r["depth_source"]), ([2.0, 2.0, 2.0], "SNODAS"))
         c = docs["outside-nl"]["days"][0]
         self.assertEqual((c["new_in"], c["new_source"], c["depth_in"], c["depth_source"]), (None, None, None, None))
+        history = json.loads((self.tmp / "recent.json").read_text())
+        self.assertEqual(history["dates"], [r["date"] for r in d["days"]])
+        self.assertEqual(history["summit_in"]["hill-nh"], [r["new_in"][0] for r in d["days"]])
+        self.assertNotIn("outside-nl", history["summit_in"])
         self.assertTrue(products.past_is_current(self.tmp, self.ms))
         self.assertFalse(products.past_is_current(self.tmp, self.ms, now=datetime.now(timezone.utc) + timedelta(days=1)))
 

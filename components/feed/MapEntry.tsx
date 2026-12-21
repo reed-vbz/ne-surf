@@ -12,6 +12,7 @@ export interface Launch {
   mode: Face;
   time: number;
   from?: DOMRect;
+  scroll: number;
 }
 
 // Start the two imports in parallel. Do not start a GL context or fetch the
@@ -24,37 +25,56 @@ export function warmMap() {
 export function MapEntry({ launch, close }: { launch: Launch; close: () => void }) {
   const { place, places, time, mode, from } = launch;
   const [leaving, setLeaving] = useState(false);
+  const [started] = useState(() => performance.now());
 
   useEffect(() => {
     // On slow connections the map's own controls, fallback and retry must
     // always be accessible, even if the tile worker never returns a mask.
-    const ready = () => setLeaving(true);
+    let fade = 0;
+    let readySeen = false;
+    const ready = () => {
+      if (readySeen) return;
+      readySeen = true;
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250;
+      fade = window.setTimeout(() => setLeaving(true), Math.max(0, duration - performance.now() + started));
+    };
     const failed = () => close();
     window.addEventListener("noreast-chart-ready", ready);
     window.addEventListener("noreast-chart-failed", failed);
     window.addEventListener("popstate", failed);
+    if (document.querySelector("[data-chart-ready]")) ready();
     const timeout = window.setTimeout(ready, 4200);
     return () => {
       clearTimeout(timeout);
+      clearTimeout(fade);
       window.removeEventListener("popstate", failed);
       window.removeEventListener("noreast-chart-ready", ready);
       window.removeEventListener("noreast-chart-failed", failed);
     };
-  }, [close]);
+  }, [close, started]);
   useEffect(() => {
     if (!leaving) return;
-    const id = setTimeout(close, 210);
+    const id = setTimeout(close, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 155);
     return () => clearTimeout(id);
   }, [leaving, close]);
-  const bounds = from && from.top >= 0 && from.bottom <= window.innerHeight
-    ? { "--entry-x": from.x + "px", "--entry-y": from.y + "px",
-      "--entry-r": Math.max(0, window.innerWidth - from.right) + "px",
-      "--entry-b": Math.max(0, window.innerHeight - from.bottom) + "px" } as CSSProperties
-    : undefined;
+  const bounds =
+    from && from.top < window.innerHeight && from.bottom > 0
+      ? ({
+          "--entry-x": from.x + "px",
+          "--entry-y": Math.max(0, from.y) + "px",
+          "--entry-dx": from.left + from.width / 2 - window.innerWidth / 2 + "px",
+          "--entry-dy": `calc(${from.top + from.height / 2}px - 50%)`,
+          "--entry-scale": from.width / window.innerWidth,
+          "--entry-r": Math.max(0, window.innerWidth - from.right) + "px",
+          "--entry-b": `max(0px, 100% - ${from.bottom}px)`,
+        } as CSSProperties)
+      : undefined;
   return (
     <div className="atlas-entry" data-leaving={leaving || undefined} role="status">
       <div className="forecast-home atlas-sheet" style={bounds}>
-        <PositionMap place={place} places={places} />
+        <div className="entry-crop">
+          <PositionMap place={place} places={places} />
+        </div>
         <div className="entry-name">{place.name}</div>
         <div className="entry-progress">
           <Icon name="layers" /> {FACE_WORD[mode]} · {dayWord(time)} · {hourWord(time)} ET

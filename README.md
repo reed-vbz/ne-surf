@@ -1,9 +1,12 @@
-# ne-surf — New England surf forecast (open source)
+# Nor’easter
 
-**Live:** https://ne-surf.vercel.app · **Source:** https://github.com/reed-vbz/ne-surf
+[Open the app](https://ne-surf.vercel.app) · [Source](https://github.com/reed-vbz/ne-surf)
 
-Free, open-source regional surf forecast for RI · MA · NH · ME.
-Bounding box: **40.0°N–45.0°N, 72.5°W–66.0°W**.
+Surf, mountain snow and weather forecasts for New England. The current app runs in a browser or from the Home Screen.
+
+**Building a feature?** Keep it usable in the web app and a future packaged phone app.
+Read the [mobile portability guide](docs/mobile-portability.md). Device access goes through
+[`lib/platform`](lib/platform/index.ts). Forecast calculations belong in shared modules.
 
 ## Folder layout
 
@@ -15,7 +18,7 @@ ne-surf/
 │
 ├── app/                           # Next.js 16 App Router (client-rendered map page)
 │   ├── layout.tsx
-│   ├── page.tsx                   # the map + ranked list + spot panel + timeline
+│   ├── page.tsx                   # feed, map and Storm Mode entry point
 │   ├── spots/[id]/page.tsx        # 7-day chart + day tables for one spot
 │   └── about/page.tsx             # methodology + sources
 ├── components/
@@ -63,19 +66,14 @@ ne-surf/
         └── fetch_tides.py         # step 2
 ```
 
-Design rule: **Python writes small static JSON; Next.js only reads it.** No database, no
-server-side model parsing at request time, so the whole thing hosts free on Vercel/Netlify
-and the workers run free on GitHub Actions.
-
 ## How it is hosted
 
-- **Site**: Vercel, auto-deploys from `main` (Next.js static build; every route is prerendered).
-- **Data**: GitHub Actions cron (`.github/workflows/ingest.yml`, 4×/day after each GFS-Wave cycle) runs the workers and
-  force-pushes `public/cache` to the orphan **`data`** branch as a single commit, so `main` never grows.
-  The site reads the cache from `raw.githubusercontent.com/reed-vbz/ne-surf/data/public/cache` via
-  `NEXT_PUBLIC_CACHE_BASE` (see `.env.example`). Locally, without that variable, it reads `public/cache` written by `npm run ingest`.
-- `public/cache/` is git-ignored on `main` for that reason.
-- **Accounts**: `app/api/account` keeps members and their saved places in a private Vercel Blob store. See
+- Vercel serves the Next.js interface, prerendered reports and request-time services for accounts, buoy observations and web updates.
+- Python workers publish forecast and radar data separately. See the [forecast workflow](.github/workflows/ingest.yml)
+  and [radar workflow](.github/workflows/radar.yml). The web app reads public data using `NEXT_PUBLIC_CACHE_BASE`
+  and `NEXT_PUBLIC_RADAR_BASE` through [the cache module](lib/cache.ts).
+- With no remote base configured, the app uses the git-ignored `public/cache/`. Account storage stays private on the server.
+- `app/api/account` keeps members and their saved places in a private Vercel Blob store. See
   [Accounts and invitations](#accounts-and-invitations).
 
 ## Accounts and invitations

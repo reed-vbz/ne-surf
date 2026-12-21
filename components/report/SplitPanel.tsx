@@ -6,7 +6,7 @@
  * The numbers are lib/report.ts's, the same ones the phone's break report reads.
  */
 import { useMemo, type ReactNode } from "react";
-import { roundHeight } from "@/lib/display";
+import { faceRangeLabel, roundHeight } from "@/lib/display";
 import { buildReport, dayWord, hourWord, type Report } from "@/lib/report";
 import type { ForecastPoint } from "@/lib/forecast";
 import type { Spot } from "@/lib/quality/types";
@@ -61,7 +61,7 @@ export default function SplitPanel({ name, spot, points, tide, second, t, from, 
         <div>
           <div className="sv-lab">Surf face height</div>
           <div className="sv-big sv-hero">{big(r.ft, unit)}{r.ft >= 0.5 && <small>{u}</small>}<span className="sv-chip" data-tier={tierKey(r.score)}>{r.tierWord}</span></div>
-          <div className="sv-sub">{r.spreadFt != null ? <>±{h1(r.spreadFt, unit)} {u} between models{r.confidence ? ` · confidence ${r.confidence}` : ""}</> : "Model spread not available for this hour"}</div>
+          <div className="sv-sub">{faceRangeLabel(r.faceRange, unit) ?? (r.faceRange ? "Models agree after rounding" : "Single estimate")}</div>
         </div>
         <div>
           <div className="sv-lab">Swell</div>

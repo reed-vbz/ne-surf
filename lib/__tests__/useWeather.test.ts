@@ -1,6 +1,6 @@
 // The Weather face's data (lib/useWeather.ts) and the wind lines drawn from it (components/map/windFlow.ts).
 import { describe, expect, it } from "vitest";
-import { tempAt, weatherFrameAt, windAt, type Weather, type WeatherPlanes } from "../useWeather";
+import { tempAt, weatherFrameAt, windAt, type Weather, type WeatherPlanes } from "../weatherGrid";
 import { windFlow, PX_PER_MS } from "@/components/map/windFlow";
 
 const HOUR = 3_600_000;

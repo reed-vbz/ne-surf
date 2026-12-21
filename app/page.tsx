@@ -1,5 +1,6 @@
 "use client";
 import { useForecastData } from "@/lib/useForecastData";
+import ForecastFrame from "@/components/feed/ForecastFrame";
 import { MapEntry, type Launch } from "@/components/feed/MapEntry";
 import { Suspense, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
@@ -8,7 +9,7 @@ const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
   ssr: false,
   loading: () => (
     <div className="grid h-full place-items-center bg-[#0b0e11] text-[#ebf2fa]" role="status">
-      Nor’east
+      Nor’easter
     </div>
   ),
 });
@@ -22,6 +23,11 @@ const MapExperience = dynamic(() => import("./MapExperience"), {
   ),
 });
 
+const Storm = dynamic(() => import("@/components/storm/Storm"), {
+  ssr: false,
+  loading: () => <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">Opening Storm Mode…</div>,
+});
+
 function Start() {
   // Keep the publication, station fetches and refresh clock alive across
   // both views. The selected hour must use the same forecast run.
@@ -29,6 +35,7 @@ function Start() {
   const [launch, setLaunch] = useState<Launch | null>(null);
   const close = useCallback(() => setLaunch(null), []);
   const query = useSearchParams();
+  if (query.get("storm") === "1") return <Storm data={data} initial={query.get("place")} at={Number(query.get("at"))} />;
   // Preserve saved map URLs and camera, replay and diagnostic links.
   const map = [
     "map",
@@ -54,11 +61,16 @@ function Start() {
     "ocean",
     "chart",
   ].some((k) => query.has(k));
+  const feed = (!map || launch) && (
+    <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>
+      <FeedHome data={data} launch={setLaunch} />
+    </div>
+  );
   return (
-    <>
-      {map ? <MapExperience data={data} /> : <FeedHome data={data} launch={setLaunch} />}
-      {launch && <MapEntry launch={launch} close={close} />}
-    </>
+    <ForecastFrame map={map} feed={feed}>
+      {map && <MapExperience data={data} />}
+      {map && launch && <MapEntry launch={launch} close={close} />}
+    </ForecastFrame>
   );
 }
 
@@ -67,7 +79,7 @@ export default function Page() {
     <Suspense
       fallback={
         <div className="grid h-full place-items-center" role="status">
-          Nor’east
+          Nor’easter
         </div>
       }
     >

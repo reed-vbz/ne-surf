@@ -487,16 +487,29 @@ describe("snow field client (useSnowField core)", () => {
     const f = s.frame!;
     expect(f.t).toBe(o); expect(f.mix).toBe(0);
     expect(f.a.id).toMatch(new RegExp(`^/cache/snow/runs/${RUN}/step_000\\.png\\?b=`));
-    expect(f.b.id).toMatch(/step_001\.png/);
+    expect(f.b).toBe(f.a);
+    expect(decodedUrls(deps)).toBe(2); // geometry + selected step
     expect(f.geometry.id).toBe(`/cache/snow/static/geometry-${HASH}.png`);
     expect(f.a.layers).toHaveLength(4); expect(f.geometry.layers).toHaveLength(1);
     expect(f.lift).toBeNull(); expect(f.ground).toBeNull();
     expect([f.look, f.show, f.showLine, f.showLift, f.playing]).toEqual(["ramp", "new", true, false, false]);
     expect(fetches[0]).toBe("/cache/snow/manifest.json");
     const specs = (deps.decode as ReturnType<typeof vi.fn>).mock.calls.map(c => (c[1] as SnowImageSpec).layers);
-    expect(specs.filter(l => l === 4).length).toBeGreaterThanOrEqual(2);       // steps: 4 per-layer crops each
+    expect(specs.filter(l => l === 4)).toHaveLength(1);       // steps: 4 per-layer crops each
     expect(fetches.some(u => u.includes("lift_"))).toBe(false);                // lift only when shown
     expect(fetches.some(u => u.includes("ground.png"))).toBe(false);           // ground only when shown
+  });
+
+  it("starts a static shared forecast directly at its requested hour", async () => {
+    const { client, fetches } = harness();
+    client.setTime(o + 3 * H);
+    await client.poll(); await settle();
+    expect(fetches.filter(url => url.includes("step_"))).toHaveLength(1);
+    expect(client.getSnapshot().frame!.a.id).toContain("step_003.png");
+    client.setTime(o + 4.5 * H); await settle();
+    expect(client.getSnapshot().frame!.mix).toBeCloseTo(0.5);
+    expect(fetches.filter(url => url.includes("step_"))).toHaveLength(2);
+    client.dispose();
   });
 
   it("keeps every object identical across polls of an unchanged run", async () => {
@@ -531,6 +544,7 @@ describe("snow field client (useSnowField core)", () => {
 
   it("moves through time with the C3 pick, waits for decodes, and reuses textures that stay in the frame", async () => {
     const { client } = harness();
+    client.setView({ playing: true });
     await client.poll(); await settle();
     client.setTime(o + 0.5 * H);
     const f1 = client.getSnapshot().frame!;
@@ -585,6 +599,7 @@ describe("snow field client (useSnowField core)", () => {
 
   it("switches to a new revision, keeps the shared geometry, and closes prefetched bitmaps it still owns", async () => {
     const { client, setRun, deps } = harness();
+    client.setView({ playing: true });
     await client.poll(); await settle();
     const f1 = client.getSnapshot().frame!, i1 = client.getSnapshot().index;
     const next = makeIndex([0, 1, 2], { run: "2026012413-89abcdef" });

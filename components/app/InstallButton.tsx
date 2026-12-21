@@ -1,14 +1,15 @@
 "use client";
 /**
- * Install: the button in the map's bottom row (OverviewScreen, after Places and Charts) that puts Nor’east on a home screen.
+ * Install: the button in the map's bottom row (OverviewScreen, after Places and Charts) that puts Nor’easter on a home screen.
  * Where Chromium offers its own install dialog the button opens it in one tap; everywhere else it opens this browser's steps
  * (lib/install.ts) in a sheet, which stays open while the viewer follows them in the browser's own toolbar. Gone once installed,
  * while running installed, and for 30 days after "Not now" (installState.ts).
  */
+import { copyText } from "@/lib/platform/webDevice";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Glyph, { type GlyphName } from "@/components/ui/Glyph";
 import LogoMark from "@/components/brand/LogoMark";
-import type { InstallWay } from "@/lib/install";
+import type { InstallWay, WelcomeWay } from "@/lib/install";
 import { currentWay, promptInstall, snooze, subscribe } from "./installState";
 import "./app.css";
 
@@ -18,19 +19,19 @@ const Key = ({ g, children }: { g?: GlyphName; children?: ReactNode }) => (
 
 interface Steps { title: string; lead?: string; steps: ReactNode[]; note?: ReactNode; open?: "Safari" | "Chrome" }
 
-function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
+export function stepsFor(way: Exclude<WelcomeWay, "prompt">): Steps {
   switch (way) {
     case "ios-safari": return {
-      title: "Add Nor’east to your Home Screen",
+      title: "Add Nor’easter to your Home Screen",
       steps: [
-        <>Tap <Key g="more" /> beside the address bar, then <Key g="share">Share</Key>.</>,
-        <>Scroll down and tap <Key g="addbox">Add to Home Screen</Key>.</>,
-        <>Leave <b>Open as Web App</b> on and tap <b>Add</b>.</>,
+        <>Tap <Key g="share">Share</Key> in Safari’s page menu.</>,
+        <>Choose <Key g="addbox">Add to Home Screen</Key>.</>,
+        <>Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.</>,
       ],
-      note: <>No <Key g="more" /> beside the address bar? Tap <Key g="share" /> in Safari&rsquo;s toolbar instead.</>,
+      note: <>Scroll down in Share and tap <b>Edit Actions</b>.</>,
     };
     case "ios-browser": return {
-      title: "Add Nor’east to your Home Screen",
+      title: "Add Nor’easter to your Home Screen",
       steps: [
         <>Tap <Key g="share">Share</Key> in the address bar or the browser&rsquo;s menu.</>,
         <>Tap <Key g="addbox">Add to Home Screen</Key>. Scroll down, or tap <b>More</b>, if it isn&rsquo;t listed.</>,
@@ -38,54 +39,62 @@ function stepsFor(way: Exclude<InstallWay, "prompt">): Steps {
       ],
     };
     case "ios-inapp": return {
-      title: "Add Nor’east to your Home Screen",
-      lead: "This page is open inside another app, and only Safari can add it to the Home Screen.",
+      title: "Add Nor’easter to your Home Screen",
+      lead: "Open this link in Safari to add it to your Home Screen.",
       steps: [
         <>Tap <Key g="more" /> or <Key g="share" /> and choose <b>Open in Safari</b> (some apps say <b>Open in browser</b>).</>,
-        <>In Safari, tap <b>Install</b> again.</>,
+        <>In Safari, tap <Key g="share">Share</Key>, then <b>Add to Home Screen</b> and <b>Add</b>.</>,
       ],
       note: "Or copy the link and paste it into Safari.",
       open: "Safari",
     };
     case "android": return {
-      title: "Install Nor’east",
+      title: "Install Nor’easter",
       steps: [
-        <>Tap <Key g="kebab" /> at the top right of the browser.</>,
+        <>Open the <Key g="kebab">More</Key> menu.</>,
         <>Tap <b>Install app</b> or <Key g="addbox">Add to Home screen</Key>.</>,
         <>Tap <b>Install</b>.</>,
       ],
     };
     case "android-inapp": return {
-      title: "Install Nor’east",
+      title: "Install Nor’easter",
       lead: "This page is open inside another app, which can't install it.",
       steps: [
         <>Tap <Key g="kebab" /> and choose <b>Open in Chrome</b> (some apps say <b>Open in browser</b>).</>,
-        <>In Chrome, tap <b>Install</b> again.</>,
+        <>In Chrome, choose <b>Add to Home screen</b>, then <b>Install</b>.</>,
       ],
       note: "Or copy the link and paste it into Chrome.",
       open: "Chrome",
     };
+    case "desktop-chrome": return {
+      title: "Install Nor’easter",
+      steps: [
+        <>Open <Key g="kebab">More</Key> in Chrome.</>,
+        <>Choose <b>Cast, save, and share</b>, then <b>Install page as app</b>.</>,
+        <>Confirm with <b>Install</b>.</>,
+      ],
+    };
+    case "desktop-edge": return {
+      title: "Install Nor’easter",
+      steps: [
+        <>Open <Key g="more">Settings and more</Key> in Edge.</>,
+        <>Choose <b>More tools</b>, then <b>Apps</b>.</>,
+        <>Select <b>Install this site as an app</b>.</>,
+      ],
+    };
     case "mac-safari": return {
-      title: "Add Nor’east to your Dock",
+      title: "Add Nor’easter to your Dock",
       steps: [
         <>In Safari&rsquo;s menu bar choose <b>File</b>, then <b>Add to Dock</b>.</>,
-        <>Click <b>Add</b>. Nor’east then opens in its own window.</>,
+        <>Click <b>Add</b>. Nor’easter then opens in its own window.</>,
       ],
     };
   }
 }
 
-/** the page's address on the clipboard; in-app browsers without the Clipboard API take the old select-and-copy */
-async function copyLink(): Promise<boolean> {
-  try { await navigator.clipboard.writeText(location.href); return true; } catch { /* fall through */ }
-  try {
-    const t = document.createElement("textarea");
-    t.value = location.href; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-    document.body.appendChild(t); t.select();
-    const ok = document.execCommand("copy");
-    t.remove();
-    return ok;
-  } catch { return false; }
+// Explicit installer handoff retains the original invitation, unlike public report sharing.
+export function copyLink(host: HTMLElement = document.body) {
+  return copyText(location.href, host);
 }
 
 function InstallSheet({ way, onClose }: { way: Exclude<InstallWay, "prompt">; onClose: () => void }) {
@@ -103,7 +112,7 @@ function InstallSheet({ way, onClose }: { way: Exclude<InstallWay, "prompt">; on
           <span className="nesurf-brand-mark" aria-hidden="true"><LogoMark size={30} /></span>
           <div>
             <h2 id="nesurf-install-title">{s.title}</h2>
-            <p>It opens full screen like an app, straight to the map, and keeps itself up to date.</p>
+            <p>Open your forecasts from the app icon. Updates are automatic.</p>
           </div>
           <button type="button" className="nesurf-install-x hit44" aria-label="Close" onClick={close}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>

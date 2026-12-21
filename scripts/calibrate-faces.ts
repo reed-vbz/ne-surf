@@ -16,7 +16,7 @@
  * tp_s, usable_hs_m}. The scale we match is Surfline's (what every other swell forecast reads like): ref is a Surfline daily
  * height when one was noted by hand for that spot and day (workers/.verification/faces/surfline.jsonl; Surfline has no API
  * and is not scraped), else the NWS value times office_scale (data/face-calibration.json; Boston/Norton quotes ~2x Surfline).
- * our_hb_ft is the face with the calibration divided back out, so k = ref_mid / our_hb is the empirical factor a bin needs.
+ * our_hb_ft is the face recomputed with unit transfer for every partition, so k = ref_mid / our_hb is the empirical factor a bin needs.
  * Fit per bin: median k over pairs at leads 0-2 days (further out both sides are guessing), used only with >= min_pairs
  * over >= min_days distinct issue days. Pairs that carry both references also report the NWS/Surfline ratio per office, the
  * evidence for refining office_scale by hand.
@@ -27,12 +27,18 @@ import bathyJson from "@/data/bathymetry.json";
 import calibration from "@/data/face-calibration.json";
 import type { Bathymetry, Calibration, EcmwfSpots, HrrrIndex, HrrrSpots, TideStation, Ww3Index, Ww3Spots } from "@/lib/cache";
 import { dayKeyOf, forecastFor, isDaylight, type ForecastData, type ForecastPoint } from "@/lib/forecast";
-import { faceCalibration, type FaceCalibration } from "@/lib/quality/breaking";
+import type { FaceCalibration } from "@/lib/quality/breaking";
+import { scoreSpot } from "@/lib/quality/score";
 import { SPOTS } from "@/lib/spots";
 
 const ROOT = process.cwd();
 const CACHE = process.env.NESURF_CACHE_DIR ?? join(ROOT, "public/cache");
 const ARCHIVE = process.env.NESURF_ARCHIVE_DIR ?? join(ROOT, "workers/.verification");
+// A mixed sea has a different transfer per train. Dividing the combined
+// height by the dominant train's factor biases the reference used to refit it.
+const UNIT_TRANSFER: FaceCalibration = {
+  seed: { a: 1, b: 0, lo: 1, hi: 1 }, fitted: [], min_pairs: 0, min_days: 0,
+};
 const BINS: Array<[number, number]> = [[0, 5.5], [5.5, 7.5], [7.5, 9.5], [9.5, 11.5], [11.5, 99]];
 const args = new Set(process.argv.slice(2));
 const quiet = args.has("--quiet"), force = args.has("--force"), noWrite = args.has("--no-write");
@@ -122,13 +128,14 @@ function main(): number {
     for (const [day, v] of [...nws.byDay.entries()].sort()) {
       const p = maxima.get(day);
       if (!p || !p.result.dominant) continue;
-      const tp = p.result.dominant.tp, k = faceCalibration(tp, calibration as FaceCalibration);
+      const tp = p.result.dominant.tp;
+      const raw = scoreSpot(spot, p.cond, UNIT_TRANSFER);
       const lead = Math.round((Date.parse(day) - Date.parse(cycleDay)) / 86_400_000);
       const note = notes.get(`${spot.id}|${day}`);
       const ref = note ? { lo: note.lo, hi: note.hi, src: "surfline" as const } : { lo: +(v.lo * scale(nws.office)).toFixed(2), hi: +(v.hi * scale(nws.office)).toFixed(2), src: "nws" as const };
       const pair: Pair = { spot: spot.id, day, issued: nws.issued, office: nws.office, zone: spot.nws_surf_zone.zone, coast: spot.nws_surf_zone.coast ?? null, lead_days: lead,
         nws_lo: v.lo, nws_hi: v.hi, ref_lo: ref.lo, ref_hi: ref.hi, ref_src: ref.src,
-        our_face_ft: +p.result.face_ft.toFixed(2), our_hb_ft: +(p.result.face_ft / k).toFixed(2), tp_s: +tp.toFixed(1), usable_hs_m: +p.result.usable_hs_m.toFixed(2) };
+        our_face_ft: +p.result.face_ft.toFixed(2), our_hb_ft: +raw.face_ft.toFixed(2), tp_s: tp, usable_hs_m: +p.result.usable_hs_m.toFixed(2) };
       const fmt = (lo: number, hi: number) => (lo === hi ? `${lo}` : `${lo}-${hi}`);
       row.push(`${day.slice(5)} ${p.result.face_ft.toFixed(1).padStart(4)} vs ${note ? `SL ${fmt(note.lo, note.hi)}` : `NWS ${fmt(v.lo, v.hi)}→${fmt(ref.lo, ref.hi)}`}`);
       const key = `${pair.spot}|${pair.day}|${pair.issued}`;

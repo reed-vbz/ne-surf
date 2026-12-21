@@ -125,6 +125,26 @@ class _Tmp(unittest.TestCase):
 
 
 class ValidateRunTest(_Tmp):
+    def test_widespread_snow_budget(self):
+        # Mock only reported size. The actual PNG and model checks still run.
+        stage = make_run(self.root)
+        stat = Path.stat
+
+        def validate_with_size(size):
+            def sized(path, *args, **kwargs):
+                result = stat(path, *args, **kwargs)
+                if path.name == "step_001.png":
+                    fields = list(result)
+                    fields[6] = size
+                    return type(result)(fields)
+                return result
+            with mock.patch.object(Path, "stat", sized):
+                return publish.validate_run(stage)
+
+        self.assertGreater(validate_with_size(45_103_900)["steps_mb"], 45)
+        with self.assertRaisesRegex(publish.ValidationError, "steps .* over the"):
+            validate_with_size(80_000_000)
+
     def test_valid_run_passes_and_reports_sizes(self):
         stage = make_run(self.root)
         sizes = publish.validate_run(stage, expect_ids=["mt-a-nh"])

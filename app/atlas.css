@@ -3,8 +3,7 @@
   position: fixed;
   z-index: 200;
   inset: 0;
-  background: var(--graphite);
-  transition: opacity .18s ease-out;
+  transition: opacity .15s ease-out;
   pointer-events: none;
 }
 .atlas-entry[data-leaving] { opacity: 0 }
@@ -16,7 +15,7 @@
   place-items: center;
   background: #102636;
   overflow: hidden;
-  animation: chart-open .34s cubic-bezier(.18,.7,.18,1) both;
+  animation: chart-open .25s var(--control-ease) both;
 }
 .atlas-sheet .cartography { opacity: .85 }
 .atlas-sheet .cartography text { display: none }
@@ -75,16 +74,17 @@
   justify-self: start;
   align-items: center;
   gap: 9px;
-  font: 640 24px var(--display);
+  font: 765 24px var(--display);
   letter-spacing: -.05em;
   color: var(--light);
   text-decoration: none;
 }
-.atlas-mast .nesurf-brand svg,
-.nesurf-overview .map-home svg { color: var(--orange) }
+.atlas-mast .nesurf-brand svg { color: var(--light) }
+.nesurf-overview .map-home svg { color: var(--orange); flex: none }
 .atlas-modes, .atlas-return, .atlas-modes button, .atlas-mode { display: flex; align-items: center; gap: 9px }
 .atlas-modes { height: 100% }
 .atlas-modes button {
+  white-space: nowrap;
   height: 100%;
   font: 520 14px var(--display);
   padding: 0 18px;
@@ -94,7 +94,6 @@
   border: 0;
 }
 .atlas-modes button svg,
-.nesurf-overview .d-tabs button svg { width: 19px; height: 19px }
 .atlas-modes button:hover, .atlas-return:hover { color: white; background-color: #1b2229 }
 .atlas-modes button[aria-pressed="true"] {
   color: white;
@@ -121,10 +120,10 @@
 }
 .nesurf-overview .nesurf-ui-d { top: calc(var(--mast) + 12px); font-family: var(--display) }
 .nesurf-overview .nesurf-ui-d .d-main {
-  background: linear-gradient(90deg,#12191f 21%,#12191fa6), url(/atlas/surf.webp) right 27% / auto 73% no-repeat;
+  background: linear-gradient(90deg,#12191f 21%,#12191fa6), url(/atlas/breaker.webp) right 27% / auto 73% no-repeat;
 }
 .nesurf-overview .nesurf-ui-d[data-mode="snow"] .d-main {
-  background-image: linear-gradient(90deg,#12191f 21%,#12191fb8),url(/atlas/snow.webp);
+  background-image: linear-gradient(90deg,#12191f 21%,#12191fb8),var(--local-terrain,url(/atlas/range.webp));
 }
 .nesurf-overview .nesurf-ui-d[data-mode="weather"] .d-main {
   background-image: linear-gradient(90deg,#12191f 21%,#12191fc9),url(/atlas/weather.webp);
@@ -146,7 +145,6 @@
 .nesurf-overview .nesurf-glass-btn,
 .nesurf-overview .nesurf-radar,
 .nesurf-overview .d-sheet,
-.nesurf-overview .d-tabs button,
 .nesurf-overview .d-layers,
 .nesurf-overview .d-sheet button,
 .nesurf-overview .d-layers button { font-family: var(--display) }
@@ -178,16 +176,23 @@
 .nesurf-overview .map-home {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   font: 550 14px var(--display);
-  height: 38px;
-  padding: 0 9px;
+  height: 44px;
+  padding: 0 11px 0 6px;
+  white-space: nowrap;
+  touch-action: manipulation;
 }
-.nesurf-overview .d-tabs button { border-radius: 0; font-size: 12px; font-weight: 500; gap: 4px }
-.nesurf-overview .d-tabs button[aria-pressed="true"] { background: linear-gradient(#ff945316,transparent); box-shadow: inset 0 2px var(--orange) }
-.nesurf-overview .d-tabs button[aria-pressed="true"]::before { display:none }
-.nesurf-overview .d-tabs button[aria-pressed="true"] span { color: white }
-.nesurf-overview .d-sheet[data-folded] { transform: translateY(calc(100% - 74px)) }
+.nesurf-overview .map-home:active { background: #252d35 }
+@media (max-width: 374px) {
+  .nesurf-overview .map-home { font-size: 13px; padding-inline: 4px 7px }
+  .nesurf-overview .d-top { left: calc(10px + env(safe-area-inset-left)); max-width: calc(100% - 74px - env(safe-area-inset-left) - env(safe-area-inset-right)) }
+  .nesurf-overview .d-top .nesurf-status > summary { font-size: 11px }
+}
+.nesurf-overview .d-sheet { --sheet-peek:74px }
+.nesurf-overview .d-sheet[data-folded] { transform: translateY(calc(100% - var(--sheet-peek))) }
+.nesurf-overview .d-sheet[data-dragging] { transition:none; cursor:grabbing }
+.nesurf-overview .d-sheet[data-folded][data-dragging] .d-sheet-body { visibility:visible }
 .nesurf-overview .d-sheet[data-folded] .d-sheet-body { visibility:hidden }
 .atlas-compact {
   display:flex;
@@ -210,8 +215,8 @@
   .atlas-mast { padding-inline:12px }
 }
 @media(max-height:580px) and (min-width:744px) {
-  .nesurf-overview { --mast: 48px }
-  .nesurf-overview .nesurf-ui-d { top: 52px }
+  .nesurf-overview { --mast: calc(48px + env(safe-area-inset-top)) }
+  .nesurf-overview .nesurf-ui-d { top: calc(var(--mast) + 4px) }
 }
 /* The adjacent name already says how many neighbours are grouped.
    Keep the selected break’s actual reading on the marker. */
@@ -236,4 +241,187 @@
   color:var(--accent);
   font: 550 17px var(--numbers);
   white-space:nowrap;
+}
+
+/* The feed stays painted beneath the expanding map until its first frame. */
+.atlas-origin {
+  position:fixed; left:0; right:0; z-index:190;
+  pointer-events:none;
+  animation:origin-fade .31s ease-in both;
+}
+@keyframes origin-fade { 65% { opacity:1 } to { opacity:0 } }
+.atlas-sheet .entry-crop { position:absolute; inset:0; z-index:-1; animation:entry-crop .25s var(--control-ease) both }
+@keyframes entry-crop {
+  from {transform:translate3d(var(--entry-dx,0),var(--entry-dy,0),0) scale(var(--entry-scale,1))}
+  to {transform:none}
+}
+.atlas-sheet .entry-name, .atlas-sheet .entry-progress { animation:entry-label .24s ease-out both }
+@keyframes entry-label { from {opacity:0} to {opacity:1} }
+.nesurf-map .atlas-credit-intro .atlas-credits-extra {display:none}
+.nesurf-map .maplibregl-ctrl-attrib.atlas-credit-intro.maplibregl-compact-show {
+  max-width:min(262px,calc(100vw - 24px)); padding:5px 32px 5px 10px;
+  border-radius:6px; background:#10161ded; font-family:var(--display)
+}
+.nesurf-overview .d-sheet[data-folded] {
+  border-radius:10px 10px 0 0; background-color:#12191f;
+
+}
+.nesurf-overview .atlas-compact span {font-family:var(--display);font-size:19px;letter-spacing:-.045em}
+@media(min-width:744px) and (max-width:880px) {
+  .atlas-mast {grid-template-columns:auto 1fr auto}
+  .atlas-modes {justify-content:center;gap:1px}
+  .atlas-modes button {padding:0 7px;font-size:13px;gap:5px}
+  .nesurf-overview .atlas-mast .nesurf-brand {font-size:19px;gap:4px}
+  .atlas-return {padding:9px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .atlas-origin {display:none}
+  .atlas-sheet .entry-crop,.atlas-sheet .entry-name,.atlas-sheet .entry-progress {animation:none}
+}
+.nesurf-overview .d-sheet {--compact-scene:url(/atlas/breaker.webp)}
+.nesurf-overview:has(.nesurf-map[data-face="snow"]) .d-sheet {--compact-scene:var(--local-terrain,url(/atlas/range.webp))}
+.nesurf-overview:has(.nesurf-map[data-face="weather"]) .d-sheet {--compact-scene:url(/atlas/weather.webp)}
+@media(min-width:961px){
+  .atlas-mast {padding-inline:max(4%,calc(50% - 620px))}
+  .nesurf-overview {--mast:calc(70px + env(safe-area-inset-top))}
+  .nesurf-overview .atlas-mast .nesurf-brand {font-size:25px;letter-spacing:-1.35px}
+  .atlas-modes {gap:5px}
+  .atlas-modes button {gap:8px}
+  .atlas-modes button svg {width:18px;height:18px}
+}
+@media(min-width:961px) and (max-width:1100px) {
+  .atlas-mast {padding-inline:2.5%}
+  .atlas-modes button {padding-inline:11px}
+}
+.nesurf-overview .d-sheet[data-folded] {
+  background:linear-gradient(90deg,#12191f 18%,#12191f80),var(--compact-scene) right -6px top -12px / 190px auto no-repeat,#12191f !important;
+}
+
+/* One persistent frame and tab bar. Only the content above the tabs changes
+   during a phone transition. Desktop navigation stays in the masthead. */
+@keyframes reveal-map { from {opacity:0} to {opacity:1} }
+.forecast-frame { display:contents }
+.map-viewport { position:fixed; inset:0 }
+:root {
+  --dock-bg:#101419;
+  --forecast-dock:calc(64px + env(safe-area-inset-bottom, 0px));
+}
+@media(max-width:743px) {
+  html:has(.forecast-home), html[data-d], html[data-d] body { background-color:var(--dock-bg) }
+  html[data-d], html[data-d] body { overscroll-behavior:none }
+  .forecast-frame {
+    --phone-top:env(safe-area-inset-top, 0px);
+    display:block;
+    position:fixed;
+    inset:0 0 auto;
+    height:100vh;
+    height:var(--installed-height, 100dvh);
+    pointer-events:none;
+    z-index:2;
+  }
+  .forecast-frame .map-viewport { position:absolute; pointer-events:auto }
+  .forecast-frame .atlas-entry { position:absolute; bottom:var(--forecast-dock) }
+  .forecast-frame .atlas-sheet { min-height:0 }
+  .atlas-origin { z-index:auto }
+  /* Let the inset expand over the feed until it covers the map. */
+  @media (prefers-reduced-motion:no-preference) {
+    .forecast-frame:has(.atlas-entry:not([data-leaving])) .map-viewport { animation:reveal-map .25s step-end }
+  }
+  .phone-dock {
+    position:absolute;
+    inset:auto 0 0;
+    pointer-events:auto;
+    font-variant-numeric:tabular-nums;
+    margin:0;
+    padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background:var(--dock-bg);
+    height:var(--forecast-dock);
+    display:flex;
+    box-sizing:border-box;
+    gap:0;
+    border-top:1px solid #36404a;
+    z-index:8;
+  }
+  .phone-dock button {
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    display:flex;
+    flex:1;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    height:100%;
+    padding:0;
+    border:0;
+    border-radius:0;
+    font:500 12px/1.4 var(--display);
+    letter-spacing:-.012em;
+    background:none;
+    color:#9aa8b4;
+    touch-action:manipulation;
+  }
+  .phone-dock button:disabled { opacity:.28 }
+  .phone-dock button svg { width:20px; height:20px }
+  .phone-dock button[aria-pressed=true] {
+    color:white;
+    background:linear-gradient(#ff884417,transparent 80%);
+  }
+  /* The four tap areas stay fixed. Move just the line, within safe edges. */
+  .phone-dock::before {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    left:env(safe-area-inset-left);
+    top:0;
+    width:calc((100% - env(safe-area-inset-left) - env(safe-area-inset-right)) / 4);
+    height:2px;
+    background:var(--orange);
+  }
+  .phone-dock[data-current="snow"]::before { transform:translateX(100%) }
+  .phone-dock[data-current="weather"]::before { transform:translateX(200%) }
+  @media (prefers-reduced-motion:no-preference) {
+    .phone-dock::before { transition:transform 210ms var(--control-ease) }
+  }
+  .phone-dock [aria-pressed=true] svg { color:var(--orange) }
+  .nesurf-overview .d-sheet .d-head .d-icon {border-radius:6px!important;box-shadow:none!important}
+  .nesurf-overview .d-sheet .d-title {font-weight:560!important;letter-spacing:-.04em!important}
+  .nesurf-overview .d-sheet .d-grab {height:28px}
+  .nesurf-overview .atlas-compact {gap:8px}
+  .nesurf-overview .atlas-compact strong {font-size:clamp(16px,4.9vw,20px)}
+  .nesurf-overview .atlas-compact span {font-size:clamp(14px,4vw,18px);font-variant-numeric:tabular-nums}
+  .nesurf-overview .map-local {
+    flex:none;display:flex;align-items:center;gap:8px;min-height:50px;
+    border-bottom:1px solid var(--rule);color:var(--light);padding-bottom:8px;
+  }
+  .map-local strong {min-width:0;font:560 18px/1.12 var(--display);letter-spacing:-.04em}
+  .map-local span {margin-left:auto;flex:none;font:500 14px var(--display);color:var(--accent);font-variant-numeric:tabular-nums}
+  .map-local svg {width:16px;height:16px;color:var(--orange);flex:none}
+  .map-local + .d-head .d-title {font-size:17px}
+  .nesurf-overview .d-sheet .map-local + .d-head {align-items:center}
+  .nesurf-overview .d-sheet .d-lead {
+    background-image:linear-gradient(90deg,#11191fee,#11191f99),url(/atlas/range.webp);
+    padding:10px 14px;
+  }
+  .nesurf-overview .d-sheet .d-slot:not(:empty) {border-top:1px solid var(--rule);padding-top:6px}
+  .nesurf-overview .d-sheet .d-strip button {height:74px}
+}
+@media(min-width:744px) {
+  .nesurf-overview .nesurf-ui-d .d-day {flex-wrap:wrap;row-gap:4px;column-gap:6px}
+  .nesurf-overview .nesurf-ui-d .d-day > span:first-child {flex:1 0 100%;white-space:normal;line-height:1.1;text-wrap:balance}
+  .nesurf-overview .nesurf-ui-d .d-meta {margin-top:4px}
+  .nesurf-overview .nesurf-ui-d .d-info {min-width:0}
+}
+
+.nesurf-map .chart-retry {
+  position:absolute;z-index:8;left:50%;top:calc(28% + env(safe-area-inset-top));
+  transform:translateX(-50%);display:flex;align-items:center;gap:14px;white-space:nowrap;
+  background:#101419;color:#f1f6fa;border:1px solid #455462;border-radius:8px;
+  padding:3px 5px 3px 14px;font:500 14px var(--display);
+}
+.nesurf-map .chart-retry button {color:var(--orange);min-height:44px;padding:0 10px}
+
+/* Keep external report links easy to reach without enlarging credit text. */
+@media (pointer:coarse) {
+  .nesurf-rr-note a, .nesurf-wxb-note a {display:inline-flex;align-items:center;min-height:44px}
 }

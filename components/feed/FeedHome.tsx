@@ -1,4 +1,5 @@
 "use client";
+import Explore from "../terrain/Explore";
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -6,22 +7,30 @@ import LogoMark from "@/components/brand/LogoMark";
 import { warmMap, type Launch } from "./MapEntry";
 import type { LoadedData } from "@/lib/useForecastData";
 import { useUnit } from "@/lib/units";
-import { useStars, readStars } from "@/lib/stars";
-import { FACES, FACE_WORD, floorHour, type Face } from "@/lib/faces";
+import { useAccount, useStars, readStars } from "@/lib/stars";
+import ForecastNav from "./ForecastNav";
+import { useDock } from "./ForecastFrame";
+import { usePhone } from "@/lib/useMedia";
+import Webcam from "./Webcam";
+import { FACE_WORD, HOUR_MS, type Face } from "@/lib/faces";
 import { compass, M_TO_FT } from "@/lib/fmt";
 import { dayWord, hourWord } from "@/lib/report";
 import { assessWind } from "@/lib/quality";
 import { TIER_WORD, tierFor } from "@/lib/colors";
-import { tempAt, windAt } from "@/lib/useWeather";
-import { faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@/lib/display";
+import { tempAt, windAt } from "@/lib/weatherGrid";
+import { faceRangeLabel, faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@/lib/display";
 import { byDay, dayKeyOf, forecastFor, isDaylight } from "@/lib/forecast";
-import { coast, feedDays, snowfall, type Place } from "./model";
+import { clockLabel, dayLabel, localDayKey, windowLabel } from "../mountains/mountainData";
+import { coast, feedDays, feedHour, firstSnowWindow, snowDay, snowfall, type Place } from "./model";
 import { usePlaces, useSnowPoints, useFeedWeather } from "./useLocalData";
+import type { SnowDays } from "@/lib/mountainBrowser";
 import Picker, { Star, type Panel } from "./Picker";
 import MapInset from "./MapInset";
 import Signal from "./Signal";
 import Chart from "./Chart";
 import Icon from "./Icon";
+import { mountainStyle, surfStyle } from "@/lib/forecastArt";
+import "../forecast-art.css";
 import "./feed.css";
 
 const fallback = "rye-rocks-nh",
@@ -30,14 +39,17 @@ const fmt = (n: number | null) => (n == null ? "—" : String(Math.round(n * 10)
 const rating = (score: number) => TIER_WORD[tierFor(score)];
 const coastIds = new Set(coast.map((p) => p.id));
 const natural = (id: string): Face => (coastIds.has(id) ? "surf" : "snow");
+function useFeedDays(now: number, link: number, zone?: string) {
+  return useMemo(() => feedDays(now, link, zone), [now, link, zone]);
+}
 function nearest(times: number[], time: number) {
   return times.reduce((a, b) => (Math.abs(b - time) < Math.abs(a - time) ? b : a));
 }
 export default function FeedHome({ data, launch }: { data: LoadedData; launch: (view: Launch) => void }) {
   const params = useSearchParams();
-  const [now, setNow] = useState(() => floorHour(Date.now()));
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000) * 60000);
   useEffect(() => {
-    const tick = () => setNow(floorHour(Date.now()));
+    const tick = () => setMinute(Math.floor(Date.now() / 60000) * 60000);
     const timer = setInterval(tick, 30000);
     document.addEventListener("visibilitychange", tick);
     return () => {
@@ -48,24 +60,60 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const stars = useStars(),
     unit = useUnit();
   const { places, mountains } = usePlaces();
-  const [panel, open] = useState<Panel | null>(null);
+  const account=useAccount();
+  const [invite,setInvite]=useState(()=>window.location.hash.match(/^#join=([\w.-]+)$/)?.[1]??"");
+  const [showLogin,setShowLogin]=useState(()=>params.has("account"));
+  const [create, setCreate] = useState(false);
+  const [browse, setBrowse] = useState<{area:string;days:SnowDays}>({area:"",days:1});
+  const [panel, open] = useState<Panel | null>(invite||showLogin||params.has("saved")?"feed":null);
+  useEffect(()=>{
+    function onJoin(){
+      const match=window.location.hash.match(/^#join=([\w.-]+)$/);
+      if(match){setInvite(match[1]);setShowLogin(false);open("feed")}
+      if(match||new URLSearchParams(window.location.search).has("account")||new URLSearchParams(window.location.search).has("saved")){
+        const u=new URL(window.location.href);u.hash="";u.searchParams.delete("account");u.searchParams.delete("saved");
+        window.history.replaceState(null,"",u);
+      }
+    }
+    onJoin();window.addEventListener("hashchange",onJoin);
+    return ()=>window.removeEventListener("hashchange",onJoin);
+  },[]);
   const [initial] = useState(() => params.get("place") || readStars()[0] || fallback);
   const [chosen, choose] = useState(initial);
   const [mode, changeMode] = useState<Face>(() =>
     params.get("mode") === "weather" ? "weather" : natural(initial),
   );
+  // Only change the landing spot on a new session, never on reorder.
+  const [last, remember] = useState<{ surf?: string; snow?: string }>({});
+  const [identity,setIdentity]=useState(account.user?.name);
+  if(identity!==account.user?.name){
+    setIdentity(account.user?.name);
+    remember({});
+    if (!params.has("place") && (identity || account.user?.stars[0])) {
+      const id=account.user?.stars[0] ?? readStars()[0] ?? fallback;
+      choose(id);
+      changeMode(natural(id));
+    }
+  }
   const [linkedHour] = useState(() => Number(params.get("at")));
   const [picked, pick] = useState(linkedHour);
-  const [last, remember] = useState<{ surf?: string; snow?: string }>({});
   const index = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const saved = useMemo(() => stars.flatMap((id) => index.get(id) ?? []), [index, stars]);
+  // The coastal fallback is only for computations while the catalogue loads.
+  // Never expose its reports or navigation targets for a mountain request.
+  const resolvingMountain = natural(chosen) === "snow" && !index.has(chosen);
   const place = index.get(chosen) ?? index.get(natural(chosen) === "snow" ? hill : fallback) ?? coast[0];
   const wet = mode === "surf",
     icy = mode === "snow",
     wx = mode === "weather";
   const { snow, failed: snowFailed } = useSnowPoints(icy || stars.some((id) => !coastIds.has(id)));
-  const days = useMemo(() => feedDays(now, linkedHour), [now, linkedHour]);
-  const time = days.some((day) => day.includes(picked)) ? picked : now;
+  const zone = icy ? place.mountain?.tz ?? "America/New_York" : undefined;
+  const now = feedHour(minute, zone);
+  const validHour = (t: number) => Number.isFinite(new Date(t).getTime()) ? feedHour(t, zone) : 0;
+  const link = validHour(linkedHour);
+  const selectedHour = validHour(picked);
+  const days = useFeedDays(now, link, zone);
+  const time = days.some((day) => day.includes(selectedHour)) ? selectedHour : now;
   const day = days.find((d) => d.includes(time))!;
   useEffect(() => {
     if (days.length <= 4) return;
@@ -82,7 +130,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   // keeps the same axis until the viewer explicitly picks another day.
   const [carry, setCarry] = useState(false);
   const overnight = useMemo(() => (days[0].length < 12 ? days.flat().slice(0, 24) : days[0]), [days]);
-  const times = day === days[0] || (carry && overnight.includes(time)) ? overnight : day;
+  const times = icy ? day : day === days[0] || (carry && overnight.includes(time)) ? overnight : day;
   const extended = times === overnight && times !== days[0];
   const wxTimes = useMemo(() => {
     if (!wx) return [time];
@@ -112,10 +160,25 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const points = forecasts.get(place.id);
   const daily = useMemo(() => points && byDay(points, place.spot?.location), [points, place]);
   const point = (p: Place, t: number) => forecasts.get(p.id)?.find((q) => Date.parse(q.valid_time) === t);
-  const p = point(place, time),
+  const selectedPoint = point(place,time);
+  const p = selectedPoint?.result.available === false ? undefined : selectedPoint,
     dom = p?.result.dominant,
     wind = p?.cond.wind;
-  const snowAt = (z: 0 | 1 | 2) => snowfall(snow, place.id, time, z);
+  // The date selects a mountain-local total. Only the chart follows the hour.
+  const dailySnow = (loc: Place, t: number) => snowDay(snow, loc.id, t, loc.mountain?.tz);
+  const selectedSnow = icy ? dailySnow(place, time) : null;
+  const snowAt = (z: 0 | 1 | 2) => selectedSnow?.newIn[z] ?? null;
+  const snowDate = (loc: Place, t: number) => dayLabel(localDayKey(t, loc.mountain?.tz ?? "America/New_York"));
+  const snowPeriod = (loc: Place) => {
+    const row = dailySnow(loc, time);
+    return snowDate(loc, time) + (row?.clippedStart || row?.clippedEnd ? " partial" : "");
+  };
+  const partial = selectedSnow?.clippedStart || selectedSnow?.clippedEnd;
+  const first = firstSnowWindow(snow, place.id, selectedSnow);
+  const rolling = icy ? snowfall(snow, place.id, minute) : null;
+  const localZone = zone ?? "America/New_York";
+  const clock = (t: number) => clockLabel(t, localZone);
+  const hourly = (loc: Place, t: number) => snowfall(snow, loc.id, t, 0, 1);
   const air = (loc: Place, t: number) => {
     const f = weather.at(t)?.planes;
     return f ? tempAt(f, loc.lon, loc.lat) : null;
@@ -136,6 +199,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     : icy
       ? snowText(snowAt(0))
       : temp(air(place, time)).slice(0, -1) || "—";
+  const range = wet && faceRangeLabel(p?.result.faceRange, unit);
   const suffix = wet ? unit : icy ? snowUnit : unit === "m" ? "C" : "F";
   const pending = wet
     ? data.loading
@@ -144,7 +208,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
       : !weather.failed && (weather.loading || (!!frame && planes === undefined));
   const source = [
     data.ww3 ? "Wave model run · " + forecastTime(data.ww3.index.cycle) : "Wave model unavailable",
+    p && wet ? (p.result.faceBasis === "local" ? "Break-specific estimate" : p.result.faceBasis === "beach" ? "Regional beach estimate" : "Regional estimate") : "",
     snow ? "Snow forecast starts " + forecastTime(snow.origin) : "",
+    icy ? "Daily totals follow local midnight. Hourly estimates spread snow evenly within each model interval. The next 24 hours always start now." : "",
     frame ? "Weather valid " + forecastTime(new Date(frame.at).toISOString()) : "",
   ]
     .filter(Boolean)
@@ -183,7 +249,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         ];
 
   const values = times.map((t) =>
-    wet ? (point(place, t)?.result.score ?? null) : icy ? snowfall(snow, place.id, t) : air(place, t),
+    wet ? (point(place, t)?.result.score ?? null) : icy ? hourly(place, t) : air(place, t),
   );
   function best(d: number[]) {
     const b = daily?.find((q) => q.day === dayKeyOf(d[0]))?.best;
@@ -199,16 +265,19 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   );
   const dateTime = dayWord(time) + " · " + hourWord(time) + " ET";
 
+  const hourSnow = chartValues[times.indexOf(time)];
+  const hourText = hourSnow == null ? "Unavailable" :
+    (hourSnow > 0 && hourSnow < 0.05 ? "<0.1" : fmt(hourSnow)) + " " + snowUnit;
   const peak = values.indexOf(Math.max(...values.filter((v): v is number => v != null)));
   const target = wet
     ? bestPt
       ? Date.parse(bestPt.valid_time)
       : null
-    : peak < 0 || values.every((v) => v === values[peak])
+    : icy || peak < 0 || values.every((v) => v === values[peak])
       ? null
       : times[peak];
   function select(next: Place, nextMode: Face = natural(next.id)) {
-    remember((prev) => ({ ...prev, [natural(place.id)]: place.id }));
+    remember((prev) => ({ ...prev, [natural(chosen)]: chosen }));
     choose(next.id);
     changeMode(nextMode);
     open(null);
@@ -216,13 +285,13 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   }
   function switchMode(f: Face) {
     window.scrollTo(0, 0);
-    if (f === "weather" || natural(place.id) === f) {
+    if (f === "weather" || natural(chosen) === f) {
       changeMode(f);
       return;
     }
     const id = last[f] ?? saved.find((p) => natural(p.id) === f)?.id ?? (f === "surf" ? fallback : hill);
     choose(id);
-    remember((prev) => ({ ...prev, [natural(place.id)]: place.id }));
+    remember((prev) => ({ ...prev, [natural(chosen)]: chosen }));
     changeMode(f);
   }
   const location = place.spot ? "spot" : "m";
@@ -241,13 +310,24 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     url.search = new URLSearchParams({ place: place.id, mode, at: String(time) }).toString();
     window.history.replaceState(null, "", url);
   }
+  useEffect(() => {
+    const connection = (navigator as Navigator & {connection?: {saveData?:boolean; effectiveType?:string}}).connection;
+    if (connection?.saveData || /2g/.test(connection?.effectiveType ?? "")) return;
+    const id = window.setTimeout(() => {
+      if (!document.hidden) warmMap();
+    }, 1400);
+    return () => window.clearTimeout(id);
+  }, []);
   const showMap = () => {
     storeView();
     const from = document.querySelector(".miniMap")?.getBoundingClientRect();
-    launch({ place, places, mode, time, from });
+    launch({ place, places, mode, time, from, scroll: window.scrollY });
     warmMap();
     window.history.pushState(null, "", mapUrl);
   };
+  const phone = usePhone();
+  const navigation = { face: mode, select: switchMode, noSnow: mountains?.length === 0, openFeed: () => open("feed") };
+  useDock("feed", navigation);
   const legend = dayWord(time) + " · " + hourWord(time);
   return (
     <div className="forecast-home" data-mode={mode}>
@@ -255,31 +335,16 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         <div className="wrap top">
           <div className="logo">
             <LogoMark size={37} />
-            Nor’east
+            Nor’easter
           </div>
-          <nav aria-label="Forecast">
-            {FACES.map((f) => (
-              <button
-                key={f}
-                aria-pressed={mode === f}
-                disabled={f === "snow" && mountains?.length === 0}
-                onClick={() => switchMode(f)}
-              >
-                <Icon name={FACE_WORD[f] as "Surf" | "Snow" | "Weather"} />
-                {FACE_WORD[f]}
-              </button>
-            ))}
-            <button onClick={() => open("feed")}>
-              <Icon name="Saved" />
-              My feed
-            </button>
-          </nav>
+          {!phone && <ForecastNav {...navigation} />}
           <div className="actions">
+            {!account.user && <button className="profile-start" aria-hidden={panel!==null} onClick={()=>{setCreate(true);setShowLogin(false);open("feed")}}>Create profile</button>}
             <button aria-label="Find a place" onClick={() => open("find")}>
               <Icon name="find" />
               <span>Find a place</span>
             </button>
-            <button aria-label="Open map" onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap}>
+            <button aria-label="Open map" disabled={resolvingMountain} onPointerEnter={warmMap} onFocus={warmMap} onPointerDown={warmMap} onClick={showMap}>
               <Icon name="map" />
               <span>Map</span>
             </button>
@@ -298,26 +363,53 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
               </>
             )}
           </span>
+          {account.status==="error"&&<button className="ne-warning" onClick={()=>open("feed")}>Check sync</button>}
           <button onClick={() => open("info")}>
             <Icon name="adjust" />
             Data &amp; units
           </button>
         </div>
+        {account.user && <div className="member-places" role="group" aria-label="Your forecast shortcuts">
+          <button className="member-name" onClick={()=>open("feed")}>
+           <b>{account.user.name}</b><small>My feed ↗</small>
+          </button>
+          {saved.map((loc,i)=>{
+            const wave=loc.spot?point(loc,time):null;
+            const snowIn=loc.spot?null:dailySnow(loc,time)?.newIn[0];
+            const value=loc.spot?(wave && wave.result.available!==false?faceLabel(wave.result.face_ft,unit).replace("~",""):"—"):snowIn==null?"—":snowText(snowIn)+" "+snowUnit+" · "+snowPeriod(loc);
+            return <button key={loc.id} aria-pressed={loc.id===place.id} onClick={()=>select(loc,wx?"weather":natural(loc.id))}>
+              <b>{i===0&&<span aria-label="Home">★ </span>}{loc.name}</b>
+              <small>{loc.spot?"Surf":"Snow"} · {value}</small>
+            </button>
+          })}
+          <button onClick={()=>open("find")}>{saved.length?"+ Add place":"+ Find your first break or mountain"}</button>
+        </div>}
         <div className="layout">
-          <article>
+          {resolvingMountain ? (
+            <div className="hero mountain-pending">
+              <Icon name="peak" />
+              <span role="status">{mountains === null ? "Loading mountain…" : "Mountain unavailable"}</span>
+              {mountains !== null && (
+                <button className="link" onClick={() => mountains.length ? open("mountains") : window.location.reload()}>
+                  {mountains.length ? "Choose a mountain" : "Try again"}
+                </button>
+              )}
+            </div>
+          ) : <article>
             <div className="hero" key={mode + place.id}>
-              <div className="scene" aria-hidden="true" />
+              <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true" data-ski={icy && place.mountain?.kind === "ski" ? "" : undefined}
+                style={wet ? surfStyle(p,place.spot) : icy ? mountainStyle(place.mountain?.id, snowAt(0)) : undefined} />
               <div className="coordinates" aria-hidden="true">
                 {place.lat.toFixed(3)}°N &nbsp; {Math.abs(place.lon).toFixed(3)}°W
               </div>
               <div className="loc">
-                <button onClick={() => open("find")}>
+                <button onClick={() => open(icy ? "mountains" : "find")}>
                   <span className="place">
                     {icy && !place.mountain ? "Mountains" : place.name}
                     <Icon name="down" />
                   </span>
                   <span className="subtitle">
-                    {place.region} &nbsp; / &nbsp; {dateTime}
+                    {place.id === "mcintyre-ski-area-nh" ? "Manchester · NH" : place.region} &nbsp; / &nbsp; {icy ? snowDate(place, time) + " · Local" : dateTime}
                   </span>
                 </button>
                 <Star place={place} />
@@ -330,6 +422,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                   {number}
                   {number !== "—" && number !== "Flat" && <small>{suffix}</small>}
                 </div>
+                {range && <span className="surf-model-range">{range}</span>}
                 <div className="heroDesc">
                   {number === "—" ? (
                     pending ? (
@@ -354,7 +447,13 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                     </>
                   ) : icy ? (
                     <>
-                      <span className="tag">Next 24h</span>New snow
+                      <span className="tag">{partial ? "Partial day" : "Day total"}</span>
+                      {partial && selectedSnow
+                        ? clock(selectedSnow.start) + " – " + (selectedSnow.clippedEnd ? clock(selectedSnow.end) : "midnight")
+                        : number === "0" && first ? "Trace possible"
+                        : selectedSnow && first && first.start >= selectedSnow.start && first.end <= selectedSnow.end
+                          ? "First snow · " + clock(first.start) + " – " + clock(first.end)
+                          : first ? "Snow expected" : "No snow expected"}
                     </>
                   ) : (
                     <>
@@ -390,12 +489,16 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 ))}
               </div>
             </div>
+            {icy && place.mountain && selectedSnow && (
+              <Explore mountain={place.mountain} at={time} days={days.flatMap(d => dailySnow(place,d[0]) ?? [])} />
+            )}
             <section className="paper forecast">
               <div className="days">
                 {days.map((d, i) => {
                   const b = best(d),
                     at = nearest(d, time + (i - days.indexOf(day)) * 86400000),
-                    n = snowfall(snow, place.id, at);
+                    row = icy ? dailySnow(place, d[0]) : null,
+                    n = row?.newIn[0];
                   return (
                     <button
                       key={d[0]}
@@ -410,7 +513,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                         );
                       }}
                     >
-                      {i === 0 ? "Today" : dayWord(d[0])}
+                      {i === 0 ? "Today" : icy ? snowDate(place, d[0]) : dayWord(d[0])}
                       <b>
                         {wet && b ? (
                           <>
@@ -437,10 +540,10 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
               </div>
               <div className="head call">
                 <div>
-                  <h2>{wet ? "Surf quality" : icy ? "24h summit snow" : "Air temperature"}</h2>
+                  <h2>{wet ? "Surf quality" : icy ? "Hourly snow estimate" : "Air temperature"}</h2>
                   <div className="sub">
-                    {dateTime} ·{" "}
-                    {wet
+                    {icy ? clock(time) + " – " + clock(time + HOUR_MS) : dateTime} ·{" "}
+                    {icy ? hourText : wet
                       ? p
                         ? p.result.score + " / 100"
                         : "No rating"
@@ -457,7 +560,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                       pick(target);
                     }}
                   >
-                    {wet ? "Best" : icy ? "Most snow" : "Warmest"} · {stamp(target)}
+                    {wet ? "Best" : "Warmest"} · {stamp(target)}
                     <Icon name="next" />
                   </button>
                 )}
@@ -472,7 +575,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                   setCarry(extended);
                   pick(t);
                 }}
-                label={number + " " + suffix}
+                label={icy ? hourText : number + " " + suffix}
+                snowZone={zone}
               />
               <div className="summary">
                 <Icon name={wet ? "Surf" : icy ? "peak" : "wind"} />
@@ -493,7 +597,10 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                       "No more daylight readings for this day."
                     )
                   ) : icy ? (
-                    "New snowfall over the 24 hours after the selected time."
+                    rolling == null ? "Full 24-hour forecast unavailable" : (
+                      <><b>Next 24h · {snowText(rolling)} {snowUnit}</b><br />
+                      {windowLabel(minute, minute + 24 * HOUR_MS, localZone)} local</>
+                    )
                   ) : (
                     "Local temperature and wind at the selected hour."
                   )}
@@ -509,9 +616,14 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 <Icon name="next" />
               </Link>
             </section>
-          </article>
+          </article>}
           <aside>
-            <MapInset place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + hourWord(time)} />
+            <MapInset pendingId={resolvingMountain ? chosen : undefined} time={time} place={place} places={places} showMap={showMap} warmMap={warmMap} label={FACE_WORD[mode] + " map · " + (icy ? clock(time) : hourWord(time))} />
+            {!resolvingMountain && <div className="ne-side">
+            {icy && <button className="paper mountain-launch" onClick={()=>open("mountains")}>
+              <Icon name="peak" /><span>Browse mountains<small>By state or recent snowfall</small></span><Icon name="next" />
+            </button>}
+            <Webcam key={place.id} place={place} />
             <section className="paper feed-list">
               <div className="head">
                 <h2>{saved.length ? "My feed" : "Compare nearby"}</h2>
@@ -520,11 +632,11 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 </button>
               </div>
               <p className="sub">
-                {legend} · {icy && !saved.length ? "Next 24h" : "Eastern"}
+                {icy && !saved.length ? snowDate(place, time) + " · Daily snow" : legend + " · Eastern"}
               </p>
               {compare.map((loc) => {
                 const wave = point(loc, time),
-                  sn = snowfall(snow, loc.id, time),
+                  sn = dailySnow(loc, time)?.newIn[0],
                   tn = temp(air(loc, time));
                 const localWeather = wx && !saved.length;
                 const samples = times.map((t) =>
@@ -532,7 +644,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                     ? air(loc, t)
                     : loc.spot
                       ? (point(loc, t)?.result.face_ft ?? null)
-                      : snowfall(snow, loc.id, t),
+                      : hourly(loc, t),
                 );
                 const localWind = wave?.cond.wind;
                 const summary = localWind
@@ -566,7 +678,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                             : snowText(sn) + " " + snowUnit}
                       {!localWeather && (
                         <small className={wave ? rating(wave.result.score).toLowerCase() : ""}>
-                          {loc.spot ? (wave ? rating(wave.result.score) : "Surf") : "Summit · 24h"}
+                          {loc.spot ? (wave ? rating(wave.result.score) : "Surf") : snowPeriod(loc)}
                         </small>
                       )}
                     </span>
@@ -579,6 +691,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 Find a break or mountain
               </button>
             </section>
+            </div>}
           </aside>
         </div>
         <div className="foot">
@@ -592,10 +705,10 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         </div>
       </main>
       {panel && (
-        <Picker
+        <Picker browse={browse} setBrowse={setBrowse} create={create} invite={invite} clearInvite={()=>{setInvite("");setShowLogin(false);setCreate(false)}} showLogin={showLogin}
           key={panel}
           panel={panel}
-          open={open}
+          open={next=>{setCreate(false);open(next)}}
           places={places}
           saved={saved}
           select={(p) => select(p, wx && panel === "find" ? "weather" : natural(p.id))}
@@ -604,14 +717,14 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
           when={legend}
           reading={(loc) => {
             const wave = point(loc, time),
-              amount = snowfall(snow, loc.id, time);
+              amount = dailySnow(loc, time)?.newIn[0];
             const primary = loc.spot
               ? wave
                 ? faceLabel(wave.result.face_ft, unit) + " · " + rating(wave.result.score)
                 : "Surf unavailable"
               : amount == null
                 ? "Snow unavailable"
-                : snowText(amount) + " " + snowUnit + " / 24h";
+                : snowText(amount) + " " + snowUnit + " · " + snowPeriod(loc);
             const forecast = temp(air(loc, time));
             return primary + (forecast === "—" ? "" : " · " + forecast);
           }}
