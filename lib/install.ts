@@ -45,11 +45,7 @@ export const PROMPT_EVENT = "nesurf-install-prompt";
 /** "Not now" keeps the button away this long; an install keeps it away for good on this device. */
 export const SNOOZE_MS = 30 * 24 * 3_600_000;
 
-/** The welcome screen covers public forecast links, including ordinary links
- * pasted from the address bar. Help, diagnostics and embeds stay accessible. */
-export function isForecastLink(path: string): boolean {
-  return path === "/" || /^\/(spots|mountains)\/[^/]+\/?$/.test(path);
-}
+export { isForecastLink, forecastDestination } from "./forecastLink";
 
 export type WelcomeWay = InstallWay | "desktop-chrome" | "desktop-edge";
 
@@ -68,19 +64,6 @@ export const appWindowQuery = "(display-mode: standalone), (display-mode: minima
 export function phoneInstall(ua: string, touchPoints: number) {
   const way = installWay({ua, touchPoints, prompt:false});
   return !!way && (way.startsWith("ios-") || way.startsWith("android"));
-}
-
-/** Carry only public forecast coordinates through an app launch. Never
- * forward an arbitrary destination, account token or invitation parameter. */
-export function forecastDestination(url: URL) {
-  if (!isForecastLink(url.pathname) || url.pathname.startsWith("//")) return null;
-  const q = new URLSearchParams();
-  for (const key of ["place","mode","at","map","face","spot","m","day","t","cams","snow"]) {
-    const value = url.searchParams.get(key);
-    if (value && value.length < 160 && /^[a-zA-Z0-9.,_:+-]+$/.test(value)) q.set(key, value);
-  }
-  const path = url.pathname + (q.size ? "?" + q : "");
-  return path === "/" ? null : path;
 }
 
 /** Only a full-width, installed iPhone in portrait can use the physical CSS

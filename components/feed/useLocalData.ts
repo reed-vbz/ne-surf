@@ -10,7 +10,8 @@ import {
   SNOW_ROOT,
   type SnowPoints,
 } from "@/lib/snow";
-import { useWeather, weatherFrameAt, type WeatherPlanes } from "@/lib/useWeather";
+import { useWeather } from "@/lib/useWeather";
+import { weatherFrameAt, type WeatherPlanes } from "@/lib/weatherGrid";
 import { coast, mountainPlaces, type Place } from "./model";
 
 export function usePlaces() {

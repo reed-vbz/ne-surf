@@ -1,4 +1,5 @@
 "use client";
+import { platform } from "@/lib/platform";
 import { DEFAULT_SNOW_VIEW, type SnowView } from "@/lib/snow";
 import Link from "next/link";
 import { usePlaces } from "@/components/feed/useLocalData";
@@ -78,12 +79,16 @@ function partitionFlow(ww3: { index: GridIndex; step: Ww3Step }, dirKeys: string
   return { at: (lat, lon) => { const a = uf(lat, lon), b = vf(lat, lon); if (a === null || b === null) return null; const s = Math.hypot(a, b) || 1; return { u: a / s, v: b / s, speed: hf(lat, lon) ?? 0 }; } };
 }
 
-const readTheme = () => { try { return localStorage.getItem("ne-surf-theme") === "contrast" ? "contrast" : "standard"; } catch { return "standard"; } };
+const readTheme = () => platform.preferences.get("ne-surf-theme") === "contrast" ? "contrast" : "standard";
 /** Swell chart colours: ?palette= wins, else the viewer's last pick, else the default ramp. */
 // "classic" is no longer offered: anyone who had it picked gets its replacement
-const readPalette = () => { try { const q = new URLSearchParams(window.location.search).get("palette") ?? localStorage.getItem("ne-surf-palette"); return q === "classic" ? "bands" : q && q in PALETTES ? q : "atlantic"; } catch { return "atlantic"; } };
+const readPalette = () => { try { const q = new URLSearchParams(window.location.search).get("palette") ?? platform.preferences.get("ne-surf-palette"); return q === "classic" ? "bands" : q && q in PALETTES ? q : "atlantic"; } catch { return "atlantic"; } };
 const subscribePalette = (fn: () => void) => { window.addEventListener("ne-surf-palette", fn); return () => window.removeEventListener("ne-surf-palette", fn); };
-const subscribeTheme = (cb: () => void) => { window.addEventListener("storage", cb); window.addEventListener("ne-surf-theme", cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener("ne-surf-theme", cb); }; };
+const subscribeTheme = (cb: () => void) => {
+  window.addEventListener("ne-surf-theme", cb);
+  const stop = platform.preferences.onExternalChange("ne-surf-theme", cb);
+  return () => { stop(); window.removeEventListener("ne-surf-theme", cb); };
+};
 function PageInner({ data }: { data: LoadedData }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -127,12 +132,11 @@ function PageInner({ data }: { data: LoadedData }) {
   // Near me: the browser's position, for the blue dot, the map's framing and the list's distances
   const [here, setHere] = useState<{ lat: number; lon: number; key: number } | null>(null);
   const hereKey = useRef(0);
-  const locate = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) { say("This browser cannot share your location"); return; }
-    navigator.geolocation.getCurrentPosition(
-      (p) => setHere({ lat: p.coords.latitude, lon: p.coords.longitude, key: ++hereKey.current }),
-      () => say("Location unavailable. Allow it in the browser to sort by distance."),
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+  const locate = async () => {
+    const point = await platform.locate();
+    if (point === "unsupported") return say("This device cannot share your location");
+    if (point === "unavailable") return say("Location unavailable. Allow access to sort by distance.");
+    setHere({ ...point, key: ++hereKey.current });
   };
   const { places } = usePlaces();
   const [mountainId, setMountainId] = useState(() => params.get("m"));
@@ -357,11 +361,10 @@ function PageInner({ data }: { data: LoadedData }) {
     return () => window.clearTimeout(id);
   }, [face, mountainId, selected, day, activeTime, refMode, days.length]);
   const share = async () => {
-    const url = window.location.href, title = face !== "surf" ? (face === "snow" ? "Nor’easter · Mountain snow" : "Nor’easter · New England weather") : focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "Nor’easter";
-    try {
-      if (typeof navigator.share === "function") { await navigator.share({ title, url }); return; }
-    } catch (e) { if ((e as Error)?.name === "AbortError") return; }
-    try { await navigator.clipboard.writeText(url); say("Link copied"); } catch { say("Could not copy the link"); }
+    const title = face !== "surf" ? (face === "snow" ? "Nor’easter · Mountain snow" : "Nor’easter · New England weather") : focus ? `${spotTitle(focus.spot.name)} surf · ${days[dayIdx]?.label ?? ""}` : "Nor’easter";
+    const result = await platform.shareForecast(title);
+    if (result === "copied") say("Link copied");
+    if (result === "failed") say("Could not copy the link");
   };
   const starred = !!focus && stars.includes(focus.spot.id);
   const onStar = () => { if (!focus) return; toggleStar(focus.spot.id); say(starred ? `Unstarred ${spotTitle(focus.spot.name)}` : `Starred ${spotTitle(focus.spot.name)}`); };
@@ -614,7 +617,7 @@ function PageInner({ data }: { data: LoadedData }) {
 
 
   // swell chart colours: one choice recolours the map's swell chart and the top widget together (?palette=, else the last pick)
-  const pickPalette = (id: string) => { try { localStorage.setItem("ne-surf-palette", id); const u = new URL(window.location.href); u.searchParams.set("palette", id); window.history.replaceState(null, "", u); } catch { /* convenience only */ } window.dispatchEvent(new Event("ne-surf-palette")); };
+  const pickPalette = (id: string) => { platform.preferences.set("ne-surf-palette", id); try { const u = new URL(window.location.href); u.searchParams.set("palette", id); window.history.replaceState(null, "", u); } catch { /* convenience only */ } window.dispatchEvent(new Event("ne-surf-palette")); };
   // the selected time, in the top widget; it opens the forecast data details (labelled rows, the model notes folded away)
   // and the high-contrast switch. The pill turns amber when the forecast cannot be read or its run is late (useForecastData's
   // stale: the run over 18 h old, or published over 12 h ago, where a new one comes every 6 h); a run's ordinary age lives in
@@ -651,7 +654,7 @@ function PageInner({ data }: { data: LoadedData }) {
         <span role="group" aria-label="Height unit" style={{ display: "inline-flex", gap: 4 }}>
           {(["ft", "m"] as const).map((u) => <button key={u} type="button" className="nesurf-glass-btn" aria-pressed={unit === u} onClick={() => setUnit(u)} style={{ padding: "0 12px", height: 30 }}>{u === "ft" ? "Feet" : "Metres"}</button>)}
         </span>
-        <button type="button" className="nesurf-glass-btn" aria-pressed={theme === "contrast"} onClick={() => { try { localStorage.setItem("ne-surf-theme", theme === "contrast" ? "standard" : "contrast"); window.dispatchEvent(new Event("ne-surf-theme")); } catch { /* convenience only */ } }} style={{ height: 30 }}>High contrast</button>
+        <button type="button" className="nesurf-glass-btn" aria-pressed={theme === "contrast"} onClick={() => { platform.preferences.set("ne-surf-theme", theme === "contrast" ? "standard" : "contrast"); window.dispatchEvent(new Event("ne-surf-theme")); }} style={{ height: 30 }}>High contrast</button>
       </div>
     </div>
   </details></div>;

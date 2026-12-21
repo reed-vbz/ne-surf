@@ -17,7 +17,7 @@ import { compass, M_TO_FT } from "@/lib/fmt";
 import { dayWord, hourWord } from "@/lib/report";
 import { assessWind } from "@/lib/quality";
 import { TIER_WORD, tierFor } from "@/lib/colors";
-import { tempAt, windAt } from "@/lib/useWeather";
+import { tempAt, windAt } from "@/lib/weatherGrid";
 import { faceRangeLabel, faceLabel, heightLabel, heightNumber, tempLabel, forecastTime } from "@/lib/display";
 import { byDay, dayKeyOf, forecastFor, isDaylight } from "@/lib/forecast";
 import { clockLabel, dayLabel, localDayKey, windowLabel } from "../mountains/mountainData";
