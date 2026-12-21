@@ -22,15 +22,18 @@ type Inputs = {
 // Build one path per mountain per model/level, leaving only the time cursor and
 // readouts to update on scrub. Don't connect gaps in model coverage.
 function Comparison({ place, places, stars, snow, times, index, level, unit, choose }: Inputs) {
+  // Preserve row order when switching between peers, including the original
+  // mountain when it's not saved. Re-anchor on selection from outside the list.
+  const [anchor, setAnchor] = useState(place);
   const rows = useMemo(() => {
     const saved = places.filter((p) => p.mountain && stars.includes(p.id));
     const nearby = places
-      .filter((p) => p.mountain && p.id !== place.id && !stars.includes(p.id))
+      .filter((p) => p.mountain && p.id !== anchor.id && !stars.includes(p.id))
       .sort((a, b) => distance(a) - distance(b));
     function distance(p: Place) {
-      return (p.lat - place.lat) ** 2 + ((p.lon - place.lon) * Math.cos((place.lat * Math.PI) / 180)) ** 2;
+      return (p.lat - anchor.lat) ** 2 + ((p.lon - anchor.lon) * Math.cos((anchor.lat * Math.PI) / 180)) ** 2;
     }
-    const group = [place, ...saved.filter((p) => p.id !== place.id)];
+    const group = [anchor, ...saved.filter((p) => p.id !== anchor.id)];
     group.push(...nearby.slice(0, Math.max(0, 3 - group.length)));
     const data = group.map((p) => ({
       p,
@@ -42,12 +45,13 @@ function Comparison({ place, places, stars, snow, times, index, level, unit, cho
         .map((n, i) =>
           n == null
             ? ""
-            : (values[i - 1] == null ? "M" : "L") + i * 4 + " " + (26 - (24 * n) / max).toFixed(2),
+            : (values[i - 1] == null ? "M" : "L") + (i * 96) / STEPS + " " + (26 - (24 * n) / max).toFixed(2),
         )
         .join(" ");
       return { p, values, path };
     });
-  }, [places, place, stars, times, snow, level]);
+  }, [places, anchor, stars, times, snow, level]);
+  if (anchor.id !== place.id && !rows.some(({ p }) => p.id === place.id)) setAnchor(place);
   return (
     <div
       className="storm-peers"
@@ -104,23 +108,20 @@ export function MountainControls(
   const threshold = unit === "ft" ? "First inch" : "First 2.54 cm";
   return (
     <>
-      <div className="storm-elevation">
-        {compare ? (
-          <Comparison {...props} />
-        ) : (
-          <>
-            <div className="storm-ridge" style={mountainStyle(place.id, series[index])}>
-              <div className="storm-reticle" style={{ top: 16 + 58 * fraction + "%" }}>
-                <span>{altitude}</span>
-              </div>
+      <div className={"storm-elevation" + (compare ? " comparing" : "")}>
+        <div className="storm-profile">
+          <div className="storm-ridge" style={mountainStyle(place.id, series[index])}>
+            <div className="storm-reticle" style={{ top: 16 + 58 * fraction + "%" }}>
+              <span>{altitude}</span>
             </div>
-            <div className="storm-amount">
-              <small>{levels[level]} · New snow</small>
-              <strong>{height(series[index], false, unit)}</strong>
-            </div>
-            {props.weather}
-          </>
-        )}
+          </div>
+          <div className="storm-amount">
+            <small>{levels[level]} · New snow</small>
+            <strong>{height(series[index], false, unit)}</strong>
+          </div>
+          {props.weather}
+        </div>
+        <Comparison {...props} />
       </div>
       <div className="storm-metrics storm-levels" role="group" aria-label="Forecast elevation">
         {levels.map((name, i) => (
@@ -138,8 +139,8 @@ export function MountainControls(
         ) : (
           <span>{jump ? "No new snow · 72h" : "Timing unavailable"}</span>
         )}
-        <button aria-pressed={compare} onClick={() => setCompare(!compare)}>
-          {compare ? "Profile" : "Compare"}
+        <button aria-label="Compare mountains" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+          {compare ? "Close" : "Compare"}
         </button>
       </div>
     </>

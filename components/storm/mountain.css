@@ -7,6 +7,14 @@
     linear-gradient(#91bbd00b 1px, transparent 1px), linear-gradient(90deg, #91bbd00b 1px, transparent 1px);
   background-size: 38px 38px;
 }
+.storm-profile {
+  position: relative;
+  height: 100%;
+}
+.storm-elevation:not(.comparing) .storm-peers,
+.storm-elevation.comparing .storm-profile {
+  display: none;
+}
 .storm-ridge {
   position: absolute;
   inset: 0 0 24px 11%;
@@ -180,16 +188,35 @@
 }
 @media (min-width: 900px) and (min-height: 780px) {
   .storm-elevation {
-    height: clamp(216px, 30vh, 320px);
+    display: contents;
+  }
+  .storm-summary:has(.storm-elevation) {
+    display: flex;
+    flex-direction: column;
+  }
+  .storm .storm-elevation .storm-profile {
+    display: block;
+    height: clamp(145px, calc(43vh - 190px), 230px);
+  }
+  .storm .storm-elevation .storm-peers {
+    display: block;
+    height: clamp(132px, calc(44vh - 210px), 240px);
+    order: 1;
+  }
+  .storm-actions {
+    grid-template-columns: 1fr;
+  }
+  .storm-actions button:last-child {
+    display: none;
   }
   .storm-amount {
     top: 18%;
   }
   .storm-levels button {
-    padding: 12px;
+    padding: 9px;
   }
   .storm-actions {
-    margin-top: 14px;
+    margin-top: 12px;
   }
 }
 @media (max-height: 710px), (max-width: 365px) {
@@ -219,9 +246,20 @@
   }
 }
 @media (max-height: 650px) and (orientation: portrait) {
-  .storm-panel {
-    max-height: 65%;
-    overflow: auto;
+  .storm-panel:has(.storm-elevation) .storm-track section {
+    display: none;
+  }
+  .storm-panel:has(.storm-elevation) .storm-toolbar {
+    padding-top: 7px;
+  }
+  .storm-panel:has(.storm-elevation) .storm-place {
+    min-height: 42px;
+  }
+  .storm .storm-panel:has(.storm-elevation) .storm-actions {
+    margin-top: 3px;
+  }
+  .storm .storm-panel:has(.storm-elevation) .storm-player {
+    padding-top: 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -233,5 +271,44 @@
     :is(header, .storm-panel, .storm-layers, .storm-tools, .storm-zoom, dialog)
     :is(button:enabled, a):active {
     transform: none;
+  }
+}
+
+@media (max-width: 899px) and (orientation: portrait) {
+  .storm:not(.is-wide) .storm-panel {
+    max-height: calc(100% - 192px);
+    overflow: auto;
+  }
+  .storm-map {
+    container-type: size;
+  }
+  @container (max-height:265px) {
+    .storm-tools {
+      flex-direction: row;
+      gap: 4px;
+    }
+    .storm-tools button {
+      width: 40px;
+      min-height: 42px;
+    }
+    .storm .storm-layers button {
+      padding-inline: 9px;
+    }
+    .storm .storm-layers button svg {
+      display: none;
+    }
+    .storm-zoom button {
+      width: 39px;
+      min-height: 37px;
+    }
+    .storm-zoom {
+      bottom: 18px;
+    }
+    .storm-key {
+      bottom: 20px;
+    }
+    .storm-key strong {
+      margin-bottom: 3px;
+    }
   }
 }
