@@ -7,10 +7,16 @@
  * radar in words (lib/useRadarWords.ts). The map's Layers and Locate buttons, the Layers sheet and the time bar are MarineMap's
  * own (components/d/DLayers.tsx, the sheet's slot). Wider screens keep the full layout (OverviewScreen).
  */
+import { followSheet, settleSheet } from "../ui/sheetMotion";
+import Link from "next/link";
+import { useDock } from "@/components/feed/ForecastFrame";
+import {openSaved} from "@/components/feed/ForecastNav";
+import Icon from "@/components/feed/Icon";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Glyph from "@/components/ui/Glyph";
 import InstallButton from "@/components/app/InstallButton";
-import AccountButton, { ACCOUNTS_PREVIEW, AccountSheet } from "@/components/app/AccountButton";
+import AccountButton from "@/components/app/AccountButton";
 import { TIER, TIER_WORD, type Tier } from "@/lib/colors";
 import { FACE_WORD, FACES, type Face } from "@/lib/faces";
 import { useRadarWords } from "@/lib/useRadarWords";
@@ -55,6 +61,8 @@ export interface DHandlers {
   onMountains: () => void;
 }
 export interface DModel {
+  local?: {name: string; value: string; href: string};
+  compact?: { title: string; value: string };
   face: Face; surf: DSurf | null; brk: DBreak | null; snow: DSnow | null; weather: DWeather | null;
   /** something else holds the bottom of the screen (the forecast drawer, a place or mountain panel, Places): the sheet steps aside */
   away: boolean;
@@ -86,64 +94,124 @@ const Pill = ({ tier }: { tier: Tier }) => <span className="d-pill" style={{ "--
  * It publishes --d-foot (window bottom to its top edge) for the map's framing and the toast, and glides to a new height when
  * its content changes (a face, a break) instead of jumping.
  */
-function Sheet({ label, k, away, children }: { label: string; k: string; away: boolean; children: ReactNode }) {
+function Sheet({ label, k, away, compact, children }: { compact?: DModel["compact"]; label: string; k: string; away: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  const [folded, setFolded] = useState(false);
+  // Opening the inset is a request to see the map. Keep the sheet low
+  // during the initial transition from regional to spot data.
+  const query = useSearchParams();
+  const [entry] = useState(() => {
+    return query.has("map") && (query.has("spot") || query.has("m")) ? query : null;
+  });
+  const [folded, setFolded] = useState(!!entry);
   const [prevK, setPrevK] = useState(k);
-  if (k !== prevK) { setPrevK(k); setFolded(false); }   // a new answer opens unfolded
+  const [opening, setOpening] = useState(!!entry);
+  if (k !== prevK) {
+    setPrevK(k);
+    if (!entry || (!opening && prevK.startsWith("brk-") && k.startsWith("brk-"))) setFolded(false);
+    setOpening(false);
+  }
   // glide: from the old top edge to the new one (FLIP on the sheet's own translate, so nothing lays out twice). The settled top
   // is kept by the measure below; while gliding, the measure waits for the glide to land
   const lastTop = useRef<number | null>(null), gliding = useRef(0), awayRef = useRef(away);
   useEffect(() => { awayRef.current = away; });
   useLayoutEffect(() => {
-    const el = ref.current; if (!el) return;
+    const el = ref.current; if (!el || el.hasAttribute("data-dragging")) return;
     const top = el.getBoundingClientRect().top, was = lastTop.current;
     if (was == null || awayRef.current || Math.abs(was - top) < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.style.transition = "none"; el.style.translate = `0 ${Math.round(was - top)}px`;
     void el.offsetHeight;
     el.style.transition = ""; el.style.translate = "";
     window.clearTimeout(gliding.current);
-    gliding.current = window.setTimeout(() => { gliding.current = 0; el.dispatchEvent(new Event("d-landed")); }, 520);
+    gliding.current = window.setTimeout(() => { gliding.current = 0; el.dispatchEvent(new Event("d-landed")); }, 290);
   }, [k]);
   // --d-foot: what the sheet (or, while it is away, the tab bar) covers at the bottom of the window; the map re-frames to it
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const root = document.documentElement; let last = NaN, raf = 0;
+    const root = document.documentElement; let raf = 0;
     const set = () => {
       raf = 0;
-      if (gliding.current) return;
+      if (el.hasAttribute("data-dragging") || gliding.current || el.getAnimations().some(a => "transitionProperty" in a && a.transitionProperty === "transform" && a.playState === "running")) return;
       const top = el.getBoundingClientRect().top;
       if (!away) lastTop.current = top;
-      const tabs = document.querySelector<HTMLElement>(".d-tabs")?.getBoundingClientRect().height ?? 0;
-      const foot = away ? Math.round(tabs) : Math.max(Math.round(tabs), Math.round(window.innerHeight - top));
-      if (foot === last) return; last = foot;
+      const tabs = el.closest(".forecast-frame")?.querySelector<HTMLElement>(".phone-dock")?.getBoundingClientRect();
+      const foot = Math.round(Math.max(tabs?.height ?? 0, away ? 0 : (tabs?.bottom ?? window.innerHeight) - top));
+      if (root.style.getPropertyValue("--d-foot") === `${foot}px`) return;
       root.style.setProperty("--d-foot", `${foot}px`);
       window.dispatchEvent(new Event("nesurf-top"));
     };
     const soon = () => { if (!raf) raf = requestAnimationFrame(set); };
     const ro = new ResizeObserver(soon); ro.observe(el);
-    el.addEventListener("transitionend", soon); el.addEventListener("d-landed", soon); window.addEventListener("resize", soon);
+    if (el.parentElement) ro.observe(el.parentElement);
+    el.addEventListener("transitionend", soon); el.addEventListener("transitioncancel", soon); el.addEventListener("d-landed", soon); window.addEventListener("resize", soon);
     soon();
-    return () => { ro.disconnect(); el.removeEventListener("transitionend", soon); el.removeEventListener("d-landed", soon); window.removeEventListener("resize", soon); cancelAnimationFrame(raf); };
+    return () => { ro.disconnect(); el.removeEventListener("transitionend", soon); el.removeEventListener("transitioncancel", soon); el.removeEventListener("d-landed", soon); window.removeEventListener("resize", soon); cancelAnimationFrame(raf); };
   }, [away, folded]);
   useEffect(() => () => window.clearTimeout(gliding.current), []);
   useEffect(() => () => { document.documentElement.style.removeProperty("--d-foot"); }, []);
-  // a drag on the grabber or the first line: down folds, up opens
-  const drag = useRef<{ id: number; y: number; done: boolean } | null>(null);
-  const down = (e: React.PointerEvent) => { if (e.button !== 0 || (e.target as Element).closest("button:not(.d-grab), a")) return; drag.current = { id: e.pointerId, y: e.clientY, done: false }; };
-  const move = (e: React.PointerEvent) => {
-    const g = drag.current; if (!g || g.id !== e.pointerId || g.done) return;
-    const dy = e.clientY - g.y; if (Math.abs(dy) < 24) return;
-    g.done = true; setFolded(dy > 0);
+  // Keep the map camera still while the sheet tracks the finger. The
+  // existing transform transition handles the remainder once released.
+  const drag = useRef<{ id: number; y: number; x: number; at: number; height: number; travel: number; offset: number; folded: boolean } | null>(null);
+  const ignoreClick = useRef(false);
+  const track = (el: HTMLElement, offset: number, height: number) => {
+    el.dataset.dragging = "";
+    // Forecast rows may arrive mid-drag. Anchor a folded sheet to the dock.
+    if (!folded) el.style.height = height + "px";
+    el.style.transform = folded
+      ? "translateY(max(0px, calc(100% - var(--sheet-peek, 74px) - " + offset + "px)))"
+      : "translateY(" + offset + "px)";
   };
-  const up = (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
+  const down = (e: React.PointerEvent<HTMLElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    ignoreClick.current = false;
+    const target = e.target as Element;
+    const handle = target.closest<HTMLElement>(".d-grab,.atlas-compact,.d-head");
+    if (!handle || target.closest(".d-head button,a,input,select")) return;
+    const el = e.currentTarget;
+    const style = getComputedStyle(el);
+    const peek = parseFloat(style.getPropertyValue("--sheet-peek")) || 74;
+    handle.setPointerCapture(e.pointerId);
+    const height = el.getBoundingClientRect().height;
+    // A second grab can interrupt the return animation. Freeze its visible
+    // position immediately, then track movement relative to that frame.
+    const travel = height - peek;
+    const y = style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42;
+    const offset = followSheet(folded ? travel - y : y, travel);
+    drag.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp, height, travel, folded, offset };
+    if (offset > 0.5) track(el, offset, height);
+  };
+  const move = (e: React.PointerEvent<HTMLElement>) => {
+    const g = drag.current;
+    if (!g || g.id !== e.pointerId || folded !== g.folded) return;
+    const dy = (e.clientY - g.y) * (folded ? -1 : 1);
+    if (!ignoreClick.current && (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(e.clientX - g.x))) return;
+    ignoreClick.current = true;
+    track(e.currentTarget, followSheet(g.offset + dy, g.travel), g.height);
+  };
+  const up = (e: React.PointerEvent<HTMLElement>) => {
+    const g = drag.current;
+    if (g?.id !== e.pointerId) return;
+    drag.current = null;
+    const el = e.currentTarget;
+    delete el.dataset.dragging;
+    el.style.removeProperty("transform");
+    el.style.removeProperty("height");
+    const dy = (e.clientY - g.y) * (folded ? -1 : 1);
+    const change = settleSheet(dy, e.timeStamp - g.at) || g.offset + dy > g.travel / 2;
+    if (ignoreClick.current && e.type === "pointerup" && g.folded === folded && change) {
+      setFolded(!folded);
+    }
+  };
   return (
     <section ref={ref} className="d-sheet" aria-label={label} data-folded={folded || undefined} data-away={away || undefined} inert={away}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
+      onClickCapture={e=>{if(ignoreClick.current && e.detail!==0){ e.preventDefault(); e.stopPropagation(); ignoreClick.current=false; }}}>
       <button type="button" className="d-grab" aria-label={folded ? `Show ${label}` : `Fold ${label} away`} aria-expanded={!folded} onClick={() => setFolded((v) => !v)}><span /></button>
-      <div key={k} className="d-sheet-body">{children}</div>
+      {folded && compact && <button type="button" className="atlas-compact" onClick={() => setFolded(false)}>
+        <strong>{compact.title}</strong><span>{compact.value}</span><Icon name="down" />
+      </button>}
+      <div key={k} className="d-sheet-body" inert={folded}>{children}</div>
       {/* the map's own pieces (the radar switch, the time bar) arrive here: MarineMap portals into the registered slot */}
-      <div ref={setSheetSlot} className="d-slot" />
+      <div ref={setSheetSlot} className="d-slot" inert={folded} />
     </section>
   );
 }
@@ -208,25 +276,18 @@ function BreakSheet({ b, h }: { b: DBreak; h: DHandlers }) {
 }
 
 function SnowSheet({ s, h }: { s: DSnow; h: DHandlers }) {
-  const [alert, setAlert] = useState(false);
   return (
     <>
       <div className="d-head">
         <h1 className="d-title">{s.headline}</h1>
-        <button type="button" className="d-icon" aria-label="Find a mountain" onClick={h.onMountains}><Glyph name="search" size={18} /></button>
+        <button type="button" className="d-icon" aria-label="Find a mountain, forecast or webcam" onClick={h.onMountains}><Glyph name="search" size={18} /></button>
       </div>
       {s.lead && <div className="d-lead">
         <span className="d-card-text"><span className="d-k">{s.lead.label}</span><b>{s.lead.name}</b><span>{s.lead.where}</span></span>
         <span className="d-big">{s.lead.value}<small>in</small></span>
       </div>}
       {s.days && <Strip label="New snow, day by day" days={s.days} onPick={h.onPickTime} />}
-      {/* a heads-up needs an account: preview builds only, like Sign up (AccountButton.tsx) */}
-      {ACCOUNTS_PREVIEW && <button type="button" className="d-wide" onClick={() => setAlert(true)}><Glyph name="bell" size={18} />Tell me when it&rsquo;s coming</button>}
-      {alert && <AccountSheet onClose={() => setAlert(false)} />}
-      <button type="button" className="d-also d-row" onClick={h.onMountains}>
-        <span className="d-row-text"><span className="d-k">MOUNTAINS</span><span>New snow at each one, and its webcams</span></span>
-        <Glyph name="chevron" size={16} />
-      </button>
+
     </>
   );
 }
@@ -241,7 +302,7 @@ function WeatherSheet({ w }: { w: DWeather }) {
   );
 }
 
-export default function DPhone({ d, status, topRef }: { d: DModel; status: ReactNode; topRef: (el: HTMLElement | null) => void }) {
+export default function DPhone({ d, status, topRef, feedHref }: { feedHref?:string; d: DModel; status: ReactNode; topRef: (el: HTMLElement | null) => void }) {
   // html[data-d]: the panels that live outside this tree (the mountain peek, the Places sheet, the toast) sit above the tab bar
   useEffect(() => { const r = document.documentElement; r.setAttribute("data-d", ""); return () => r.removeAttribute("data-d"); }, []);
   const { face, h } = d;
@@ -252,6 +313,7 @@ export default function DPhone({ d, status, topRef }: { d: DModel; status: React
     if (j < 0) return; e.preventDefault(); h.onFace(FACES[j]);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`.d-tabs [data-face="${FACES[j]}"]`)?.focus());
   }, [face, h]);
+  useDock("map", { face, select: h.onFace, onKeyDown: onKeyTabs, openFeed: () => openSaved(feedHref) });
   let body: ReactNode = null, label = FACE_WORD[face], key: string = face;
   if (face === "surf" && d.brk) { body = <BreakSheet b={d.brk} h={h} />; label = `${d.brk.name} forecast`; key = `brk-${d.brk.id}`; }
   else if (face === "surf") body = d.surf ? <SurfSheet s={d.surf} h={h} phoneInstall={install} /> : d.missing ? <><p className="d-title">No surf forecast right now</p><p className="d-note">{d.missing}</p></> : <p className="d-title">Loading the forecast…</p>;
@@ -260,15 +322,13 @@ export default function DPhone({ d, status, topRef }: { d: DModel; status: React
   return (
     <>
       <div ref={topRef} className="d-top">{status}</div>
-      <Sheet label={label} k={key} away={d.away}>{body}</Sheet>
-      <nav className="d-tabs" aria-label="Surf, snow or weather" onKeyDown={onKeyTabs}>
-        {FACES.map((f) => (
-          <button key={f} type="button" data-face={f} aria-pressed={face === f} tabIndex={face === f ? 0 : -1} onClick={() => h.onFace(f)}>
-            <Glyph name={f === "surf" ? "swell" : f === "snow" ? "snow" : "cloud"} size={22} stroke={face === f ? 1.9 : 1.6} />
-            <span>{FACE_WORD[f]}</span>
-          </button>
-        ))}
-      </nav>
+      <Sheet compact={d.compact} label={label} k={key} away={d.away}>
+        {d.local && <Link prefetch={false} href={d.local.href} className="map-local">
+          <strong>{d.local.name}</strong>
+          <span>{d.local.value || "View forecast"}</span><Icon name="next" />
+        </Link>}
+        {body}
+      </Sheet>
     </>
   );
 }

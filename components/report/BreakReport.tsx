@@ -7,7 +7,7 @@
  * desktop panel; only the container's width differs. Numbers come from lib/report.ts.
  */
 import { useMemo, type CSSProperties } from "react";
-import { roundHeight } from "@/lib/display";
+import { faceRangeLabel, roundHeight } from "@/lib/display";
 import { buildReport, dayWord, hourWord, type Report, type ReportHour } from "@/lib/report";
 import ForecastStack from "./ForecastStack";
 import type { ForecastPoint } from "@/lib/forecast";
@@ -49,6 +49,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
   const day = days[dayIx] ?? [];
   const prev = points[r.idx - 1], next = points[r.idx + 1];
   const segs = Math.max(0, Math.min(5, Math.ceil(r.score / 20)));
+  const range = faceRangeLabel(r.faceRange, unit);
   const ripNote = r.rip ? `${r.rip.word} · ${r.rip.pct}%` : null;
 
   return (
@@ -62,16 +63,22 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
       <div className="rp-hero">
         <div className="rp-hero-num"><span>{big(r.ft, unit)}</span>{r.ft >= 0.5 && <small>{u}</small>}</div>
         <div className="rp-hero-side">
+          {range && <span className="surf-model-range">{range}</span>}
           <span className="rp-tier" style={{ "--c": r.tierColor } as CSSProperties}><i />{r.tierWord}</span>
+        </div>
+      </div>
+      <details className="rp-more">
+        <summary>Conditions &amp; model agreement</summary>
+        <div className="rp-chips">
           <span className="rp-meter" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ background: i < segs ? r.tierColor : undefined }} />)}</span>
           <span className="rp-mono">SCORE {r.score}/100</span>
         </div>
-      </div>
-      {r.reasons.length > 0 && <p className="rp-verdict">{r.reasons.join(". ")}.</p>}
-      <div className="rp-chips">
-        {r.spreadFt != null && <span>±{h1(r.spreadFt, unit)} {u} model spread{r.confidence ? ` · confidence ${r.confidence}` : ""}</span>}
-        {r.sources.find((s) => s.startsWith("buoy")) && <span>{r.sources.find((s) => s.startsWith("buoy"))!.replace("buoy", "Buoy")}</span>}
-      </div>
+        {r.reasons.length>0 && <p className="rp-verdict">{r.reasons.join(". ")}.</p>}
+        <div className="rp-chips">
+          {r.spreadFt != null && <span>±{h1(r.spreadFt, unit)} {u} offshore spread</span>}
+          {r.sources.find((s) => s.startsWith("buoy")) && <span>{r.sources.find((s) => s.startsWith("buoy"))!.replace("buoy", "Buoy")}</span>}
+        </div>
+      </details>
 
       <section className="rp-sec" aria-label="Hour by hour">
         <div className="rp-sec-head"><h3>HOUR BY HOUR</h3><span className="rp-mono">Tap an hour</span></div>
@@ -85,11 +92,11 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         <ForecastStack hours={day} idx={r.idx} unit={unit} onPickTime={onPickTime} compact before={day[0]?.hour ?? 0} after={Math.max(0, 23 - (day[day.length - 1]?.hour ?? 23))} />
         <div className="rp-legend rp-mono">
           <span><i style={{ background: BAR_GOOD }} />GOOD</span><span><i style={{ background: BAR_FAIR }} />FAIR</span><span><i style={{ background: BAR_POOR }} />POOR</span>
-          {day.some((h) => h.spreadFt != null) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />MODEL SPREAD</span>}
+          {day.some((h) => h.faceRange && h.faceRange.hi > h.faceRange.lo) && <span><i className="rp-whisker" style={{ background: "rgba(234,242,245,.45)" }} />FACE MODEL RANGE</span>}
         </div>
       </section>
 
-      {r.trains.length > 0 && <section className="rp-sec" aria-label="Swell at the break">
+      {r.trains.length > 0 && <details className="rp-more"><summary>Swell breakdown</summary><section className="rp-sec" aria-label="Swell at the break">
         <h3>SWELL AT THE BREAK</h3>
         <div className="rp-table">
           <div className="rp-tr rp-th rp-mono"><span /><span>TRAIN</span><span>HEIGHT</span><span>PERIOD</span><span>FROM</span></div>
@@ -107,7 +114,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
           })}
         </div>
         <p className="rp-foot rp-mono">BAR = SHARE OF WAVE ENERGY (H²·T)</p>
-      </section>}
+      </section></details>}
 
       <div className="rp-pair">
         <div className="rp-card">
@@ -128,8 +135,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         </div>
       </div>
 
-      <section className="rp-sec" aria-label={`Why it scores ${r.score}`}>
-        <h3>WHY IT SCORES {r.score}</h3>
+      <details className="rp-more"><summary>Why it scores {r.score}</summary>
         {r.why.map((y) => (
           <div key={y.label} className="rp-why">
             <span>{y.label}</span>
@@ -137,7 +143,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
             <span className="rp-mono" style={{ color: y.color }}>{y.word}</span>
           </div>
         ))}
-      </section>
+      </details>
 
       {r.days.length > 0 && <section className="rp-sec" aria-label="This week">
         <h3>THIS WEEK · BEST DAYLIGHT HOUR</h3>

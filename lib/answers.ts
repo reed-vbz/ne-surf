@@ -5,21 +5,17 @@
  * the drawer, so the sheet never disagrees with them. Pure; app/page.tsx and the map feed it.
  */
 import type { Tier } from "./colors";
+import { hourWord } from "./fmt";
 
+export { hourWord };
 export const TIER_RANK: Record<Tier, number> = { poor: 0, moderate: 1, green: 2 };
 const NY = "America/New_York";
 const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: NY, year: "numeric", month: "2-digit", day: "2-digit" });
 const weekdayFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, weekday: "short" });
-const hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", hourCycle: "h23" });
 /** the local date of an instant, YYYY-MM-DD */
 export const localDay = (t: number) => dayKeyFmt.format(new Date(t));
 /** "Thu" */
 export const weekdayWord = (t: number) => weekdayFmt.format(new Date(t));
-/** "5 PM", "noon", "midnight" */
-export function hourWord(t: number): string {
-  const h = Number(hourFmt.format(new Date(t))) % 24;
-  return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} AM` : `${h - 12} PM`;
-}
 
 /** One forecast hour at a break, as the answers read it. */
 export interface BreakHour {

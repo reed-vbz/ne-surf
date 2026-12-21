@@ -70,3 +70,15 @@ describe("break report", () => {
     expect(componentWord(0.9).word).toBe("Ideal"); expect(componentWord(0.1).word).toBe("Against it");
   });
 });
+
+describe("forecast continuity", () => {
+  it("keeps a late selection inside a shorter chart", () => {
+    const t = Date.parse(points[16].valid_time);
+    const result = buildReport(spot, points, t, {from: Date.parse(points[0].valid_time), span: 5})!;
+    expect(result.hours.some(h=>h.t===t)).toBe(true);
+  });
+  it("does not present a finished daylight window as upcoming", () => {
+    const from=Date.parse(points[15].valid_time);
+    expect(buildReport(spot, points, from, {from})!.days).toEqual([]);
+  });
+});

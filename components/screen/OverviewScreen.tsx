@@ -2,7 +2,9 @@
 /** Regional chrome follows ui-reference.html. One surface at a time (2026-10-12 critique): the top card, then either the
  * forecast drawer (24-Hour · 7-Day · Charts) or, on phones, the week sheet; the old row of bottom panels survives only for
  * the reference fixture page. */
+import { platform } from "@/lib/platform";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { mountainStyle } from "@/lib/forecastArt";
 import TopWidget from "./chrome/VariantD";
 import WeekSheet from "./WeekSheet";
 import { OPEN_MOUNTAIN_EVENT } from "./SpotList";
@@ -74,12 +76,14 @@ export function Legend({ title = true }: { title?: boolean }) {
   );
 }
 
-export default function OverviewScreen({ m, h, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null, split = false, splitPlaces = false }: {
+export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockExtras, children, collapsibleDock = false, timeline, spotList, status, loading = false, forecastOpen = false, chartsOpen = false, palette = "forecast", onPalette = () => {}, face = "surf", onFace = () => {}, placeOpen = false, snowCard = null, toast = null, hints = false, d = null, split = false, splitPlaces = false }: {
   m: ScreenModel; h: ScreenHandlers; map: ReactNode; dockExtras?: ReactNode; children?: ReactNode; collapsibleDock?: boolean; timeline?: ReactNode;
   /** the app's face (Surf · Snow · Weather, lib/faces.ts) and its switch, shown as a row in the top card */ face?: Face; onFace?: (f: Face) => void;
   /** a place sheet (a break's or a mountain's) is open: on a phone it takes the bottom of the screen, so the other sheets close */ placeOpen?: boolean;
   /** the Snow face's card headline (SnowCardBody.tsx), when the snow run is in */ snowCard?: SnowCard | null;
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
+  feedHref?: string;
+  localPlace?: { name: string; value: string; mountainId?: string };
   /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
   /** the split view (page.tsx): the page draws its own top bar and forecast panel, so the card and the pills are not shown here;
@@ -95,18 +99,21 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
   // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card. Under 1100 px
   // the cards wrap under the summary and the card is 502 px tall (65 % of a 1024 x 768 window), so there they start open only
   // on a tall screen
-  const [graphOpen, setGraphOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-graph"); if (v) return v !== "closed"; } catch { /* per-viewer convenience only */ } if (typeof window === "undefined") return true; const w = window.innerWidth, h = window.innerHeight; return (w >= 1100 && h >= 640) || (w >= 900 && h >= 1250); });
+  const [graphOpen, setGraphOpen] = useState(() => platform.preferences.get("ne-surf-graph") === "open");
   const [weekOpen, setWeekOpen] = useState(false);
   // the spot list: open by default on a wide, tall screen (the coast is the hero); remembered per viewer on wide screens, a sheet on phones
-  const [spotsOpen, setSpotsOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-spots"); if (v) return v === "open"; } catch { /* per-viewer convenience only */ } return typeof window !== "undefined" && window.innerWidth >= 1100 && window.innerHeight >= 640; });
-  const toggleGraph = () => setGraphOpen((v) => { try { localStorage.setItem("ne-surf-graph", v ? "closed" : "open"); } catch { /* per-viewer convenience only */ } return !v; });
+  const [spotsOpen, setSpotsOpen] = useState(() => platform.preferences.get("ne-surf-spots") === "open");
+  const toggleGraph = () => {
+    platform.preferences.set("ne-surf-graph", graphOpen ? "closed" : "open");
+    setGraphOpen(!graphOpen);
+  };
   const toggleWeek = () => { if (!weekOpen) { h.onWeek?.(); if (phone) setSpotsOpen(false); } setWeekOpen(!weekOpen); };   // the page's drawer closes first; never from inside an updater
   const toggleSpots = () => {
     // the Places pill: the breaks on Surf and Weather; on the Snow face the map's mountains list (MarineMap listens)
     if (face === "snow") { window.dispatchEvent(new Event("nesurf-open-mountains")); return; }
     const next = !spotsOpen;
     if (next && phone) { h.onWeek?.(); setWeekOpen(false); }
-    if (!phone) { try { localStorage.setItem("ne-surf-spots", next ? "open" : "closed"); } catch { /* per-viewer convenience only */ } }
+    if (!phone) platform.preferences.set("ne-surf-spots", next ? "open" : "closed");
     setSpotsOpen(next);
   };
   // a mountain picked from the Places search opens its peek on the map (not a sheet): on a phone the Places sheet steps aside
@@ -133,7 +140,7 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     // only a moved edge is news: the variable restyles the whole page and the event re-fits the map and its labels
     let last = NaN, lastRail = NaN;
     const set = () => {
-      const r = el.getBoundingClientRect(), v = Math.round(r.bottom), rail = r.right > window.innerWidth - 112 ? v : 0;
+      const r = el.getBoundingClientRect(), v = Math.round(r.bottom), rail = r.right > window.innerWidth - 112 ? v : Math.round(document.querySelector(".atlas-mast")?.getBoundingClientRect().bottom ?? 0);
       if (rail !== lastRail) { lastRail = rail; document.documentElement.style.setProperty("--nesurf-rail-top", `${rail}px`); }
       if (v === last) return; last = v; document.documentElement.style.setProperty("--nesurf-top", `${v}px`); window.dispatchEvent(new Event("nesurf-top"));
     };
@@ -157,16 +164,16 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
     document.documentElement.style.setProperty("--nesurf-dock-h", `calc(${dockVisible ? 216 : 16}px + env(safe-area-inset-bottom))`);
   }, [dockVisible]);
   return (
-    <div className="nesurf-overview" data-places={!phone && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
+    <div className="nesurf-overview" data-places={!phone && face === "surf" && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ ...(face === "snow" && localPlace?.mountainId ? {"--local-terrain": mountainStyle(localPlace.mountainId, null)["--art-image"]} : {}), width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
       {/* MAP LAYER */}
       {map}
 
       {/* TOP CHROME: the widget card (components/screen/chrome/VariantD.tsx; Reed picked it from four layouts on 2026-09-29) */}
-      {!dOn && !split && <TopWidget m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
+      {!dOn && !split && <TopWidget localPlace={localPlace} feedHref={feedHref} m={m} h={h} status={status} timeline={phone ? undefined : timeline} hasWeek={!!timeline} phone={phone} weekOpen={weekOpen} onWeek={toggleWeek}
         graphOpen={graphOpen} toggleGraph={toggleGraph} forecastOpen={forecastOpen} loading={loading} topRef={topRef} palette={palette} onPalette={onPalette} face={face} onFace={onFace} snow={snowCard} />}
       {/* THE PHONE LAYOUT: the time chip, one sheet with the face's answer, the tab bar (the Places search opens the sheet below) */}
-      {dOn && <DPhone d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}
+      {dOn && <DPhone feedHref={feedHref} d={{ ...d!, away: d!.away || spotsOpen, h: { ...d!.h, onPlaces: toggleSpots } }} status={status} topRef={topRef} />}
 
       {/* THE WEEK ON A PHONE: a bottom sheet under the compact card */}
       {phone && !dOn && (face === "snow" && snowCard
@@ -174,8 +181,8 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
         : timeline && <WeekSheet open={weekOpen} title={`This week${m.spot ? ` · ${m.spot.name}` : ""}`} onClose={() => setWeekOpen(false)}>{timeline}</WeekSheet>)}
 
       {/* THE BREAKS: a panel at the left of the map (wide screens), a bottom sheet on phones */}
-      {!phone && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!(split ? splitPlaces : spotsOpen)} hidden={!(split ? splitPlaces : spotsOpen)}>{spotList}</aside>}
-      {phone && spotList && <WeekSheet open={spotsOpen} title="Places" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
+      {!phone && face === "surf" && spotList && <aside className="nesurf-spots nesurf-glass" aria-label="Places" aria-hidden={!(split ? splitPlaces : spotsOpen)} hidden={!(split ? splitPlaces : spotsOpen)}>{spotList}</aside>}
+      {phone && face === "surf" && spotList && <WeekSheet open={spotsOpen} title="Places" onClose={() => setSpotsOpen(false)}>{spotList}</WeekSheet>}
 
       {/* BREAK CALLOUTS */}
       {m.callouts.map((c) => (
@@ -191,13 +198,12 @@ export default function OverviewScreen({ m, h, map, dockExtras, children, collap
           <Glyph name={face === "snow" ? "snow" : "breaks"} size={13} />
           Places
         </button>}
-        {h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
+        {face === "surf" && h.onCharts && <button type="button" className="nesurf-dock-toggle nesurf-glass" aria-pressed={chartsOpen} onClick={h.onCharts} style={{ position: "static" }}>
           <Glyph name="charts" size={13} />
           Charts
         </button>}
-        {/* Install: puts Nor’east on the home screen (components/app/InstallButton.tsx); absent once installed */}
+        {/* Install: puts Nor’easter on the home screen (components/app/InstallButton.tsx); absent once installed */}
         <InstallButton />
-        {/* Sign up: the free-account placeholder, preview builds only; in Install's place once that is gone (AccountButton.tsx) */}
         <AccountButton />
       </div>}
 

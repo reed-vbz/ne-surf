@@ -19,6 +19,11 @@ name: forecast-refresh
 # added to that bucket. They are not needed.
 on:
   workflow_dispatch:
+    inputs:
+      snow_only:
+        description: Rebuild snow while preserving the current surf and weather runs
+        type: boolean
+        default: false
   schedule:
     - cron: "40 5,11,17,23 * * *"
     - cron: "10 8,14,20,2 * * *"
@@ -48,10 +53,24 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # workers/.venv is tracked as a symlink to a path on the Mac that runs the local jobs; `uv venv` refuses to replace it
       - run: cd workers && rm -f .venv && uv venv .venv && uv pip install -p .venv/bin/python -e '.[dev]'
+      # Keep the previous successful runner's verification samples available to calibration.
+      # Only default-branch jobs may read or extend this rolling history.
+      - name: Carry forward buoy observations and prior forecast runs
+        if: github.ref == 'refs/heads/main' && !inputs.snow_only
+        uses: actions/cache@v4
+        with:
+          path: |
+            workers/.verification
+            public/cache/calibration/history.jsonl
+          key: forecast-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            forecast-history-v1-
       - name: build one forecast run (waves, wind, ECMWF, buoys, tides)
+        if: ${{ !inputs.snow_only }}
         run: cd workers && .venv/bin/python -u -m nesurf.refresh_forecast
       # The map's other layers. Each is best-effort: a failure leaves that layer as the branch last had it, never blocks the surf.
       - name: weather frames (HRRR + GFS temperature and wind)
+        if: ${{ !inputs.snow_only }}
         continue-on-error: true
         timeout-minutes: 20
         run: cd workers && .venv/bin/python -u -m nesurf.fetch_weather
@@ -62,24 +81,34 @@ jobs:
           path: workers/.scratch/snow/dem
           key: snow-dem-${{ hashFiles('workers/nesurf/snow/dem.py', 'workers/nesurf/snow/grid.py') }}
       - name: snow forecast (NBM)
-        continue-on-error: true
+        id: snow
+        continue-on-error: ${{ !inputs.snow_only }}
         timeout-minutes: 45
         run: |
           cd workers
           test -f .scratch/snow/dem/statics.json || .venv/bin/python -u -m nesurf.snow.dem --build
           .venv/bin/python -u -m nesurf.snow.run
       - name: resort snow reports
+        if: ${{ !inputs.snow_only }}
         continue-on-error: true
         timeout-minutes: 10
         run: cd workers && .venv/bin/python -u -m nesurf.snow.reports
       - name: what was built
+        if: ${{ !inputs.snow_only }}
         run: |
           cat public/cache/manifest.json; echo
           du -sh public/cache public/cache/* public/cache/runs/* 2>/dev/null || true
       - name: lay it out as a static site on top of what the data branch already serves
         run: |
           mkdir site
-          if git fetch --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then git archive FETCH_HEAD | tar -x -C site; fi
+          git fetch --depth=1 origin "$DATA_BRANCH"
+          git archive FETCH_HEAD | tar -x -C site
+          if [[ "${{ inputs.snow_only }}" == "true" ]]; then
+            # Require both a validated snow run and the existing surf baseline.
+            test -s public/cache/snow/manifest.json
+            test -s site/public/manifest.json
+            cp -R site/public/manifest.json site/public/runs public/cache/
+          fi
           cd workers && .venv/bin/python -u -m nesurf.publish_site --out ../site --keep 2 --tiles-from "$TILES_FROM"
       - name: publish it as the one commit of the data branch (Vercel serves it)
         env:
@@ -99,3 +128,10 @@ jobs:
       - name: remove bucket runs the app no longer reads (keeps the newest 3 and the one being served)
         if: env.NESURF_BUCKET != ''
         run: cd workers && .venv/bin/python -u -m nesurf.prune_bucket --keep 3
+
+      # Let unrelated layers publish, but never report an unsuccessful snow build as green.
+      - name: Report a failed snow update
+        if: steps.snow.outcome == 'failure'
+        run: |
+          echo "::error::Snow build failed. Verify the last published snow cycle."
+          exit 1

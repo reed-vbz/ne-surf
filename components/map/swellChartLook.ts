@@ -22,6 +22,8 @@ const ramp = (cols: RGB[]): Stops => cols.map((c, k) => [FT_STOPS[k], c]);
 const bands = (edges: number[], cols: RGB[]): Stops => cols.flatMap((c, k): Stops => (k + 1 < edges.length ? [[edges[k], c], [edges[k + 1] - 0.001, c]] : [[edges[k], c]]));
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 export const PALETTES: Record<string, { label: string; stops: Stops }> = {
+  // Match the feed's shelf blues. Keep the high end distinct at storm heights.
+  atlantic: { label: "Atlantic", stops: ramp(["#0b2031", "#113553", "#185376", "#22759b", "#3c9bbb", "#78c9d4", "#c1e3cf", "#f6d490", "#ff9960", "#f25f55", "#b85a93"].map(hex)) },
   // Forecast: saturated surf-chart ramp, a new colour every foot to 10 ft (contoured at each step), then 5-ft steps
   forecast: { label: "Forecast", stops: [[0, [14, 18, 84]], [1, [22, 44, 168]], [2, [32, 92, 226]], [3, [36, 186, 234]], [4, [34, 222, 190]], [5, [30, 214, 74]], [6, [112, 230, 40]], [7, [186, 236, 30]], [8, [242, 236, 22]], [9, [250, 206, 24]], [10, [250, 170, 24]], [15, [238, 44, 34]], [20, [186, 20, 44]], [25, [168, 64, 222]], [30, [214, 42, 214]], [35, [150, 42, 190]], [40, [106, 30, 150]]] },
   // Neon bands: one flat colour per foot to 10 ft, then 10-12, 12-15, 15-20, 20-25, 25+. Neighbouring bands alternate dark
@@ -38,7 +40,7 @@ export const PALETTES: Record<string, { label: string; stops: Stops }> = {
 };
 export type PaletteId = keyof typeof PALETTES;
 /** The colour options offered in the top widget: each recolours the map's swell chart and the widget together. */
-export const SWELL_THEMES: PaletteId[] = ["forecast", "bands", "glow", "sunset"];
+export const SWELL_THEMES: PaletteId[] = ["atlantic", "forecast", "bands", "glow", "sunset"];
 /** CSS colour of `ft` on a palette (the same colour the map paints that wave height). */
 export const hsCss = (ft: number, palette: PaletteId) => { const [r, g, b] = hsColor(ft, (PALETTES[palette] ?? PALETTES.forecast).stops); return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`; };
 export const HS_STOPS = PALETTES.classic.stops;

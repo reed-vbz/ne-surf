@@ -87,6 +87,8 @@ export interface ScoreBreakdown {
   score: number;              // 0-100
   band: Band;
   color: Color;
+  faceRange?: { lo: number; hi: number }; // model heights projected to faces, feet
+  faceBasis?: "regional" | "beach" | "local";
   face_ft: number;            // estimated breaking face height, feet
   face_m: number;
   components: {

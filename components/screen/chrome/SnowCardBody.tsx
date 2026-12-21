@@ -17,10 +17,13 @@ const shortName = (n: string) => n.replace(/^(Mount|Mont|Mt\.?)\s+/i, "").replac
 /** the bars' full height: this many inches (or the week's biggest day, if bigger) */
 const BAR_TOP_IN = 6;
 
-export interface SnowCard { summary: SnowSummary; activeKey: string | null; onPick: (t: number) => void }
+export interface SnowCard { ground?: boolean; summary: SnowSummary; activeKey: string | null; onPick: (t: number) => void }
 
 export default function SnowCardBody({ snow }: { snow: SnowCard }) {
   const { summary, activeKey, onPick } = snow;
+  if (snow.ground) return <div className="d-body">
+    <div className="d-info"><b>Estimated snow depth</b><span>Choose New snow for the daily forecast.</span></div>
+  </div>;
   const lead = summary.leader;
   const endWord = snowEndWord(summary.runEnd, summary.origin);
   const top = Math.max(BAR_TOP_IN, ...summary.days.map((d) => d.inches));

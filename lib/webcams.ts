@@ -40,7 +40,8 @@ export interface CamGroup { id: string; lon: number; lat: number; faces: number 
 export const camPos = (c: Webcam): [number, number] => c.shore ?? [c.lon, c.lat];
 const km2 = (a: [number, number], b: [number, number]) => kmBetween({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] });
 /** Cameras that play here first, then the ones that open on the owner's site. */
-const playOrder = (c: Webcam) => (c.status === "offline" ? 2 : c.kind === "link" ? 1 : 0);
+export const playOrder = (c: Webcam) =>
+  c.status === "offline" ? 3 : c.kind === "link" ? 2 : c.status === "unknown" ? 1 : 0;
 
 /**
  * One group per beach. A camera within `spotKm` of a forecast spot joins that spot's group (so the spot's name chip carries it and
@@ -95,9 +96,13 @@ export function camPlayerSrc(c: Webcam): string | null {
 
 /** A still image URL that changes every `periodS` seconds so the browser fetches the owner's newest frame. */
 export function freshImage(url: string, nowMs: number, periodS = 60): string {
-  const u = new URL(url);
-  u.searchParams.set("nesurf", String(Math.floor(nowMs / 1000 / periodS)));
-  return u.toString();
+  try {
+    const u = new URL(url);
+    u.searchParams.set("nesurf", String(Math.floor(nowMs / 1000 / periodS)));
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 /** Other beaches with cameras within `km`, nearest first. */
@@ -112,8 +117,9 @@ export function nearbyGroups(g: CamGroup, all: CamGroup[], km = 40, n = 6): Arra
 
 /** One line on how the camera plays, for the viewer and the marker label. */
 export function camHow(c: Webcam): string {
-  if (c.kind === "youtube") return "Live stream";
-  if (c.kind === "iframe") return "Live player";
-  if (c.kind === "image") return "Still, refreshed every minute";
+  if (c.status === "unknown" && c.kind !== "link") return "Playback unconfirmed";
+  if (c.kind === "youtube") return "Video stream";
+  if (c.kind === "iframe") return "Video player";
+  if (c.kind === "image") return "Still · checked every minute";
   return c.free ? `Watch on ${c.provider}` : `Watch on ${c.provider} (account needed)`;
 }

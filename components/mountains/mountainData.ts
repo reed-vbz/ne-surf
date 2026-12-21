@@ -10,10 +10,11 @@
  *
  * No React and no DOM at module level: `lib/__tests__/mountainPages.test.ts` and the About page import this file.
  */
+import { M_TO_FT } from "@/lib/fmt";
 import { parseMountains, type Mountain } from "@/lib/mountains";
 import { blendSnow, pickSnowSteps, type SnowPointSeries } from "@/lib/snow";
 
-export const M_TO_FT = 3.28084;
+export { M_TO_FT };
 export const IN_TO_CM = 2.54;
 /** [summit, mid, base], the order of C6 `cum[e]` and C7 `new_in` / `depth_in`. */
 export type Triple = [number, number, number];
