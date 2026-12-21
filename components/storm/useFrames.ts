@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { timeoutSignal } from "@/lib/abort";
-import { useWeather, type WeatherPlanes } from "@/lib/useWeather";
+import { useWeather } from "@/lib/useWeather";
+import { type WeatherPlanes } from "@/lib/weatherGrid";
 import { decodeFrame, matchingFrame, stepMs } from "./model";
 
 // Only the displayed frame and its neighbors. Retain in-flight requests across

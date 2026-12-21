@@ -1,4 +1,5 @@
 "use client";
+import { platform } from "@/lib/platform";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import LogoMark from "@/components/brand/LogoMark";
 import Glyph from "@/components/ui/Glyph";
@@ -13,8 +14,8 @@ const HANDOFF = "noreaster-pending-forecast";
 // Resolve before mounting the feed so a shared report never starts the default forecast requests.
 function pendingForecast() {
   try {
-    if (!appWindow() || location.pathname !== "/" || location.search || location.hash) return null;
-    const raw = localStorage.getItem(HANDOFF);
+    if (platform.host !== "web" || !appWindow() || location.pathname !== "/" || location.search || location.hash) return null;
+    const raw = platform.preferences.get(HANDOFF);
     if (!raw) return null;
     const { at, dest } = JSON.parse(raw);
     const url = new URL(dest, location.origin);
@@ -29,17 +30,17 @@ export default function InstallWelcome({ children }: { children: ReactNode }) {
   const way = useSyncExternalStore(subscribe, firstVisitWay, () => undefined);
   const pending = useSyncExternalStore(subscribe, pendingForecast, () => null);
   useEffect(() => {
-    if (way === undefined || !isForecastLink(path)) return;
+    if (platform.host !== "web" || way === undefined || !isForecastLink(path)) return;
     // Some installed browsers share storage with the tab and some isolate it.
     // Only resume a fresh public link once, on a plain home-screen launch.
     try {
       if (appWindow()) {
-        localStorage.removeItem(HANDOFF);
+        platform.preferences.remove(HANDOFF);
         if (pending) location.replace(pending);
       } else if (way && phoneInstall(navigator.userAgent, navigator.maxTouchPoints)) {
         const dest = forecastDestination(new URL(location.href));
-        if (dest) localStorage.setItem(HANDOFF, JSON.stringify({ at: Date.now(), dest }));
-        else localStorage.removeItem(HANDOFF);
+        if (dest) platform.preferences.set(HANDOFF, JSON.stringify({ at: Date.now(), dest }));
+        else platform.preferences.remove(HANDOFF);
       }
     } catch { /* isolated or unavailable storage */ }
   }, [way, path, pending]);

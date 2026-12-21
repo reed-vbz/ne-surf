@@ -4,7 +4,7 @@ import { useMapTouch } from "./useMapTouch";
 import { north } from "./model";
 import { paint, ramp, type Layer, type View } from "./field";
 import type { Place } from "../feed/model";
-import type { WeatherPlanes } from "@/lib/useWeather";
+import type { WeatherPlanes } from "@/lib/weatherGrid";
 import type { Unit } from "@/lib/units";
 import Icon from "../feed/Icon";
 

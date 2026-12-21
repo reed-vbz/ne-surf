@@ -13,7 +13,7 @@ import {
   stormTimes,
 } from "../../components/storm/model";
 import type { SnowPoints } from "../snow";
-import { windAt, tempAt, type Weather } from "../useWeather";
+import { windAt, tempAt, type Weather } from "../weatherGrid";
 import { HOUR_MS as H } from "../faces";
 const start = Date.parse("2026-12-15T05:00:00Z");
 const snow = {

@@ -9,7 +9,7 @@ import type { LoadedData } from "@/lib/useForecastData";
 import { faceRangeLabel, tempLabel, forecastTime } from "@/lib/display";
 import { taperKey } from "@/lib/conditions";
 import { compass } from "@/lib/fmt";
-import { tempAt, windAt } from "@/lib/useWeather";
+import { tempAt, windAt } from "@/lib/weatherGrid";
 import { HOUR_MS } from "@/lib/faces";
 import Icon from "../feed/Icon";
 import LogoMark from "../brand/LogoMark";

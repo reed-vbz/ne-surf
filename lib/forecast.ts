@@ -1,5 +1,5 @@
 /** Whole-horizon forecast for one spot: one scored point per hour, recomputed from the forcing. Shared by the map page and the spot page. */
-import { acceptEcmwf, type Bathymetry, type Calibration, type EcmwfSpots, type HrrrSpots, type TideStation, type Ww3Index, type Ww3Spots } from "./cache";
+import { acceptEcmwf, type Bathymetry, type Calibration, type EcmwfSpots, type HrrrSpots, type TideStation, type Ww3Index, type Ww3Spots } from "./forecastInputs";
 import { conditionsFor } from "./conditions";
 import { scoreSpot, type Conditions, type ScoreBreakdown, type Spot } from "./quality";
 import { sunTimes } from "./sun";

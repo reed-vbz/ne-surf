@@ -2,6 +2,7 @@
 /** Regional chrome follows ui-reference.html. One surface at a time (2026-10-12 critique): the top card, then either the
  * forecast drawer (24-Hour · 7-Day · Charts) or, on phones, the week sheet; the old row of bottom panels survives only for
  * the reference fixture page. */
+import { platform } from "@/lib/platform";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { mountainStyle } from "@/lib/forecastArt";
 import TopWidget from "./chrome/VariantD";
@@ -98,18 +99,21 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
   // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card. Under 1100 px
   // the cards wrap under the summary and the card is 502 px tall (65 % of a 1024 x 768 window), so there they start open only
   // on a tall screen
-  const [graphOpen, setGraphOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-graph"); if (v) return v !== "closed"; } catch { /* per-viewer convenience only */ } return false; });
+  const [graphOpen, setGraphOpen] = useState(() => platform.preferences.get("ne-surf-graph") === "open");
   const [weekOpen, setWeekOpen] = useState(false);
   // the spot list: open by default on a wide, tall screen (the coast is the hero); remembered per viewer on wide screens, a sheet on phones
-  const [spotsOpen, setSpotsOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-spots"); if (v) return v === "open"; } catch { /* per-viewer convenience only */ } return false; });
-  const toggleGraph = () => setGraphOpen((v) => { try { localStorage.setItem("ne-surf-graph", v ? "closed" : "open"); } catch { /* per-viewer convenience only */ } return !v; });
+  const [spotsOpen, setSpotsOpen] = useState(() => platform.preferences.get("ne-surf-spots") === "open");
+  const toggleGraph = () => {
+    platform.preferences.set("ne-surf-graph", graphOpen ? "closed" : "open");
+    setGraphOpen(!graphOpen);
+  };
   const toggleWeek = () => { if (!weekOpen) { h.onWeek?.(); if (phone) setSpotsOpen(false); } setWeekOpen(!weekOpen); };   // the page's drawer closes first; never from inside an updater
   const toggleSpots = () => {
     // the Places pill: the breaks on Surf and Weather; on the Snow face the map's mountains list (MarineMap listens)
     if (face === "snow") { window.dispatchEvent(new Event("nesurf-open-mountains")); return; }
     const next = !spotsOpen;
     if (next && phone) { h.onWeek?.(); setWeekOpen(false); }
-    if (!phone) { try { localStorage.setItem("ne-surf-spots", next ? "open" : "closed"); } catch { /* per-viewer convenience only */ } }
+    if (!phone) platform.preferences.set("ne-surf-spots", next ? "open" : "closed");
     setSpotsOpen(next);
   };
   // a mountain picked from the Places search opens its peek on the map (not a sheet): on a phone the Places sheet steps aside

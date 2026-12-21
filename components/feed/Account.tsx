@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { invitationCode } from "@/lib/invitation";
-import { accountRequest, authenticate, guestStars, refreshAccount, retrySave, useAccount } from "@/lib/stars";
+import { platform } from "@/lib/platform";
+import { authenticate, guestStars, refreshAccount, retrySave, useAccount } from "@/lib/stars";
 
 export default function Account({
   create,
@@ -27,7 +28,7 @@ export default function Account({
   useEffect(() => {
     if (!registering || user || joining) return;
     let live = true;
-    accountRequest({ action: "check", invite })
+    platform.checkInvite(invite)
       .then(() => {
         if (live) setAvailable(true);
       })

@@ -1,4 +1,4 @@
-import { windAt, tempAt, type WeatherPlanes } from "@/lib/useWeather";
+import { windAt, tempAt, type WeatherPlanes } from "@/lib/weatherGrid";
 import { latitude, crossing } from "./model";
 export type View = { w: number; h: number; x: number; y: number; scale: number };
 export type Layer = "Wind" | "Temperature";

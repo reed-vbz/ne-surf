@@ -1,8 +1,7 @@
 import { HOUR_MS, floorHour } from "@/lib/faces";
 import { snowfall } from "../feed/model";
 import type { SnowPoints } from "@/lib/snow";
-import type { WeatherPlanes, Weather } from "@/lib/useWeather";
-import { weatherFrameAt } from "@/lib/useWeather";
+import { weatherFrameAt, type WeatherPlanes, type Weather } from "@/lib/weatherGrid";
 import { faceLabel } from "@/lib/display";
 import type { Unit } from "@/lib/units";
 

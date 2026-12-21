@@ -5,6 +5,7 @@
  * (lib/install.ts) in a sheet, which stays open while the viewer follows them in the browser's own toolbar. Gone once installed,
  * while running installed, and for 30 days after "Not now" (installState.ts).
  */
+import { copyText } from "@/lib/platform/webDevice";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Glyph, { type GlyphName } from "@/components/ui/Glyph";
 import LogoMark from "@/components/brand/LogoMark";
@@ -91,17 +92,9 @@ export function stepsFor(way: Exclude<WelcomeWay, "prompt">): Steps {
   }
 }
 
-/** the page's address on the clipboard; in-app browsers without the Clipboard API take the old select-and-copy */
-export async function copyLink(host: HTMLElement = document.body): Promise<boolean> {
-  try { await navigator.clipboard.writeText(location.href); return true; } catch { /* fall through */ }
-  try {
-    const t = document.createElement("textarea");
-    t.value = location.href; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-    host.appendChild(t); t.select();
-    const ok = document.execCommand("copy");
-    t.remove();
-    return ok;
-  } catch { return false; }
+// Explicit installer handoff retains the original invitation, unlike public report sharing.
+export function copyLink(host: HTMLElement = document.body) {
+  return copyText(location.href, host);
 }
 
 function InstallSheet({ way, onClose }: { way: Exclude<InstallWay, "prompt">; onClose: () => void }) {

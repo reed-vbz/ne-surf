@@ -3,6 +3,7 @@
  * Phase fields are computed off-thread from the active forecast; no streamlines or particle fallbacks.
  * Refraction is a representative travel-time solution, not reconstructed individual ocean waves.
  */
+import { platform } from "@/lib/platform";
 import { Map as MLMap, Marker, setWorkerUrl, type LngLatBoundsLike, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
@@ -47,7 +48,8 @@ import { OPEN_MOUNTAIN_EVENT } from "@/components/screen/SpotList";
 import { useMountainSnow } from "@/components/mountains/useMountainSnow";
 import { groupCams, groupPlays, type CamGroup, type Webcam } from "@/lib/webcams";
 import { radar3dLayers, useRadar3d, RADAR3D_MAX_LIFT, RADAR3D_SYNC_MS } from "./radar3d";
-import { tempAt, useWeather, useWeatherPlanes, weatherFrameAt } from "@/lib/useWeather";
+import { useWeather, useWeatherPlanes } from "@/lib/useWeather";
+import { tempAt, weatherFrameAt } from "@/lib/weatherGrid";
 import { windFlow, type WindFlow, type WindTrip } from "./windFlow";
 import FeatheredBitmapLayer from "./FeatheredBitmapLayer";
 import { seafloorLayer } from "./SeafloorLayer";
@@ -705,10 +707,10 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   const toggleSnow = () => { onFace(snowOn ? "surf" : "snow"); setLayersOpen(false); };
   // turning the radar on shows it now: the bar's thumb goes to the radar side, on the newest frame
   const toggleRadar = () => { if (!radarOn) { setWxSide("radar"); setRadarPick(null); } setRadarOn(!radarOn); setWxPlaying(false); };
-  const [swellOn, setSwellOn] = useState(() => { if (!faceLayers(face).swell) return false; try { return localStorage.getItem("ne-surf-swell") !== "off"; } catch { return true; } });
+  const [swellOn, setSwellOn] = useState(() => faceLayers(face).swell && platform.preferences.get("ne-surf-swell") !== "off");
   const toggleSwell = () => {
     if (face !== "surf") { onFace("surf"); setLayersOpen(false); return; }
-    try { localStorage.setItem("ne-surf-swell", swellOn ? "off" : "on"); } catch { /* storage unavailable */ }
+    platform.preferences.set("ne-surf-swell", swellOn ? "off" : "on");
     setSwellOn(!swellOn);
   };
   // a face change (the top card's Surf · Snow · Weather) sets that face's starting layers; nothing else moves (lib/faces.ts)
@@ -724,8 +726,11 @@ export default function MarineMap({ readingPlace, onReading, snowTarget, onMount
   }
   // Ocean depth (Reed, 2026-10-12): the bathymetry brought to the front — the CRM shaded relief at full strength, the swell colour
   // thinned over it, isobaths and their depths from the region zoom down. Remembered per viewer.
-  const [bathy, setBathy] = useState(() => { try { return localStorage.getItem("ne-surf-bathy") === "on"; } catch { return false; } });
-  const toggleBathy = () => setBathy((v) => { try { localStorage.setItem("ne-surf-bathy", v ? "off" : "on"); } catch { /* per-viewer convenience only */ } return !v; });
+  const [bathy, setBathy] = useState(() => platform.preferences.get("ne-surf-bathy") === "on");
+  const toggleBathy = () => {
+    platform.preferences.set("ne-surf-bathy", bathy ? "off" : "on");
+    setBathy(!bathy);
+  };
   // Beach and surf webcams (public/data/webcams.json): always shown, the viewer opens on a click
   const cams = useWebcams();
   // one group per beach; a camera at a forecast spot rides on that spot's name chip instead of a second marker beside it
