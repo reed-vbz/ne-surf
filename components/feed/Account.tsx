@@ -101,7 +101,7 @@ export default function Account({
             const link = String(new FormData(event.currentTarget).get("link")).trim();
             const code = invitationCode(link);
             if (!code) {
-              setFailure("Paste the complete invitation link or code.");
+              setFailure("Enter your invitation code or paste the full link.");
               return;
             }
             setFailure("");
@@ -112,9 +112,9 @@ export default function Account({
           }}
         >
           <h3>Create profile</h3>
-          <p>Profiles are invite-only. Paste the link you received to sync your saved breaks and mountains.</p>
+          <p>Enter your code or paste your invitation link to create a profile.</p>
           <label>
-            Invitation link
+            Invitation code or link
             <input
               type="text"
               name="link"
@@ -122,7 +122,7 @@ export default function Account({
               autoCapitalize="none"
               autoComplete="off"
               spellCheck={false}
-              placeholder="Paste your invitation"
+              placeholder="Enter code or paste link"
             />
           </label>
           <button type="submit" className="ne-submit">

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { shortInvite } from "../shortInvite.server";
 import { GET, POST } from "@/app/api/account/route";
 
 const files = vi.hoisted(() => new Map<string, { etag: string; value: string }>());
@@ -71,6 +72,24 @@ describe("private feeds", () => {
     expect(Array.from(files.values()).some((f) => f.value.includes(a.password) || f.value.includes(a.invite))).toBe(
       false,
     );
+  });
+  it("accepts the short code only for its designated slot and shares one redemption", async () => {
+    const alias = shortInvite(join(10));
+    const typed = alias.slice(0, 5).toLowerCase() + "-" + alias.slice(5);
+    const check = (invite: string) => send({ action: "check", invite });
+    expect((await check(shortInvite(join(0)))).status).toBe(403);
+    expect((await check(typed)).status).toBe(200);
+    expect(files.size).toBe(0);
+    const res = await send({ ...register(10), invite: typed });
+    expect(res.status).toBe(200);
+    expect((await (await send(undefined, session(res))).json()).name).toBe("tester10");
+    expect((await check(join(10))).status).toBe(409);
+    expect((await send({ ...register(10), invite: alias })).status).toBe(409);
+    expect((await check(join(9))).status).toBe(200);
+  });
+  it("rejects the short code after the original link is used", async () => {
+    expect((await send(register(10))).status).toBe(200);
+    expect((await send({ ...register(10), invite: shortInvite(join(10)) })).status).toBe(409);
   });
   it("isolates feeds and revokes just the signed-out session", async () => {
     const a = register(1),
