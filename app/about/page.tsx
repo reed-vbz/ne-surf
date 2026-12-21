@@ -42,7 +42,7 @@ export default function About() {
           <li><strong>Buoys</strong>: live observations from 36 stations, re-read every 5 minutes: NOAA NDBC realtime, Scripps CDIP and NERACOOS, including the swell / wind-sea split where the buoy reports it.</li>
           <li><strong>Tides</strong>: NOAA CO-OPS predictions and observed water level for 15 stations.</li>
           <li><strong>Bathymetry</strong>: NOAA Coastal Relief Model (Northeast, 3 arc-second) transects at each spot.</li>
-          <li><strong>Snow</strong>: {SNOW_CREDITS.nbm} {SNOW_CREDITS.gfs} Snow on the ground and the past 7 days of snowfall on the mountain pages come from the NOAA and ECCC analyses credited under <Link href="#sources">All sources</Link>.</li>
+          <li><strong>Snow</strong>: {SNOW_CREDITS.nbm} {SNOW_CREDITS.gfs} Snow on the ground and the past 7 days of snowfall on the mountain pages come from the NOAA and ECCC analyses credited under <Link href="#sources">All sources</Link>. A snow forecast stays on the site for 18 hours from the start of its model run. After that, the map, the mountain pages and Storm Mode hide it and say the snow update is delayed until a newer run arrives.</li>
         </ul>
       </Fold>
 
