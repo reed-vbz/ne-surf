@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { followSheet, settleSheet } from "./sheetMotion";
+import { followSheet, settleSheet } from "../../components/ui/sheetMotion";
 
 it("distinguishes a short flick from a slow correction", () => {
   expect(settleSheet(28, 40)).toBe(true);
