@@ -522,7 +522,14 @@ def core_to_file_units(product: str, si: np.ndarray) -> np.ndarray:
     return si  # snowlr ratio; PTYPE probability in %
 
 
-def _decode_core_window(data: bytes) -> list[np.ndarray]:
+def _check_snow_level_parameter(centre: int, discipline: int, category: int, number: int) -> None:
+    # NOAA GRIB2 table 4.2-0-19: both the standard and NCEP-local SNOWLVL are metres.
+    # Some ecCodes tables call local 236 "unknown", so verify the numeric identity.
+    if (discipline, category) != (0, 19) or not (number == 40 or (centre == 7 and number == 236)):
+        raise UnitError(f"expected SNOWLVL in metres, got GRIB2 {discipline}/{category}/{number} from centre {centre}")
+
+
+def _decode_core_window(data: bytes, *, product: str | None = None) -> list[np.ndarray]:
     import eccodes as ec
     import tempfile
     out = []
@@ -536,6 +543,9 @@ def _decode_core_window(data: bytes) -> list[np.ndarray]:
                 if gid is None:
                     break
                 try:
+                    if product == "snowlvl":
+                        keys = ("centre", "discipline", "parameterCategory", "parameterNumber")
+                        _check_snow_level_parameter(*(ec.codes_get_long(gid, key) for key in keys))
                     nx, ny = ec.codes_get(gid, "Nx"), ec.codes_get(gid, "Ny")
                     if (ny, nx) != (NBM_GRID.ny, NBM_GRID.nx):
                         raise ValueError(f"core grid {ny} x {nx}")
@@ -574,8 +584,10 @@ def core_fallback(version: str, cycle: datetime, items: Sequence[tuple[str, int]
         done = []
         for prod, row in zip(prods, rows):
             data = atmos.fetch_ranges(url, [(row.offset, row.end)])
-            (si,) = _decode_core_window(data)
+            (si,) = _decode_core_window(data, product=prod)
             raw = core_to_file_units(prod, si).astype(np.float32)
+            if prod == "snowlvl" and not np.allclose(to_si(prod, raw), si, rtol=0, atol=0.001, equal_nan=True):
+                raise UnitError("SNOWLVL: cached feet do not decode back to GRIB2 metres")
             stats = check_units(prod, raw)
             save_native(native_path(version, cycle, prod, lead, root), raw,
                         {"source": "core", "url": url, "n": row.n, "stats": stats})

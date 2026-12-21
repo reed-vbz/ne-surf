@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Sequence
 
 import numpy as np
+from requests.exceptions import RequestException
 
 from . import atmos, canada
 from .bundle import iso, utc
@@ -145,7 +146,7 @@ def snodas_depth(day: datetime, refresh: bool = False) -> tuple[np.ndarray, Snod
     if p.exists() and not refresh:
         with np.load(p) as z:
             return z["a"], SnodasGrid(**json.loads(str(z["grid"])))
-    r = atmos._sess().get(snodas_url(d), timeout=180)
+    r = atmos._sess().get(snodas_url(d), timeout=(15, 180))
     if r.status_code == 404:
         return None
     r.raise_for_status()
@@ -308,6 +309,23 @@ class Ground:
         return [n for n, k in (("SNODAS", "snodas"), ("CaLDAS", "caldas")) if self.meta.get(k)]
 
 
+def _ground_inputs(day, use_caldas, log):
+    """A provider outage must not discard the other analysis. Keep unit and format errors visible."""
+    sn = cal = None
+    try:
+        sn = snodas_latest(day)
+    except RequestException as exc:
+        log(f"SNODAS unavailable ({type(exc).__name__})")
+    if use_caldas:
+        try:
+            cal = canada.caldas_now(day)
+            if cal is None:
+                cal = canada.caldas_now(day - timedelta(days=1))
+        except RequestException as exc:
+            log(f"CaLDAS unavailable ({type(exc).__name__})")
+    return sn, cal
+
+
 def now(day: datetime | None = None, statics=None, use_caldas: bool = True, log=print) -> Ground | None:
     """The ground layer for B4's ``ground.png`` (C2, O5). ``day`` = the run day (default: today UTC). None if no source."""
     t0 = time.time()
@@ -315,10 +333,7 @@ def now(day: datetime | None = None, statics=None, use_caldas: bool = True, log=
         from .dem import load_statics
         statics = load_statics()
     d = utc(day or datetime.now(timezone.utc))
-    sn = snodas_latest(d)
-    cal = canada.caldas_now(d) if use_caldas else None
-    if cal is None and use_caldas:
-        cal = canada.caldas_now(d - timedelta(days=1))
+    sn, cal = _ground_inputs(d, use_caldas, log)
     if sn is None and cal is None:
         return None
     s_e = snodas_to_e(sn[1], sn[2]) if sn else None
@@ -384,7 +399,7 @@ def past(points: Sequence[tuple[float, float]], end_day: datetime | None = None,
         d = end - timedelta(days=k)
         p = sfav2_path(d)
         if not p.exists():
-            r = atmos._sess().get(SFAV2_URL.format(d=d), timeout=120)
+            r = atmos._sess().get(SFAV2_URL.format(d=d), timeout=(15, 120))
             if r.status_code == 404:
                 out_days.append(f"{d:%Y-%m-%d}")
                 cols.append([None] * len(pts))

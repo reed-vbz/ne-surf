@@ -124,6 +124,11 @@ cycle time); `inputs.fill.tail_from` = ISO time from which GFS `APCP` replaced a
 failed); `lift = null` if lift was not produced; `ground = null` if no snowpack source was available; `credits` lists only sources used,
 using exactly the short names above (the long strings are in C14). Optional fields absent rather than null except `lift` and `ground`.
 
+For a six-hour `nbm_raw` step with a high final snow level, `steps[].sl_check` may record the number of snowing
+nodes (`nodes`) and median snow-level heights above their upper terrain bounds in metres at the midpoint and end
+(`mid_m`, `end_m`). Publication compares these with the start and end maps to check for warming during the
+accumulation window. The map still shows the instantaneous level. Missing evidence keeps the original unit check.
+
 ## C5. `manifest.json`, `status.json`, static geometry
 ```json
 {"version": 1, "revision": "2026100213-1a2b3c4d", "index": "runs/2026100213-1a2b3c4d/index.json",

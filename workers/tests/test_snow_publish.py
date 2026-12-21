@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -182,6 +183,44 @@ class ValidateRunTest(_Tmp):
         publish.validate_run(ok)
         bad = make_run(self.root, name="feet", step_fn=lambda n: step_q(n, sl_code=200))
         self.assertRejected(bad, "snow level looks like feet")
+
+    def test_six_hour_snow_before_warming(self):
+        # 500 m terrain. Gaps above it at start, midpoint, end ~700, 1350, 1760 m.
+        # A six-hour total can include snow from the colder part of the window.
+        before, after = step_q(0, 60), step_q(1, 113)
+        src = SimpleNamespace(mid_snowlevel_m=np.full(NODES.shape, 1850, np.float32),
+                              snowlevel_m=np.full(NODES.shape, 2256, np.float32))
+
+        def sample():
+            return publish.snow_level_sample(src, after, after[2, ..., 2], before[2, ..., 2],
+                                             np.full(NODES.shape, ZHI_M))
+
+        ref = sample()
+        self.assertEqual(ref, {"nodes": 1600, "mid_m": 1350.0, "end_m": 1756.0})
+
+        def build(name, hours=6, evidence=ref, end=after):
+            def edit(idx, stage):
+                if evidence is not None:
+                    idx["steps"][1]["sl_check"] = evidence
+            return make_run(self.root, name=name, hours=(0, hours), lift=False, ground=False,
+                            step_fn=lambda n: end if n else before, edit=edit)
+
+        publish.validate_run(build("warming"))
+        for name, kwargs in [
+            ("hourly", {"hours": 1}),
+            ("no_midpoint", {"evidence": None}),
+            ("invalid_midpoint", {"evidence": dict(ref, mid_m="1350")}),
+            ("cooling", {"evidence": dict(ref, mid_m=680)}),
+            ("wrong_count", {"evidence": dict(ref, nodes=1200)}),
+            ("high_midpoint", {"evidence": dict(ref, mid_m=1600)}),
+            ("corrupted_end", {"end": step_q(1, 125)}),
+            ("feet", {"end": step_q(1, 200), "evidence": dict(ref, end_m=3500)}),
+        ]:
+            with self.subTest(name=name):
+                self.assertRejected(build(name, **kwargs), "snow level looks like feet")
+        self.assertRejected(build("clamped", end=step_q(1, 255)), "5100 m clamp")
+        src.mid_snowlevel_m[BLOCK] = np.nan
+        self.assertIsNone(sample())  # missing data cannot be treated as sea-level snow
 
     def test_rejects_missing_or_wrong_credits(self):
         def drop(idx, _stage):

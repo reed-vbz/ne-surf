@@ -396,6 +396,7 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
     geom = publish.ensure_geometry(statics, r)
     pb = PointsBuilder(mountains, statics)
     steps_meta: list[dict] = []
+    prev_summit = None
     seams: list[float] = []
     lift_any = False
     tim["encode"] = 0.0
@@ -414,7 +415,14 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
                 encode.write_lift_png(stage / f"lift_{h:03d}.png", sf.lift_mm_h, cfg.lift_smax_mm_h)
                 st["lift"] = f"lift_{h:03d}.png"
                 lift_any = True
-            st["max_in"] = round(float(encode.snow_decode(encode.level_bytes(q).max())), 2)
+            levels = encode.level_bytes(q)
+            st["max_in"] = round(float(encode.snow_decode(levels.max())), 2)
+            sample = publish.snow_level_sample(sf, q, levels[-1], prev_summit, statics.zhi_N)
+            if sample is not None:
+                st["sl_check"] = sample
+                log(f"h {h} snow level above snowing summits (m): {sample}")
+            prev_summit = levels[-1].copy()
+            del levels
             steps_meta.append(st)
             tim["encode"] += time.perf_counter() - te
             tp = time.perf_counter()
@@ -424,6 +432,7 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             if sf.diag.get("seam_ratio") is not None:
                 seams.append(float(sf.diag["seam_ratio"]))
             last_diag = sf.diag
+            del sf, q  # keep the iterator from retaining a full previous map during the next step
         if lift_any and any("lift" not in s for s in steps_meta):
             raise RuntimeError("lift produced for some steps only")
         tim["compose"] = round(time.time() - t_c - tim["encode"] - tim["points"], 1)

@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from requests.exceptions import ConnectTimeout
 
 from nesurf.snow import snowpack
 from nesurf.snow.encode import GROUND_BLEND, GROUND_CALDAS, GROUND_NONE, GROUND_SNODAS
@@ -53,6 +56,33 @@ class SnodasTarTest(unittest.TestCase):
         sj = int(np.floor((g.lat0 - lat) / g.dy + 0.5))
         self.assertEqual(float(e[ej, ei]), float(a[sj, si]))
         self.assertLess(float(np.isfinite(e).mean()), 0.01)      # only the crop is covered
+
+
+class GroundOutageTest(unittest.TestCase):
+    day = datetime(2026, 12, 21, tzinfo=timezone.utc)
+
+    def test_independent_downloads(self):
+        for sn, cal in ((True, False), (False, True), (False, False)):
+            log = []
+            with self.subTest(sn=sn, cal=cal), \
+                    patch.object(snowpack, "snodas_latest", side_effect=["US" if sn else ConnectTimeout()]), \
+                    patch.object(snowpack.canada, "caldas_now", side_effect=["CA" if cal else ConnectTimeout()]):
+                sources = snowpack._ground_inputs(self.day, True, log.append)
+                self.assertEqual(sources, ("US" if sn else None, "CA" if cal else None))
+                self.assertEqual(len(log), 2 - sn - cal)
+
+    def test_missing_cycle_and_replay(self):
+        with patch.object(snowpack, "snodas_latest", return_value="US"), \
+                patch.object(snowpack.canada, "caldas_now", side_effect=[None, "previous"]) as ca:
+            self.assertEqual(snowpack._ground_inputs(self.day, False, print), ("US", None))
+            ca.assert_not_called()
+            self.assertEqual(snowpack._ground_inputs(self.day, True, print), ("US", "previous"))
+            ca.assert_called_with(self.day - timedelta(days=1))
+
+    def test_format_error_is_not_a_network_outage(self):
+        with patch.object(snowpack, "snodas_latest", side_effect=ValueError("wrong units")):
+            with self.assertRaisesRegex(ValueError, "wrong units"):
+                snowpack._ground_inputs(self.day, True, print)
 
 
 class BlendTest(unittest.TestCase):
