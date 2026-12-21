@@ -432,6 +432,7 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             if sf.diag.get("seam_ratio") is not None:
                 seams.append(float(sf.diag["seam_ratio"]))
             last_diag = sf.diag
+            del sf, q  # keep the iterator from retaining a full previous map during the next step
         if lift_any and any("lift" not in s for s in steps_meta):
             raise RuntimeError("lift produced for some steps only")
         tim["compose"] = round(time.time() - t_c - tim["encode"] - tim["points"], 1)

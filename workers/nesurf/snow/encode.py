@@ -183,6 +183,14 @@ def resolve_ocean_mask(ocean_mask) -> np.ndarray | None:
     return m
 
 
+def _level_codes(values: np.ndarray, max_in: float) -> np.ndarray:
+    """Limit float64 conversion and rounding buffers to a single elevation at a time."""
+    codes = np.empty(values.shape, dtype=np.uint8)
+    for k in range(LEVELS):
+        codes[k] = snow_code(values[k], max_in)
+    return codes
+
+
 def _pack(levels_q: np.ndarray, aux_r, aux_g, aux_b, ocean_mask) -> np.ndarray:
     q = np.zeros((N_LAYERS, NY, NX, 3), dtype=np.uint8)
     for k in range(LEVELS):
@@ -214,7 +222,7 @@ def quantize_step(sf, ocean_mask: np.ndarray | str | None = OCEAN_FROM_STATICS, 
     bad = ~np.isin(flag, STEP_FLAGS)
     if bad.any():
         raise ValueError(f"unknown step flag values {np.unique(flag[bad])[:5]}")
-    return _pack(snow_code(cum, max_in), sl_code(sf.snowlevel_m), rate_code(sf.rate_mm_h, rate_max),
+    return _pack(_level_codes(cum, max_in), sl_code(sf.snowlevel_m), rate_code(sf.rate_mm_h, rate_max),
                  flag.astype(np.uint8), ocean_mask)
 
 
@@ -230,7 +238,7 @@ def quantize_ground(depth_in: np.ndarray, source: np.ndarray, ocean_mask: np.nda
     if bad.any():
         raise ValueError(f"unknown ground source values {np.unique(src[bad])[:5]}")
     z = np.zeros((NY, NX), dtype=np.uint8)
-    return _pack(snow_code(depth, max_in), z, z, src.astype(np.uint8), ocean_mask)
+    return _pack(_level_codes(depth, max_in), z, z, src.astype(np.uint8), ocean_mask)
 
 
 def layers_to_rgba(q: np.ndarray) -> np.ndarray:

@@ -130,6 +130,12 @@ class QuantizeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             X.quantize_step(sf, None)
 
+    def test_level_encoding_preserves_all_scalar_codes(self):
+        values = np.linspace(-1, 155, 9 * 50 * 53, dtype=np.float32).reshape(9, 50, 53)
+        values[:, 0, :3] = [np.nan, np.inf, -np.inf]
+        for cap in (50, 150):
+            np.testing.assert_array_equal(X._level_codes(values, cap), X.snow_code(values, cap))
+
     def test_ocean_zeroing(self):
         land = np.zeros((NY, NX), bool)
         land[500, 500] = True
