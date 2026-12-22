@@ -5,7 +5,7 @@ import { photoLength } from "./photo";
 // metres, speeds m/s, snow centimetres, and all instants have an offset.
 export const id = z.uuid();
 export const instant = z.iso.datetime({ offset: true });
-export const sport = z.enum(["ski", "surf"]);
+export const sport = z.enum(["ski", "snowboard", "touring", "surf"]);
 export const place = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,119}$/);
 export const coordinate = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 export const audience = z.enum(["private", "friends", "crew"]);
@@ -19,7 +19,7 @@ export const profile = z.object({
   avatar_rgb: thumbnail,
   member_id: id, display_name: z.string(), avatar_path: z.string().nullable(), bio: z.string(),
   home_mountain_id: place.nullable(), home_spot_id: place.nullable(), sports: z.array(sport),
-  ...scope, live_location: z.literal(false), updated_at: instant,
+  ...scope, visibility: audience.or(z.literal("roster")), live_location: z.literal(false), updated_at: instant,
 });
 export const friendship = z.object({
   member_low: id, member_high: id, requested_by: id, requested_at: instant, ...consent,
@@ -31,7 +31,7 @@ export const report = z.object({
   id, author_id: id, mountain_id: place, canonical_place_id: place, trail_ref: z.string().nullable(),
   elevation_band: z.enum(["summit", "mid", "base", "other"]), surface: z.string(),
   snow_cm: metres.nullable(), visibility_m: count.nullable(), note: z.string(),
-  observed_at: instant, expires_at: instant, ...scope,
+  observed_at: instant, expires_at: instant, ...scope, visibility: audience.or(z.literal("roster")),
 });
 export const activity = z.object({
   id, member_id: id, sport, place_id: place.nullable(), canonical_place_id: place.nullable(),
@@ -59,7 +59,7 @@ export const standing = z.object({
 export const exportSections = [
   "profiles", "friendships", "blocks", "crews", "crew_members", "activities", "activity_metrics",
   "activity_participants", "run_segments", "track_chunks", "track_geometries", "collections",
-  "pins", "routes", "route_points", "condition_reports", "daily_activity_totals", "heatmap_cells",
+  "pins", "routes", "route_points", "condition_reports", "daily_activity_totals", "heatmap_cells", "season_stakes",
 ] as const;
 export const exportPage = z.object({
   section: z.enum(exportSections), items: z.array(z.record(z.string(), z.unknown())).max(25), next: z.string().nullable(),
