@@ -1,10 +1,11 @@
 import "server-only";
 import { crewIssuer, crewProject, crewRestUrl } from "./project.mjs";
 import type { Operation } from "./contracts";
+import type { LeagueOperation } from "./service";
 import type { VerifiedSubject } from "./identity";
 
 export interface CrewDatabase {
-  request(subject: VerifiedSubject, operation: Operation, data: unknown): Promise<unknown>;
+  request(subject: VerifiedSubject, operation: Operation | LeagueOperation, data: unknown): Promise<unknown>;
 }
 
 export class CrewError extends Error {
@@ -18,6 +19,7 @@ export class CrewError extends Error {
 function databaseError(code: unknown): CrewError {
   switch (code) {
     case "PT400": case "22023": case "22007": case "23514": return new CrewError(400);
+    case "PT403": return new CrewError(403);
     case "PT404": case "42501": case "23503": return new CrewError(404);
     case "PT409": case "23505": return new CrewError(409);
     default: return new CrewError(503);

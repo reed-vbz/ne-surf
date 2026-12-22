@@ -6,7 +6,7 @@ import * as m from "./models";
 
 const mountains = new Map(catalog.mountains.filter(p => p.page).map(p => [p.id, p.tz]));
 const breaks = new Set(SPOTS.map(p => p.id));
-const mountain = m.place.refine(p => mountains.has(p));
+export const mountain = m.place.refine(p => mountains.has(p));
 const spot = m.place.refine(p => breaks.has(p));
 const catalogPlace = m.place.refine(p => mountains.has(p) || breaks.has(p));
 const text = (max: number) => z.string().trim().min(1).max(max).refine(s => !s.includes("\0"));
@@ -26,7 +26,7 @@ export const saveProfile = z.strictObject({
   avatar_rgb: m.thumbnail.optional(),
   display_name: text(60), bio: note.removeDefault().max(400).default(""),
   home_mountain_id: mountain.optional(), home_spot_id: spot.optional(),
-  sports: z.array(m.sport).max(2).refine(s => new Set(s).size === s.length).default([]), ...sharing,
+  sports: z.array(m.sport).max(4).refine(s => new Set(s).size === s.length).default([]), ...sharing,
 }).refine(paired);
 export const saveReport = z.strictObject({
   mountain_id: mountain, trail_ref: text(120).optional(), elevation_band: m.report.shape.elevation_band,
@@ -42,7 +42,7 @@ export const saveActivity = z.strictObject({
   }), ...sharing, leaderboard_opt_in: z.boolean().default(false),
 }).refine(paired).refine(ordered).refine(a => !!a.ended_at || a.visibility === "private")
   .refine(a => !a.leaderboard_opt_in || (!!a.ended_at && a.visibility !== "private"))
-  .refine(a => !a.place_id || (a.sport === "ski" ? mountains.get(a.place_id) === a.timezone :
+  .refine(a => !a.place_id || (a.sport !== "surf" ? mountains.get(a.place_id) === a.timezone :
     breaks.has(a.place_id) && a.timezone === "America/New_York"));
 export const finalizeActivity = byActivity.extend({
   ended_at: m.instant, ...sharing, leaderboard_opt_in: z.boolean().default(false),

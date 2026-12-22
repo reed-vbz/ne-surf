@@ -3,6 +3,9 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as account } from "@/app/api/account/route";
 import { POST as alias } from "@/app/api/crew/invitation/route";
+import { POST as profiles } from "@/app/api/crew/profiles/route";
+import { POST as leaderboards } from "@/app/api/crew/leaderboards/route";
+import { POST as conditions } from "@/app/api/crew/conditions/route";
 import { shortInvite } from "@/lib/shortInvite.server";
 import { resolveInvitation } from "@/lib/platform/crew";
 import { POST } from "@/app/api/crew/[operation]/route";
@@ -182,4 +185,43 @@ describe("personal invitation handoff", () => {
     for (let i = 0; i < 19; i++) expect((await attempt()).status).toBe(200);
     expect((await attempt()).status).toBe(429);
   });
+});
+
+describe("Private Crew endpoints", () => {
+  const routes = { profiles, leaderboards, conditions };
+  it.each(Object.keys(routes) as (keyof typeof routes)[])("requires same-origin membership and no-store at %s", async (key) => {
+    const send = routes[key], path = "crew/" + key;
+    const unauthorized = await send(request(path,"{}"));
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get("cache-control")).toContain("no-store");
+    expect((await send(request(path,"{}", "",{ origin:"https://other.test" }))).status).toBe(403);
+    expect((await send(request(path,"{}", "",{ "Content-Type":"text/plain" }))).status).toBe(403);
+    expect(gateway).not.toHaveBeenCalled();
+  });
+
+  it("blocks direct score operations, forged ownership, invalid titles and revoked sessions", async () => {
+    const response = await account(request("account", JSON.stringify({
+      action:"register", name:"snowguest", password:randomBytes(32).toString("hex"), stars:[], invite:"3."+mac("invite:3"),
+    })));
+    const cookie = cookieOf(response);
+    for (const op of ["league-import","league-snapshot","league-choice","league-stakes"]) {
+      expect((await crew(op,cookie)).status).toBe(404);
+    }
+    const send = (body:unknown) => leaderboards(request("crew/leaderboards",JSON.stringify(body),cookie));
+    const banner = { action:"stakes", season:2026, banner:"Breakfast",previous:"" };
+    expect((await send(banner)).status).toBe(403);
+    expect((await send({...banner,owner:true})).status).toBe(400);
+    expect((await send({action:"import",recording:{sport:"ski", share:true, tracks:[], speed:30}})).status).toBe(400);
+    expect((await send({action:"board",member_id:member.member_id})).status).toBe(400);
+    expect((await profiles(request("crew/profiles",JSON.stringify({action:"save",
+      profile:{display_name:"Snow",share:true,off_board:false,equipped:"made-up-title"}}),cookie))).status).toBe(400);
+    expect((await conditions(request("crew/conditions",JSON.stringify({
+      action:"post", author_id:member.member_id, report:{}, key:randomUUID(),
+    }),cookie))).status).toBe(400);
+    expect((await profiles(request("crew/profiles","{}",cookie,{"content-length":String(256*1024+1)}))).status).toBe(413);
+    expect((await leaderboards(request("crew/leaderboards","{}",cookie,{"content-length":String(3*1024*1024+1)}))).status).toBe(413);
+    await account(request("account",'{"action":"logout"}',cookie));
+    expect((await send({action:"board"})).status).toBe(401);
+    expect(gateway).not.toHaveBeenCalled();
+  },15000);
 });
