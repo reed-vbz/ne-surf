@@ -2,6 +2,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { invitationCode } from "@/lib/invitation";
 import { platform } from "@/lib/platform";
+import { resolveInvitation } from "@/lib/platform/crew";
+import { useRouter } from "next/navigation";
 import { authenticate, guestStars, refreshAccount, retrySave, useAccount } from "@/lib/stars";
 
 export default function Account({
@@ -9,12 +11,15 @@ export default function Account({
   invite: incoming,
   clearInvite,
   showLogin,
+  inProfile = false,
 }: {
   create: boolean;
   invite: string;
   clearInvite: () => void;
   showLogin: boolean;
+  inProfile?: boolean;
 }) {
+  const router = useRouter();
   const { user, status, error } = useAccount();
   const [entered, setInvite] = useState("");
   const invite = entered || incoming;
@@ -22,15 +27,18 @@ export default function Account({
   const [signIn, setSignIn] = useState(showLogin);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const [available, setAvailable] = useState(false);
+  const [checked, setChecked] = useState<{ entered: string; signed: string } | null>(null);
+  const available = checked?.entered === invite ? checked.signed : "";
   const [importStars, setImportStars] = useState(false);
   const registering = !!invite && !signIn;
   useEffect(() => {
     if (!registering || user || joining) return;
     let live = true;
-    platform.checkInvite(invite)
-      .then(() => {
-        if (live) setAvailable(true);
+    resolveInvitation(invite)
+      .then(async (signed) => {
+        if (!live) return;
+        await platform.checkInvite(signed);
+        if (live) setChecked({ entered: invite, signed });
       })
       .catch((e) => {
         if (live)
@@ -60,14 +68,17 @@ export default function Account({
         window.location.replace("/");
         return;
       }
+      if (registering && !available) return;
       await authenticate(
         registering
-          ? { action: "register", name, password, invite, stars: importStars ? guestStars() : [] }
+          ? { action: "register", name, password, invite: available, stars: importStars ? guestStars() : [] }
           : { action: "login", name, password },
       );
       setInvite("");
+      setChecked(null);
       clearInvite();
       setSignIn(false);
+      if (registering && !inProfile) router.push("/crew");
     } catch (e) {
       setFailure(e instanceof Error && e.name === "Error" ? e.message : "Couldn’t connect. Try again.");
     } finally {
@@ -80,6 +91,11 @@ export default function Account({
         <form onSubmit={submit}>
           <div className="ne-line">
             <strong>@{user.name}</strong>
+            {!inProfile && (
+              <button type="button" className="link" disabled={busy || status === "saving"} onClick={() => router.push("/crew")}>
+                Edit profile
+              </button>
+            )}
             <button type="submit" className="link" disabled={busy || status === "saving"} aria-busy={busy}>
               {busy ? "Signing out…" : "Sign out"}
             </button>
@@ -107,7 +123,7 @@ export default function Account({
             }
             setFailure("");
             setInvite(code);
-            setAvailable(false);
+            setChecked(null);
             setJoining(false);
             setSignIn(false);
           }}
@@ -207,12 +223,14 @@ export default function Account({
             disabled={busy}
             onClick={() => {
               setFailure("");
+              if (!registering && inProfile) { router.push("/"); return; }
               setSignIn(registering);
+              setChecked(null);
               setInvite("");
               clearInvite();
             }}
           >
-            {registering ? "Already registered? Sign in" : "Continue as guest"}
+            {registering ? "Already registered? Sign in" : inProfile ? "Back to feed" : "Continue as guest"}
           </button>
           {(!registering || (failure && !available)) && (
             <button
