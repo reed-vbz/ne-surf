@@ -12,7 +12,7 @@ The web app ships today. Keep one set of forecasts, place IDs, screens and inter
 | Data downloads | Existing forecast and radar clients, with timestamps, timeouts and freshness checks | [Cache](../lib/cache.ts), [forecast loading](../lib/useForecastData.ts) |
 | Public app links | Shared, allowlisted paths and query fields | [Forecast destinations](../lib/forecastLink.ts) |
 | Web installation and web updates | Web shell only | [Install state](../components/app/installState.ts), [app shell](../components/app/AppShell.tsx) |
-| Private credentials, upstream aggregation or persistence | Server routes and workers | [Account route](../app/api/account/route.ts), [buoy route](../app/api/buoys/route.ts) |
+| Private credentials, upstream aggregation or persistence | Server routes and workers | [Account route](../app/api/account/route.ts), [Crew route](../app/api/crew/[operation]/route.ts), [buoy route](../app/api/buoys/route.ts) |
 
 Keep device-specific code small. Add one method to the contract when there is a real use for it. Use plain return types that represent cancellation, denied access or unavailable hardware when relevant. Keep interactions usable when a capability is absent. For future haptics, trigger feedback only after a successful selection or a panel settling into a new position. A cancelled press or a scroll should stay silent.
 
