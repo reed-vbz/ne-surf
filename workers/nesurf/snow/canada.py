@@ -412,8 +412,8 @@ def archive_root() -> Path:
     return atmos.SCRATCH_DIR / "snow" / "archive"
 
 
-def _download(url: str, timeout: float | tuple[float, float] = 180) -> bytes | None:
-    r = atmos._sess().get(url, timeout=timeout)
+def _download(url: str, timeout: float | tuple[float, float] = 180, *, session=None) -> bytes | None:
+    r = (session or atmos._sess()).get(url, timeout=timeout)
     if r.status_code == 404:
         return None
     r.raise_for_status()
@@ -497,7 +497,7 @@ def caldas_now(day: datetime | None = None, hours=(21, 18, 15, 12, 9, 6, 3, 0), 
         if d.replace(hour=hh) > datetime.now(timezone.utc):
             continue
         # A slow file transfer is fine. A dead host must not use 180 s per connection attempt.
-        data = _download(caldas_url(d, hh), timeout=(15, 180))
+        data = _download(caldas_url(d, hh), timeout=(6, 60), session=atmos.analysis_session())
         if data is None:
             continue
         a, g, valid = read_caldas(data)

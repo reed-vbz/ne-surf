@@ -1,4 +1,4 @@
-import { useSnowExpiry } from "@/lib/useSnowExpiry";
+import { useSnowExpiry, watchLiveSnow } from "@/lib/useSnowExpiry";
 import { useRef, useState, useEffect, useMemo } from "react";
 import { timeoutSignal } from "@/lib/abort";
 import { loadMountains } from "@/lib/mountains";
@@ -37,48 +37,39 @@ async function json(url: string, signal: AbortSignal) {
   return r.json();
 }
 export function useSnowPoints(on: boolean) {
-  const [snow, set] = useState<SnowPoints | null>(null),
+  const [snapshot, set] = useState<{ points: SnowPoints; cycle: string } | null>(null),
     [failed, fail] = useState(false);
   useEffect(() => {
     if (!on) return;
     const c = new AbortController();
-    let run = "",
-      busy = false;
+    let run = "";
     const load = async () => {
-      if (busy || document.hidden) return;
-      busy = true;
       try {
         const path = SNOW_ROOT + "/manifest.json",
           m = parseSnowManifest(await json(path, c.signal));
         if (run !== m.revision) {
           const url = resolveSnowUrl(path, m.index),
-            idx = parseSnowIndex(await json(url, c.signal));
+            idx = parseSnowIndex(await json(url, c.signal), m);
           const data = parseSnowPoints(await json(resolveSnowUrl(url, idx.points), c.signal), idx);
           if (!c.signal.aborted) {
-            set(data);
+            set(prev => prev && Date.parse(prev.cycle) > Date.parse(m.nbm_cycle) ? prev :
+              { points: data, cycle: m.nbm_cycle });
             run = m.revision;
           }
         }
         if (!c.signal.aborted) fail(false);
       } catch {
         if (!c.signal.aborted) fail(true);
-      } finally {
-        busy = false;
       }
     };
-    void load();
-    const id = setInterval(load, 300000);
-    window.addEventListener("online", load);
-    document.addEventListener("visibilitychange", load);
+    const unwatch = watchLiveSnow(load, 300000);
     return () => {
+      unwatch();
       c.abort();
-      clearInterval(id);
-      window.removeEventListener("online", load);
-      document.removeEventListener("visibilitychange", load);
     };
   }, [on]);
-  const expired = useSnowExpiry(snow?.origin);
-  return { snow: expired ? null : snow, failed: expired || failed, expired };
+  const expired = useSnowExpiry(snapshot?.cycle);
+  return { snow: expired ? null : snapshot?.points ?? null, failed: expired || failed, expired };
 }
 
 // Weather is a regional grid, so one request per time covers every saved place.

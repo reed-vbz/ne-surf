@@ -9,6 +9,7 @@ import {
   type CreateImageBitmapFn, type SnowImageSpec, type SnowIndex, type SnowPoints,
 } from "../snow";
 import { SnowBlobStore, SnowFieldClient, type SnowClientDeps } from "../useSnowField";
+import { SNOW_DELAYED, snowExpired, watchLiveSnow } from "../useSnowExpiry";
 
 const ROOT = join(__dirname, "..", "..");
 const H = 3_600_000;
@@ -203,6 +204,22 @@ describe("byte codes (C2)", () => {
 // ------------------------------------------------------------------------------------------------ validation
 
 describe("index and manifest validation (C4, C5)", () => {
+  it("ages live forecasts from the original model, even after a rebuild with a later origin", () => {
+    const idx = makeIndex();
+    idx.inputs.nbm.cycle = "2026-01-24T06:00:00Z";
+    const m = parseSnowManifest({ version: 1, revision: RUN, index: `runs/${RUN}/index.json`,
+      generated_at: ORIGIN, nbm_cycle: idx.inputs.nbm.cycle });
+    const live = parseSnowIndex(idx, m);
+    const midnight = Date.parse("2026-01-25T00:00:00Z");
+    expect(snowExpired(live.inputs.nbm.cycle, midnight)).toBe(true);
+    expect(snowExpired(live.origin, midnight)).toBe(false);
+    expect(() => parseSnowIndex(idx, { ...m, nbm_cycle: ORIGIN })).toThrow(/cycle/);
+    expect(() => parseSnowIndex(idx, { ...m, revision: "2026012412-00000000" })).toThrow(/revision/);
+    idx.inputs.nbm.cycle = "invalid";
+    expect(() => parseSnowIndex(idx, m)).toThrow(/cycle/);
+    expect(parseSnowIndex(idx)).toBe(idx); // direct historical fixtures
+  });
+
   it("accepts a contract index and rejects wrong version, dims, levels, lift grid and steps", () => {
     expect(parseSnowIndex(clone(makeIndex()))).toBeTruthy();
     const bad: [string, (x: SnowIndex & Record<string, unknown>) => void][] = [
@@ -454,6 +471,7 @@ function harness(opts: { base?: string; index?: SnowIndex; blobBytes?: number; l
   setRun(index);
   const missing = new Set<string>();
   const deps: SnowClientDeps = {
+    now: () => Date.parse(ORIGIN),
     fetch: vi.fn(async (url: string) => {
       fetches.push(url);
       const path = url.split("?")[0];
@@ -597,8 +615,83 @@ describe("snow field client (useSnowField core)", () => {
     expect(client.getSnapshot().frame!.a.id).toMatch(/step_003/);
   });
 
-  it("switches to a new revision, keeps the shared geometry, and closes prefetched bitmaps it still owns", async () => {
-    const { client, setRun, deps } = harness();
+  it("retires expired textures and decodes them again on a same-revision recovery", async () => {
+    const { client, deps, fetches } = harness();
+    await client.poll(); await settle();
+    const old = client.getSnapshot().frame!;
+    deps.now = () => o + 18 * H;
+    await client.poll();
+    expect(client.getSnapshot()).toEqual({ index: null, frame: null, points: null, error: SNOW_DELAYED });
+    deps.now = () => o + 17 * H;
+    await client.poll(); await settle();
+    expect(client.getSnapshot().points?.run).toBe(RUN);
+    expect(client.getSnapshot().frame?.geometry.id).toBe(old.geometry.id);
+    expect(client.getSnapshot().frame?.geometry).not.toBe(old.geometry);
+    expect(fetches.filter(u => u === old.geometry.id)).toHaveLength(1);
+    client.dispose();
+  });
+
+  it("queues a single wake-up if a phone reconnects during a pending poll", async () => {
+    const win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    let done!: () => void;
+    const load = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+    const stop = watchLiveSnow(load, 60_000);
+    try {
+      win.dispatchEvent(new Event("online"));
+      win.dispatchEvent(new Event("pageshow"));
+      expect(load).toHaveBeenCalledTimes(1);
+      done(); await Promise.resolve();
+      expect(load).toHaveBeenCalledTimes(2);
+      win.dispatchEvent(new Event("online"));
+      stop(); done(); await Promise.resolve();
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not issue extra requests on an offline wake and polls on reconnect", async () => {
+    const win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("navigator", { onLine: false });
+    const load = vi.fn(async () => {});
+    const stop = watchLiveSnow(load, 60_000);
+    try {
+      await Promise.resolve();
+      win.dispatchEvent(new Event("pageshow"));
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      expect(load).toHaveBeenCalledTimes(1);
+      win.dispatchEvent(new Event("online"));
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not carry expired pixels or points under a new clock and retries missing files on the next poll", async () => {
+    const { client, setRun, missing } = harness();
+    await client.poll(); await settle();
+    const next = makeIndex([0, 1, 2], { run: "2026012412-89abcdef" });
+    setRun(next);
+    missing.add(`/cache/snow/runs/${next.run}/points.json`);
+    missing.add(`/cache/snow/runs/${next.run}/step_000.png`);
+    await client.poll(); await settle();
+    expect(client.getSnapshot()).toMatchObject({ index: { run: next.run }, frame: null, points: null });
+    missing.clear();
+    await client.poll(); await settle();
+    expect(client.getSnapshot().points?.run).toBe(next.run);
+    expect(client.getSnapshot().frame?.index.run).toBe(next.run);
+    client.dispose();
+  });
+
+  it("switches revision, reuses the geometry download, and closes prefetched bitmaps it still owns", async () => {
+    const { client, setRun, deps, fetches } = harness();
     client.setView({ playing: true });
     await client.poll(); await settle();
     const f1 = client.getSnapshot().frame!, i1 = client.getSnapshot().index;
@@ -608,7 +701,9 @@ describe("snow field client (useSnowField core)", () => {
     const s = client.getSnapshot();
     expect(s.index).not.toBe(i1); expect(s.index!.run).toBe("2026012413-89abcdef");
     expect(s.frame!.a.id).toMatch(/2026012413-89abcdef\/step_000/);
-    expect(s.frame!.geometry).toBe(f1.geometry);
+    expect(s.frame!.geometry.id).toBe(f1.geometry.id);
+    expect(s.frame!.geometry).not.toBe(f1.geometry);
+    expect(fetches.filter(u => u === f1.geometry.id)).toHaveLength(1);
     expect(s.points!.run).toBe("2026012413-89abcdef");
     const results = await Promise.all((deps.decode as ReturnType<typeof vi.fn>).mock.results.map(r => r.value as Promise<FakeTexBitmap[]>));
     const inFrame = new Set([s.frame!.a, s.frame!.b, s.frame!.geometry].flatMap(t => t.layers));
@@ -616,7 +711,7 @@ describe("snow field client (useSnowField core)", () => {
     expect(deps.close).toHaveBeenCalledTimes(1);
     let owned = 0;
     for (const layers of results) for (const b of layers) {
-      const handed = inFrame.has(b as unknown as ImageBitmap) || [f1.a, f1.b].some(t => t.layers.includes(b as unknown as ImageBitmap));
+      const handed = inFrame.has(b as unknown as ImageBitmap) || [f1.a, f1.b, f1.geometry].some(t => t.layers.includes(b as unknown as ImageBitmap));
       if (!handed) { owned++; expect(b.closed, b.tag).toBe(true); }   // decoded-but-never-returned bitmaps are closed by the client
       else expect(b.closed).toBe(false);                 // returned bitmaps belong to the uploader
     }

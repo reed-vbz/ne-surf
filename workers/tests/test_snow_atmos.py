@@ -5,6 +5,7 @@ No network: fixtures in tests/fixtures/snow/{idx,ecmwf}/ (real inventories and a
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -21,6 +22,22 @@ IDX = FIX / "idx"
 
 def rows(name):
     return atmos.parse_idx((IDX / name).read_text())
+
+
+class TransferTest(unittest.TestCase):
+    @mock.patch.object(atmos.time, "sleep")
+    def test_retry_only_the_interrupted_range(self, sleep):
+        s = mock.Mock()
+        s.get.side_effect = [atmos.TransferError("interrupted"), mock.Mock(status_code=206, content=b"ABC")]
+        self.assertEqual(atmos.fetch_ranges("url", [(5, 7)], sess=s), b"ABC")
+        self.assertEqual(s.get.call_args_list, [mock.call("url", headers={"Range": "bytes=5-7"}, timeout=120)] * 2)
+        sleep.assert_called_once()
+        s.get.side_effect = [atmos.Timeout(), atmos.Timeout()]
+        with self.assertRaises(atmos.Timeout):
+            atmos.get_text("url.idx", sess=s)
+        s.get.side_effect = [mock.Mock(status_code=404)]
+        with self.assertRaises(FileNotFoundError):
+            atmos.fetch_ranges("url", [(5, 7)], sess=s)
 
 
 class IdxParserTest(unittest.TestCase):

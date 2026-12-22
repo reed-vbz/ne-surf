@@ -146,7 +146,7 @@ def snodas_depth(day: datetime, refresh: bool = False) -> tuple[np.ndarray, Snod
     if p.exists() and not refresh:
         with np.load(p) as z:
             return z["a"], SnodasGrid(**json.loads(str(z["grid"])))
-    r = atmos._sess().get(snodas_url(d), timeout=(15, 180))
+    r = atmos.analysis_session().get(snodas_url(d), timeout=(6, 90))
     if r.status_code == 404:
         return None
     r.raise_for_status()
@@ -399,7 +399,7 @@ def past(points: Sequence[tuple[float, float]], end_day: datetime | None = None,
         d = end - timedelta(days=k)
         p = sfav2_path(d)
         if not p.exists():
-            r = atmos._sess().get(SFAV2_URL.format(d=d), timeout=(15, 120))
+            r = atmos.analysis_session().get(SFAV2_URL.format(d=d), timeout=(6, 60))
             if r.status_code == 404:
                 out_days.append(f"{d:%Y-%m-%d}")
                 cols.append([None] * len(pts))

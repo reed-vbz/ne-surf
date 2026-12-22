@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -342,6 +344,33 @@ def NBM_GRID_inverse(col, row):
 
 
 class NativeStoreTest(unittest.TestCase):
+    def test_reference_only_from_exact_lead_native_grib_metres(self):
+        valid = C + timedelta(hours=60)
+        run = SimpleNamespace(nbm_version="blendv5.0", nbm_cycle=C)
+        mask = np.ones(E_SHAPE, bool)
+        mask[:300, :] = False
+        distance = np.full(E_SHAPE, 100, np.float32)
+        distance[:, :300] = 5
+        bundle = SimpleNamespace(run=run, nbm_mask=mask, edge_dist_km=distance)
+        metres = np.full(nbm.WIN_SHAPE, 2410.16, np.float32)
+        raw = nbm.core_to_file_units("snowlvl", metres)
+        meta = {"source": "core", "url": nbm.core_url(C, 60)}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "level.npz"
+            with mock.patch.object(nbm, "native_path", return_value=path):
+                nbm.save_native(path, raw, meta)
+                self.assertIsNone(nbm.reference_level_m(bundle, valid, 75))  # legacy
+                nbm.save_native(path, raw, meta, level_m=metres)
+                self.assertIsNone(nbm.reference_level_m(bundle, valid + timedelta(hours=1), 75))
+                self.assertIsNone(nbm.reference_level_m(bundle, valid + timedelta(minutes=5), 75))
+                ref = nbm.reference_level_m(bundle, valid, 75)
+                self.assertTrue(np.isnan(ref[:100]).all() and np.isnan(ref[:, :100]).all())
+                self.assertGreater(np.isfinite(ref).sum(), 1000)
+                np.testing.assert_allclose(ref[np.isfinite(ref)], 2410.16, atol=0.001)
+                nbm.save_native(path, metres, meta, level_m=metres)
+                with self.assertRaisesRegex(nbm.UnitError, "original GRIB2"):
+                    nbm.reference_level_m(bundle, valid, 75)
+
     def test_open_and_load(self):
         from nesurf.snow.bundle import RunId
         with tempfile.TemporaryDirectory() as td:

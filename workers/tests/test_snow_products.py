@@ -223,6 +223,20 @@ class PointsTest(unittest.TestCase):
 
 
 class PastTest(unittest.TestCase):
+    def test_history_refresh_does_not_rebuild_forecast_or_replace_a_current_day(self):
+        from nesurf.snow import run
+        args = ["--past-only", "--root", str(self.tmp / "candidate"), "--served", str(self.tmp)]
+        with mock.patch.object(run, "build") as forecast, \
+                mock.patch.object(products, "past_is_current", side_effect=[True, False]) as current, \
+                mock.patch.object(products, "write_past", return_value={"files": 10}) as write:
+            self.assertEqual(run.main(args), 0)
+            self.assertEqual(current.call_args.args[0], self.tmp)
+            write.assert_not_called()
+            self.assertEqual(run.main(args), 0)
+            self.assertEqual(write.call_count, 1)
+            self.assertEqual(write.call_args.args[1], self.tmp / "candidate")
+            forecast.assert_not_called()
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="snow-past-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)

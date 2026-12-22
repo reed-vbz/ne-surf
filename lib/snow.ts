@@ -158,7 +158,7 @@ export function parseSnowManifest(x: unknown): SnowManifest {
 }
 
 /** Validates a run or replay `index.json` (C4). Throws SnowDataError on wrong version, grid, levels, code or steps. */
-export function parseSnowIndex(x: unknown): SnowIndex {
+export function parseSnowIndex(x: unknown, manifest?: SnowManifest): SnowIndex {
   need(isRec(x), "index is not an object");
   need(x.version === 1, `index version ${String(x.version)}`);
   need(isStr(x.run) && RUN_RE.test(x.run), "index run");
@@ -172,10 +172,15 @@ export function parseSnowIndex(x: unknown): SnowIndex {
   const code = x.code;
   need(isRec(code) && isNum(code.maxIn) && code.maxIn > 0 && isNum(code.snowLevelStepM) && code.snowLevelStepM > 0
     && isNum(code.rateMaxMmH) && code.rateMaxMmH > 0, "code");
-  // inputs / method / credits are display-only (status popover, About): checked for shape, not for enum values, so a new
-  // value the backend may write (atmos.py can report gfs via "mixed") never hides the whole layer.
+  // Only the live model cycle controls expiry. Report times are offsets from
+  // origin, which can be hours after the cycle or just ahead of the clock.
   const inp = x.inputs;
   need(isRec(inp) && isRec(inp.nbm) && isRec(inp.gfs) && isRec(inp.fill) && isRec(inp.ground), "inputs");
+  if (manifest) {
+    need(x.run === manifest.revision, "index revision differs from manifest");
+    need(isIso(inp.nbm.cycle) && Date.parse(inp.nbm.cycle) === Date.parse(manifest.nbm_cycle)
+      && Date.parse(inp.nbm.cycle) <= Date.parse(x.origin), "index model cycle differs from manifest or follows origin");
+  }
   const m = x.method;
   need(isRec(m) && isStr(m.id) && typeof m.unscored === "boolean", "method");
   need(m.backtest === undefined || (!m.unscored && isRec(m.backtest)), "method.backtest");

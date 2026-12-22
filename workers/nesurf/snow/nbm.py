@@ -424,10 +424,13 @@ def read_cog_window(path_or_url: str) -> np.ndarray:
     return a
 
 
-def save_native(path: Path, raw: np.ndarray, meta: dict) -> None:
+def save_native(path: Path, raw: np.ndarray, meta: dict, *, level_m: np.ndarray | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp.npz")
-    np.savez_compressed(tmp, a=raw.astype(np.float32), meta=np.str_(json.dumps(meta)))
+    # Keep the original, parameter-checked GRIB metre window independently of
+    # the shared feet cache. It stays on the worker, never in the web payload.
+    reference = {} if level_m is None else {"grib_level_m": level_m}
+    np.savez_compressed(tmp, a=raw.astype(np.float32), meta=np.str_(json.dumps(meta)), **reference)
     os.replace(tmp, path)
 
 
@@ -529,7 +532,8 @@ def _check_snow_level_parameter(centre: int, discipline: int, category: int, num
         raise UnitError(f"expected SNOWLVL in metres, got GRIB2 {discipline}/{category}/{number} from centre {centre}")
 
 
-def _decode_core_window(data: bytes, *, product: str | None = None) -> list[np.ndarray]:
+def _decode_core_window(data: bytes, *, product: str | None = None, cycle: datetime | None = None,
+                        lead: int | None = None) -> list[np.ndarray]:
     import eccodes as ec
     import tempfile
     out = []
@@ -546,6 +550,14 @@ def _decode_core_window(data: bytes, *, product: str | None = None) -> list[np.n
                     if product == "snowlvl":
                         keys = ("centre", "discipline", "parameterCategory", "parameterNumber")
                         _check_snow_level_parameter(*(ec.codes_get_long(gid, key) for key in keys))
+                        if cycle is not None and lead is not None:
+                            valid = utc(cycle) + timedelta(hours=lead)
+                            times = ("dataDate", "dataTime", "validityDate", "validityTime")
+                            expected = (int(utc(cycle).strftime("%Y%m%d")), utc(cycle).hour * 100,
+                                        int(valid.strftime("%Y%m%d")), valid.hour * 100)
+                            if (tuple(ec.codes_get_long(gid, key) for key in times) != expected
+                                    or ec.codes_get(gid, "stepType") != "instant"):
+                                raise UnitError(f"SNOWLVL: unexpected GRIB2 time for {iso(cycle)} f{lead:03d}")
                     nx, ny = ec.codes_get(gid, "Nx"), ec.codes_get(gid, "Ny")
                     if (ny, nx) != (NBM_GRID.ny, NBM_GRID.nx):
                         raise ValueError(f"core grid {ny} x {nx}")
@@ -584,18 +596,48 @@ def core_fallback(version: str, cycle: datetime, items: Sequence[tuple[str, int]
         done = []
         for prod, row in zip(prods, rows):
             data = atmos.fetch_ranges(url, [(row.offset, row.end)])
-            (si,) = _decode_core_window(data, product=prod)
+            (si,) = _decode_core_window(data, product=prod, cycle=cycle, lead=lead)
             raw = core_to_file_units(prod, si).astype(np.float32)
             if prod == "snowlvl" and not np.allclose(to_si(prod, raw), si, rtol=0, atol=0.001, equal_nan=True):
                 raise UnitError("SNOWLVL: cached feet do not decode back to GRIB2 metres")
             stats = check_units(prod, raw)
             save_native(native_path(version, cycle, prod, lead, root), raw,
-                        {"source": "core", "url": url, "n": row.n, "stats": stats})
+                        {"source": "core", "url": url, "n": row.n, "stats": stats},
+                        level_m=si if prod == "snowlvl" else None)
             done.append({"product": prod, "lead": lead, "cached": False, "source": "core"})
         return done
 
     with ThreadPoolExecutor(max(1, min(workers, len(by_lead) or 1))) as ex:
         return [d for res in ex.map(one, sorted(by_lead.items())) for d in res]
+
+
+def reference_level_m(bundle: InputBundle, valid: datetime, feather_km: float) -> np.ndarray | None:
+    """Independently project an exact-time NOAA metre field onto wholly NBM nodes.
+
+    No extrapolation, temporal interpolation, feet conversion, seam blending or
+    fill. A missing or legacy cache cannot corroborate a questionable frame.
+    """
+    from .grid import area_mean_e_to_n
+    cycle = bundle.run.nbm_cycle
+    h = hours_between(cycle, valid)
+    if not 0 < h <= MAX_LEAD_H or h != int(h):
+        return None
+    path = native_path(bundle.run.nbm_version, cycle, "snowlvl", int(h))
+    if not path.is_file():
+        return None
+    with np.load(path) as f:
+        if "grib_level_m" not in f:
+            return None
+        meta = json.loads(str(f["meta"]))
+        if meta.get("source") != "core" or meta.get("url") != core_url(cycle, int(h)):
+            return None
+        metres = f["grib_level_m"]
+        if metres.shape != WIN_SHAPE or not np.allclose(f["a"] * 0.3048, metres, rtol=0, atol=0.001, equal_nan=True):
+            raise UnitError("SNOWLVL cache differs from original GRIB2 metres")
+    projected = warp()(metres)
+    interior = bundle.nbm_mask & (bundle.edge_dist_km >= feather_km)
+    # Propagating NaNs also removes nodes straddling the edge of coverage.
+    return area_mean_e_to_n(np.where(interior, projected, np.nan))
 
 
 # ---------------------------------------------------------------- the step plan
