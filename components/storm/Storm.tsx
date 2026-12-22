@@ -10,10 +10,10 @@ import { faceRangeLabel, tempLabel, forecastTime } from "@/lib/display";
 import { taperKey } from "@/lib/conditions";
 import { compass } from "@/lib/fmt";
 import { tempAt, windAt } from "@/lib/weatherGrid";
-import { HOUR_MS } from "@/lib/faces";
+import { floorHour, HOUR_MS } from "@/lib/faces";
 import Icon from "../feed/Icon";
 import LogoMark from "../brand/LogoMark";
-import { advance, height, snowTotal, STEPS, stormTimes, stepMs } from "./model";
+import { advance, height, snowTotal, STEPS, stormEntryIndex, stormWindow, stepMs } from "./model";
 import { MapGrip, usePanelDrag } from "./MapGrip";
 import { useInstalledFrame } from "@/lib/useInstalledFrame";
 import StormMap from "./StormMap";
@@ -91,20 +91,24 @@ export default function Storm({
   const [id, setId] = useState(initial || stars[0] || "rye-rocks-nh");
   const place = places.find((p) => p.id === id) ?? coast[0];
   const wave = useWaves(place, data);
-  const [start, setStart] = useState(() => Math.floor(Date.now() / HOUR_MS) * HOUR_MS);
-  const times = useMemo(() => stormTimes(start), [start]);
-  // A zero-length accumulation has no planning value on the first snow view.
-  const [index, jump] = useState(() =>
-    at > start && at <= start + STEPS * stepMs
-      ? Math.round((at - start) / stepMs)
-      : coast.some((p) => p.id === id)
-        ? 0
-        : 8,
-  );
-  const [playing, play] = useState(false);
+  const [clock, setClock] = useState(() => floorHour(Date.now()));
   const [layer, show] = useState<"Wind" | "Temperature" | "Snow">(() =>
     coast.some((p) => p.id === id) ? "Wind" : "Snow",
   );
+  const followsSnow = layer === "Snow" || !!place.mountain;
+  const origin = snow?.origin;
+  const { snowStart, times } = useMemo(
+    () => stormWindow(clock, origin, followsSnow),
+    [clock, origin, followsSnow],
+  );
+  const start = times[0];
+  // A new run can change the start after mount. Match a future feed link
+  // against the covered timeline until the user takes control of the cursor.
+  const [entry] = useState(() => ({ at: at > clock ? at : null, fallback: layer === "Snow" ? 8 : 0 }));
+  const initialIndex = stormEntryIndex(start, entry.at, entry.fallback);
+  const [pickedIndex, jump] = useState<number | null>(null);
+  const index = pickedIndex ?? initialIndex;
+  const [playing, play] = useState(false);
   const [mapped, ready] = useState<number | null>(null);
   const [settings, adjust] = useState({
     pins: true,
@@ -146,12 +150,15 @@ export default function Storm({
         play(false);
         return;
       }
-      const next = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
-      if (next !== start) {
+      const next = floorHour(Date.now());
+      if (next === clock) return;
+      const nextStart = stormWindow(next, origin, followsSnow).times[0];
+      if (nextStart !== start) {
         play(false);
-        jump((i) => Math.max(0, Math.min(STEPS, i - Math.round((next - start) / stepMs))));
-        setStart(next);
+        const shift = Math.round((nextStart - start) / stepMs);
+        jump((i) => Math.max(0, Math.min(STEPS, (i ?? initialIndex) - shift)));
       }
+      setClock(next);
     };
     const timer = setInterval(update, 30000);
     document.addEventListener("visibilitychange", update);
@@ -159,7 +166,7 @@ export default function Storm({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [start]);
+  }, [clock, origin, followsSnow, start, initialIndex]);
   const waiting = layer === "Snow" ? (!failed && !snow) || (!!snow && mapped !== time) : loading;
   useEffect(() => {
     if (!playing || !visible || waiting) return;
@@ -207,7 +214,7 @@ export default function Storm({
     window.scrollTo(0, 0);
   }
   const value = (p: Place, t: number) =>
-    p.spot ? (wave(p, t)?.result.face_ft ?? null) : snowTotal(snow, p.id, start, t, level);
+    p.spot ? (wave(p, t)?.result.face_ft ?? null) : snowTotal(snow, p.id, snowStart, t, level);
   const read = (p: Place) => height(value(p, time), !!p.spot, unit);
   const series = times.map((t) => value(place, t));
   const max = Math.max(0.1, ...series.map((n) => n ?? 0));
@@ -229,7 +236,7 @@ export default function Storm({
         ["Local wind", windLabel],
       ]
     : [];
-  const oldWeather = generated && start - generated > 12 * HOUR_MS;
+  const oldWeather = generated && clock - generated > 12 * HOUR_MS;
   function status() {
     if (selected) {
       if (data.loading) return "Updating surf";
@@ -322,7 +329,7 @@ export default function Storm({
           hidden={expanded}
           togglePanel={togglePanel}
           snow={{
-            start,
+            start: snowStart,
             time,
             run: snow?.run,
             failed,
@@ -390,10 +397,10 @@ export default function Storm({
                 {warning
                   ? selected
                     ? ""
-                    : "Since " + label(start) + " · "
+                    : "Since " + label(snowStart) + " · "
                   : selected
                     ? (extra ?? "Estimated breaking height")
-                    : "New snow since " + label(start) + " ET"}
+                    : "New snow since " + label(snowStart) + " ET"}
                 {warning}
                 <a href={(selected ? "/spots/" : "/mountains/") + place.id + "?at=" + time}>
                   Full report <Icon name="next" />
@@ -606,7 +613,7 @@ export default function Storm({
               schematic. First inch jumps to the first three-hour step with at least one inch of new snow.
               Below one inch, Peak total goes to the first step at the maximum. Compare shows saved mountains
               first and fills any empty rows with nearby mountains. The Snow layer shows terrain-adjusted
-              accumulation since {label(start)} ET. Thin lines mark elevation, every 200 m regionally and 100
+              accumulation since {label(snowStart)} ET. Thin lines mark elevation, every 200 m regionally and 100
               m when zoomed in. Terrain detail follows the elevation model. Forecast resolution is coarser
               than the terrain.{" "}
               {snow ? "Forecast starts " + forecastTime(snow.origin) + "." : "Snow data unavailable."}{" "}

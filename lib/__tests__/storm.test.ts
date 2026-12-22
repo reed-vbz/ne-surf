@@ -11,6 +11,8 @@ import {
   snowTotal,
   snowJump,
   stormTimes,
+  stormWindow,
+  stormEntryIndex,
 } from "../../components/storm/model";
 import type { SnowPoints } from "../snow";
 import { windAt, tempAt, type Weather } from "../weatherGrid";
@@ -42,6 +44,48 @@ describe("Storm Mode", () => {
     expect(snowTotal(snow, "cannon", start, times[9], 1)).toBeCloseTo(1.4);
     expect(snowTotal(snow, "cannon", start, times[9], 2)).toBe(0);
     expect(snowTotal(snow, "cannon", start, times[24])).toBeCloseTo(5.2);
+  });
+  it("starts snow at the first covered hour when a new run is published before its origin", () => {
+    const noon = start + H;
+    const next = { ...snow, origin: new Date(noon).toISOString() };
+    const { times, snowStart } = stormWindow(start + 14 * 60000, next.origin, true);
+    expect(snowStart).toBe(noon);
+    expect(times).toEqual(stormTimes(noon));
+    expect(times[24] - times[0]).toBe(72 * H);
+    const amounts = times.map((t) => snowTotal(next, "cannon", snowStart, t));
+    expect(amounts[0]).toBe(0);
+    expect(amounts[1]).toBe(1);
+    expect(amounts[8]).toBe(2);
+    expect(amounts.every((v) => v != null)).toBe(true);
+    expect(snowJump(amounts)).toEqual({ kind: "inch", index: 1 });
+    // Never substitute a dry hour before NOAA coverage begins.
+    expect(snowTotal(next, "cannon", start, noon + H)).toBeNull();
+    expect(snowTotal(next, "cannon", snowStart, start)).toBeNull();
+  });
+  it("keeps surf and weather on their own clock and uses covered values for mountain pins", () => {
+    const next = { ...snow, origin: new Date(start + H).toISOString() };
+    const { times, snowStart } = stormWindow(start, next.origin, false);
+    expect(times).toEqual(stormTimes(start));
+    expect(snowTotal(next, "cannon", snowStart, times[0])).toBeNull();
+    expect(snowTotal(next, "cannon", snowStart, times[1])).toBeCloseTo(2 / 3);
+    expect(stormWindow(start, undefined, true).times).toEqual(times);
+    expect(stormWindow(start, snow.origin, true).snowStart).toBe(start);
+    expect(stormWindow(start + H, next.origin, true).times).toEqual(stormWindow(start, next.origin, true).times);
+    expect(stormWindow(start + 2 * H, next.origin, true).snowStart).toBe(start + 2 * H);
+  });
+  it("matches the linked feed hour to the nearest step after the snow origin arrives", () => {
+    const wall = Date.parse("2026-12-21T16:00:00Z"); // 11 AM ET
+    const linked = wall + 5 * H; // 4 PM ET
+    const noon = wall + H;
+    // Before the new snow data loads, the nearest step would be 5 PM.
+    expect(stormEntryIndex(wall, linked, 8)).toBe(2);
+    // Starting the run at noon puts 3 PM closer than 6 PM.
+    expect(stormEntryIndex(noon, linked, 8)).toBe(1);
+    expect(stormEntryIndex(noon, noon, 8)).toBe(0);
+    expect(stormEntryIndex(noon, noon + 72 * H, 8)).toBe(24);
+    expect(stormEntryIndex(noon, noon + 73 * H, 8)).toBe(8);
+    expect(stormEntryIndex(noon, null, 8)).toBe(8);
+    expect(stormEntryIndex(noon, null, 0)).toBe(0);
   });
   it("distinguishes dry, missing, out of horizon and no source", () => {
     expect(snowTotal(snow, "cannon", start, start)).toBe(0);

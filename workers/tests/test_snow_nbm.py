@@ -27,6 +27,13 @@ def fixture(name):
 
 
 class UnitTableTest(unittest.TestCase):
+    def test_core_snow_level_requires_metre_parameter(self):
+        nbm._check_snow_level_parameter(7, 0, 19, 236)  # NCEP local
+        nbm._check_snow_level_parameter(7, 0, 19, 40)   # standard
+        for keys in ((98, 0, 19, 236), (7, 0, 1, 29), (7, 1, 19, 40), (7, 0, 19, 235)):
+            with self.subTest(keys=keys), self.assertRaises(nbm.UnitError):
+                nbm._check_snow_level_parameter(*keys)
+
     def test_snowlvl_feet(self):
         raw, _ = fixture("snowlvl")
         st = nbm.check_units("snowlvl", raw)

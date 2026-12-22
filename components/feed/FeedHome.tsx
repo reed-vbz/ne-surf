@@ -366,7 +366,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
           {account.status==="error"&&<button className="ne-warning" onClick={()=>open("feed")}>Check sync</button>}
           <button onClick={() => open("info")}>
             <Icon name="adjust" />
-            Data &amp; units
+            Settings
           </button>
         </div>
         {account.user && <div className="member-places" role="group" aria-label="Your forecast shortcuts">

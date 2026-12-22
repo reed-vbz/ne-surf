@@ -422,6 +422,17 @@ class ComposeTest(unittest.TestCase):
         nos = run(b, self.st, replace(START, steady=False), out_hours=[4], windows=[n])[-1]
         self.assertFalse(np.array_equal(nos.cum_in, p0.cum_in))
 
+    def test_raw_six_hour_interval_preserves_intermediate_level(self):
+        b = make_bundle(dts=(3, 3, 3), fill=False)
+        for loader, height in zip(b.steps, (1200, 1700, 2200)):
+            si = loader.load()
+            si.snowlvl_m = np.where(b.nbm_mask, height, np.nan).astype(np.float32)
+        early, late = run(b, self.st, C.SnowConfig(mode="nbm_raw"), out_hours=[3, 9], windows=self.win)
+        self.assertIsNone(early.mid_snowlevel_m)
+        pixel = node_ij(-71, 45)
+        self.assertAlmostEqual(float(late.mid_snowlevel_m[pixel]), 1700, places=2)
+        self.assertAlmostEqual(float(late.snowlevel_m[pixel]), 2200, places=2)
+
     def test_nbm_raw_nine_equal_levels_and_flags(self):
         b = make_bundle(wet_box=None)
         sf = run(b, self.st, C.SnowConfig(mode="nbm_raw"), out_hours=[2], windows=self.win)[-1]

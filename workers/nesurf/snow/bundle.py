@@ -163,6 +163,9 @@ class StepFields:
     diag: dict                       # {"froude": {range_id: {"fr", "u_perp", "n_dry", "h_m"}}, "steady": [per window],
                                      #  "wet_px": [per window], "openwater_frac", "seam_ratio", ...}
 
+    # Optional internal validation sample. Never used to change the displayed level or accumulated snowfall.
+    mid_snowlevel_m: np.ndarray | None = None
+
     def check(self) -> None:
         """Shape/dtype assertions (cheap; consumers call it before encoding)."""
         if self.cum_in.shape != (LEVELS,) + N_SHAPE:
