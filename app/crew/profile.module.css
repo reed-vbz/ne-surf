@@ -1,0 +1,190 @@
+.shell header .top.top {
+  display: flex;
+  justify-content: space-between;
+}
+.shell .main.main, .shell header .top.top {
+  width: min(94%, 960px);
+  margin-inline: auto;
+}
+.shell .main.main {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+.shell .back.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.shell .back.back { margin-left: auto; }
+.back svg { transform: rotate(180deg); color: var(--orange); }
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  align-items: start;
+  gap: 18px;
+}
+.shell .preview.preview, .shell .welcome.welcome {
+  padding: 24px 22px 0;
+  min-height: 284px;
+  gap: 22px;
+}
+.shell .columns :global(.scene) { inset: 0 0 48px; }
+.shell .columns :global(.scene)::after { opacity: .78; inset: 19% -10% 0 21%; }
+.shell .welcome :global(.scene)::after { mask-image: linear-gradient(100deg, transparent 6%, #0002 37%, #000 67%); }
+.shell .preview :global(.scene)::after { mask-image: linear-gradient(105deg, transparent 10%, #0004 45%, #000 82%); }
+.shell .preview h1, .shell .welcome h1 {
+  font: 650 clamp(25px, 4vw, 35px)/1.08 var(--display);
+  letter-spacing: -.047em;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.shell .welcome.welcome { gap: 10px; min-height: 300px; }
+.shell .welcome p { color: var(--ink); max-width: 23ch; }
+.caption, .caption span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.caption {
+  min-height: 48px;
+  margin: auto -22px 0;
+  padding: 8px 22px;
+  border-top: 1px solid var(--rule);
+  background: var(--plate);
+  font: 450 11px/1.4 var(--numbers);
+  letter-spacing: .06em;
+  color: var(--ink);
+  text-transform: uppercase;
+  gap: 16px;
+}
+.caption svg, .saved svg, .shell :global(.legend) svg { color: var(--orange); }
+.caption span:last-child { margin-left: auto; color: var(--faint); }
+.shell .identity p { margin-top: 6px; color: var(--ink); overflow-wrap: anywhere; }
+.photo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 18px;
+}
+.avatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--plate);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--light);
+  display: grid;
+  place-items: center;
+  font: 540 32px var(--display);
+  letter-spacing: -.045em;
+}
+.avatar canvas { width: 100%; height: 100%; border-radius: 50%; }
+.avatar[data-editing] { box-shadow: 0 0 0 2px var(--orange); width: 126px; height: 126px; }
+.avatar[data-editing] canvas { touch-action: none; cursor: grab; }
+.avatar[data-editing] canvas:active { cursor: grabbing; }
+.avatar canvas:focus-visible { outline: 2px solid var(--light); outline-offset: 4px; }
+.photoActions { display: flex; flex-direction: column; align-items: flex-start; }
+.shell .change.change {
+  background: #171d22;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 6px 12px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 510;
+}
+.shell .change svg { color: var(--orange); }
+.shell .photoActions :global(.link) { min-height: 44px; color: var(--ink); }
+.crop, .photo [role=alert] {
+  grid-column: 1 / -1;
+  color: var(--ink);
+  font-size: 13px;
+}
+.shell .photo [role=alert] { color: #ffb287; }
+.crop label { display: flex; align-items: center; gap: 14px; }
+.crop input { min-height: 44px; accent-color: var(--orange); flex: 1; min-width: 0; }
+.shell .details.details, .shell .login :global(.ne-members) {
+  margin: 0;
+  padding: 20px;
+  background: var(--plate);
+}
+.shell .details h2, .shell .login h3 {
+  font-size: 21px;
+  letter-spacing: -.04em;
+  margin: 0 0 18px;
+}
+.details fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  border: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  min-width: 0;
+}
+.shell .details :is(input, textarea, select), .shell .login input:not([type=checkbox]) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--graphite);
+  color: var(--light);
+  font: 430 16px/1.4 var(--display);
+  letter-spacing: -.012em;
+  padding: 10px 12px;
+  min-height: 46px;
+  text-overflow: ellipsis;
+}
+.shell .details textarea { resize: vertical; }
+.shell .details :is(select,option) { max-width: 100%; }
+.shell .details :is(textarea,select):focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.shell .details :is(label, .label) { color: #bccdd8; font: 500 13px var(--display); min-width: 0; }
+.shell .details :global(.filter) { margin-top: 6px; }
+.shell .details :global(.filter) button { min-height: 44px; }
+.locations {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+}
+.shell .login :global(.ne-members) p { font-size: 14px; color: var(--ink); margin: -6px 0 16px; }
+.shell .login :global(.ne-members) [role=alert] { color: #ffb287; margin: 8px 0; }
+.shell .login label { margin-bottom: 14px; }
+.shell .login :global(.link) { display: flex; margin-inline: auto; min-height: 44px; }
+.saved, .saved a {
+  min-height: 52px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.saved { color: var(--good); }
+.saved a { color: var(--light); text-decoration: none; }
+@media (min-width: 761px) {
+  .shell .preview.preview { position: sticky; top: 24px; }
+}
+@media (max-width: 760px) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .shell .top.top, .shell .main.main { width: min(93%, 510px); padding-inline: 0; }
+  .shell .preview.preview, .shell .welcome.welcome { min-height: 0; gap: 14px; padding: 17px 16px 0; }
+  .shell .welcome.welcome { min-height: 192px; gap: 9px; }
+  .caption { margin-inline: -16px; min-height: 45px; padding-inline: 16px; }
+  .avatar { width: 76px; height: 76px; font-size: 26px; }
+  .avatar[data-editing] { width: 104px; height: 104px; }
+  .shell .details.details, .shell .login :global(.ne-members) { padding: 16px; }
+  .shell .details h2, .shell .login h3 { margin-bottom: 14px; font-size: 19px; }
+  .shell .columns :global(.scene)::after { inset: 10% -16% 0 24%; }
+}
+@media (max-width: 440px) {
+  .locations { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 350px) {
+  .photo { column-gap: 10px; }
+  .shell .change.change { padding-inline: 8px; }
+  .shell .back.back { font-size: 12px; }
+}
