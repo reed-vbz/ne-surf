@@ -73,6 +73,91 @@ ne-surf/
   and [radar workflow](.github/workflows/radar.yml). The web app reads public data using `NEXT_PUBLIC_CACHE_BASE`
   and `NEXT_PUBLIC_RADAR_BASE` through [the cache module](lib/cache.ts).
 - With no remote base configured, the app uses the git-ignored `public/cache/`. Account storage stays private on the server.
+- `app/api/account` keeps members and their saved places in a private Vercel Blob store. See
+  [Accounts and invitations](#accounts-and-invitations).
+- `app/api/crew` keeps member profiles in a dedicated Supabase project, reached only from the server. See
+  [Profiles](#profiles).
+
+## Accounts and invitations
+
+Guests star spots and mountains in one browser. A member signs in with a username and password and gets the same saved
+places on every device. Membership is by invitation only: there are 11 single-use invitations (slots `0` to `10`), no
+public sign-up, and no email or password reset. Until someone signs in, the feed header shows **Create profile**. It and
+**My feed** open the account panel, which offers **Create profile** and **Sign in**.
+
+Production stores everything under `v1/` in the Blob store. Preview deployments and `npm run dev` write under a separate
+`testing/` prefix, and those test files expire a day after their last write. Without both variables below, guest
+favourites still work and signing in reports that account sync is unavailable.
+
+### Set up accounts
+
+1. In the Vercel project, open **Storage**, select **Create Storage**, choose **Blob**, and set its access to **Private**.
+2. Select **Add a read-write token env var to this connection**. The account route reads `BLOB_READ_WRITE_TOKEN`, which
+   the dashboard adds only when this option is selected.
+3. Generate the account secret, at least 43 characters:
+
+   ```sh
+   openssl rand -base64 48
+   ```
+
+4. Add it to the project's environment variables as `NOREAST_ACCOUNT_SECRET` for Production and Preview.
+5. Optional. To use accounts in `npm run dev`, add both variables to `.env.local`, or connect the store to Development and
+   run `vercel env pull`.
+
+Keep `NOREAST_ACCOUNT_SECRET` unchanged once members exist. Passwords, sign-ins and invitations are all derived from it,
+so a new secret locks every member out and invalidates every invitation.
+
+### Send invitations
+
+Each invitation is a link to the site whose `#join=` fragment holds the slot and its signature. With the production secret
+in your shell, print all 11 links:
+
+```sh
+NOREAST_ACCOUNT_SECRET='<production secret>' node -e '
+const { createHmac } = require("node:crypto");
+for (let slot = 0; slot <= 10; slot++) {
+  const signature = createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET).update("invite:" + slot).digest("base64url");
+  console.log(`https://ne-surf.vercel.app/#join=${slot}.${signature}`);
+}'
+```
+
+Invitations `0` and `10` also have a short code for someone who will type it rather than open a link. Each code is
+10 letters and digits, shown as two groups of five. Print both with the same secret:
+
+```sh
+NOREAST_ACCOUNT_SECRET='<production secret>' node -e '
+const { createHmac } = require("node:crypto");
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+for (const slot of [0, 10]) {
+  const invite = slot + "." + createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET).update("invite:" + slot).digest("base64url");
+  const bytes = createHmac("sha256", invite).update("noreaster:short-invite:v1").digest();
+  const code = Array.from(bytes.subarray(0, 10), (b) => alphabet[b & 31]).join("");
+  console.log(slot + ": " + code.slice(0, 5) + "-" + code.slice(5));
+}'
+```
+
+Send each link or code privately to one person, and keep them out of the repository. Opening a link shows **Create your
+profile**. To register somewhere else, such as in the app installed on a home screen, select **Create profile**. Then
+enter the short code or paste the link in **Invitation code or link**. The short code ignores capitalization and accepts
+a hyphen or a space between its groups. A username is 3–30 letters, digits, underscores or hyphens, and a password
+is at least 15 characters. A guest who registers can copy the places saved in that browser into the new profile. Once someone registers, that slot
+is spent, and its link reports that the invitation was used and offers sign-in. A short code and the link for the same
+slot share it, so either one spends it.
+
+### Profiles
+
+After registering, a new member lands on profile setup at `/crew`. To return to it later, open **My feed** and select
+**Edit profile** next to your username. A profile has a display name, an **About me** line, **My sports** (Surf and
+Ski), a **Home break**, a **Home mountain** and a photo. Select **Add photo**, then drag or use the arrow keys and the
+**Zoom** slider to frame it. The original image stays on the device: only a 192 × 192 thumbnail is saved.
+
+**Who can see my profile and photo** starts at **Only me**. It can also be **Accepted friends**, or **My current crew**
+for a member of a crew. Nothing is stored for a member until they select **Save profile** for the first time.
+
+Profiles need three more server-only variables, `NOREAST_CREW_REST_URL`, `NOREAST_CREW_GATEWAY_JWT` and
+`NOREAST_CREW_PUBLISHABLE_KEY`, next to the two account variables above. Without them, sign-in still works, but the
+profile page reports **Couldn’t reach your profile. Please try again.** The gateway token expires after 90 days. For the
+Supabase project, the variables, token renewal, export and deletion, see [Nor’easter Crew](supabase/README.md).
 
 ## Run it
 
