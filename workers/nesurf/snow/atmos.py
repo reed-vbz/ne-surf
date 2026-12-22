@@ -30,11 +30,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Sequence
 from urllib.parse import quote
 
 import numpy as np
+from requests.exceptions import ChunkedEncodingError, ConnectionError as TransferError, Timeout
 
 from ..common import BBox, SCRATCH_DIR, decode_grib_messages, make_session
 from .bundle import FILL_LEVELS_HPA, GFS_LEVELS_HPA, Forcing, iso, utc
@@ -80,6 +82,14 @@ def _sess():
     if _SESSION is None:
         _SESSION = session()
     return _SESSION
+
+
+@lru_cache(maxsize=1)
+def analysis_session():
+    """One retry for optional ground/history downloads. Keep the forecast retry budget separate."""
+    s = make_session(total_retries=1, backoff=0.5)
+    s.headers["User-Agent"] = USER_AGENT
+    return s
 
 
 # ---------------------------------------------------------------- .idx parsing (NCEP wgrib2 inventories)
@@ -165,6 +175,16 @@ def merge_ranges(rows: Sequence[IdxRow], gap: int = 0) -> list[tuple[int, int | 
     return [(a, b) for a, b in out]
 
 
+def _download_record(sess, url, **kwargs):
+    # requests consumes the body *after* HTTPAdapter's retries. A dropped
+    # connection partway through a GRIB range otherwise discards an entire run.
+    try:
+        return sess.get(url, **kwargs)
+    except (ChunkedEncodingError, TransferError, Timeout):
+        time.sleep(1.5)
+        return sess.get(url, **kwargs)
+
+
 def fetch_ranges(url: str, ranges: Sequence[tuple[int, int | None]], workers: int = 8, sess=None, timeout: float = 120) -> bytes:
     """Download byte ranges in parallel and concatenate them in order."""
     sess = sess or _sess()
@@ -173,7 +193,7 @@ def fetch_ranges(url: str, ranges: Sequence[tuple[int, int | None]], workers: in
         a, b = rg
         hdr = {"Range": f"bytes={a}-{'' if b is None else b}"}
         for attempt in range(4):
-            r = sess.get(url, headers=hdr, timeout=timeout)
+            r = _download_record(sess, url, headers=hdr, timeout=timeout)
             if r.status_code in (200, 206):
                 if r.status_code == 200 and a > 0:
                     raise IOError(f"{url}: server ignored Range")
@@ -192,7 +212,7 @@ def fetch_ranges(url: str, ranges: Sequence[tuple[int, int | None]], workers: in
 
 def get_text(url: str, sess=None, timeout: float = 60) -> str | None:
     sess = sess or _sess()
-    r = sess.get(url, timeout=timeout)
+    r = _download_record(sess, url, timeout=timeout)
     if r.status_code == 404:
         return None
     r.raise_for_status()

@@ -27,7 +27,9 @@ let active: AbortController;
 const bitmap = new OffscreenCanvas(1, 1);
 const ctx = bitmap.getContext("2d", { willReadFrequently: true })!;
 async function get(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
+  // The live manifest may have just changed in the foreground. Revalidate it
+  // before matching this worker's raster revision to the point forecast.
+  const response = await fetch(url, { signal, cache: url.endsWith("/manifest.json") ? "no-cache" : "default" });
   if (!response.ok) throw Error("Missing snow data");
   return response;
 }
@@ -56,7 +58,7 @@ async function load(job: Job, signal: AbortSignal) {
   const path = job.root + "/manifest.json";
   const manifest = parseSnowManifest(await (await get(path, signal)).json());
   const url = resolveSnowUrl(path, manifest.index);
-  const idx = parseSnowIndex(await (await get(url, signal)).json());
+  const idx = parseSnowIndex(await (await get(url, signal)).json(), manifest);
   if (idx.run !== job.run) throw Error("Run changed");
   const { nx, ny } = idx.grid;
   const [geometry, png] = await Promise.all([

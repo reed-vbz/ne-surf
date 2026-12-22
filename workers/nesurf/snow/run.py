@@ -31,6 +31,7 @@ import time
 import traceback
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -192,7 +193,8 @@ def ensure_bundle(cycle: datetime | None, version: str | None, origin: datetime 
     t = time.time()
     if cycle is None:
         version = version or "blendv5.0"
-        cycle, _ = nbm.latest_complete(version, log=log)
+        # Only the most recent three six-hour cycles can still be usable live.
+        cycle, _ = nbm.latest_complete(version, max_back_h=12, log=log)
         log(f"newest complete NBM {version} cycle {iso(cycle)} ({time.time() - t:.1f} s)")
     version = version or nbm.version_for(cycle)
     origin = utc(origin) if origin else utc(cycle)
@@ -357,7 +359,7 @@ def _gfs_via(bundle) -> str:
 def build(*, root: Path | None = None, cycle: datetime | None = None, version: str | None = None,
           gfs_cycle: datetime | None = None, replay: str | None = None, lead: str = "L0", allow_unscored: bool = False,
           config_arg: str | None = None, catalogue: Path | None = None, method_path: Path | None = None,
-          with_past: bool = True, log=print) -> dict:
+          with_past: bool = True, served: Path | None = None, log=print) -> dict:
     """One build (live, or a replay when `replay` is an event id). Returns the final status fields."""
     from . import dem, nbm, snowpack
     from .mountains import load_catalogue
@@ -417,7 +419,10 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
                 lift_any = True
             levels = encode.level_bytes(q)
             st["max_in"] = round(float(encode.snow_decode(levels.max())), 2)
-            sample = publish.snow_level_sample(sf, q, levels[-1], prev_summit, statics.zhi_N)
+            reference = None
+            if cfg.mode == "nbm_raw":
+                reference = partial(nbm.reference_level_m, bundle, sf.valid, cfg.feather_km)
+            sample = publish.snow_level_sample(sf, q, levels[-1], prev_summit, statics.zhi_N, reference=reference)
             if sample is not None:
                 st["sl_check"] = sample
                 log(f"h {h} snow level above snowing summits (m): {sample}")
@@ -487,6 +492,8 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             publish.write_json_atomic(stage / "obs.json", obs_doc(e))
             target, sizes = publish.publish_replay(stage, replay, r)
         else:
+            if cycle is None or served is not None:
+                publish.check_live_cycle(bundle.run.nbm_cycle, served or r, datetime.now(timezone.utc))
             target, sizes = publish.publish_run(stage, r, expect_ids=expect, log=log)
         tim["publish"] = round(time.time() - t, 1)
     except BaseException:
@@ -534,7 +541,7 @@ def served_inputs(root: Path | None = None) -> tuple[str | None, str | None]:
 def needs_build(root: Path | None = None, log=print) -> tuple[bool, str]:
     """Trigger A: a newer complete NBM cycle than the served run's; trigger B: a newer GFS pairing for it."""
     from . import atmos, nbm
-    c, _ = nbm.latest_complete("blendv5.0", log=None)
+    c, _ = nbm.latest_complete("blendv5.0", max_back_h=12, log=None)
     g = atmos.gfs_cycle_for(c, atmos.forcing_valid_times(c))
     s_nbm, s_gfs = served_inputs(root)
     if s_nbm is None:
@@ -615,6 +622,8 @@ def main(argv=None) -> int:
     ap.add_argument("--root", type=Path, default=None, help="published snow root (default public/cache/snow)")
     ap.add_argument("--catalogue", type=Path, default=None, help="mountains.json (default public/data/mountains.json)")
     ap.add_argument("--no-past", action="store_true", help="skip the daily past/<id>.json rebuild")
+    ap.add_argument("--served", type=Path, help="previously published snow directory on a separate runner")
+    ap.add_argument("--past-only", action="store_true", help="update optional history independently of the forecast")
     ap.add_argument("--fixture", action="store_true", help="write public/snow-fixture/ from replay E09 (C13) and exit")
     a = ap.parse_args(argv)
     log = _log_to(WATCH_LOG if a.watch else None)
@@ -623,11 +632,20 @@ def main(argv=None) -> int:
         return 0
     if a.watch:
         return watch(a, log)
+    if a.past_only:
+        from .mountains import load_catalogue
+        from .products import past_is_current, write_past
+        mountains = load_catalogue(a.catalogue)
+        if not past_is_current(a.served or publish.snow_root(a.root), mountains):
+            log(f"Past snow: {write_past(mountains, publish.snow_root(a.root), log=log)}")
+        else:
+            log("Past snow already current")
+        return 0
     try:
         with BuildLock():
             build(root=a.root, cycle=_cycle_arg(a.cycle), version=a.version, gfs_cycle=_cycle_arg(a.gfs_cycle), replay=a.replay,
                   lead=a.lead, allow_unscored=a.allow_unscored, config_arg=a.config, catalogue=a.catalogue,
-                  with_past=not a.no_past, log=log)
+                  with_past=not a.no_past, served=a.served, log=log)
     except LockHeld as e:
         log(str(e))
         return 2
