@@ -141,7 +141,7 @@ describe("read-only Crew identity bridge", () => {
 });
 
 describe("personal invitation handoff", () => {
-  it("only maps the owner's short code, checks the original invitation and cannot register twice", async () => {
+  it("maps the owner's short code, checks the original invitation and cannot register twice", async () => {
     const owner = "0." + mac("invite:0");
     const friend = "10." + mac("invite:10");
     const code = shortInvite(owner).toLowerCase();
@@ -174,6 +174,30 @@ describe("personal invitation handoff", () => {
     expect((await check(owner)).status).toBe(409);
     expect((await check(await resolveInvitation(code))).status).toBe(409);
     expect((await check(shortInvite(friend))).status).toBe(200);
+  }, 15000);
+
+  it("resolves the designated friend's code without granting owner access or creating a second redemption", async () => {
+    const original = "9." + mac("invite:9");
+    const code = shortInvite(original).toLowerCase();
+    const grouped = code.slice(0, 5) + "-" + code.slice(5);
+    vi.stubGlobal("fetch", async (_path: string, options: RequestInit) =>
+      alias(request("crew/invitation", String(options.body), "", { "x-real-ip": "friend-test" })));
+    const check = (invite: string) => account(request("account", JSON.stringify({ action: "check", invite }),
+      "", { "x-real-ip": "friend-test" }));
+    const other = shortInvite("8." + mac("invite:8"));
+    expect(await resolveInvitation(other)).toBe(other);
+    const invite = await resolveInvitation(grouped);
+    expect(invite).toBe(original);
+    expect((await check(invite)).status).toBe(200);
+    expect(blobs.size).toBe(0);
+    const data = { action: "register", invite, name: "crew_guest", password: randomBytes(28).toString("hex"), stars: [] };
+    const created = await account(request("account", JSON.stringify(data), "", { "x-real-ip": "friend-test" }));
+    expect(created.status).toBe(200);
+    expect(cookieOf(created).startsWith(sessionCookie(prod) + "=9.")).toBe(true);
+    expect((await check(original)).status).toBe(409);
+    expect((await check(await resolveInvitation(code))).status).toBe(409);
+    expect((await check("0." + mac("invite:0"))).status).toBe(200);
+    expect((await check(shortInvite("10." + mac("invite:10")))).status).toBe(200);
   }, 15000);
 
   it("limits alias attempts and never issues an invitation if account verification is unavailable", async () => {

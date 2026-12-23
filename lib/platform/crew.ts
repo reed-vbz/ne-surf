@@ -19,7 +19,7 @@ export async function resolveInvitation(invite: string) {
     const response = await post("invitation", { code }, timeoutSignal(8000));
     if (response.ok) {
       const data = await response.json();
-      if (typeof data?.invite === "string" && /^0\.[\w-]{43}$/.test(data.invite)) return data.invite;
+      if (typeof data?.invite === "string" && /^[09]\.[\w-]{43}$/.test(data.invite)) return data.invite;
     }
   } catch { /* Original signed and friend invitations remain independent. */ }
   return invite;
