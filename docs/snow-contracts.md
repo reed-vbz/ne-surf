@@ -128,11 +128,16 @@ An `nbm_raw` step whose median final snow level sits more than 1500 m above the 
 left in feet. `steps[].sl_check` records the evidence that it is in metres, in one of two forms. Both give the number
 of snowing nodes (`nodes`) and the median end height above their upper terrain bounds in metres (`end_m`).
 
-- **NOAA metres (any step).** The worker keeps the original GRIB2 `SNOWLVL` window in metres. It first checks the
-  window's parameter, cycle, valid time and feet round trip. It then compares every unblended NBM node's snow level
-  and encoded byte with it. The comparison must cover at least 1000 nodes and most snowing nodes. `sl_check` then adds
-  `grib_nodes` (the matched count) and `frame_sha256` (SHA-256 of the step's `valid_time` and encoded frame). A
-  mismatch fails the build. Publication accepts the step only when the hash matches the frame.
+- **NOAA metres (any step).** The worker keeps the original GRIB2 `SNOWLVL` windows in metres. It first checks each
+  window's parameter, cycle, lead and feet round trip. A step that ends on a core file lead uses that window. Core files
+  are 3-hourly after f036. A step between them, such as f037, interpolates linearly in time between the two core leads
+  the build used. The input bundle records those leads in `meta.snowlvl_brackets`; without that record or either window,
+  the step has no NOAA comparison. The worker then compares every unblended NBM node's snow level and encoded byte with
+  the NOAA field. The comparison must cover most snowing nodes and at least 1000 nodes with precipitation, snowing or
+  not. `sl_check` then adds `grib_nodes` (matched snowing nodes), `grib_wet_nodes` (matched nodes with precipitation)
+  and `frame_sha256` (SHA-256 of the step's `valid_time`, both counts and the encoded frame). A mismatch fails the
+  build. Publication recounts both from the frame and accepts the step only when the counts fit and the hash matches.
+  Runs published before `grib_wet_nodes` existed stay valid when `grib_nodes` is at least 1000 and the hash matches.
 - **Six-hour warming.** Without the NOAA comparison, `sl_check` adds the median midpoint height (`mid_m`). On a
   six-hour step, publication compares it with the start and end maps to check for warming during the accumulation window.
 
