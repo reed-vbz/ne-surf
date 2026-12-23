@@ -293,10 +293,12 @@ def _snowing(summit, prev_summit, q):
     return (summit > prev_summit) & (q[3, ..., 1] > 0)
 
 
-def _level_digest(q, valid_time: str) -> str:
+def _level_digest(q, valid_time: str, *, counts: tuple[int, int] | None = None) -> str:
     # Bind a worker-only reference check to this exact time and encoded frame
     # so both passes of validate_run can verify it with no network or cache.
     digest = hashlib.sha256(valid_time.encode("ascii"))
+    if counts is not None:
+        digest.update(f":{counts[0]}:{counts[1]}:".encode("ascii"))
     digest.update(np.ascontiguousarray(q))
     return digest.hexdigest()
 
@@ -321,7 +323,12 @@ def snow_level_sample(sf, q, summit, prev_summit, zhi, *, reference=None) -> dic
     if original is not None:
         direct = np.isfinite(original) & (q[3, ..., 2] == encode.FLAG_NBM)
         matched = int((direct & snowed).sum())
-        if matched >= SL_MIN_NODES and matched > count / 2:
+        # A small storm can cross the 1,000-node trigger partly in the fill
+        # region. Require a strict majority of the snowing nodes AND at least
+        # 1,000 independent comparisons over active precipitation. Rain cells
+        # carry the same SNOWLVL field, but never count toward the majority.
+        wet = int((direct & (q[3, ..., 1] > 0)).sum())
+        if wet >= SL_MIN_NODES and matched > count / 2:
             # Compare every unblended NBM node, not just a regional median.
             # Encoded snow levels have 20 m resolution and saturate at 5100 m.
             src = original[direct]
@@ -330,8 +337,8 @@ def snow_level_sample(sf, q, summit, prev_summit, zhi, *, reference=None) -> dic
             decoded = encode.sl_decode(q[3, ..., 0][direct])
             if not np.allclose(decoded, np.clip(src, 0, encode.SL_MAX_M), rtol=0, atol=encode.SL_STEP_M / 2 + 0.01):
                 raise ValidationError(["encoded snow level differs from NOAA GRIB2 metres"])
-            return {"nodes": count, "end_m": end_gap, "grib_nodes": matched,
-                    "frame_sha256": _level_digest(q, iso(sf.valid))}
+            return {"nodes": count, "end_m": end_gap, "grib_nodes": matched, "grib_wet_nodes": wet,
+                    "frame_sha256": _level_digest(q, iso(sf.valid), counts=(matched, wet))}
     if sf.mid_snowlevel_m is None:
         return None
     mid = sf.mid_snowlevel_m[snowed]
@@ -356,12 +363,19 @@ def _confirmed_level(step, prev_h, method, prev_aux, snowed, zhi, end_gap, q) ->
     # The pre-encoding end measurement must agree to half a PNG code.
     if abs(end_gap - end) > encode.SL_STEP_M / 2 + 1e-3:
         return False
-    if "frame_sha256" in sample or "grib_nodes" in sample:
+    if "frame_sha256" in sample or "grib_nodes" in sample or "grib_wet_nodes" in sample:
         n = sample.get("grib_nodes")
-        return (type(n) is int and n > sample["nodes"] / 2
-                and SL_MIN_NODES <= n <= int((snowed & (q[3, ..., 2] == encode.FLAG_NBM)).sum())
-                and _iso_ok(step.get("valid_time"))
-                and sample.get("frame_sha256") == _level_digest(q, step["valid_time"]))
+        nbm = q[3, ..., 2] == encode.FLAG_NBM
+        if (type(n) is not int or not sample["nodes"] / 2 < n <= int((snowed & nbm).sum())
+                or not _iso_ok(step.get("valid_time"))):
+            return False
+        if "grib_wet_nodes" not in sample:
+            # Older runs recorded only matches at snowing nodes.
+            return n >= SL_MIN_NODES and sample.get("frame_sha256") == _level_digest(q, step["valid_time"])
+        wet = sample["grib_wet_nodes"]
+        other = int((nbm & ~snowed & (q[3, ..., 1] > 0)).sum())
+        return (type(wet) is int and max(n, SL_MIN_NODES) <= wet <= n + other
+                and sample.get("frame_sha256") == _level_digest(q, step["valid_time"], counts=(n, wet)))
     if (not isinstance(prev_h, int) or step.get("h") != prev_h + 6
             or type(mid) not in (float, int) or not abs(mid) <= encode.SL_MAX_M):
         return False
