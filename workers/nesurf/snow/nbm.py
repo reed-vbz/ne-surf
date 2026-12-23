@@ -611,29 +611,58 @@ def core_fallback(version: str, cycle: datetime, items: Sequence[tuple[str, int]
         return [d for res in ex.map(one, sorted(by_lead.items())) for d in res]
 
 
-def reference_level_m(bundle: InputBundle, valid: datetime, feather_km: float) -> np.ndarray | None:
-    """Independently project an exact-time NOAA metre field onto wholly NBM nodes.
-
-    No extrapolation, temporal interpolation, feet conversion, seam blending or
-    fill. A missing or legacy cache cannot corroborate a questionable frame.
-    """
-    from .grid import area_mean_e_to_n
-    cycle = bundle.run.nbm_cycle
-    h = hours_between(cycle, valid)
-    if not 0 < h <= MAX_LEAD_H or h != int(h):
-        return None
-    path = native_path(bundle.run.nbm_version, cycle, "snowlvl", int(h))
+def _grib_level_m(version: str, cycle: datetime, lead: int) -> np.ndarray | None:
+    """Read a parameter- and time-checked GRIB source in metres, independently of the feet cache."""
+    path = native_path(version, cycle, "snowlvl", lead)
     if not path.is_file():
         return None
     with np.load(path) as f:
         if "grib_level_m" not in f:
             return None
         meta = json.loads(str(f["meta"]))
-        if meta.get("source") != "core" or meta.get("url") != core_url(cycle, int(h)):
+        if meta.get("source") != "core" or meta.get("url") != core_url(cycle, lead):
             return None
         metres = f["grib_level_m"]
-        if metres.shape != WIN_SHAPE or not np.allclose(f["a"] * 0.3048, metres, rtol=0, atol=0.001, equal_nan=True):
+        raw = f["a"]
+        if (metres.shape != WIN_SHAPE or raw.shape != WIN_SHAPE
+                or not np.allclose(raw * 0.3048, metres, rtol=0, atol=0.001, equal_nan=True)):
             raise UnitError("SNOWLVL cache differs from original GRIB2 metres")
+        return metres
+
+
+def reference_level_m(bundle: InputBundle, valid: datetime, feather_km: float) -> np.ndarray | None:
+    """Project the actual NOAA sources in metres, excluding the blended edge and fill.
+
+    Forecast hours 37-48 can fall between core files. Only reconstruct such
+    hours when the bundle records both adjacent source leads from plan_steps.
+    Never infer an interpolation from an absent or damaged exact-time file.
+    """
+    from .grid import area_mean_e_to_n
+    cycle, version = bundle.run.nbm_cycle, bundle.run.nbm_version
+    h = hours_between(cycle, valid)
+    if not 0 < h <= MAX_LEAD_H or h != int(h):
+        return None
+    h = int(h)
+    brackets = (getattr(bundle, "meta", None) or {}).get("snowlvl_brackets", {})
+    if not isinstance(brackets, dict):
+        return None
+    if str(h) in brackets:
+        pair = brackets[str(h)]
+        if not (isinstance(pair, list) and len(pair) == 2 and all(type(i) is int for i in pair)):
+            return None
+        lo, hi = pair
+        if not lo < h < hi or (lo, hi) not in zip(CORE_PHASE_LEADS, CORE_PHASE_LEADS[1:]):
+            return None
+        a = _grib_level_m(version, cycle, lo)
+        b = _grib_level_m(version, cycle, hi)
+        if a is None or b is None:
+            return None
+        w = (h - lo) / (hi - lo)
+        metres = a * np.float32(1 - w) + b * np.float32(w)
+    else:
+        metres = _grib_level_m(version, cycle, h)
+        if metres is None:
+            return None
     projected = warp()(metres)
     interior = bundle.nbm_mask & (bundle.edge_dist_km >= feather_km)
     # Propagating NaNs also removes nodes straddling the edge of coverage.
@@ -1148,6 +1177,12 @@ def build_bundle(nbm_cycle: datetime | None = None, version: str | None = None, 
     timings["nbm"] = nf.seconds
     meta["nbm_reads"] = nf.reads
     meta["nbm_reads_total"] = sum(nf.reads.values())
+    # Preserve the worker's actual interpolation schedule. This stays in the
+    # input bundle and never adds source grids to the public payload.
+    meta["snowlvl_brackets"] = {
+        str(pl.h1): [lead for lead, _ in pl.phase["snowlvl"]]
+        for pl in nf.plans if len(pl.phase["snowlvl"]) == 2
+    }
     log(f"nbm {version} {iso(c)}: reads {nf.reads} in {nf.seconds} s")
 
     # 2. native steps (SI) + statics

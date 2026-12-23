@@ -344,6 +344,42 @@ def NBM_GRID_inverse(col, row):
 
 
 class NativeStoreTest(unittest.TestCase):
+    def test_between_core_hours_requires_both_recorded_metre_sources(self):
+        # Dec 23 06Z f037: an hourly app frame between the f036 and f039 files.
+        schedule, _ = nbm.with_core_schedule({})
+        plan = nbm.plan_steps(schedule, max_lead=48, cycle=C)[36]
+        leads = [lead for lead, _ in plan.phase["snowlvl"]]
+        self.assertEqual(leads, [36, 39])
+        run = SimpleNamespace(nbm_version="blendv5.0", nbm_cycle=C)
+        bundle = SimpleNamespace(run=run, nbm_mask=np.ones(E_SHAPE, bool), edge_dist_km=np.full(E_SHAPE, 100),
+                                 meta={"snowlvl_brackets": {"37": leads}})
+
+        def read():
+            return nbm.reference_level_m(bundle, plan.t1, 75)
+
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(nbm, "nbm_cache_root", return_value=Path(td)):
+            def save(lead, value, *, src=None, factor=1.0):
+                metres = np.full(nbm.WIN_SHAPE, value, np.float32)
+                meta = {"source": "core", "url": nbm.core_url(C, src or lead)}
+                raw = nbm.core_to_file_units("snowlvl", metres) * factor
+                nbm.save_native(nbm.native_path(run.nbm_version, C, "snowlvl", lead), raw, meta, level_m=metres)
+
+            save(36, 2400)
+            self.assertIsNone(read())
+            save(39, 3300, src=42)
+            self.assertIsNone(read())
+            save(39, 3300)
+            ref = read()
+            self.assertGreater(np.isfinite(ref).sum(), 1000)
+            np.testing.assert_allclose(ref[np.isfinite(ref)], 2700, atol=0.001)
+            for invalid in (None, {}, {"37": [36]}, {"37": [39, 36]}, {"37": [36, 42]}, {"37": [35, 39]}):
+                bundle.meta = {} if invalid is None else {"snowlvl_brackets": invalid}
+                self.assertIsNone(read())
+            bundle.meta = {"snowlvl_brackets": {"37": leads}}
+            save(36, 2400, factor=0.3048)
+            with self.assertRaisesRegex(nbm.UnitError, "original GRIB2"):
+                read()
+
     def test_reference_only_from_exact_lead_native_grib_metres(self):
         valid = C + timedelta(hours=60)
         run = SimpleNamespace(nbm_version="blendv5.0", nbm_cycle=C)
