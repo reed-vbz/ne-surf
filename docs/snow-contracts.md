@@ -124,10 +124,25 @@ cycle time); `inputs.fill.tail_from` = ISO time from which GFS `APCP` replaced a
 failed); `lift = null` if lift was not produced; `ground = null` if no snowpack source was available; `credits` lists only sources used,
 using exactly the short names above (the long strings are in C14). Optional fields absent rather than null except `lift` and `ground`.
 
-For a six-hour `nbm_raw` step with a high final snow level, `steps[].sl_check` may record the number of snowing
-nodes (`nodes`) and median snow-level heights above their upper terrain bounds in metres at the midpoint and end
-(`mid_m`, `end_m`). Publication compares these with the start and end maps to check for warming during the
-accumulation window. The map still shows the instantaneous level. Missing evidence keeps the original unit check.
+An `nbm_raw` step whose median final snow level sits more than 1500 m above the snowing summits looks like a snow level
+left in feet. `steps[].sl_check` records the evidence that it is in metres, in one of two forms. Both give the number
+of snowing nodes (`nodes`) and the median end height above their upper terrain bounds in metres (`end_m`).
+
+- **NOAA metres (any step).** The worker keeps the original GRIB2 `SNOWLVL` windows in metres. It first checks each
+  window's parameter, cycle, lead and feet round trip. A step that ends on a core file lead uses that window. Core files
+  are 3-hourly after f036. A step between them, such as f037, interpolates linearly in time between the two core leads
+  the build used. The input bundle records those leads in `meta.snowlvl_brackets`; without that record or either window,
+  the step has no NOAA comparison. The worker then compares every unblended NBM node's snow level and encoded byte with
+  the NOAA field. The comparison must cover most snowing nodes and at least 1000 nodes with precipitation, snowing or
+  not. `sl_check` then adds `grib_nodes` (matched snowing nodes), `grib_wet_nodes` (matched nodes with precipitation)
+  and `frame_sha256` (SHA-256 of the step's `valid_time`, both counts and the encoded frame). A mismatch fails the
+  build. Publication recounts both from the frame and accepts the step only when the counts fit and the hash matches.
+  Runs published before `grib_wet_nodes` existed stay valid when `grib_nodes` is at least 1000 and the hash matches.
+- **Six-hour warming.** Without the NOAA comparison, `sl_check` adds the median midpoint height (`mid_m`). On a
+  six-hour step, publication compares it with the start and end maps to check for warming during the accumulation window.
+
+The map still shows the instantaneous level. A step with missing or mismatched evidence still fails the unit check.
+So does a run with most precipitating land nodes at the 5100 m clamp.
 
 ## C5. `manifest.json`, `status.json`, static geometry
 ```json
@@ -135,6 +150,12 @@ accumulation window. The map still shows the instantaneous level. Missing eviden
  "generated_at": "2026-10-02T13:52:30Z", "nbm_cycle": "2026-10-02T12:00:00Z"}
 ```
 `manifest.json` is written atomically after `validate_run` passes; it never points at `replay/`.
+A live build refuses an NBM cycle that is in the future or at least 18 h old. It also refuses one older than the
+served manifest's `nbm_cycle`. Rebuilding a run resets `origin` but not the cycle, so age always comes from `nbm_cycle`.
+Clients check that the index `run` equals `revision`, and that `inputs.nbm.cycle` equals `nbm_cycle` and is not later
+than `origin`. They ignore a manifest older than the run on screen. Once `nbm_cycle` is 18 h old, the feed, the
+mountain views and the map clear the run and say the snow update is delayed. The map polls the manifest every minute and
+the feed and mountain views every 5 minutes. Each also polls when the page becomes visible again or the device reconnects.
 ```json
 {"version": 1, "state": "ok", "checked_at": "…Z", "last_success": "…Z", "nbm_cycle": "…Z", "gfs_cycle": "…Z",
  "timings": {"nbm": 41.2, "gfs": 16.0, "fill": 0.0, "snowpack": 35.3, "warp": 70.1, "lt": 58.4, "encode": 27.9, "points": 6.1, "total": 255.0},
