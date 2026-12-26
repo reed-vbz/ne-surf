@@ -1,0 +1,621 @@
+{
+ "version": 1,
+ "run": "2026122606-8552d8de",
+ "origin": "2026-12-26T13:00:00Z",
+ "end": "2027-01-06T06:00:00Z",
+ "built_at": "2026-12-26T12:29:48Z",
+ "source": "NOAA NBM v5.0",
+ "inputs": {
+  "nbm": {
+   "version": "blendv5.0",
+   "cycle": "2026-12-26T06:00:00Z"
+  },
+  "gfs": {
+   "cycle": "2026-12-26T06:00:00Z",
+   "via": "nomads"
+  },
+  "fill": {
+   "source": "ecmwf",
+   "cycle": "2026-12-26T00:00:00Z",
+   "tail_from": null
+  },
+  "ground": {
+   "snodas": "2026-12-25",
+   "caldas": "2026-12-26T06:00:00Z"
+  }
+ },
+ "method": {
+  "id": "nbm_raw",
+  "config_sha256": "37bea8bd3b96ade10d51960f6adcc37ac80615bb85600c81d1614b681f067581",
+  "unscored": false
+ },
+ "grid": {
+  "west": -78.0,
+  "south": 35.0,
+  "east": -55.0,
+  "north": 50.0,
+  "nx": 1151,
+  "ny": 1001
+ },
+ "levels": {
+  "kind": "per-node",
+  "n": 9,
+  "geometry": "../../static/geometry-ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050.png",
+  "dem_hash": "ccfdc1be72de5f401e3b9c5cff011831690f36576add29c4afabef260b571050",
+  "zUnitM": 10
+ },
+ "code": {
+  "maxIn": 150,
+  "snowLevelStepM": 20,
+  "rateMaxMmH": 25
+ },
+ "lift": {
+  "grid": {
+   "west": -78.0,
+   "south": 35.0,
+   "east": -55.0,
+   "north": 50.0,
+   "nx": 1841,
+   "ny": 1876
+  },
+  "sMaxMmH": 20.0,
+  "shown": false
+ },
+ "steps": [
+  {
+   "h": 0,
+   "valid_time": "2026-12-26T13:00:00Z",
+   "file": "step_000.png",
+   "lift": "lift_000.png",
+   "max_in": 0.0
+  },
+  {
+   "h": 1,
+   "valid_time": "2026-12-26T14:00:00Z",
+   "file": "step_001.png",
+   "lift": "lift_001.png",
+   "max_in": 0.39
+  },
+  {
+   "h": 2,
+   "valid_time": "2026-12-26T15:00:00Z",
+   "file": "step_002.png",
+   "lift": "lift_002.png",
+   "max_in": 0.75
+  },
+  {
+   "h": 3,
+   "valid_time": "2026-12-26T16:00:00Z",
+   "file": "step_003.png",
+   "lift": "lift_003.png",
+   "max_in": 1.12
+  },
+  {
+   "h": 4,
+   "valid_time": "2026-12-26T17:00:00Z",
+   "file": "step_004.png",
+   "lift": "lift_004.png",
+   "max_in": 1.44
+  },
+  {
+   "h": 5,
+   "valid_time": "2026-12-26T18:00:00Z",
+   "file": "step_005.png",
+   "lift": "lift_005.png",
+   "max_in": 1.44
+  },
+  {
+   "h": 6,
+   "valid_time": "2026-12-26T19:00:00Z",
+   "file": "step_006.png",
+   "lift": "lift_006.png",
+   "max_in": 1.56
+  },
+  {
+   "h": 7,
+   "valid_time": "2026-12-26T20:00:00Z",
+   "file": "step_007.png",
+   "lift": "lift_007.png",
+   "max_in": 2.08
+  },
+  {
+   "h": 8,
+   "valid_time": "2026-12-26T21:00:00Z",
+   "file": "step_008.png",
+   "lift": "lift_008.png",
+   "max_in": 2.67
+  },
+  {
+   "h": 9,
+   "valid_time": "2026-12-26T22:00:00Z",
+   "file": "step_009.png",
+   "lift": "lift_009.png",
+   "max_in": 3.33
+  },
+  {
+   "h": 10,
+   "valid_time": "2026-12-26T23:00:00Z",
+   "file": "step_010.png",
+   "lift": "lift_010.png",
+   "max_in": 3.69
+  },
+  {
+   "h": 11,
+   "valid_time": "2026-12-27T00:00:00Z",
+   "file": "step_011.png",
+   "lift": "lift_011.png",
+   "max_in": 3.88
+  },
+  {
+   "h": 12,
+   "valid_time": "2026-12-27T01:00:00Z",
+   "file": "step_012.png",
+   "lift": "lift_012.png",
+   "max_in": 4.27
+  },
+  {
+   "h": 13,
+   "valid_time": "2026-12-27T02:00:00Z",
+   "file": "step_013.png",
+   "lift": "lift_013.png",
+   "max_in": 4.47
+  },
+  {
+   "h": 14,
+   "valid_time": "2026-12-27T03:00:00Z",
+   "file": "step_014.png",
+   "lift": "lift_014.png",
+   "max_in": 4.67
+  },
+  {
+   "h": 15,
+   "valid_time": "2026-12-27T04:00:00Z",
+   "file": "step_015.png",
+   "lift": "lift_015.png",
+   "max_in": 4.67
+  },
+  {
+   "h": 16,
+   "valid_time": "2026-12-27T05:00:00Z",
+   "file": "step_016.png",
+   "lift": "lift_016.png",
+   "max_in": 4.88
+  },
+  {
+   "h": 17,
+   "valid_time": "2026-12-27T06:00:00Z",
+   "file": "step_017.png",
+   "lift": "lift_017.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 18,
+   "valid_time": "2026-12-27T07:00:00Z",
+   "file": "step_018.png",
+   "lift": "lift_018.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 19,
+   "valid_time": "2026-12-27T08:00:00Z",
+   "file": "step_019.png",
+   "lift": "lift_019.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 20,
+   "valid_time": "2026-12-27T09:00:00Z",
+   "file": "step_020.png",
+   "lift": "lift_020.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 21,
+   "valid_time": "2026-12-27T10:00:00Z",
+   "file": "step_021.png",
+   "lift": "lift_021.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 22,
+   "valid_time": "2026-12-27T11:00:00Z",
+   "file": "step_022.png",
+   "lift": "lift_022.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 23,
+   "valid_time": "2026-12-27T12:00:00Z",
+   "file": "step_023.png",
+   "lift": "lift_023.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 24,
+   "valid_time": "2026-12-27T13:00:00Z",
+   "file": "step_024.png",
+   "lift": "lift_024.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 25,
+   "valid_time": "2026-12-27T14:00:00Z",
+   "file": "step_025.png",
+   "lift": "lift_025.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 26,
+   "valid_time": "2026-12-27T15:00:00Z",
+   "file": "step_026.png",
+   "lift": "lift_026.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 27,
+   "valid_time": "2026-12-27T16:00:00Z",
+   "file": "step_027.png",
+   "lift": "lift_027.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 28,
+   "valid_time": "2026-12-27T17:00:00Z",
+   "file": "step_028.png",
+   "lift": "lift_028.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 29,
+   "valid_time": "2026-12-27T18:00:00Z",
+   "file": "step_029.png",
+   "lift": "lift_029.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 30,
+   "valid_time": "2026-12-27T19:00:00Z",
+   "file": "step_030.png",
+   "lift": "lift_030.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 31,
+   "valid_time": "2026-12-27T20:00:00Z",
+   "file": "step_031.png",
+   "lift": "lift_031.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 32,
+   "valid_time": "2026-12-27T21:00:00Z",
+   "file": "step_032.png",
+   "lift": "lift_032.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 33,
+   "valid_time": "2026-12-27T22:00:00Z",
+   "file": "step_033.png",
+   "lift": "lift_033.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 34,
+   "valid_time": "2026-12-27T23:00:00Z",
+   "file": "step_034.png",
+   "lift": "lift_034.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 35,
+   "valid_time": "2026-12-28T00:00:00Z",
+   "file": "step_035.png",
+   "lift": "lift_035.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 36,
+   "valid_time": "2026-12-28T01:00:00Z",
+   "file": "step_036.png",
+   "lift": "lift_036.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 38,
+   "valid_time": "2026-12-28T03:00:00Z",
+   "file": "step_038.png",
+   "lift": "lift_038.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 41,
+   "valid_time": "2026-12-28T06:00:00Z",
+   "file": "step_041.png",
+   "lift": "lift_041.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 44,
+   "valid_time": "2026-12-28T09:00:00Z",
+   "file": "step_044.png",
+   "lift": "lift_044.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 47,
+   "valid_time": "2026-12-28T12:00:00Z",
+   "file": "step_047.png",
+   "lift": "lift_047.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 50,
+   "valid_time": "2026-12-28T15:00:00Z",
+   "file": "step_050.png",
+   "lift": "lift_050.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 53,
+   "valid_time": "2026-12-28T18:00:00Z",
+   "file": "step_053.png",
+   "lift": "lift_053.png",
+   "max_in": 5.1
+  },
+  {
+   "h": 59,
+   "valid_time": "2026-12-29T00:00:00Z",
+   "file": "step_059.png",
+   "lift": "lift_059.png",
+   "max_in": 11.63
+  },
+  {
+   "h": 65,
+   "valid_time": "2026-12-29T06:00:00Z",
+   "file": "step_065.png",
+   "lift": "lift_065.png",
+   "max_in": 18.27
+  },
+  {
+   "h": 71,
+   "valid_time": "2026-12-29T12:00:00Z",
+   "file": "step_071.png",
+   "lift": "lift_071.png",
+   "max_in": 23.07
+  },
+  {
+   "h": 77,
+   "valid_time": "2026-12-29T18:00:00Z",
+   "file": "step_077.png",
+   "lift": "lift_077.png",
+   "max_in": 23.53
+  },
+  {
+   "h": 83,
+   "valid_time": "2026-12-30T00:00:00Z",
+   "file": "step_083.png",
+   "lift": "lift_083.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 89,
+   "valid_time": "2026-12-30T06:00:00Z",
+   "file": "step_089.png",
+   "lift": "lift_089.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 95,
+   "valid_time": "2026-12-30T12:00:00Z",
+   "file": "step_095.png",
+   "lift": "lift_095.png",
+   "max_in": 24.0
+  },
+  {
+   "h": 101,
+   "valid_time": "2026-12-30T18:00:00Z",
+   "file": "step_101.png",
+   "lift": "lift_101.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 107,
+   "valid_time": "2026-12-31T00:00:00Z",
+   "file": "step_107.png",
+   "lift": "lift_107.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 113,
+   "valid_time": "2026-12-31T06:00:00Z",
+   "file": "step_113.png",
+   "lift": "lift_113.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 119,
+   "valid_time": "2026-12-31T12:00:00Z",
+   "file": "step_119.png",
+   "lift": "lift_119.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 125,
+   "valid_time": "2026-12-31T18:00:00Z",
+   "file": "step_125.png",
+   "lift": "lift_125.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 131,
+   "valid_time": "2027-01-01T00:00:00Z",
+   "file": "step_131.png",
+   "lift": "lift_131.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 137,
+   "valid_time": "2027-01-01T06:00:00Z",
+   "file": "step_137.png",
+   "lift": "lift_137.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 143,
+   "valid_time": "2027-01-01T12:00:00Z",
+   "file": "step_143.png",
+   "lift": "lift_143.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 149,
+   "valid_time": "2027-01-01T18:00:00Z",
+   "file": "step_149.png",
+   "lift": "lift_149.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 155,
+   "valid_time": "2027-01-02T00:00:00Z",
+   "file": "step_155.png",
+   "lift": "lift_155.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 161,
+   "valid_time": "2027-01-02T06:00:00Z",
+   "file": "step_161.png",
+   "lift": "lift_161.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 167,
+   "valid_time": "2027-01-02T12:00:00Z",
+   "file": "step_167.png",
+   "lift": "lift_167.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 173,
+   "valid_time": "2027-01-02T18:00:00Z",
+   "file": "step_173.png",
+   "lift": "lift_173.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 179,
+   "valid_time": "2027-01-03T00:00:00Z",
+   "file": "step_179.png",
+   "lift": "lift_179.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 185,
+   "valid_time": "2027-01-03T06:00:00Z",
+   "file": "step_185.png",
+   "lift": "lift_185.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 191,
+   "valid_time": "2027-01-03T12:00:00Z",
+   "file": "step_191.png",
+   "lift": "lift_191.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 197,
+   "valid_time": "2027-01-03T18:00:00Z",
+   "file": "step_197.png",
+   "lift": "lift_197.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 203,
+   "valid_time": "2027-01-04T00:00:00Z",
+   "file": "step_203.png",
+   "lift": "lift_203.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 209,
+   "valid_time": "2027-01-04T06:00:00Z",
+   "file": "step_209.png",
+   "lift": "lift_209.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 215,
+   "valid_time": "2027-01-04T12:00:00Z",
+   "file": "step_215.png",
+   "lift": "lift_215.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 221,
+   "valid_time": "2027-01-04T18:00:00Z",
+   "file": "step_221.png",
+   "lift": "lift_221.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 227,
+   "valid_time": "2027-01-05T00:00:00Z",
+   "file": "step_227.png",
+   "lift": "lift_227.png",
+   "max_in": 24.47
+  },
+  {
+   "h": 233,
+   "valid_time": "2027-01-05T06:00:00Z",
+   "file": "step_233.png",
+   "lift": "lift_233.png",
+   "max_in": 24.95
+  },
+  {
+   "h": 239,
+   "valid_time": "2027-01-05T12:00:00Z",
+   "file": "step_239.png",
+   "lift": "lift_239.png",
+   "max_in": 24.95
+  },
+  {
+   "h": 245,
+   "valid_time": "2027-01-05T18:00:00Z",
+   "file": "step_245.png",
+   "lift": "lift_245.png",
+   "max_in": 24.95
+  },
+  {
+   "h": 251,
+   "valid_time": "2027-01-06T00:00:00Z",
+   "file": "step_251.png",
+   "lift": "lift_251.png",
+   "max_in": 24.95
+  },
+  {
+   "h": 257,
+   "valid_time": "2027-01-06T06:00:00Z",
+   "file": "step_257.png",
+   "lift": "lift_257.png",
+   "max_in": 24.95
+  }
+ ],
+ "ground": {
+  "valid_time": "2026-12-26T06:00:00Z",
+  "file": "ground.png",
+  "sources": [
+   "SNODAS",
+   "CaLDAS"
+  ]
+ },
+ "points": "points.json",
+ "credits": [
+  "NOAA NBM",
+  "NOAA GFS",
+  "ECMWF IFS open data (CC BY 4.0)",
+  "ECCC CaLDAS",
+  "NOAA NOHRSC SNODAS"
+ ]
+}
