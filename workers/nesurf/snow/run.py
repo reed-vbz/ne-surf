@@ -167,6 +167,8 @@ def resolve_method(nbm_version: str, allow_unscored: bool = False, config_arg: s
     if m.passed:
         try:
             check_provenance(m)
+            if nbm_version == "blendv5.1" and m.raw.get("nbm_version") != nbm_version:
+                raise ProvenanceError("missing blendv5.1 out-of-sample validation")
         except ProvenanceError as e:
             refused = f"method.json refused: {e}"
             m = config.Method(config.SnowConfig(mode="nbm_raw"), config.config_sha256(config.SnowConfig(mode="nbm_raw")),
@@ -192,7 +194,7 @@ def ensure_bundle(cycle: datetime | None, version: str | None, origin: datetime 
     from .bundle import bundle_dir, default_bundle_root
     t = time.time()
     if cycle is None:
-        version = version or "blendv5.0"
+        version = version or nbm.LIVE_VERSION
         # Only the most recent three six-hour cycles can still be usable live.
         cycle, _ = nbm.latest_complete(version, max_back_h=12, log=log)
         log(f"newest complete NBM {version} cycle {iso(cycle)} ({time.time() - t:.1f} s)")
@@ -223,7 +225,8 @@ def prune_live_bundles(keep: int = LIVE_BUNDLES_KEEP, log=print) -> list[str]:
     otherwise add about 1.2 GB a day). Regenerable cache of this program; replay/backtest stores (blendv4.3) are never touched."""
     import shutil
     from .bundle import default_bundle_root
-    root = default_bundle_root() / "blendv5.0"
+    from .nbm import LIVE_VERSION
+    root = default_bundle_root() / LIVE_VERSION
     if not root.is_dir():
         return []
     stores = sorted((p for p in root.iterdir() if p.is_dir() and re.fullmatch(r"\d{10}", p.name)), key=lambda p: p.name,
@@ -239,7 +242,7 @@ def prune_live_bundles(keep: int = LIVE_BUNDLES_KEEP, log=print) -> list[str]:
     return removed
 
 
-INPUT_CACHES = ("nbm/blendv5.0", "gfs", "ecmwf")      # per-cycle download caches under atmos.cache_root(), one folder a cycle
+INPUT_CACHES = ("nbm/blendv5.0", "nbm/blendv5.1", "gfs", "ecmwf")
 INPUT_CACHE_KEEP = 4                                   # the served cycle, the next, and the percentile look-back (pct_back_h 18 h)
 
 
@@ -364,6 +367,7 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
     from . import dem, nbm, snowpack
     from .mountains import load_catalogue
     from .products import PointsBuilder, past_is_current, write_past
+    from . import synoptic
 
     t_all = time.time()
     r = publish.snow_root(root)
@@ -413,6 +417,12 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             h = int(sf.h)
             q = encode.write_step_png(stage / f"step_{h:03d}.png", sf, ocean_mask=statics.ocean_zero_N)
             st = {"h": h, "valid_time": iso(sf.valid), "file": f"step_{h:03d}.png"}
+            if not replay:
+                name = f"field_{h:03d}.bin"
+                (stage / name).write_bytes(synoptic.summary_frame(sf, q, origin))
+                st["field"] = name
+                st["line"] = f"line_{h:03d}.bin"
+                (stage / st["line"]).write_bytes(synoptic.transition_frame(sf, q, origin))
             if sf.lift_mm_h is not None:
                 encode.write_lift_png(stage / f"lift_{h:03d}.png", sf.lift_mm_h, cfg.lift_smax_mm_h)
                 st["lift"] = f"lift_{h:03d}.png"
@@ -467,7 +477,9 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             "end": iso(origin + timedelta(hours=steps_meta[-1]["h"])), "built_at": iso(datetime.now(timezone.utc)),
             "source": f"NOAA NBM v{nbm_version.replace('blendv', '')}"
                       + (", adjusted by ne-surf for terrain" if compose.terrain_adjusted(cfg) else ""),
-            "inputs": {"nbm": {"version": nbm_version, "cycle": iso(bundle.run.nbm_cycle)},
+            "inputs": {"nbm": {"version": nbm_version, "cycle": iso(bundle.run.nbm_cycle),
+                               "hourly_end": (bundle.meta or {}).get("snow_hourly_end"),
+                               "percentiles": (bundle.meta or {}).get("pct_windows", {})},
                        "gfs": {"cycle": iso(bundle.run.gfs_cycle), "via": _gfs_via(bundle)},
                        "fill": _fill_doc(bundle),
                        "ground": {"snodas": g.meta.get("snodas") if g else None, "caldas": g.meta.get("caldas") if g else None}},
@@ -482,6 +494,15 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             "ground": ground,
             "points": "points.json",
         }
+        if not replay and cycle is None:
+            # Any optional layer can be missing without discarding freshly
+            # built snow. Never copy a track or a frame from another cycle.
+            try:
+                met = synoptic.build(stage, bundle.run.gfs_cycle, origin, log)
+                if met:
+                    idx["atmosphere"] = met
+            except Exception as exc:
+                log(f"Optional storm charts unavailable: {type(exc).__name__}: {str(exc)[:160]}")
         idx["credits"] = publish.required_credits(idx)
         publish.write_json_atomic(stage / "index.json", idx, indent=1)
         expect = [m["id"] for m in mountains]
@@ -541,7 +562,7 @@ def served_inputs(root: Path | None = None) -> tuple[str | None, str | None]:
 def needs_build(root: Path | None = None, log=print) -> tuple[bool, str]:
     """Trigger A: a newer complete NBM cycle than the served run's; trigger B: a newer GFS pairing for it."""
     from . import atmos, nbm
-    c, _ = nbm.latest_complete("blendv5.0", max_back_h=12, log=None)
+    c, _ = nbm.latest_complete(max_back_h=12, log=None)
     g = atmos.gfs_cycle_for(c, atmos.forcing_valid_times(c))
     s_nbm, s_gfs = served_inputs(root)
     if s_nbm is None:

@@ -102,6 +102,32 @@ class UnitTableTest(unittest.TestCase):
             nbm.assert_si("psnow", a)
 
 
+class ArchiveTest(unittest.TestCase):
+    def test_version_boundary_and_clock_alignment(self):
+        self.assertEqual(nbm.version_for(nbm.V51_ARCHIVE - timedelta(hours=6)), "blendv5.0")
+        self.assertEqual(nbm.version_for(nbm.V51_ARCHIVE), "blendv5.1")
+        c = datetime(2026, 12, 26, 18, tzinfo=timezone.utc)
+        origin = c + timedelta(hours=10)
+        a = nbm.pct_window_end([30, 36, 42], c, origin, 24)
+        b = nbm.pct_window_end([78, 90, 102], c, origin, 72)
+        self.assertEqual(a - timedelta(hours=24), c + timedelta(hours=12))
+        self.assertEqual(b - timedelta(hours=72), c + timedelta(hours=18))
+
+    def test_hourly_extension_is_atomic_and_preserves_original_level_sources(self):
+        for complete in (False, True):
+            ext = {p: {h: f"t{h}" for h in range(37, 49)} for p in ("qpf01", "snowamt01")}
+            if not complete:
+                del ext["qpf01"][39]
+            with mock.patch.object(nbm, "list_cycle", return_value=ext):
+                lst = nbm.operational_listing(nbm.V51_ARCHIVE)
+            self.assertFalse(nbm.check_complete(lst, need_pct=False))
+            self.assertEqual(max(lst["qpf01"]), 48 if complete else 36)
+            self.assertEqual(max(lst["snowamt01"]), max(lst["qpf01"]))
+            plan = nbm.plan_steps(lst)[36]
+            self.assertEqual([h for h, _ in plan.phase["snowlvl"]], [36, 39])
+            self.assertEqual(plan.snow, [("h", 37, 1.0)] if complete else [("6", 42, 1.0 / 6)])
+
+
 def full_listing(version="blendv5.0"):
     if version == "blendv5.0":
         phase = internal_step_ends(264)

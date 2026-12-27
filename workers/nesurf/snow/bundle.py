@@ -72,7 +72,7 @@ def hours_between(a: datetime, b: datetime) -> float:
 
 @dataclass(frozen=True)
 class RunId:
-    nbm_version: str                 # "blendv4.3" | "blendv5.0"
+    nbm_version: str                 # snapshot of the provider archive version
     nbm_cycle: datetime              # UTC
     gfs_cycle: datetime
     fill_source: str                 # "ecmwf" | "gfs" | "hrdps" | "none"

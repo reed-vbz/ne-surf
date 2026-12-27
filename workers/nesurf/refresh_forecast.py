@@ -13,9 +13,11 @@ try:from .common import ARCHIVE_DIR
 except ImportError:ARCHIVE_DIR=Path(os.environ.get('NESURF_ARCHIVE_DIR',str(REPO_ROOT/'workers'/'.verification')))
 LOG=logging.getLogger('nesurf.refresh')
 MODEL_DIRS=('ww3','wavefield','swell-chart','hrrr','ecmwf','wide-wavefield')   # the global ocean frames (~750 MB) stay at the cache root, swapped in after publish
-# NOAA GFS-Wave atlocn.0p16 is hourly f000-f120 then 3-hourly to f168 (f121 is 404, f123 exists): all 137 regional steps, so
-# spot forecasts read true hourly model output. The costly derived products stay on the 3-hourly ladder (validate_models).
-WW3_HOURS='0:120:1,123:168:3'
+# An f168 horizon from the cycle leaves the last hours of a seven-day
+# window empty by publication. Include the full accepted 18 h of run age.
+# NOAA publishes hourly to f120, then every 3 h. Keep both products aligned.
+WAVE_END=7*24+18
+WW3_HOURS=f'0:120:1,123:{WAVE_END}:3'
 HRRR_ARGS=('--res','0.05')   # hours default to 0:48:1, so only the 00/06/12/18z cycles that run to f48 qualify
 HRRR_LAST_HOUR=48
 KEEP_RUNS=3
@@ -279,11 +281,11 @@ def refresh_models(force=False):
     try:run('fetch_ndbc',CACHE_DIR)
     except subprocess.SubprocessError:LOG.exception('Buoy observations failed; the previous file stays published')
     current=current_root()
-    cycle=latest_cycle(make_session(),168);key=cycle.strftime('%Y%m%d%H');iso=cycle.strftime('%Y-%m-%dT%H:00:00Z')
+    cycle=latest_cycle(make_session(),WAVE_END);key=cycle.strftime('%Y%m%d%H');iso=cycle.strftime('%Y-%m-%dT%H:00:00Z')
     if current==CACHE_DIR:
         try:current=publish(CACHE_DIR)
         except (OSError,ValueError,AssertionError):LOG.info('No complete bootstrap; fetching models')
-    try:up_to_date=validate_models(current)==iso
+    try:up_to_date=validate_models(current)==iso and read(current/'ww3/index.json')['steps'][-1].get('hour',0)>=WAVE_END
     except (OSError,ValueError,AssertionError):up_to_date=False
     if force or not up_to_date:
         # Temporary raw downloads never become the served forecast. Failure preserves the current manifest.
@@ -294,7 +296,7 @@ def refresh_models(force=False):
                 if read(current/'ww3/index.json')['cycle']==iso:
                     for name in ('ww3','wavefield'):shutil.copytree(current/name,stage/name)
             except (OSError,ValueError,KeyError):pass
-            run('fetch_ocean',stage,'--cycle',key)
+            run('fetch_ocean',stage,'--cycle',key,'--hours',f'0:{WAVE_END}:3')
             run('fetch_ww3',stage,'--source','aws','--cycle',key,'--hours',WW3_HOURS)
             run('swell_chart',stage)
             run('wide_wavefield',stage,str(REPO_ROOT/'data/wide-etopo.nc'))
