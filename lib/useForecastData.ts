@@ -20,7 +20,7 @@ export interface LoadedData extends ForecastData {
   ndbc: NdbcLatest | null; error: string | null; loading: boolean;
   base: string; revision: string; stale: boolean; checkedAt: number;
 }
-export function useForecastData(enabled = true): LoadedData {
+export function useForecastData(enabled = true, preferredTide?: string): LoadedData {
   const [state, setState] = useState<LoadedData>({ refreshStatus:null, ww3: null, hrrr: null, ecmwf: null, tides: {}, cal: null, bathy: BATHY, ndbc: null, error: null, loading: true, base: CACHE_BASE, revision: "unversioned", stale: true, checkedAt: 0 });
   const tidesSig = useRef("");
   useEffect(() => {
@@ -39,6 +39,10 @@ export function useForecastData(enabled = true): LoadedData {
         const extras = Promise.all([loadHrrrIndex(source.base), loadHrrrSpots(source.base),
           loadCalibration(auxiliaryBase), loadNdbc(auxiliaryBase), loadJson<RefreshStatus>(CACHE_BASE + "/refresh-status.json")]);
         // Let a fast batch arrive together, but never hold the coast hostage to a single slow station.
+        // A direct report knows its station. Start it alongside the tide index
+        // on first load. Only the validated index below can publish its data.
+        const firstTide = preferredTide && !tidesSig.current
+          ? loadTideStation(preferredTide, auxiliaryBase) : null;
         const stations = loadTidesIndex(auxiliaryBase).then(async ti => {
           if (!live || !ti?.stations.length) return;
           const sig = [ti.generated_at, ...ti.stations.map(st => st.id)].join("|");
@@ -54,10 +58,13 @@ export function useForecastData(enabled = true): LoadedData {
             setState(prev => ({...prev, tides: complete ? snapshot : {...prev.tides, ...snapshot}}));
           };
           await Promise.all(ti.stations.map(async st => {
-            const v = await loadTideStation(st.id, auxiliaryBase);
+            const v = await (st.id === preferredTide && firstTide ? firstTide : loadTideStation(st.id, auxiliaryBase));
             if (!live || !v || !Array.isArray(v.hilo) || !Array.isArray(v.series)) return;
             tides[st.id] = v;
-            flushTimer ??= setTimeout(flush, 100);
+            if (st.id === preferredTide) {
+              clearTimeout(flushTimer);
+              flush();
+            } else flushTimer ??= setTimeout(flush, 100);
           }));
           if (flushTimer) { clearTimeout(flushTimer); flush(); }
         });
@@ -113,7 +120,7 @@ export function useForecastData(enabled = true): LoadedData {
       live = false;
       unwatch();
     };
-  }, [enabled]);
+  }, [enabled, preferredTide]);
 
   // Keep expiring any retained surf snapshot, even while the viewer
   // studies a mountain and coastal downloads are suspended.

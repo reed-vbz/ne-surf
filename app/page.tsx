@@ -1,8 +1,10 @@
 "use client";
+import { loadMountains } from "@/lib/mountains";
+import { primeSnow } from "@/lib/useSnowPoints";
 import { useForecastData } from "@/lib/useForecastData";
 import ForecastFrame from "@/components/feed/ForecastFrame";
 import { MapEntry, type Launch } from "@/components/feed/MapEntry";
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
@@ -66,6 +68,11 @@ function Start() {
   // A mountain deep link should never wait for coastal forcing, 29 breaks
   // or a batch of tide stations. Keep an already open feed's run intact.
   const snowOnly = map && !specialty && (query.has("m") || query.has("snow") || query.get("face")==="snow");
+  useEffect(() => {
+    if (!map || specialty || launch) return;
+    void loadMountains().catch(() => {}); // usePlaces handles retries and missing data
+    if (snowOnly) return primeSnow();
+  }, [map, specialty, launch, snowOnly]);
   const data = useForecastData(!snowOnly || !!launch || surfRequested);
   const feed = (!map || launch) && (
     <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>

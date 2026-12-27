@@ -228,14 +228,6 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
 
   useFieldWorker();
   const quick = useField<Atlas>(three ? null : { kind: "atlas", preview: true }, retry);
-  // Paint the small raster as soon as possible. Refine the shading in
-  // place, with no second map, camera reset or pause during scrubbing.
-  const full = useField<Atlas>(three || quick.loading ? null : { kind: "atlas" }, retry);
-  const atlas = {
-    value: full.value ?? quick.value,
-    loading: quick.loading || (quick.failed && full.loading),
-    failed: quick.failed && full.failed,
-  };
   const terrain = useField<Terrain>(
     three ? { kind: "terrain", position: { id, lat: place.lat, lon: place.lon, facing: spot?.facing_deg } } : null,
     retry,
@@ -266,12 +258,22 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   const weatherField = useMemo(() => weatherRaster(weather, layer), [weather, layer]);
   const raster = overlay.value ?? weatherField;
   const tracks = index?.atmosphere?.tracks ?? [];
-  const isBusy =
-    atlas.loading ||
-    terrain.loading ||
-    overlay.loading ||
-    atmospheric.loading ||
-    (surf ? data.loading && !data.ww3 : !index && !failed);
+  // Keep the detailed atlas off the critical path. It can be several
+  // times larger than the preview. Once enabled it stays through scrubs.
+  const [refine, setRefine] = useState(false);
+  const waiting = overlay.loading || atmospheric.loading || (surf ? data.loading && !data.ww3 : !index && !failed);
+  useEffect(() => {
+    if (refine || three || quick.loading || waiting) return;
+    const t = window.setTimeout(() => setRefine(true), 120);
+    return () => window.clearTimeout(t);
+  }, [refine, three, quick.loading, waiting]);
+  const full = useField<Atlas>(three || !(refine || quick.failed) ? null : { kind: "atlas" }, retry);
+  const atlas = {
+    value: full.value ?? quick.value,
+    loading: quick.loading || (quick.failed && full.loading),
+    failed: quick.failed && full.failed,
+  };
+  const isBusy = atlas.loading || terrain.loading || waiting;
   const topoOnly = three || ["grade", "aspect", "depth"].includes(layer);
   const unavailable =
     atlas.failed || terrain.failed
@@ -450,11 +452,17 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     );
     return () => window.clearTimeout(timer);
   }, [playing, isBusy, times, at, speed, unavailable, bars.length]);
+  const leaving = useRef(false);
+  const leaveMap = () => { leaving.current = true; };
   const self = fieldUrl(id, surf, view, at, span, level, start, revision) + (view === "map" ? "&view=map" : "");
   useEffect(() => {
     if (playing || !revision || isBusy) return;
+    // Next can still be loading the feed when this debounced URL write
+    // fires. A late replaceState would cancel that navigation.
+    const from = location.href;
     const t = window.setTimeout(() => {
-      if (location.search !== self.slice(1)) window.history.replaceState(null, "", self);
+      if (!leaving.current && location.href === from && location.search !== self.slice(1))
+        window.history.replaceState(null, "", self);
     }, 320);
     return () => window.clearTimeout(t);
   }, [self, playing, revision, isBusy]);
@@ -480,6 +488,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   };
   const select = (v: "surf" | "snow" | "weather") => {
     if (v === "weather") {
+      leaveMap();
       router.push("/?map=1&face=weather&" + (surf ? "spot" : "m") + "=" + id + "&t=" + new Date(at).toISOString());
       return;
     }
@@ -494,7 +503,10 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     if (dest) choose(dest);
   };
   const feed = "/?mode=" + face + "&at=" + at + "&place=" + encodeURIComponent(id);
-  useDock("map", { face, select, openFeed: () => router.push(feed + "&saved=1") });
+  useDock("map", { face, select, openFeed: () => {
+    leaveMap();
+    router.push(feed + "&saved=1");
+  } });
   const change = (patch: Partial<Paint>) => {
     pause();
     setPaint({ ...paint, ...patch });
@@ -680,7 +692,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   return (
     <main className="map-viewport f-console" data-sport={face} data-expand={expanded} aria-label={group}>
       <header className="f-header">
-        <Link prefetch={false} href={feed} className="f-brand" aria-label="Back to feed">
+        <Link prefetch={false} href={feed} onNavigate={leaveMap} className="f-brand" aria-label="Back to feed">
           <Icon name="next" />
           <LogoMark size={32} />
           <strong>Nor’easter</strong>

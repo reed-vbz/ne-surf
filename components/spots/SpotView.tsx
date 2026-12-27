@@ -42,7 +42,7 @@ interface TideEv {
 export default function SpotView({ id }: { id: string }) {
   const spot = spotById(id);
   const swell = useSwellPanel(id, true);
-  const data = useForecastData();
+  const data = useForecastData(true, spot?.tide.station_id);
   const unit = useUnit();
   const [link] = useState(() => readFieldLink(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)));
   const [picked, setPicked] = useState<number | null>(null);

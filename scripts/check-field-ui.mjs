@@ -264,15 +264,38 @@ async function journey(phone, fallback = false) {
     await hourly.press(step > 0 ? "ArrowRight" : "ArrowLeft");
     const expected = Date.parse(jump) + step * 3600000;
     await p.waitForURL(url => Number(url.searchParams.get("at")) === expected);
-    const displayed = await hourly.getAttribute("aria-valuetext");
+    // The wind and station tide load independently from the wave run.
+    // Require the complete report on both sides of a real network reload.
+    async function completeReading() {
+      if (!local) {
+        await p.waitForFunction(() => {
+          const reading = document.querySelector('input[aria-label="Swell forecast hour"]')?.getAttribute("aria-valuetext");
+          return reading?.includes("knots from") && reading.includes("tide ");
+        });
+      }
+      return hourly.getAttribute("aria-valuetext");
+    }
+    const displayed = await completeReading();
     await p.reload({ waitUntil: "domcontentloaded" });
     await hourly.waitFor();
     assert.equal(Number(await hourly.inputValue()), firstHour + step);
-    assert.equal(await hourly.getAttribute("aria-valuetext"), displayed);
+    assert.equal(await completeReading(), displayed);
     await p.locator(".relief-open").first().click();
     await ready(p);
     assert.equal(Date.parse(await time()), expected);
+    if (fallback) {
+      // A slow route transition must survive the chart's delayed URL sync.
+      await p.route((url) => url.pathname === "/" && url.searchParams.has("mode"), async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await route.continue();
+      });
+    }
     await p.getByRole("link", { name: "Back to feed" }).click();
+    await p.waitForURL((url) =>
+      url.searchParams.get("mode") === "surf" &&
+      url.searchParams.get("place") === "rye-rocks-nh" &&
+      Number(url.searchParams.get("at")) === expected,
+    );
     await p.locator(".hero .heroDesc").waitFor();
     assert.match(await p.locator(".hero").first().innerText(), /Rye Rocks/);
     console.log(
@@ -284,6 +307,9 @@ async function journey(phone, fallback = false) {
       sea,
       "passed",
     );
+  } catch (error) {
+    console.error("Journey failed", { phone, fallback, url: p.url(), errors, visible: (await p.locator("body").innerText()).slice(0, 175) });
+    throw error;
   } finally {
     await p.close();
   }
