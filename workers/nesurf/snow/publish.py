@@ -227,8 +227,8 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
         errs.append("points.json version/run/origin do not match index.json")
     if pts.get("hours") != hours:
         errs.append("points.json hours != index steps h")
-    if pts.get("scale") != 0.1:
-        errs.append("points.json scale != 0.1")
+    if pts.get("scale") not in (0.1, 0.01):
+        errs.append("points.json scale must be 0.1 (legacy) or 0.01")
     origin = parse_iso(idx.get("origin")) if _iso_ok(idx.get("origin")) else None
     wins = pts.get("windows") or {}
     for key, span in WINDOW_SPANS_H.items():

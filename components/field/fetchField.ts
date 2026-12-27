@@ -81,7 +81,7 @@ export async function load(r:Query,signal:AbortSignal){
     return {...grid,values};
   }
   const raw=await bytes(step.url,signal);
-  if(r.kind==="line") return {...grid,values:Float32Array.from(decodePlane(raw,"NSL1",step,grid),v=>v*r.unit)};
+  if(r.kind==="line") return {...grid,values:Float32Array.from(decodePlane(raw,"NSL1",step,grid),v=>v===255?missing:v*r.unit)};
   return {...grid,time:step.time,lead:r.lead,planes:decodePlane(raw,"NEA1",step,grid) as Int16Array};
 }
 

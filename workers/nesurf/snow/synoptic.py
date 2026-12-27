@@ -62,7 +62,12 @@ def summary_frame(sf, q, origin: datetime) -> bytes:
 def transition_frame(sf, q, origin: datetime) -> bytes:
     # The encoded snow/rain boundary and the free-air freezing height
     # are separate products. Do not infer one by offsetting the other.
-    return packet(b"NSL1", origin, sf.valid, q[3, :, :, 0].astype("u1"))
+    from .products import SL_RATE_MIN_MM_H
+    # 0 m is a valid transition. Reserve 255 for missing, dry or off-scale.
+    code = q[3, :, :, 0]
+    valid = ((q[3, :, :, 2] > 0) & (sf.rate_mm_h >= SL_RATE_MIN_MM_H)
+             & np.isfinite(sf.snowlevel_m) & (code < 255))
+    return packet(b"NSL1", origin, sf.valid, np.where(valid, code, 255).astype("u1"))
 
 
 def _read(url, deadline, byte_range=None):

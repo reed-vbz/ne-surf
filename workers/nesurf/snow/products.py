@@ -2,13 +2,13 @@
 
 `PointsBuilder` is fed one `StepFields` at a time by `run.py` (streaming, DESIGN O11):
 - `cum` = C3 **float path** (`sample.sample_step(..., "float")`) at each catalogue mountain's own summit / mid / base point
-  (C8 coordinates and heights), integer tenths of an inch; the paint path of the same bytes the PNG writer stored is sampled too
+  (C8 coordinates and heights), integer hundredths of an inch; the paint path of the same bytes the PNG writer stored is sampled too
   and the largest |float - paint| beyond max(0.5 in, 10%) is recorded (`check`), so a run reports how far its chips can sit
   from the paint (C3 tolerance; DESIGN 6.1 B4 test).
 - `sl` = snow level at the summit point (bilinear of the unquantised node field), integer decametres, -1 where the rate < 0.02 mm/h.
 - `flag` = source flag of the summit point's nearest node, the most frequent non-zero flag over the run's steps [I: one value per
   point in C6; LT-off-by-place steps make 85/170 alternate].
-- `pct` = `compose.window_percentiles` (the only percentile code, C12) on the step that carries `window_sums`; tenths, after
+- `pct` = `compose.window_percentiles` (the only percentile code, C12) on the step that carries `window_sums`; hundredths, after
   widening. Where NBM has no percentile grid (outside NBM: Cape Breton / western Newfoundland; window_percentiles returns NaN)
   or the bundle holds no percentile for a window, the three values are the deterministic window total at that point
   (`encode.eval_levels` on `window_sums.ds_in`), i.e. no spread [I; recorded in `stats["pct_fallback"]`]. F-B's parser requires
@@ -35,7 +35,7 @@ from .bundle import StepFields, iso, utc
 from .grid import NODES
 
 ELEV_KEYS = ("summit", "mid", "base")
-SCALE = 0.1                     # tenths of an inch (C6)
+SCALE = 0.01        # keep precision through interval subtraction. Display rounds the result.
 SL_RATE_MIN_MM_H = 0.02         # sl = -1 below this aux rate (C6)
 WINDOW_KEYS = ("24h", "72h")
 
@@ -50,7 +50,7 @@ def catalogue_points(mountains: list[dict]) -> list[tuple[str, int, float, float
     return out
 
 
-def _tenths(x) -> np.ndarray:
+def _hundredths(x) -> np.ndarray:
     a = np.asarray(x, dtype=np.float64)
     return np.rint(np.where(np.isfinite(a), np.maximum(a, 0.0), 0.0) / SCALE).astype(np.int64)
 
@@ -69,10 +69,10 @@ class PointsBuilder:
         self.rgba, self.zlo, self.zhi, ocean_default = smp._geometry(geometry)
         self.ocean = ocean_default if ocean_mask is None else ocean_mask
         self.hours: list[int] = []
-        self.cum: list[np.ndarray] = []        # per step (npts,) tenths
+        self.cum: list[np.ndarray] = []        # per step (npts,) hundredths
         self.sl: list[np.ndarray] = []         # per step (nmount,) dam / -1
         self.flags: list[np.ndarray] = []      # per step (nmount,) uint8
-        self.pct: dict[str, np.ndarray] = {}   # window -> (nmount, 3 elevations, 3 quantiles) tenths
+        self.pct: dict[str, np.ndarray] = {}   # window -> (nmount, 3 elevations, 3 quantiles) hundredths
         self.pct_mask: dict[str, np.ndarray] = {}
         self.pct_source: dict[str, dict] = {}
         self.windows: dict[str, tuple[datetime, datetime]] = {}
@@ -86,7 +86,7 @@ class PointsBuilder:
         if self.hours and h <= self.hours[-1]:
             raise ValueError(f"steps must arrive in increasing h ({h} after {self.hours[-1]})")
         v, has, sl, rate, flag = smp.sample_step(sf, self.pts, "float", self.rgba, self.zlo, self.zhi)
-        c = _tenths(v)
+        c = _hundredths(v)
         if self.cum:
             c = np.maximum(c, self.cum[-1])   # float path is non-decreasing; guard the rounding of float32 noise
         self.hours.append(h)
@@ -145,7 +145,7 @@ class PointsBuilder:
                     mask[n // 3] |= 1 << (n % 3)
                 arr[n] = trip
             self.pct_mask[key] = mask
-            q = _tenths(arr)
+            q = _hundredths(arr)
             q.sort(axis=1)          # p10 <= p50 <= p90 already (widening keeps the order); sort only guards float noise
             self.pct[key] = q.reshape(len(self.ids), 3, 3)
             start = sums.get("start")
