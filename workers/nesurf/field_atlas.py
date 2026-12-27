@@ -99,7 +99,16 @@ def regional(cache):
     land=land[((N-lats)/(N-S)*h).astype(int)]
     # Derivative-based shaded relief. An ocean node has negative depth.
     grid=np.where(land, np.maximum(dem,1),np.minimum(dem,-1))
-    write("northeast",{"bounds":[W,top*360-180,E,bottom*360-180]},grid)
+    bounds = {"bounds": [W, top*360-180, E, bottom*360-180]}
+    write("northeast", bounds, grid)
+    # A quarter of the samples gets the first field on screen without
+    # waiting for the detailed shaded relief. Preserve coasts by taking
+    # the mean of the majority surface only in each 2x2 block.
+    blocks = np.rint(grid).reshape(h//2, 2, w//2, 2)
+    above = blocks > 0
+    majority = above.sum(axis=(1, 3), keepdims=True) >= 2
+    overview = np.mean(blocks, axis=(1, 3), where=above == majority)
+    write("overview", bounds, overview)
     limits=box(W,S,E,N)
     borders=[]
     for f in json.loads((terrain/"borders.geojson").read_text())["features"]:

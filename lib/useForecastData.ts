@@ -20,10 +20,11 @@ export interface LoadedData extends ForecastData {
   ndbc: NdbcLatest | null; error: string | null; loading: boolean;
   base: string; revision: string; stale: boolean; checkedAt: number;
 }
-export function useForecastData(): LoadedData {
+export function useForecastData(enabled = true): LoadedData {
   const [state, setState] = useState<LoadedData>({ refreshStatus:null, ww3: null, hrrr: null, ecmwf: null, tides: {}, cal: null, bathy: BATHY, ndbc: null, error: null, loading: true, base: CACHE_BASE, revision: "unversioned", stale: true, checkedAt: 0 });
   const tidesSig = useRef("");
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     const refresh = async () => {
       if (!live || document.hidden) return;
@@ -108,13 +109,20 @@ export function useForecastData(): LoadedData {
       } catch { if (live) setState((s) => ({ ...s, error: "Forecast refresh failed. Retrying shortly.", loading: false, stale: true })); }
     };
     const unwatch = watchLiveSnow(refresh, 60_000);
+    return () => {
+      live = false;
+      unwatch();
+    };
+  }, [enabled]);
+
+  // Keep expiring any retained surf snapshot, even while the viewer
+  // studies a mountain and coastal downloads are suspended.
+  useEffect(() => {
     const expire = () => setState(s => usableSurf(s, Date.now()));
     const timer = setInterval(expire, 15_000);
     document.addEventListener("visibilitychange", expire);
     window.addEventListener("pageshow", expire);
     return () => {
-      live = false;
-      unwatch();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", expire);
       window.removeEventListener("pageshow", expire);

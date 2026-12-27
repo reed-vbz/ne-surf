@@ -6,6 +6,8 @@ import "../report.css";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import SpotPanel, { EcmwfCredit } from "@/components/spots/SpotPanel";
+import ExplorerLink from "../field/ExplorerLink";
+import { fieldUrl } from "@/lib/fieldClock";
 import TopBar from "@/components/spots/TopBar";
 import SurfOutlook from "../surf/SurfOutlook";
 import SwellExplorer, { useSwellPanel } from "../surf/SwellExplorer";
@@ -64,7 +66,7 @@ export default function SpotView({ id }: { id: string }) {
   const choose = (i: number) => {
     if (points[i]) setPicked(Date.parse(points[i].valid_time));
   };
-  const target = picked ?? now;
+  const target = picked ?? Math.floor(now / 3600000) * 3600000;
   const sel = points.reduce(
     (best, p, i) =>
       Math.abs(Date.parse(p.valid_time) - target) < Math.abs(Date.parse(points[best].valid_time) - target)
@@ -117,7 +119,8 @@ export default function SpotView({ id }: { id: string }) {
 
   return (
     <main className="sp ne-report">
-      <TopBar spotId={spot.id} place={spot.name} cams={camCount} />
+      <TopBar spotId={spot.id} place={spot.name} cams={camCount}
+        mapLink={cur?fieldUrl(spot.id,true,"map",Date.parse(cur.valid_time),"day",0,cutoff,data.revision):undefined} />
       <header className="sp-card ne-hero">
         <div className="ne-landscape forecast-art" style={surfStyle(cur, spot)}>
           <h1>{spot.name}</h1>
@@ -152,6 +155,7 @@ export default function SpotView({ id }: { id: string }) {
           )}
         </div>
         {cur && <NowReadout spot={spot} p={cur} unit={unit} panel={swell} />}
+        {cur && <ExplorerLink id={spot.id} surf at={Date.parse(cur.valid_time)} anchor={cutoff} revision={data.revision}/>}
       </header>
       {days.length > 0 && cur && (
         <section className="sp-card" aria-label={`The week at ${spot.name}`}>

@@ -1,5 +1,5 @@
 // Regional Mercator and local metre-space passes share an elevation sampler and isoline antialiasing.
-export const screenVertex=`#version 300 es
+export const screenVertex = `#version 300 es
  precision highp float;
  out vec2 uv;
  void main(){
@@ -7,7 +7,7 @@ export const screenVertex=`#version 300 es
   gl_Position=vec4(p*2.-1.,0,1);
   uv=vec2(p.x,1.-p.y);
  }`;
-export const shared=`precision highp float;
+export const shared = `precision highp float;
  precision highp sampler2D;
  in vec2 uv;
  out vec4 frag;
@@ -27,7 +27,8 @@ export const shared=`precision highp float;
   for(int i=1;i<6;i++){
    float b=breaks[i];
    float feather=(b-breaks[i-1])*.12;
-   color=mix(color,palette[i],smoothstep(b-feather,b+feather,v));
+   float k=channel==9 || channel==10 ? smoothstep(breaks[i-1],b,v) : smoothstep(b-feather,b+feather,v);
+   color=mix(color,palette[i],k);
   }
   return color;
  }
@@ -37,8 +38,11 @@ export const shared=`precision highp float;
   return fract((q.x+q.y)*q.z)-.5;
  }
  `;
-export const regional=`#version 300 es
- `+shared+`
+export const regional =
+  `#version 300 es
+ ` +
+  shared +
+  `
  uniform vec4 bounds;
  uniform vec4 geoRect;
  uniform float cut;
@@ -52,6 +56,18 @@ export const regional=`#version 300 es
  uniform vec4 viewport;
  uniform sampler2D levels;
  uniform float opacity;
+ // A masked grid node is not a dry cell or a flat sea. Use the
+ // contribution of covered neighbours only and ease out at the boundary.
+ float fieldAt(vec2 p,vec2 size,out float support){
+  vec2 cell=clamp(p*(size-1.),vec2(0.),size-1.);
+  ivec2 lo=ivec2(floor(cell)),hi=min(lo+1,ivec2(size)-1);
+  vec4 v=vec4(texelFetch(levels,lo,0).r, texelFetch(levels,ivec2(hi.x,lo.y),0).r,
+              texelFetch(levels,ivec2(lo.x,hi.y),0).r, texelFetch(levels,hi,0).r);
+  vec2 k=fract(cell);
+  vec4 w=vec4(1.-k.x,k.x,1.-k.x,k.x)*vec4(1.-k.y,1.-k.y,k.y,k.y)*step(vec4(-9999.),v);
+  support=dot(w,vec4(1.));
+  return support>.00001 ? dot(w,v)/support : -10000.;
+ }
  vec2 difference(vec2 p,vec2 tap){
   return vec2(heightAt(p+vec2(tap.x,0))-heightAt(p-vec2(tap.x,0)),
               heightAt(p+vec2(0,tap.y))-heightAt(p-vec2(0,tap.y)));
@@ -78,7 +94,10 @@ export const regional=`#version 300 es
   vec3 base=vec3(.080,.118,.148)+.20*height+.12*(shade-.38);
   float sea=1.-smoothstep(-.6,.6,h);
   vec3 color=mix(base,ocean,sea);
-  float f=texture(levels,weather).r;
+  float support=1.;
+  float f;
+  if(channel==0||channel==1||channel==4||channel==9||channel==10) f=fieldAt(sampleAt,size,support);
+  else f=texture(levels,weather).r;
   bool inside=all(greaterThanEqual(sampleAt,vec2(0))) && all(lessThanEqual(sampleAt,vec2(1)));
   if(channel==2) f=texelFetch(levels,clamp(ivec2(weather*size),ivec2(0),ivec2(size)-1),0).r;
   if(channel==8){ f=max(0.,-h);inside=true; }
@@ -92,7 +111,7 @@ export const regional=`#version 300 es
   }
   if(inside && f>=max(floorValue,cut)){
    vec3 c=ramp(f);
-   float a=opacity;
+   float a=opacity*smoothstep(.04,.96,support);
    if(channel<=1)a*=(smoothstep(0.,.15*breaks[1],f)*.56+.44)*(1.-sea);
    if(channel==2)c=palette[clamp(int(f)-1,0,3)];
    if(water)a*=sea;
@@ -110,7 +129,7 @@ export const regional=`#version 300 es
   frag=vec4(color,1.);
  }`;
 
-export const meshVertex=`#version 300 es
+export const meshVertex = `#version 300 es
  precision highp float;
  precision highp sampler2D;
  layout(location=0) in vec2 point;
@@ -136,7 +155,7 @@ export const meshVertex=`#version 300 es
   depth=y*angles.w+e*angles.z;
   gl_Position=vec4(fit*vec2(x,-sy),-.62*depth,1.-depth*relief.z);
  }`;
-export const skyFrag=`#version 300 es
+export const skyFrag = `#version 300 es
  precision highp float;
  in vec2 uv;
  out vec4 frag;
@@ -146,8 +165,11 @@ export const skyFrag=`#version 300 es
   sky+=vec3(.016,.034,.05)*smoothstep(0.,.48,uv.y);
   frag=vec4(sky,1.);
  }`;
-export const meshFrag=`#version 300 es
- `+shared+`
+export const meshFrag =
+  `#version 300 es
+ ` +
+  shared +
+  `
  in float depth;
  in float z;
  uniform sampler2D paths;

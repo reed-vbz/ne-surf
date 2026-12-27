@@ -334,6 +334,18 @@ function PageInner({ data }: { data: LoadedData }) {
   const lastMountain = useRef(mountainId);
   const pickFace = (f: Face) => {
     if (f === face) return;
+    if (unified && f !== "weather" && !params.has("extra")) {
+      // Exit the specialised radar or camera workspace without carrying its
+      // controls (or an unrelated location) into the linked forecast.
+      const key = f === "snow" ? "m" : "spot";
+      const id = f === "snow"
+        ? mountainId ?? lastMountain.current ?? stars.find(id => places.some(p => !p.spot && p.id === id)) ?? "cannon-mountain-nh"
+        : selected ?? stars.find(id => REGION_SPOTS.some(s => s.id === id)) ?? focus?.spot.id ?? "rye-rocks-nh";
+      const next = new URLSearchParams({map:"1",face:f,[key]:id,window:"day"});
+      if (activeTime != null) next.set("t",new Date(activeTime).toISOString());
+      window.history.replaceState(null,"","/?"+next);
+      return;
+    }
     setPlacesOpen(false); setHover(null); setRadarLabel(null);
     if (phoneRef.current && face === "surf") surfClock.current = activeTime;
     setDrawerPref(false); setPlaceStage(null); setPlaceCam(null);

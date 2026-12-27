@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { dateLabel, dayLabel, inches, localDayKey, whenLabel, type ChartDay } from "./mountainData";
+import { useState } from "react";
+import { dateLabel, dayLabel, localDayKey, whenLabel, type ChartDay } from "./mountainData";
 import "../report.css";
+import { useUnit } from "@/lib/units";
+import { snowQty } from "../field/series";
 
 export default function SnowDays({ rows, level, tz, at, onForecastTime }: { onForecastTime?: (t: number) => void; at?: number; rows: ChartDay[]; level: number; tz: string }) {
   const [past, setPast] = useState(false);
@@ -16,10 +18,12 @@ export default function SnowDays({ rows, level, tz, at, onForecastTime }: { onFo
   const shown = days.slice(start, start + 7);
   const chosen = shown.find((r) => r.date === preferred) ?? shown[0];
   const max = Math.max(1, ...days.map((r) => r.newIn?.[level] ?? 0));
-  const startTime = chosen?.kind === "forecast" ? chosen.start : undefined;
-  useEffect(() => {
-    if (startTime !== undefined) onForecastTime?.(startTime);
-  }, [startTime, onForecastTime]);
+  const unit = useUnit();
+  function choose(row?: ChartDay){
+    if(!row)return;
+    select(row.date);
+    if(row.kind==="forecast")onForecastTime?.(row.start);
+  }
   if (!chosen) return null;
   return (
     <>
@@ -35,6 +39,7 @@ export default function SnowDays({ rows, level, tz, at, onForecastTime }: { onFo
                 setPast(h);
                 setPage(null);
                 select("");
+                if(!h && history) choose(rows.find(r=>r.kind==="forecast"));
               }}
             >
               {h ? "Past week" : "Forecast"}
@@ -42,7 +47,7 @@ export default function SnowDays({ rows, level, tz, at, onForecastTime }: { onFo
           ))}
         </div>
         {days.length > 7 && (
-          <button type="button" className="ne-link" onClick={() => setPage(start ? 0 : 7)}>
+          <button type="button" className="ne-link" onClick={() => {const page=start?0:7;setPage(page);choose(days[page]);}}>
             {start ? "← Earlier" : "Later →"}
           </button>
         )}
@@ -52,13 +57,13 @@ export default function SnowDays({ rows, level, tz, at, onForecastTime }: { onFo
           const n = r.newIn?.[level],
             [day, num] = dayLabel(r.date).split(" ");
           return (
-            <button key={r.date} type="button" aria-pressed={r === chosen} onClick={() => select(r.date)}>
+            <button key={r.date} type="button" aria-pressed={r === chosen} onClick={() => choose(r)}>
               <span>{day}</span>
               <small>{num}</small>
               <i>
                 <em style={{ height: ((n ?? 0) / max) * 100 + "%", opacity: n ? 1 : 0 }} />
               </i>
-              <b>{n == null ? "—" : Number(inches(n))}</b>
+              <b>{n == null ? "—" : snowQty(n,unit).replace(/\.0$/,"")}</b>
             </button>
           );
         })}

@@ -1341,7 +1341,7 @@
 }
 .cam-toggle span { flex:1; min-width:0; display:grid; gap:3px }
 .cam-toggle small { font:500 10px var(--numbers); text-transform:uppercase; letter-spacing:.085em; color:#adc1d0 }
-.cam-toggle strong { font-size:17px; font-weight:540; letter-spacing:-.025em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.cam-toggle strong { font-size:17px; font-weight:540; letter-spacing:-.025em; white-space:normal; line-height:1.23; overflow-wrap:anywhere; text-wrap:pretty }
 .cam-toggle svg:first-child { width:21px; height:21px; color:var(--orange) }
 .cam-toggle b,.cam-credit a { font-size:13px; font-weight:500; color:var(--trace) }
 @media (hover:hover) and (pointer:fine) {

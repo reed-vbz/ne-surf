@@ -23,21 +23,23 @@ const MapExperience = dynamic(() => import("./MapExperience"), {
   ),
 });
 
-const Storm = dynamic(() => import("@/components/storm/Storm"), {
+const FieldConsole = dynamic(() => import("@/components/field/FieldConsole"), {
   ssr: false,
-  loading: () => <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">Opening Storm Mode…</div>,
+  loading: () => <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">Opening forecast…</div>,
 });
 
 function Start() {
   // Keep the publication, station fetches and refresh clock alive across
   // both views. The selected hour must use the same forecast run.
-  const data = useForecastData();
+  const [surfRequested, setSurfRequested] = useState(false);
+  const needSurf = useCallback(() => setSurfRequested(true), []);
   const [launch, setLaunch] = useState<Launch | null>(null);
   const close = useCallback(() => setLaunch(null), []);
   const query = useSearchParams();
-  if (query.get("storm") === "1") return <Storm data={data} initial={query.get("place")} at={Number(query.get("at"))} />;
+  const specialty = query.get("face")==="weather" || ["day","ref","cams","palette","radar3d","replay","look","phase","anim","land","chips","r3dsrc","snowFixture","snowReplay","ocean","chart","extra"].some(k=>query.has(k));
   // Preserve saved map URLs and camera, replay and diagnostic links.
   const map = [
+    "storm",
     "map",
     "spot",
     "m",
@@ -61,6 +63,10 @@ function Start() {
     "ocean",
     "chart",
   ].some((k) => query.has(k));
+  // A mountain deep link should never wait for coastal forcing, 29 breaks
+  // or a batch of tide stations. Keep an already open feed's run intact.
+  const snowOnly = map && !specialty && (query.has("m") || query.has("snow") || query.get("face")==="snow");
+  const data = useForecastData(!snowOnly || !!launch || surfRequested);
   const feed = (!map || launch) && (
     <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>
       <FeedHome data={data} launch={setLaunch} />
@@ -68,7 +74,7 @@ function Start() {
   );
   return (
     <ForecastFrame map={map} feed={feed}>
-      {map && <MapExperience data={data} />}
+      {map && (specialty ? <MapExperience data={data} /> : <FieldConsole data={data} needSurf={needSurf} />)}
       {map && launch && <MapEntry launch={launch} close={close} />}
     </ForecastFrame>
   );

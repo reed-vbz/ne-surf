@@ -25,9 +25,9 @@ export const coast: Place[] = SPOTS.map((spot) => ({
   lon: spot.location.lon,
   spot,
 }));
-export function mountainPlaces(mountains: Mountain[]): Place[] {
+export function mountainPlaces(mountains: Mountain[], all = false): Place[] {
   return mountains
-    .filter((m) => m.page)
+    .filter((m) => all || m.page)
     .sort((a, b) => Number(b.kind === "ski") - Number(a.kind === "ski") || a.name.localeCompare(b.name))
     .map((m) => ({
       mountain: m,

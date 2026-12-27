@@ -1,0 +1,254 @@
+// node scripts/check-field-ui.mjs http://127.0.0.1:3000
+// Optionally set WEBKIT_PATH or CHROME_PATH and local SNOW_DIR / WW3_DIR
+// for pre-publication checks. Never substitute data on the public host.
+import assert from "node:assert/strict";
+import { resolve, sep } from "node:path";
+import { chromium, webkit } from "playwright-core";
+
+const url = new URL(process.argv[2] ?? "http://127.0.0.1:3000");
+const site = url.origin;
+const local = ["localhost", "127.0.0.1"].includes(url.hostname);
+assert(local || site === "https://ne-surf.vercel.app");
+const { WEBKIT_PATH, CHROME_PATH, SNOW_DIR, WW3_DIR } = process.env;
+assert(local || (!SNOW_DIR && !WW3_DIR), "Live checks require the real forecast");
+const browser = WEBKIT_PATH
+  ? await webkit.launch({ executablePath: WEBKIT_PATH })
+  : await chromium.launch({
+      ...(CHROME_PATH ? { executablePath: CHROME_PATH } : { channel: "chrome" }),
+      args: ["--enable-unsafe-swiftshader"],
+    });
+const errors = [];
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+const click = async (p, name) => button(p, name).click();
+
+async function pageFor(width, height, fallback = false) {
+  const phone = width < 744;
+  const p = await browser.newPage({
+    viewport: { width, height },
+    isMobile: phone,
+    hasTouch: phone,
+    deviceScaleFactor: 1,
+    serviceWorkers: "block",
+    timezoneId: "America/New_York",
+    reducedMotion: fallback ? "reduce" : "no-preference",
+    ...(phone
+      ? {
+          userAgent:
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+        }
+      : {}),
+  });
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (msg) => {
+    if (/WebGL: INVALID|uncaught|hydration failed/i.test(msg.text())) errors.push(msg.text().slice(0, 100));
+  });
+  await p.addInitScript(
+    ({ phone, fallback }) => {
+      if (phone) Object.defineProperty(navigator, "standalone", { value: true });
+      else localStorage.setItem("noreaster-install-seen-v1", "1");
+      if (fallback) {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+          return type.startsWith("webgl") ? null : get.call(this, type, ...args);
+        };
+      }
+    },
+    { phone, fallback },
+  );
+  if (local && (SNOW_DIR || WW3_DIR)) {
+    await p.route(/\/(snow|ww3)\//, async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const m = path.match(/\/(snow|ww3)\/((?:runs\/[\w-]+\/)?(?:steps\/)?[\w.-]+\.(?:json|bin))$/);
+      if (!m || m[2] === "reports.json") return route.continue();
+      const root = m[1] === "snow" ? SNOW_DIR : WW3_DIR;
+      if (!root) return route.continue();
+      const file = resolve(root, m[2]);
+      assert(file.startsWith(resolve(root) + sep));
+      await route.fulfill({
+        path: file,
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": file.endsWith(".bin") ? "application/octet-stream" : "application/json",
+        },
+      });
+    });
+  }
+  return p;
+}
+
+async function ready(p) {
+  await p.locator('.f-stage[data-chart-ready][aria-busy="false"]').waitFor();
+  await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const error = p.locator(".f-stage .f-status.is-error");
+  if (await error.count()) throw Error(await error.innerText());
+  const problems = await p.evaluate(layout);
+  assert.deepEqual(problems, [], p.url() + " " + JSON.stringify(problems));
+}
+function layout() {
+  const $ = (s) => Array.from(document.querySelectorAll(s)).filter((e) => e.offsetWidth && e.offsetHeight);
+  const records = [];
+  const allow = (a, b) =>
+    (a.closest(".f-peek") && b.closest(".f-collapse")) || (b.closest(".f-peek") && a.closest(".f-collapse"));
+  if (
+    document.scrollingElement.scrollWidth > innerWidth + 1 ||
+    document.scrollingElement.scrollHeight > innerHeight + 1
+  )
+    records.push(["doc", document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight]);
+  const nodes = $(".f-console :is(button,a,select,input):not(.f-side *,.f-days *,.f-status *,.f-collapse)");
+  function name(e) {
+    return (e.className || e.getAttribute("aria-label") || e.innerText || e.tagName).toString().trim().slice(0, 26);
+  }
+  for (const [i, a] of nodes.entries()) {
+    const r = a.getBoundingClientRect();
+    if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+      records.push(["edge", name(a), Math.round(r.right), Math.round(r.bottom)]);
+    if (a.tagName !== "SELECT" && a.scrollWidth > a.clientWidth + 1)
+      records.push(["clip", name(a), a.scrollWidth - a.clientWidth]);
+    for (let b of nodes.slice(i + 1)) {
+      if (allow(a, b) || a.contains(b) || b.contains(a)) continue;
+      const s = b.getBoundingClientRect();
+      if (
+        Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 &&
+        Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 2
+      )
+        records.push(["overlap", name(a), name(b)]);
+    }
+  }
+  return records;
+}
+async function journey(phone, fallback = false) {
+  const p = await pageFor(...(phone ? [390, 844] : [1366, 850]), fallback);
+  const value = async () =>
+    (await p.locator(phone ? ".f-peek-stat strong" : ".f-side .f-hero strong").innerText()).replace(/\s+/g, "");
+  const time = () => p.locator(".f-cursor time").getAttribute("datetime");
+  const detail = async () => {
+    if (phone) await click(p, "Local readings");
+  };
+  const close = () => click(p, "Close");
+  const switchTo = async (name) => {
+    await click(p, name);
+    await ready(p);
+  };
+  const terrain = () => switchTo("3D terrain");
+  try {
+    const loads = [];
+    p.on("request", (r) => loads.push(new URL(r.url()).pathname));
+    await p.goto(site + "/?map=1&face=snow&m=cannon-mountain-nh", { waitUntil: "domcontentloaded" });
+    await ready(p);
+    assert.equal(
+      loads.some((u) => u.includes("/ww3/")),
+      false,
+      "cold snow only",
+    );
+    assert.equal(
+      loads.some((u) => u.includes("cannon-mountain-nh.bin")),
+      false,
+      "mesh must be deferred",
+    );
+    if (fallback) await p.getByText(/Reduced graphics/).waitFor();
+    const day = p.locator(".f-days button").nth(1);
+    await day.click();
+    await ready(p);
+    const shown = await value();
+    assert.match(shown, /[\d.]+in/);
+    assert.equal((await day.locator("strong").innerText()).replace(/\s+/g, ""), shown);
+    const selected = await time();
+    await terrain();
+    assert.equal(await time(), selected);
+    assert.equal(await value(), shown);
+    const trail = p.getByLabel("Select ski trail");
+    await trail.selectOption({ index: 1 });
+    await trail.selectOption({ index: 2 });
+    await click(p, "Zoom in");
+    await click(p, "Recenter on selected location");
+    await click(p, "Layers and sensors");
+    await click(p, "Metres / cm");
+    await close();
+    await ready(p);
+    assert.match(await value(), /cm$/);
+    await click(p, "Layers and sensors");
+    await click(p, "Feet / inches");
+    await close();
+    await ready(p);
+    assert.equal(await value(), shown);
+    await detail();
+    await p.locator(".f-levels:visible button").last().click();
+    await ready(p);
+    const report = p.locator(".f-report:visible").first();
+    const baseReading = (await p.locator(".f-hero:visible strong").first().innerText()).replace(/\s+/g, "");
+    const target = new URL(await report.getAttribute("href"), site);
+    assert.equal(target.searchParams.get("level"), "2");
+    assert.equal(target.searchParams.get("window"), "day");
+    assert.equal(Number(target.searchParams.get("at")), Date.parse(selected));
+    await report.click();
+    await p.locator(".ne-number").first().waitFor();
+    assert.equal((await p.locator(".ne-number").first().innerText()).replace(/\s+/g, ""), baseReading);
+    await p.locator(".relief-open").first().click();
+    await ready(p);
+    assert.equal(await value(), baseReading);
+    assert.equal(await time(), selected);
+    await switchTo("Storm Mode");
+    if (await p.locator(".f-jump").count()) {
+      await p.locator(".f-jump").click();
+      await ready(p);
+    }
+    await click(p, "Go to current forecast hour");
+    await ready(p);
+    await click(p, "Play forecast");
+    await p.waitForFunction(() => Number(document.querySelector(".f-scrub input").value) > 0);
+    await click(p, "Pause forecast");
+    await ready(p);
+    const hour = p.getByRole("slider", { name: "Forecast hour" });
+    await hour.press("End");
+    await ready(p);
+    assert.equal(await hour.inputValue(), "168");
+    assert(await button(p, "Next forecast step").isDisabled());
+    await click(p, "Previous forecast step");
+    await ready(p);
+    assert.equal(await hour.inputValue(), "162");
+    await click(p, "Go to current forecast hour");
+    await ready(p);
+    if (phone) {
+      const height = async () => (await p.locator(".f-stage").boundingBox()).height;
+      const before = await height();
+      await click(p, "Enlarge map");
+      assert((await height()) > before);
+      await click(p, "Show forecast timeline");
+    }
+    await click(p, "Find a location");
+    await click(p, "Breaks");
+    await p.getByRole("searchbox").fill("Rye Rocks");
+    await p.locator(".f-sheet .f-row").first().click();
+    await switchTo("Surf map");
+    const sea = await value();
+    assert.match(sea, /ft$|^Flat$/);
+    await switchTo("3D seafloor");
+    assert.equal(await value(), sea);
+    await click(p, "Layers and sensors");
+    await p.getByText("Refracted swell trains").waitFor();
+    await close();
+    await p.getByRole("link", { name: "Back to feed" }).click();
+    await p.locator(".hero .heroDesc").waitFor();
+    assert.match(await p.locator(".hero").first().innerText(), /Rye Rocks/);
+    console.log(
+      phone ? "Phone" : "Desktop",
+      fallback ? "reduced graphics" : "GPU",
+      selected,
+      shown,
+      baseReading,
+      sea,
+      "passed",
+    );
+  } finally {
+    await p.close();
+  }
+}
+
+try {
+  await journey(true);
+  await journey(false);
+  await journey(true, true);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}
