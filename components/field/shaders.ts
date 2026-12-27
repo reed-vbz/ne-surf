@@ -206,17 +206,20 @@ export const meshFrag =
    float edgeRing=1.-smoothstep(1.,4.,abs(length(m)-span*.39));
    frag=vec4(waterColor,fade*(.092+grid*.24+edgeRing*.3));return;
   }
-  vec2 slope=slopeAt(uv,1.)*.44+slopeAt(uv,2.3)*.34+slopeAt(uv,5.)*.22;
+  // Keep the full slope calculation on both analytical layers. For
+  // illumination alone one intermediate gradient is enough while orbiting.
+  vec2 slope=moving && channel!=6 && channel!=7
+    ? slopeAt(uv,2.)
+    : slopeAt(uv,1.)*.44+slopeAt(uv,2.3)*.34+slopeAt(uv,5.)*.22;
   float grade=degrees(atan(length(slope)));
   vec3 norm=normalize(vec3(-slope*(coast?clamp(exaggeration,4.,26.):2.10),1.));
   float intensity=dot(norm,light);
   float ao=0.;
-  // Only reduce the decorative shadow taps during motion. Preserve
-  // slope, aspect, contour, track and weather samples in both passes.
-  for(int i=1;i<5;i+=(moving?2:1)){
+  // Restore the full ambient shadow pass as soon as the camera settles.
+  if(!moving)for(int i=1;i<5;i++){
    vec2 offset=float(i*i)*pixel*2.0;
    float z0=(heightAt(uv+offset)+heightAt(uv-offset)+heightAt(uv+vec2(offset.x,-offset.y))+heightAt(uv+vec2(-offset.x,offset.y)))*.25;
-   ao+=clamp((z0-h)/(spacing*float(i*i)*4.),0.,1.)*(moving ? .48 : .24);
+   ao+=clamp((z0-h)/(spacing*float(i*i)*4.),0.,1.)*.24;
   }
   float total=mix(snow.z,snow.y,rampHeight(anchors.z,anchors.y,h));
   total=mix(total,snow.x,rampHeight(anchors.y,anchors.x,h));
@@ -256,7 +259,7 @@ export const meshFrag =
    c=mix(c,waterColor,.99*ring);
    c+=waterColor*.17*(1.-smoothstep(1.,9.,abs(h-altitude)/s));
   }
-  vec4 path=texture(paths,uv);
+  vec4 path=showRuns||showLifts?texture(paths,uv):vec4(0);
   if(showRuns)c=mix(c,vec3(.01,.075,.12),path.r*.88);
   if(showRuns)c=mix(c,vec3(.77,.947,1.),path.g*.98);
   if(showLifts)c=mix(c,vec3(.986,.846,.58),path.b);

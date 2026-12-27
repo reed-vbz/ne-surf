@@ -126,7 +126,10 @@ export function createChart(
     height = box.height;
     if (!width || !height) return;
     ratio = Math.min(devicePixelRatio, 2.25, Math.sqrt(3400000 / (width * height)));
-    const movingRatio = Math.min(ratio, reduced ? 1 : 1.35, Math.sqrt((reduced ? 560000 : 1250000) / (width * height)));
+    const terrain = data.view === "terrain";
+    const maxRatio = terrain ? (reduced ? 0.85 : 1.2) : reduced ? 1 : 1.35;
+    const maxPixels = reduced ? (terrain ? 340000 : 560000) : 1250000;
+    const movingRatio = Math.min(ratio, maxRatio, Math.sqrt(maxPixels / (width * height)));
     for (const el of [stage, symbols, motion]) {
       // Resizing a canvas discards its entire backing store. Leave the
       // labels and vector overlay sharp and stable for the whole gesture.
@@ -156,14 +159,21 @@ export function createChart(
     data.onHome();
     schedule();
   }
-  function weatherMotion(t: number) {
-    wind.clearRect(0, 0, width, height);
+  let hasAnimation = false;
+  function weatherMotion(t: number, animate: boolean) {
+    // Static marks share the label pass. Updating another full-screen
+    // transparent canvas for each pointer move is expensive on mobile.
+    if (hasAnimation) wind.clearRect(0, 0, width, height);
+    hasAnimation = animate;
     const view = model ?? flat;
     if (!view) return;
+    const target = animate ? wind : ctx;
+    target.save();
     if (model && data.terrain && rayData && data.paint.waves && data.train) {
-      wavefronts(wind, model, data.terrain, rayData, data.train, t);
+      wavefronts(target, model, data.terrain, rayData, data.train, t);
     }
-    vectors(wind, view, data, data.terrain, busy, t);
+    vectors(target, view, data, data.terrain, busy, t);
+    target.restore();
   }
   function draw(t: number) {
     request = 0;
@@ -186,14 +196,16 @@ export function createChart(
       const ms = t - lastMotion;
       lastMotion = 0;
       if (ms < 1200) {
-        slow = clamp(slow + (ms > 34 ? 1 : -0.05), 0, 5);
-        const lighten = reduced ? slow > 0 : slow >= 2;
-        if (lighten !== reduced) {
-          reduced = lighten;
+        // Two slow frames, or one large stall. Don't swap backing
+        // stores back and forth in the middle of the same gesture.
+        slow = clamp(slow + (ms > 40 ? 2 : ms > 28 ? 1 : -0.025), 0, 5);
+        if (!reduced && slow >= 1.9) {
+          reduced = true;
           resize = true;
         }
       }
     }
+    if (!rough && !slow) reduced = false;
     if (resize && dirty) measure(rough);
     if (width < 1 || height < 1) return;
     const refresh = dirty;
@@ -209,7 +221,7 @@ export function createChart(
         model = ridge(width, height, cam, mesh, data.paint.lift);
         if (gpu)
           try {
-            gpu.terrain(model, data.paint, mesh, data.slice, rough);
+            gpu.terrain(model, data.paint, mesh, data.slice, rough, reduced);
           } catch (e) {
             console.error("Terrain renderer", e);
             gpu.destroy();
@@ -277,7 +289,7 @@ export function createChart(
       (mesh.water ? !!rayData && data.paint.waves : !!data.forecast && data.paint.winds);
     if (refresh || (live && t - previous > 47)) {
       previous = t;
-      weatherMotion(live ? t : 0);
+      weatherMotion(live ? t : 0, live);
     }
     if ((anim || live || lastMotion) && !request) request = requestAnimationFrame(draw);
   }

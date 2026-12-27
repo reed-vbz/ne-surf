@@ -5,7 +5,7 @@ import { primeSnow } from "@/lib/useSnowPoints";
 import { useForecastData } from "@/lib/useForecastData";
 import ForecastFrame from "@/components/feed/ForecastFrame";
 import { MapEntry, type Launch } from "@/components/feed/MapEntry";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState, type ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
@@ -26,10 +26,29 @@ const MapExperience = dynamic(() => import("./MapExperience"), {
   ),
 });
 
-const FieldConsole = dynamic(() => import("@/components/field/FieldConsole"), {
-  ssr: false,
-  loading: () => <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">Opening forecast…</div>,
-});
+type Chart = typeof import("@/components/field/FieldConsole").default;
+
+// A warm chart can arrive hundreds of milliseconds before the parent
+// Suspense fallback is released. Mount as soon as this chunk is ready.
+// Keep the chart, its stylesheet and its renderer off the ordinary feed.
+function FieldConsole(props: ComponentProps<Chart>) {
+  const [Console, show] = useState<Chart | null>(null);
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    let active = true;
+    import("@/components/field/FieldConsole").then(
+      (bundle) => { if (active) show(() => bundle.default); },
+      () => { if (active) fail(true); },
+    );
+    return () => { active = false; };
+  }, []);
+  if (Console) return <Console {...props} />;
+  return (
+    <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">
+      {failed ? <button onClick={() => window.location.reload()}>Retry opening forecast</button> : "Opening forecast…"}
+    </div>
+  );
+}
 
 function Start() {
   // Keep the publication, station fetches and refresh clock alive across

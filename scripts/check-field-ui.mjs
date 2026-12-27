@@ -1,4 +1,4 @@
-// node scripts/check-field-ui.mjs http://127.0.0.1:3000 [--sweep] [--layers]
+// node scripts/check-field-ui.mjs http://127.0.0.1:3000 [--sweep] [--layers] [--touch]
 // Optionally set WEBKIT_PATH or CHROME_PATH and local SNOW_DIR / WW3_DIR
 // for pre-publication checks. Never substitute data on the public host.
 import assert from "node:assert/strict";
@@ -23,13 +23,13 @@ const errors = [];
 const button = (p, name) => p.getByRole("button", { name, exact: true });
 const click = async (p, name) => button(p, name).click();
 
-async function pageFor(width, height, fallback = false) {
+async function pageFor(width, height, fallback = false, deviceScaleFactor = 1) {
   const phone = width < 744;
   const p = await browser.newPage({
     viewport: { width, height },
     isMobile: phone,
     hasTouch: phone,
-    deviceScaleFactor: 1,
+    deviceScaleFactor,
     serviceWorkers: "block",
     timezoneId: "America/New_York",
     reducedMotion: fallback ? "reduce" : "no-preference",
@@ -41,12 +41,10 @@ async function pageFor(width, height, fallback = false) {
       : {}),
   });
   if (preview) {
-    // Leave Vercel's injected preview feedback client out of WebKit journeys.
-    // Keep the application, all forecast requests and all error checks intact.
-    await p.route((u) => u.origin === site && (u.pathname === "/" || /^\/(spots|mountains)\//.test(u.pathname)),
-      (route) => route.request().isNavigationRequest()
-        ? route.continue({ headers: { ...route.request().headers(), "x-vercel-skip-toolbar": "1" } })
-        : route.continue());
+    // Vercel can inject the preview-only toolbar even with its opt-out
+    // request header. Its feedback iframe tries to fetch the site across
+    // origins in WebKit. Exclude that one external script on branch previews.
+    await p.route("https://vercel.live/_next-live/feedback/feedback.js*", (route) => route.abort("blockedbyclient"));
   }
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (msg) => {
@@ -324,8 +322,73 @@ async function journey(phone, fallback = false) {
   }
 }
 
-async function surfaces(sizes, exerciseLayers) {
-  const p = await pageFor(390, 844);
+// Chromium's touch protocol sends real multipointer input through hit testing.
+// Require actual movement, unchanged forecast time and restored drawing density.
+// Report timing separately. Headless software GPUs are not hardware benchmarks.
+async function gestures(p, view) {
+  assert(!WEBKIT_PATH, "--touch requires Chromium");
+  const cdp = await p.context().newCDPSession(p);
+  try {
+    const canvas = p.locator(".f-ink");
+    const box = await canvas.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const clock = () => p.locator(".f-cursor time").getAttribute("datetime");
+    const resolution = () => p.locator(".f-stage canvas").first().evaluate((el) => el.width);
+    const at = await clock();
+    const pixels = await resolution();
+    assert.equal(await p.getByText(/Reduced graphics/).count(), 0);
+    for (const pinch of [false, true]) {
+      await canvas.evaluate((el) => {
+        const stage = el.parentElement.querySelector("canvas");
+        const d = { frames: [], delays: [], active: true, n: 0, widths: new Set() };
+        const move = (e) => {
+          d.n++;
+          requestAnimationFrame(() => d.delays.push(performance.now() - e.timeStamp));
+        };
+        el.addEventListener("pointermove", move, { passive: true });
+        function tick(t) {
+          if (!d.active) return;
+          d.widths.add(stage.width);
+          if (d.last) d.frames.push(t - d.last);
+          d.last = t;
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+        el.endMeasurement = () => {
+          d.active = false;
+          el.removeEventListener("pointermove", move);
+          const p95 = (values) => {
+            const v = values.sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
+            return Math.round(v * 10) / 10;
+          };
+          return { events: d.n, widths: [...d.widths], frameMs: p95(d.frames), inputMs: p95(d.delays) };
+        };
+      });
+      const points = (t) => pinch
+        ? [{ x: x - 50 - 42 * t, y: y + 9 * t, id: 0 }, { x: x + 50 + 42 * t, y: y - 10 * t, id: 1 }]
+        : [{ x: x - 66 + 132 * t, y: y + 14 - 28 * t, id: 0 }];
+      const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await send("touchStart", points(0));
+      for (let j = 1; j <= 62; j++) {
+        await send("touchMove", points(0.5 - 0.5 * Math.cos(j / 62 * Math.PI * 2)));
+        await p.waitForTimeout(10);
+      }
+      const stats = await canvas.evaluate((el) => el.endMeasurement());
+      await send("touchEnd", []);
+      console.log(view, pinch ? "pinch" : "drag", "p95", stats);
+      assert(stats.events > 24 && stats.widths.some((w) => w < pixels));
+      assert(Number.isFinite(stats.frameMs) && Number.isFinite(stats.inputMs));
+      await ready(p);
+      assert.equal(await resolution(), pixels);
+      assert.equal(await clock(), at);
+    }
+  } finally {
+    await cdp.detach();
+  }
+}
+
+async function surfaces(sizes, exerciseLayers, touch) {
+  const p = await pageFor(390, 844, false, touch ? 2 : 1);
   const variants = ["Snow map", "3D terrain", "Storm Mode", "Surf map", "3D seafloor"];
   try {
     await p.goto(site + "/?map=1&face=snow&m=cannon-mountain-nh", { waitUntil: "domcontentloaded" });
@@ -340,6 +403,7 @@ async function surfaces(sizes, exerciseLayers) {
       }
       await click(p, variant);
       await ready(p);
+      if (touch) await gestures(p, variant);
       for (const [width, height] of sizes) {
         await p.setViewportSize({ width, height });
         // Let media queries, ResizeObserver and the gestures' quality ramp settle.
@@ -384,8 +448,9 @@ async function surfaces(sizes, exerciseLayers) {
 
 try {
   const sweep = process.argv.includes("--sweep"),
-    layers = process.argv.includes("--layers");
-  if (sweep || layers) {
+    layers = process.argv.includes("--layers"),
+    touch = process.argv.includes("--touch");
+  if (sweep || layers || touch) {
     await surfaces(
       sweep
         ? [
@@ -411,6 +476,7 @@ try {
           ]
         : [],
       layers,
+      touch,
     );
   } else {
     await journey(true);

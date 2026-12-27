@@ -165,11 +165,11 @@ export function renderer(canvas: HTMLCanvasElement) {
     else u.rect("geoRect", 0, 0, 1, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  function terrain(view: Perspective, paint: Paint, m: Terrain, slice: Slice, rough: boolean) {
+  function terrain(view: Perspective, paint: Paint, m: Terrain, slice: Slice, rough: boolean, reduced: boolean) {
     if (!mesh) {
       mesh = program(meshVertex, meshFrag);
       sky = program(screenVertex, skyFrag);
-      geo = [topology(136), topology(view.w < 800 ? 256 : 360), topology(2)];
+      geo = [topology(112), topology(view.w < 800 ? 256 : 360), topology(2), topology(68)];
     }
     begin();
     sky!.use();
@@ -201,8 +201,8 @@ export function renderer(canvas: HTMLCanvasElement) {
     u.xyz("relief", view.centerH, view.factor, view.perspective);
     u.xyz("anchors", ...(m.water ? [0, 0, 0] : slice.elevations));
     u.xyz("snow", ...slice.totals);
-    u.int("showRuns", paint.trails);
-    u.int("showLifts", paint.lifts);
+    u.int("showRuns", paint.trails && !!m.runs.length);
+    u.int("showLifts", paint.lifts && !!m.lifts.length);
     u.int("section", false);
     const base = m.at.at(-1)!;
     const sun = Math.atan2(m.at[0][0] - base[0], base[1] - m.at[0][1]) + 41 * rad;
@@ -215,7 +215,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     u.int("plane", false);
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    geo[rough ? 0 : 1]();
+    geo[rough ? (reduced ? 3 : 0) : 1]();
     if (sliceOn) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
