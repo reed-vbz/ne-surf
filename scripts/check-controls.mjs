@@ -55,16 +55,48 @@ try {
   await idle();
   assert.equal(await star.getAttribute("aria-pressed"), "true");
 
+  // Verify a canceled drag returns to the original stop, and that
+  // the sheet follows the finger before committing a change on release.
+  await page.locator(".miniMap").tap();
+  const grip = page.locator(".d-sheet .d-grab");
+  await grip.waitFor();
+  await page.locator(".atlas-entry").waitFor({ state: "detached" });
+  const drag = async (dy, cancel = false) => {
+    const box = await grip.boundingBox();
+    const point = (step) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 + dy * step / 6 });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(0)] });
+    for (let i = 1; i <= 6; i++) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(i)] });
+    }
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const travel = (await grip.boundingBox()).y - box.y;
+    assert(Math.abs(travel - dy) < 3, "Expected sheet travel " + dy + ", got " + travel);
+    await touch.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
+  };
+  await drag(-80, true);
+  assert.equal(await grip.getAttribute("aria-expanded"), "false");
+  await drag(-90);
+  await page.locator('.d-grab[aria-expanded="true"]').first().waitFor();
+  await drag(80);
+  assert.equal(await grip.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(await dock.boundingBox(), initial);
+  await page.locator(".map-home").tap();
   await page.locator(".read-more").tap();
   const levels = page.locator(".ne-hero .ne-trio button");
   await levels.nth(1).tap();
   assert.equal(await levels.nth(1).getAttribute("aria-pressed"), "true");
+  const edge = await page.locator(".ne-hero .ne-trio").evaluate(el => {
+    const style = getComputedStyle(el, "::before");
+    return { x: new DOMMatrix(style.transform).m41, width: el.clientWidth, duration: style.transitionDuration };
+  });
+  assert.equal(edge.duration, "0s");
+  assert(Math.abs(edge.x - edge.width / 3) < 1);
   const days = page.locator(".ne-days button");
   await days.nth(1).tap();
   assert.equal(await days.nth(1).getAttribute("aria-pressed"), "true");
   await idle();
   assert.deepEqual(errors, []);
-  console.log("Passed touch cancellation, rapid tabs, keyboard, reduced motion and mountain controls.");
+  console.log("Passed touch cancellation, rapid tabs, sheet travel, keyboard, reduced motion and mountain controls.");
 } finally {
   await browser.close();
 }

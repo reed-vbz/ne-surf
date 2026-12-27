@@ -15,11 +15,10 @@ export interface Launch {
   scroll: number;
 }
 
-// Start the two imports in parallel. Do not start a GL context or fetch the
+// Only warm the shared map controls. Do not start a GL context or fetch the
 // regional grids on a normal feed visit. Failed speculation can be retried.
 export function warmMap() {
-  void import("@/app/MapExperience").catch(() => {});
-  void import("@/components/map/MarineMap").catch(() => {});
+  void import("@/components/field/FieldConsole").catch(() => {});
 }
 
 export function MapEntry({ launch, close }: { launch: Launch; close: () => void }) {
@@ -31,9 +30,11 @@ export function MapEntry({ launch, close }: { launch: Launch; close: () => void 
     // On slow connections the map's own controls, fallback and retry must
     // always be accessible, even if the tile worker never returns a mask.
     let fade = 0;
+    let readySeen = false;
     const ready = () => {
-      window.clearTimeout(fade);
-      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 310;
+      if (readySeen) return;
+      readySeen = true;
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250;
       fade = window.setTimeout(() => setLeaving(true), Math.max(0, duration - performance.now() + started));
     };
     const failed = () => close();
@@ -52,7 +53,7 @@ export function MapEntry({ launch, close }: { launch: Launch; close: () => void 
   }, [close, started]);
   useEffect(() => {
     if (!leaving) return;
-    const id = setTimeout(close, 210);
+    const id = setTimeout(close, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 155);
     return () => clearTimeout(id);
   }, [leaving, close]);
   const bounds =

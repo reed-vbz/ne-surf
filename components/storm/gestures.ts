@@ -1,3 +1,4 @@
+import { snapDistance } from "../ui/sheetMotion";
 import { north } from "./model";
 
 export type Camera = { x: number; y: number; zoom: number };
@@ -23,7 +24,7 @@ export function moveCamera(c: Camera, scale: number, old: Point, next: Point, ot
 }
 
 export const portrait = "(max-width:899px) and (orientation:portrait)";
-export const snapDistance = 42;
+
 
 // Lock the initial direction. A pinch or pan must not turn into a sheet pull.
 export function intent(dx: number, dy: number, atEdge: boolean) {

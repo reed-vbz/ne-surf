@@ -1,4 +1,5 @@
 "use client";
+import { platform } from "@/lib/platform";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import LogoMark from "@/components/brand/LogoMark";
@@ -8,14 +9,14 @@ import CamMark from "@/components/screen/CamMark";
 import "./spot-page.css";
 import "./toolbar.css";
 
-type Props = { spotId?: string; mountainId?: string; place?: string; cams?: number };
-export default function TopBar({ spotId, mountainId, place, cams = 0 }: Props) {
+type Props = { spotId?: string; mountainId?: string; place?: string; mapLink?: string; cams?: number };
+export default function TopBar({ spotId, mountainId, place, mapLink, cams = 0 }: Props) {
   const id = mountainId || spotId;
-  const mapHref = mountainId
+  const mapHref = mapLink ?? (mountainId
     ? `/?snow=1&m=${encodeURIComponent(mountainId)}`
     : spotId
       ? `/?spot=${encodeURIComponent(spotId)}`
-      : "/?map=1";
+      : "/?map=1");
   const more = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const dismiss = (event: Event) => {
@@ -49,24 +50,16 @@ export default function TopBar({ spotId, mountainId, place, cams = 0 }: Props) {
     timer.current = setTimeout(() => setToast(""), 2200);
   };
   const share = async () => {
-    const url = window.location.href,
-      title = place ? `${place} ${mountainId ? "snow" : "surf"} forecast — Nor’easter` : document.title;
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ title, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      say("Link copied");
-    } catch (e) {
-      if ((e as { name?: string })?.name !== "AbortError") say("Could not share");
-    }
+    const title = place ? `${place} ${mountainId ? "snow" : "surf"} forecast — Nor’easter` : document.title;
+    const result = await platform.shareForecast(title);
+    if (result === "copied") say("Link copied");
+    if (result === "failed") say("Could not share");
   };
   const starred = !!id && stars.includes(id);
 
   return (
     <nav className="report-nav" aria-label="Forecast navigation">
-      <Link href={mapHref} aria-label={mountainId ? "Back to the snow map" : "Back to the map"}>
+      <Link href={mapHref} prefetch={false} aria-label={mountainId ? "Back to the snow map" : "Back to the map"}>
         <svg
           width="17"
           height="17"

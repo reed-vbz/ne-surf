@@ -7,10 +7,10 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-const SWIPE_PX = 20;
+import { settleSheet } from "../ui/sheetMotion";
 export default function WeekSheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const [full, setFull] = useState(false);
-  const swipe = useRef<{ id: number; y: number; done: boolean } | null>(null);
+  const swipe = useRef<{ id: number; y: number; at: number; done: boolean } | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) { setPrevOpen(open); if (!open) setFull(false); }
   useEffect(() => {
@@ -18,21 +18,39 @@ export default function WeekSheet({ open, title, onClose, children }: { open: bo
     window.addEventListener("nesurf-day-detail", on);
     return () => window.removeEventListener("nesurf-day-detail", on);
   }, []);
-  const onPointerDown = (e: React.PointerEvent) => { if (e.button !== 0) return; swipe.current = { id: e.pointerId, y: e.clientY, done: false }; };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const g = swipe.current; if (!g || g.id !== e.pointerId || g.done) return;
+  const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest("button")) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    swipe.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp, done: false };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const g = swipe.current;
+    if (!g || g.id !== e.pointerId) return;
     const dy = e.clientY - g.y;
-    if (Math.abs(dy) < SWIPE_PX) return;
+    if (Math.abs(dy) < 5 && !g.done) return;
     g.done = true;
+    const sheet = e.currentTarget.parentElement!;
+    sheet.dataset.dragging = "";
+    sheet.style.translate = "0 " + Math.max(-12, Math.min(90, dy)) + "px";
+  };
+  const onPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    const g = swipe.current;
+    if (!g || g.id !== e.pointerId) return;
+    swipe.current = null;
+    const sheet = e.currentTarget.parentElement!;
+    delete sheet.dataset.dragging;
+    sheet.style.removeProperty("translate");
+    const dy = e.clientY - g.y;
+    if (e.type !== "pointerup" || !g.done || !settleSheet(Math.abs(dy), e.timeStamp - g.at)) return;
     if (dy < 0) setFull(true); else if (full) setFull(false); else onClose();
   };
-  const onPointerEnd = (e: React.PointerEvent) => { if (swipe.current?.id === e.pointerId) swipe.current = null; };
   return (
     <>
       {/* one stylesheet for every sheet on the page (the week and Places both mount one): nothing in it may depend on this
           sheet's own state, or the last sheet's state wins for all of them; open is the data-open attribute */}
       <style>{`.nesurf-week{position:absolute;left:calc(6px + env(safe-area-inset-left));right:calc(6px + env(safe-area-inset-right));bottom:6px;z-index:8;display:flex;flex-direction:column;border-radius:20px 20px 18px 18px;overflow:hidden;
-          max-height:var(--week-h);transform:translateY(calc(100% + 12px));transition:transform 260ms cubic-bezier(.2,.8,.2,1),max-height 260ms cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom)}
+          max-height:var(--week-h);transform:translateY(calc(100% + 12px));transition:translate 165ms ease-out,transform 260ms cubic-bezier(.2,.8,.2,1),max-height 260ms cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom)}
+        .nesurf-week[data-dragging]{transition:none}
         .nesurf-week[data-open]{transform:translateY(0)}
         .nesurf-week[aria-hidden=true]{visibility:hidden;pointer-events:none}
         .nesurf-week-head{display:flex;align-items:center;gap:8px;padding:8px 10px 6px 14px;touch-action:none;cursor:grab;flex-shrink:0}
@@ -43,7 +61,7 @@ export default function WeekSheet({ open, title, onClose, children }: { open: bo
         .nesurf-week-btn{flex-shrink:0;width:32px;height:32px;margin-top:6px;display:flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.055);color:#d6e8f1;cursor:pointer;padding:0}
         @media (prefers-reduced-motion: reduce){.nesurf-week{transition:none}}`}</style>
       <section className="nesurf-week nesurf-glass" data-open={open || undefined} aria-label={title} aria-hidden={!open} inert={!open} style={{ "--week-h": full ? "min(88dvh, calc(100% - 12px))" : "min(56dvh, calc(100% - 12px))" } as React.CSSProperties}>
-        <div className="nesurf-week-head" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
+        <div className="nesurf-week-head" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd}>
           <span className="nesurf-week-grab" aria-hidden="true" />
           <span className="nesurf-week-title">{title}</span>
           <button type="button" className="nesurf-week-btn hit44" aria-expanded={full} aria-label={full ? "Shorter" : "Taller"} title={full ? "Shorter (or swipe down)" : "Taller (or swipe up)"} onClick={() => setFull((v) => !v)}>

@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const m = byId(id);
   return {
     title: m ? `${m.name} snow forecast` : { absolute: "Nor’easter" },
-    description: m ? `${kindWord(m.kind)} in the ${m.region}: past 7 days and the week ahead of new snow at the summit, mid and base, from NOAA NBM adjusted by ne-surf for terrain.` : undefined,
+    description: m ? `${kindWord(m.kind)} in the ${m.region}. Compare the week ahead at the summit, mid-mountain and base, with local forecast times and recent snow where available.` : undefined,
   };
 }
 

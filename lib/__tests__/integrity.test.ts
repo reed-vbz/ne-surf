@@ -37,6 +37,26 @@ describe("data contracts",()=>{
    vi.stubGlobal("fetch",vi.fn(async()=>({ok:false})));const {resolveDataSource}=await import("../cache");
    await expect(resolveDataSource()).rejects.toThrow(/manifest/);
  });
+ it("never falls back to unversioned remote models after cancellation and retries a bad manifest",async()=>{
+   const base = "https://forecasts.example.org";
+   vi.stubEnv("NEXT_PUBLIC_CACHE_BASE",base);
+   const fetcher = vi.fn()
+     .mockRejectedValueOnce(new DOMException("Page closed","AbortError"))
+     .mockResolvedValueOnce(Response.json({revision:["2026122018-ec3c726a"]}))
+     .mockResolvedValueOnce(Response.json({revision:"2026122018-ec3c726a"}));
+   vi.stubGlobal("fetch",fetcher);
+   const {resolveDataSource}=await import("../cache");
+   await expect(resolveDataSource()).rejects.toThrow(/manifest/);
+   await expect(resolveDataSource()).rejects.toThrow(/manifest/);
+   await expect(resolveDataSource()).resolves.toMatchObject({base:base+"/runs/2026122018-ec3c726a"});
+   expect(fetcher.mock.calls.map(call=>call[0])).toEqual(Array(3).fill(base+"/manifest.json"));
+ });
+ it("still supports a local flat cache without a manifest",async()=>{
+   vi.stubEnv("NEXT_PUBLIC_CACHE_BASE","/cache");
+   vi.stubGlobal("fetch",vi.fn(async()=>({ok:false})));
+   const {resolveDataSource}=await import("../cache");
+   await expect(resolveDataSource()).resolves.toEqual({base:"/cache",revision:"unversioned",published:null});
+ });
 });
 describe("forecast invariants",()=>{
  it("distinguishes missing waves from measured flat",()=>{

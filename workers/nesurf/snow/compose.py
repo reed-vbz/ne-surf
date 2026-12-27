@@ -97,7 +97,7 @@ def bundle_origin(bundle: InputBundle) -> datetime:
 
 
 def default_out_hours(bundle: InputBundle, origin: datetime) -> list[int]:
-    """Output hours (DESIGN O9): hourly to origin + 36 h, then 3-hourly (multiples of 3 h from the cycle) to the first internal
+    """Output hours (DESIGN O9): hourly to origin + 36 h or the end of genuine hourly ASNOW, then 3-hourly to the first internal
     boundary >= origin + 48 h, then every NBM 6-hourly boundary to the run end; only internal step boundaries."""
     origin = utc(origin)
     cyc = utc(bundle.run.nbm_cycle)
@@ -112,10 +112,11 @@ def default_out_hours(bundle: InputBundle, origin: datetime) -> list[int]:
         return int(round((t - cyc).total_seconds() / 3600.0))
 
     out = []
+    native_end = (getattr(bundle, "meta", None) or {}).get("snow_hourly_end", 0)
     t48 = next((b for b in bset if b >= origin + timedelta(hours=48)), None)
     for b in bset:
         h = hrs(b)
-        if h <= 36:
+        if h <= 36 or lead(b) <= native_end:
             out.append(h)
         elif t48 is not None and b <= t48:
             if lead(b) % 3 == 0:
@@ -704,7 +705,9 @@ def _iterate(C: _Composer, bundle, origin, want, t_end, pct_w):
         ts = time.perf_counter()
         si = si_loader.load()
         res = _step(C, si, prev_sl)
+        del si  # release the input rasters before encoding or loading another step
         C.timing["step"] += time.perf_counter() - ts
+        mid_sl = prev_sl if cfg.mode == "nbm_raw" and h_int == 3 and t1 - t0 == timedelta(hours=3) else None
         prev_sl = res["sl_A"]
         if t1 == origin:          # the step ending at origin: rate for h = 0 only
             if origin in want:
@@ -746,11 +749,19 @@ def _iterate(C: _Composer, bundle, origin, want, t_end, pct_w):
                 ok = (seam_f >= SEAM_MIN_MM) & (seam_n >= SEAM_MIN_MM)
                 if ok.any():
                     seam = float(np.median(seam_f[ok] / seam_n[ok]))
-            yield _fields(C, want[t1], t1, cum, rate, res, ws or None, {"seam_ratio": seam})
+            sf = _fields(C, want[t1], t1, cum, rate, res, ws or None, {"seam_ratio": seam})
+            # Six-hour ASNOW spans two three-hour steps here. Preserve the actual
+            # intermediate NBM level for validation, never infer it from the total.
+            sf.mid_snowlevel_m = mid_sl
+            del res  # the increments have been accumulated into sf
+            yield sf
+            del sf, ws, rate
             q_int[:] = 0.0
             h_int = 0.0
             seam_f[:] = 0.0
             seam_n[:] = 0.0
+        else:
+            del res
         if t1 >= t_end:
             break
         if C.forcings:

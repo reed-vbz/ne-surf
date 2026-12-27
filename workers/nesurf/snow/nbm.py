@@ -70,7 +70,10 @@ from .grid import EARTH_R_M, SOLVE
 
 NBM_BUCKET = "https://noaa-nbm-pds.s3.amazonaws.com"
 CORE_BUCKET = "https://noaa-nbm-grib2-pds.s3.amazonaws.com"
-VERSIONS = ("blendv4.3", "blendv5.0")
+VERSIONS = ("blendv4.3", "blendv5.0", "blendv5.1")
+LIVE_VERSION = VERSIONS[-1]
+# Earliest CONUS folder in noaa-nbm-pds/blendv5.1, not a model training cutoff.
+V51_ARCHIVE = datetime(2026, 11, 9, 12, tzinfo=timezone.utc)
 V50_LIVE = datetime(2026, 4, 30, tzinfo=timezone.utc)  # "On or about Thursday, April 30, 2026" [V refs/scn26-24_Updated...:22-24]
 MAX_LEAD_H = 264
 
@@ -221,6 +224,8 @@ def read_tif_band(path: str | Path) -> tuple[np.ndarray, object]:
 # ---------------------------------------------------------------- keys, listings, completeness
 
 def version_for(cycle: datetime) -> str:
+    if utc(cycle) >= V51_ARCHIVE:
+        return "blendv5.1"
     return "blendv5.0" if utc(cycle) >= V50_LIVE else "blendv4.3"
 
 
@@ -268,7 +273,10 @@ def list_product(version: str, cycle: datetime, product: str, sess=None) -> dict
     for k in _s3_list(f"{cycle_prefix(version, c)}{product}/", sess):
         if not k.endswith(".tif"):
             continue
-        h = hours_between(c, _parse_valid(k))
+        valid = _parse_valid(k)
+        if version == "blendv5.1" and k != cog_key(version, c, product, valid):
+            continue  # a misplaced file must never change a cycle's time axis
+        h = hours_between(c, valid)
         if abs(h - round(h)) < 1e-9:
             out[int(round(h))] = k
     return dict(sorted(out.items()))
@@ -328,7 +336,7 @@ def check_complete(lst: dict, max_lead: int = MAX_LEAD_H, prev: dict | None = No
     return probs
 
 
-def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max_back_h: int = 48, need_pct: bool = False,
+def latest_complete(version: str = LIVE_VERSION, now: datetime | None = None, max_back_h: int = 48, need_pct: bool = False,
                     log=print) -> tuple[datetime, dict]:
     """Newest complete synoptic cycle (00/06/12/18z) not later than ``now``. Returns (cycle, listing).
 
@@ -340,6 +348,14 @@ def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max
     tried = []
     for k in range(max_back_h // 6 + 1):
         cyc = c - timedelta(hours=6 * k)
+        if version == "blendv5.1" and not need_pct:
+            # The reference gate needs unrounded, parameter-checked GRIB
+            # snow levels. Do not wait for optional, later COG publications.
+            core = core_problems(cyc)
+            if not core:
+                return cyc, operational_listing(cyc, log)
+            tried.append(f"{iso(cyc)}: {core[0]}")
+            continue
         lst = list_cycle(version, cyc)
         probs = check_complete(lst, need_pct=need_pct)
         if not probs:
@@ -348,7 +364,7 @@ def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max
                                    need_pct=need_pct)
         if not probs:
             return cyc, lst
-        if not any(lst.get(p) for p in REQUIRED):
+        if not need_pct and not any(lst.get(p) for p in REQUIRED):
             # a whole cycle missing from the COG bucket (none at all after 2026-10-13 11Z while the GRIB2 core kept posting
             # [V listings 2026-10-15]): `fetch` reads every window from the GRIB2 core instead (`with_core_schedule`), so the
             # cycle is usable once the core has posted its last lead
@@ -424,10 +440,13 @@ def read_cog_window(path_or_url: str) -> np.ndarray:
     return a
 
 
-def save_native(path: Path, raw: np.ndarray, meta: dict) -> None:
+def save_native(path: Path, raw: np.ndarray, meta: dict, *, level_m: np.ndarray | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp.npz")
-    np.savez_compressed(tmp, a=raw.astype(np.float32), meta=np.str_(json.dumps(meta)))
+    # Keep the original, parameter-checked GRIB metre window independently of
+    # the shared feet cache. It stays on the worker, never in the web payload.
+    reference = {} if level_m is None else {"grib_level_m": level_m}
+    np.savez_compressed(tmp, a=raw.astype(np.float32), meta=np.str_(json.dumps(meta)), **reference)
     os.replace(tmp, path)
 
 
@@ -509,6 +528,26 @@ def with_core_schedule(lst: dict) -> tuple[dict, list[str]]:
     return out, swapped
 
 
+def operational_listing(cycle: datetime, log=print) -> dict:
+    """Retain core precision and add the verified hourly accumulation extension.
+
+    5.1 COG temperature, probability and snow level are rounded. Core supplies
+    these and all common leads. Use full hourly QPF + ASNOW pairs through f048
+    where posted, never a mix of hourly snowfall and a uniform six-hour QPF.
+    """
+    listing, _ = with_core_schedule({})
+    try:
+        hourly = list_cycle("blendv5.1", cycle, ("qpf01", "snowamt01"))
+        extra = range(37, 49)
+        if all(hourly[p].get(h) for p in ("qpf01", "snowamt01") for h in extra):
+            for p in ("qpf01", "snowamt01"):
+                listing[p].update({h: hourly[p][h] for h in extra})
+    except (OSError, ValueError, ET.ParseError) as exc:
+        if log:
+            log(f"NBM hourly extension unavailable: {exc}")
+    return listing
+
+
 def core_to_file_units(product: str, si: np.ndarray) -> np.ndarray:
     """eccodes SI values -> the COG file units, so core and COG windows share one cache format [I: kg m-2 = mm, m, K]."""
     if product in ("qpf01", "qpf06"):
@@ -522,7 +561,15 @@ def core_to_file_units(product: str, si: np.ndarray) -> np.ndarray:
     return si  # snowlr ratio; PTYPE probability in %
 
 
-def _decode_core_window(data: bytes) -> list[np.ndarray]:
+def _check_snow_level_parameter(centre: int, discipline: int, category: int, number: int) -> None:
+    # NOAA GRIB2 table 4.2-0-19: both the standard and NCEP-local SNOWLVL are metres.
+    # Some ecCodes tables call local 236 "unknown", so verify the numeric identity.
+    if (discipline, category) != (0, 19) or not (number == 40 or (centre == 7 and number == 236)):
+        raise UnitError(f"expected SNOWLVL in metres, got GRIB2 {discipline}/{category}/{number} from centre {centre}")
+
+
+def _decode_core_window(data: bytes, *, product: str | None = None, cycle: datetime | None = None,
+                        lead: int | None = None) -> list[np.ndarray]:
     import eccodes as ec
     import tempfile
     out = []
@@ -536,6 +583,17 @@ def _decode_core_window(data: bytes) -> list[np.ndarray]:
                 if gid is None:
                     break
                 try:
+                    if product == "snowlvl":
+                        keys = ("centre", "discipline", "parameterCategory", "parameterNumber")
+                        _check_snow_level_parameter(*(ec.codes_get_long(gid, key) for key in keys))
+                        if cycle is not None and lead is not None:
+                            valid = utc(cycle) + timedelta(hours=lead)
+                            times = ("dataDate", "dataTime", "validityDate", "validityTime")
+                            expected = (int(utc(cycle).strftime("%Y%m%d")), utc(cycle).hour * 100,
+                                        int(valid.strftime("%Y%m%d")), valid.hour * 100)
+                            if (tuple(ec.codes_get_long(gid, key) for key in times) != expected
+                                    or ec.codes_get(gid, "stepType") != "instant"):
+                                raise UnitError(f"SNOWLVL: unexpected GRIB2 time for {iso(cycle)} f{lead:03d}")
                     nx, ny = ec.codes_get(gid, "Nx"), ec.codes_get(gid, "Ny")
                     if (ny, nx) != (NBM_GRID.ny, NBM_GRID.nx):
                         raise ValueError(f"core grid {ny} x {nx}")
@@ -574,16 +632,77 @@ def core_fallback(version: str, cycle: datetime, items: Sequence[tuple[str, int]
         done = []
         for prod, row in zip(prods, rows):
             data = atmos.fetch_ranges(url, [(row.offset, row.end)])
-            (si,) = _decode_core_window(data)
+            (si,) = _decode_core_window(data, product=prod, cycle=cycle, lead=lead)
             raw = core_to_file_units(prod, si).astype(np.float32)
+            if prod == "snowlvl" and not np.allclose(to_si(prod, raw), si, rtol=0, atol=0.001, equal_nan=True):
+                raise UnitError("SNOWLVL: cached feet do not decode back to GRIB2 metres")
             stats = check_units(prod, raw)
             save_native(native_path(version, cycle, prod, lead, root), raw,
-                        {"source": "core", "url": url, "n": row.n, "stats": stats})
+                        {"source": "core", "url": url, "n": row.n, "stats": stats},
+                        level_m=si if prod == "snowlvl" else None)
             done.append({"product": prod, "lead": lead, "cached": False, "source": "core"})
         return done
 
     with ThreadPoolExecutor(max(1, min(workers, len(by_lead) or 1))) as ex:
         return [d for res in ex.map(one, sorted(by_lead.items())) for d in res]
+
+
+def _grib_level_m(version: str, cycle: datetime, lead: int) -> np.ndarray | None:
+    """Read a parameter- and time-checked GRIB source in metres, independently of the feet cache."""
+    path = native_path(version, cycle, "snowlvl", lead)
+    if not path.is_file():
+        return None
+    with np.load(path) as f:
+        if "grib_level_m" not in f:
+            return None
+        meta = json.loads(str(f["meta"]))
+        if meta.get("source") != "core" or meta.get("url") != core_url(cycle, lead):
+            return None
+        metres = f["grib_level_m"]
+        raw = f["a"]
+        if (metres.shape != WIN_SHAPE or raw.shape != WIN_SHAPE
+                or not np.allclose(raw * 0.3048, metres, rtol=0, atol=0.001, equal_nan=True)):
+            raise UnitError("SNOWLVL cache differs from original GRIB2 metres")
+        return metres
+
+
+def reference_level_m(bundle: InputBundle, valid: datetime, feather_km: float) -> np.ndarray | None:
+    """Project the actual NOAA sources in metres, excluding the blended edge and fill.
+
+    Forecast hours 37-48 can fall between core files. Only reconstruct such
+    hours when the bundle records both adjacent source leads from plan_steps.
+    Never infer an interpolation from an absent or damaged exact-time file.
+    """
+    from .grid import area_mean_e_to_n
+    cycle, version = bundle.run.nbm_cycle, bundle.run.nbm_version
+    h = hours_between(cycle, valid)
+    if not 0 < h <= MAX_LEAD_H or h != int(h):
+        return None
+    h = int(h)
+    brackets = (getattr(bundle, "meta", None) or {}).get("snowlvl_brackets", {})
+    if not isinstance(brackets, dict):
+        return None
+    if str(h) in brackets:
+        pair = brackets[str(h)]
+        if not (isinstance(pair, list) and len(pair) == 2 and all(type(i) is int for i in pair)):
+            return None
+        lo, hi = pair
+        if not lo < h < hi or (lo, hi) not in zip(CORE_PHASE_LEADS, CORE_PHASE_LEADS[1:]):
+            return None
+        a = _grib_level_m(version, cycle, lo)
+        b = _grib_level_m(version, cycle, hi)
+        if a is None or b is None:
+            return None
+        w = (h - lo) / (hi - lo)
+        metres = a * np.float32(1 - w) + b * np.float32(w)
+    else:
+        metres = _grib_level_m(version, cycle, h)
+        if metres is None:
+            return None
+    projected = warp()(metres)
+    interior = bundle.nbm_mask & (bundle.edge_dist_km >= feather_km)
+    # Propagating NaNs also removes nodes straddling the edge of coverage.
+    return area_mean_e_to_n(np.where(interior, projected, np.nan))
 
 
 # ---------------------------------------------------------------- the step plan
@@ -903,7 +1022,20 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
     if c.hour % 6:
         raise ValueError(f"{iso(c)}: only synoptic cycles (00/06/12/18z) are supported (see module docstring)")
     version = version or version_for(c)
-    lst = listing or list_cycle(version, c)
+    live = version == "blendv5.1"
+    lst = listing or (operational_listing(c, log) if live else list_cycle(version, c))
+    reads = {"cog": 0, "core": 0, "cached": 0}
+    if live and lst.get("snowamt01", {}).get(48):
+        # Probe the WHOLE extension before selecting the accumulation schedule.
+        # A late or interrupted upload must not cost a fresh deterministic run.
+        extra = [(p, h, lst[p][h]) for p in ("qpf01", "snowamt01") for h in range(37, 49)]
+        try:
+            with ThreadPoolExecutor(min(8, workers)) as ex:
+                for r in ex.map(lambda j: _fetch_one(version, c, *j, root), extra):
+                    reads["cached" if r["cached"] else "cog"] += 1
+        except (OSError, ValueError, RuntimeError) as exc:
+            log(f"NBM hourly extension unavailable, retaining the complete core schedule: {exc}")
+            lst, _ = with_core_schedule({})
     probs = check_complete(lst, need_pct=False)
     lst, swapped = with_core_schedule(lst)
     if swapped:
@@ -912,19 +1044,30 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
     need = needed_reads(plans, with_snowamt=with_snowamt)
     origin = utc(origin) if origin else c
     pct: dict = {}
-    pct_jobs = []
     for s in ("24", "72"):
         key = f"qpf{s}"
+        products = tuple(f"{key}p{q}" for q in ("10", "50", "90"))
         for k in range(pct_back_h // 6 + 1):
             pc = c - timedelta(hours=6 * k)
-            plst = lst if k == 0 else list_cycle(version, pc, tuple(f"{key}p{q}" for q in ("10", "50", "90")))
-            leads = sorted(set.intersection(*[set(plst.get(f"{key}p{q}", {})) for q in ("10", "50", "90")]))
-            end = pct_window_end(leads, pc, origin, int(s)) if leads else None
-            if end is None:
+            try:
+                plst = lst if k == 0 and all(p in lst for p in products) else list_cycle(version, pc, products)
+                leads = set.intersection(*(set(plst.get(p, {})) for p in products))
+                end = pct_window_end(sorted(leads), pc, origin, int(s))
+                if end is None:
+                    continue
+                lead = int(round(hours_between(pc, end)))
+                # The three members must be a complete, co-issued set. Keep
+                # archive failures separate from deterministic availability.
+                for p in products:
+                    r = _fetch_one(version, pc, p, lead, plst[p][lead], root)
+                    reads["cached" if r["cached"] else "cog"] += 1
+                low, mid, high = (load_native(native_path(version, pc, p, lead, root)) for p in products)
+                if not np.any(np.isfinite(low + mid + high)) or np.any((low > mid) | (mid > high)):
+                    raise UnitError(f"{key} invalid percentile order or coverage")
+            except (OSError, ValueError, RuntimeError, ET.ParseError) as exc:
+                log(f"NBM {iso(pc)} {key} range unavailable: {exc}")
                 continue
-            lead = int(round(hours_between(pc, end)))
             pct[key] = {"valid": end, "lead": lead, "cycle": pc}
-            pct_jobs += [(pc, f"{key}p{q}", lead, plst[f"{key}p{q}"][lead]) for q in ("10", "50", "90")]
             if k:
                 log(f"nbm {version} {iso(c)}: {key} percentiles from the {iso(pc)} cycle (not yet published for this one)")
             break
@@ -932,8 +1075,9 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
             log(f"nbm {version} {iso(c)}: no {key} percentile window after origin {iso(origin)} within {pct_back_h} h")
     missing = sorted((p, h) for p, h in need
                      if lst.get(p, {}).get(h) is None and not native_path(version, c, p, h, root).exists())
-    cog = sorted((p, h) for p, h in need if (p, h) not in set(missing))
-    reads = {"cog": 0, "core": 0, "cached": 0}
+    cog = sorted(need.difference(missing))
+    if live:
+        cog = [(p, h) for p, h in cog if not (p in ("qpf01", "snowamt01") and 37 <= h <= 48)]
 
     def job(item):
         p, h = item
@@ -941,8 +1085,6 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
 
     with ThreadPoolExecutor(workers) as ex:
         for r in ex.map(job, cog):
-            reads["cached" if r["cached"] else "cog"] += 1
-        for r in ex.map(lambda j: _fetch_one(version, j[0], j[1], j[2], j[3], root), pct_jobs):
             reads["cached" if r["cached"] else "cog"] += 1
     if missing:
         log(f"nbm {version} {iso(c)}: {len(missing)} windows not on the COG bucket -> GRIB2 core ({missing[:4]}...)")
@@ -1072,7 +1214,7 @@ def build_bundle(nbm_cycle: datetime | None = None, version: str | None = None, 
     t_all = time.time()
     timings: dict = {}
     meta: dict = {}
-    version = version or (version_for(nbm_cycle) if nbm_cycle else "blendv5.0")
+    version = version or (version_for(nbm_cycle) if nbm_cycle else LIVE_VERSION)
     listing = None
     if nbm_cycle is None:
         t = time.time()
@@ -1094,6 +1236,13 @@ def build_bundle(nbm_cycle: datetime | None = None, version: str | None = None, 
     timings["nbm"] = nf.seconds
     meta["nbm_reads"] = nf.reads
     meta["nbm_reads_total"] = sum(nf.reads.values())
+    meta["snow_hourly_end"] = max(nf.listing.get("snowamt01", {}), default=0)
+    # Preserve the worker's actual interpolation schedule. This stays in the
+    # input bundle and never adds source grids to the public payload.
+    meta["snowlvl_brackets"] = {
+        str(pl.h1): [lead for lead, _ in pl.phase["snowlvl"]]
+        for pl in nf.plans if len(pl.phase["snowlvl"]) == 2
+    }
     log(f"nbm {version} {iso(c)}: reads {nf.reads} in {nf.seconds} s")
 
     # 2. native steps (SI) + statics
@@ -1210,7 +1359,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     cyc = datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=timezone.utc) if a.cycle else None
     if a.list:
-        cyc = cyc or latest_complete(a.version or "blendv5.0")[0]
+        cyc = cyc or latest_complete(a.version or LIVE_VERSION)[0]
         v = a.version or version_for(cyc)
         lst = list_cycle(v, cyc)
         print(json.dumps({"cycle": iso(cyc), "version": v, "counts": {p: len(x) for p, x in lst.items()},

@@ -1,12 +1,12 @@
-import { atTime, fresh, type BathySpot, type Calibration, type CalibrationTaper, type EcmwfSpotRecord, type HrrrSpotRecord, type TideStation, type Ww3SpotRecord } from "./cache";
+import { atTime, fresh, type BathySpot, type Calibration, type CalibrationTaper, type EcmwfSpotRecord, type HrrrSpotRecord, type TideStation, type Ww3SpotRecord } from "./forecastInputs";
 import { tideStateFromFraction } from "./quality/tideWindow";
 import type { Conditions, Spot, SwellTrain, TidePhase } from "./quality/types";
 import { byValidTime, firstAtOrAfter, firstAtOrAfterInOrder, rowTimes } from "./seriesTimes";
 
 const MS_TO_KTS = 1.943844;
 
-export function trainsFrom(r: Ww3SpotRecord | null): SwellTrain[] {
-  if (!r) return [];
+function waveSystems(r: Ww3SpotRecord | null) {
+  if (!r) return { trains: [], combinedSea: false };
   const out: SwellTrain[] = [];
   const add = (hs?: number | null, tp?: number | null, dp?: number | null, kind: SwellTrain["kind"] = "swell") => {
     if (hs != null && tp != null && dp != null && hs > 0 && tp > 0 && Number.isFinite(hs + tp + dp)) out.push({ hs, tp, dp, kind });
@@ -16,8 +16,13 @@ export function trainsFrom(r: Ww3SpotRecord | null): SwellTrain[] {
   add(r.swell3_hs, r.swell3_tp, r.swell3_dp);
   add(r.wind_hs, r.wind_tp, r.wind_dp, "windsea");
   // Partition-less fallback: if the model gave only the combined fields, use them as one train.
-  if (out.length === 0) add(r.hs, r.tp, r.dp);
-  return out;
+  const combinedSea = out.length === 0;
+  if (combinedSea) add(r.hs, r.tp, r.dp);
+  return { trains: out, combinedSea: combinedSea && out.length > 0 };
+}
+
+export function trainsFrom(r: Ww3SpotRecord | null): SwellTrain[] {
+  return waveSystems(r).trains;
 }
 
 export function windFrom(hrrr: HrrrSpotRecord | null, ww3: Ww3SpotRecord | null): Conditions["wind"] {
@@ -161,8 +166,10 @@ export function conditionsFor(
   const c = calibrationFor(spot, cal, opts.leadH, opts.now);
   const calibration = c && basisServed(c.basis, k !== null) ? c : null;
   const scale = (k ?? 1) * (calibration?.applied ?? 1);
-  const trains = trainsFrom(w).map((t) => (scale !== 1 ? { ...t, hs: t.hs * scale } : t));
+  const systems = waveSystems(w);
+  const trains = systems.trains.map((t) => (scale !== 1 ? { ...t, hs: t.hs * scale } : t));
   return { wave_status: w && (w.hs === 0 || trains.length > 0) ? "available" : "missing", trains, wind: windFrom(h, w), tide: tideAt(tide, iso), calibration,
+           ...(systems.combinedSea ? { combinedSea: true } : {}),
            ...(opts.ecmwf ? { blend: k === null ? null : { gfs_hs: w!.hs!, ecmwf_hs: e!.hs!, factor: k } } : {}),
            bathy: bathy ? { slope_tan: bathy.slope_tan, quality: bathy.quality, has_bar: bathy.has_bar } : null };
 }

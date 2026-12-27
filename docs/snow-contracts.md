@@ -124,6 +124,11 @@ cycle time); `inputs.fill.tail_from` = ISO time from which GFS `APCP` replaced a
 failed); `lift = null` if lift was not produced; `ground = null` if no snowpack source was available; `credits` lists only sources used,
 using exactly the short names above (the long strings are in C14). Optional fields absent rather than null except `lift` and `ground`.
 
+For a six-hour `nbm_raw` step with a high final snow level, `steps[].sl_check` may record the number of snowing
+nodes (`nodes`) and median snow-level heights above their upper terrain bounds in metres at the midpoint and end
+(`mid_m`, `end_m`). Publication compares these with the start and end maps to check for warming during the
+accumulation window. The map still shows the instantaneous level. Missing evidence keeps the original unit check.
+
 ## C5. `manifest.json`, `status.json`, static geometry
 ```json
 {"version": 1, "revision": "2026100213-1a2b3c4d", "index": "runs/2026100213-1a2b3c4d/index.json",
@@ -518,11 +523,13 @@ node with flag 0. Lon/lat in the file are relative to the full grid (C1), so eva
   folder with `levels.geometry` pointing at it). Served at `/snow-fixture/`.
 
 ## C14. Credit strings (exact; F-D copies them, B4 uses the short names of C4)
+- Static credits describe the inputs. Use the run’s C4 `source` for any terrain adjustment claim. Mesh detail alone
+  never implies a forecast correction. On a report or map, use the point flag first, then the method.
+  - Flag 255: "Lower confidence. This location relies on secondary coverage outside the NOAA blend."
+  - Flag 85, `nbm_raw`: "NBM baseline. Summit, mid and base sample the grid at separate locations. This run adds no local elevation correction to NBM snowfall."
 - About, Snow entry:
-  1. "Snowfall, snow level and snow ratio: NOAA/NWS National Blend of Models (NBM), adjusted by ne-surf for terrain (orographic
-     downscaling after Smith & Barstad 2004, and elevation). Derived from NOAA data; not an official NOAA product, and NOAA does not
-     endorse ne-surf."
-  2. "Winds, temperature and humidity for the terrain adjustment and the orographic-lift diagnosis: NOAA GFS."
+  1. "NOAA/NWS National Blend of Models (NBM) supplies snowfall guidance where covered. Nor’easter derives local estimates from the available grids. This is not an official NOAA product, and NOAA does not endorse ne-surf."
+  2. "NOAA GFS supplies atmospheric fields, including wind, temperature and pressure."
   3. "Precipitation for Cape Breton and western Newfoundland (outside the NBM grid): ECMWF IFS open data, © ECMWF, licensed CC BY 4.0;
      modified by ne-surf (terrain adjustment and snow ratio). Lower confidence: few stations to check against." (F-D verifies ECMWF's
      preferred attribution wording on its open-data terms page before shipping [I].)
@@ -542,7 +549,7 @@ node with flag 0. Lon/lat in the file are relative to the full grid (C1), so eva
   (windward). Violet: air sinking and drying (lee)." / "Lift is where clouds are made; the snow lands downwind." / Grey: "Not estimated
   here: lake-effect bands or air too stable to rise over the ridges."
 - Snow-level legend: "Snow level: rain below this height, snow above (shown where precipitation is falling)."
-- Pages footer: "Derived from NOAA NBM, adjusted by ne-surf for terrain; not an official NOAA product."
+- Pages footer: "Nor’easter estimates are derived from model data. This is not an official NOAA product."
 
 ## C15. Paths, URLs, query flags
 | what | value |

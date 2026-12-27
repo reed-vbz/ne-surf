@@ -3,7 +3,7 @@
   position: fixed;
   z-index: 200;
   inset: 0;
-  transition: opacity .20s ease-out;
+  transition: opacity .15s ease-out;
   pointer-events: none;
 }
 .atlas-entry[data-leaving] { opacity: 0 }
@@ -15,7 +15,7 @@
   place-items: center;
   background: #102636;
   overflow: hidden;
-  animation: chart-open .31s cubic-bezier(.18,.7,.18,1) both;
+  animation: chart-open .25s var(--control-ease) both;
 }
 .atlas-sheet .cartography { opacity: .85 }
 .atlas-sheet .cartography text { display: none }
@@ -189,7 +189,10 @@
   .nesurf-overview .d-top { left: calc(10px + env(safe-area-inset-left)); max-width: calc(100% - 74px - env(safe-area-inset-left) - env(safe-area-inset-right)) }
   .nesurf-overview .d-top .nesurf-status > summary { font-size: 11px }
 }
-.nesurf-overview .d-sheet[data-folded] { transform: translateY(calc(100% - 74px)) }
+.nesurf-overview .d-sheet { --sheet-peek:74px }
+.nesurf-overview .d-sheet[data-folded] { transform: translateY(calc(100% - var(--sheet-peek))) }
+.nesurf-overview .d-sheet[data-dragging] { transition:none; cursor:grabbing }
+.nesurf-overview .d-sheet[data-folded][data-dragging] .d-sheet-body { visibility:visible }
 .nesurf-overview .d-sheet[data-folded] .d-sheet-body { visibility:hidden }
 .atlas-compact {
   display:flex;
@@ -247,7 +250,7 @@
   animation:origin-fade .31s ease-in both;
 }
 @keyframes origin-fade { 65% { opacity:1 } to { opacity:0 } }
-.atlas-sheet .entry-crop { position:absolute; inset:0; z-index:-1; animation:entry-crop .31s cubic-bezier(.18,.7,.18,1) both }
+.atlas-sheet .entry-crop { position:absolute; inset:0; z-index:-1; animation:entry-crop .25s var(--control-ease) both }
 @keyframes entry-crop {
   from {transform:translate3d(var(--entry-dx,0),var(--entry-dy,0),0) scale(var(--entry-scale,1))}
   to {transform:none}
@@ -322,7 +325,7 @@
   .atlas-origin { z-index:auto }
   /* Let the inset expand over the feed until it covers the map. */
   @media (prefers-reduced-motion:no-preference) {
-    .forecast-frame:has(.atlas-entry:not([data-leaving])) .map-viewport { animation:reveal-map .31s step-end }
+    .forecast-frame:has(.atlas-entry:not([data-leaving])) .map-viewport { animation:reveal-map .25s step-end }
   }
   .phone-dock {
     position:absolute;

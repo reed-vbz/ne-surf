@@ -17,6 +17,7 @@ import "./mountain-panel.css";
 
 export interface BeachPlace {
   id: string; name: string; lat: number; lon: number;
+  swellChart?: React.ReactNode;
   /** peek: the small card on the pin (Open brings the panel); panel: the full sheet */
   stage: "peek" | "panel";
   /** the camera to lead with (a camera mark was tapped); null = the first */
@@ -168,7 +169,8 @@ export default function BeachPanel({ place, group, cam, onPickCam, onPickDay, on
           </div>)}
         </dl>
       </div>
-      {place.days.length > 0 && <div className="nesurf-msec">
+      {place.swellChart}
+      {!place.swellChart && place.days.length > 0 && <div className="nesurf-msec">
         <span className="nesurf-mkick">Daily best · {place.now?.unit || "Surf height"}</span>
         <div className="coast-week" style={cols}>
           {place.days.map(d => <button type="button" key={d.key} aria-pressed={d.active}

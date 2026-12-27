@@ -7,6 +7,7 @@
  *  - the app's short notices: "Nor’easter updated…" after such a reload, "Nor’easter is installed".
  * In `next dev` it does nothing: Fast Refresh does the updating, and a worker would sit between the dev server and the page.
  */
+import { platform } from "@/lib/platform";
 import { useEffect, useState } from "react";
 import { isChunkError, parseVersion, POLL_MS, STALE_EVENT, updateAction, type ReloadGuard, type UpdateMoment } from "@/lib/appUpdate";
 import { followAccount } from "@/lib/stars";
@@ -20,11 +21,8 @@ const LIVE = process.env.NODE_ENV === "production";
 const GUARD = "ne-surf-reload";          // sessionStorage: the reload we started {to, at}, so a stale cache can't loop us
 const FROM = "ne-surf-updated-from";     // sessionStorage: the build we reloaded away from, for the notice
 
-const sget = (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } };
-const sset = (k: string, v: string) => { try { sessionStorage.setItem(k, v); return true; } catch { return false; } };
-const sdel = (k: string) => { try { sessionStorage.removeItem(k); } catch { /* nothing kept */ } };
 const readGuard = (): ReloadGuard | null => {
-  try { const g = JSON.parse(sget(GUARD) ?? "null"); return g && typeof g.to === "string" && typeof g.at === "number" ? g : null; } catch { return null; }
+  try { const g = JSON.parse(platform.session.get(GUARD) ?? "null"); return g && typeof g.to === "string" && typeof g.at === "number" ? g : null; } catch { return null; }
 };
 
 export default function AppShell() {
@@ -32,7 +30,7 @@ export default function AppShell() {
   useEffect(followAccount, []);
   const [note, setNote] = useState<{ id: number; text: string } | null>(null);
   useEffect(() => {
-    if (!LIVE) return;
+    if (!LIVE || platform.host !== "web") return;
     const timers: number[] = [];
     const later = (ms: number, f: () => void) => { timers.push(window.setTimeout(f, ms)); };
     const say = (text: string) => { const id = Date.now(); setNote({ id, text }); later(3600, () => setNote((n) => (n?.id === id ? null : n))); };
@@ -40,9 +38,9 @@ export default function AppShell() {
 
     // the notice for a reload this shell started (not for one the viewer did, nor for one that brought the same build back); a
     // reload made in the background waits for the viewer to come back
-    const from = sget(FROM);
+    const from = platform.session.get(FROM) ?? null;
     let owed = from !== null && from !== BUILD;
-    if (from !== null) sdel(FROM);
+    if (from !== null) platform.session.remove(FROM);
     const pay = () => { if (owed && document.visibilityState === "visible") { owed = false; later(700, () => say("Nor’easter updated to the latest version")); } };
     pay();
 
@@ -56,7 +54,7 @@ export default function AppShell() {
       const now = Date.now();
       if (updateAction({ running: BUILD, served, moment, idleMs: now - lastInput, guard: readGuard(), now }) !== "reload" || !served) return;
       // no storage, no loop guard: then never reload unasked
-      if (!sset(GUARD, JSON.stringify({ to: served, at: now })) || !sset(FROM, BUILD)) return;
+      if (!platform.session.set(GUARD, JSON.stringify({ to: served, at: now })) || !platform.session.set(FROM, BUILD)) return;
       location.reload();
     };
     const check = async (moment: UpdateMoment) => {
