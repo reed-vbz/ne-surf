@@ -1,0 +1,200 @@
+.outlook {
+  --sea: #90d2ff;
+  --dim-sea: #a8bac9;
+  container: outlook / inline-size;
+  color: var(--light);
+  font: 450 14px/1.35 var(--display);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.outlook [data-grade=green] { --grade: #73d7b7 }
+.outlook [data-grade=moderate] { --grade: #eac077 }
+.outlook [data-grade=poor] { --grade: #899aa9 }
+.outlook button {
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  min-height: 44px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.head, .outlook .head .best, .outlook .note button, .date, .guide, .guide span {
+  display: flex;
+  align-items: center;
+}
+.head {
+  justify-content: space-between;
+  min-height: 54px;
+  gap: 6px;
+}
+.outlook .head h2 {
+  margin: 0;
+  font: 570 clamp(17px, 5cqi, 21px)/1.16 var(--display);
+  letter-spacing: -.035em;
+}
+.outlook .head .best {
+  color: var(--orange);
+  font: 500 12px/1.1 var(--numbers);
+  letter-spacing: -.02em;
+  white-space: nowrap;
+  gap: 5px;
+}
+.outlook .best svg, .outlook .date svg { width: 14px; height: 14px }
+.best svg:first-child, .date svg { fill: currentColor; color: var(--orange) }
+.scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: #46596b transparent;
+  border-block: 1px solid var(--rule);
+}
+.track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--count), 1fr);
+  min-width: calc(108px * var(--count));
+  isolation: isolate;
+}
+.track svg.ribbon {
+  width: 100%;
+  height: 78px;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.outlook .track button.day {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-direction: column;
+  justify-content: start;
+  padding: 12px 4px 9px;
+  gap: 0;
+  text-align: center;
+  letter-spacing: -.015em;
+  scroll-snap-align: start;
+  touch-action: pan-x pan-y pinch-zoom;
+  box-shadow: inset -1px 0 #879fb51f;
+}
+.outlook .track button.day:last-child { box-shadow: none }
+.outlook .track .day[aria-pressed=true] {
+  background: linear-gradient(180deg, #ff996417, #ff996406 51%, #97cfff09);
+}
+.day[aria-pressed=true]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--orange);
+}
+.outlook .track button.day:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px }
+.date {
+  gap: 4px;
+  color: #c4d1dc;
+  font: 530 14px/18px var(--display);
+  letter-spacing: -.005em;
+}
+.day[aria-pressed=true] .date { color: #ffa775 }
+.outlook .day strong {
+  display: flex;
+  align-items: baseline;
+  font: 630 26px/32px var(--display);
+  letter-spacing: -.05em;
+  margin-top: 4px;
+  white-space: nowrap;
+}
+.outlook .day strong[data-long] { font-size: 22px }
+.outlook .day small {
+  margin-left: 3px;
+  color: #c3d6e5;
+  font: 530 14px/1 var(--display);
+  letter-spacing: -.045em;
+  text-transform: none;
+}
+.kj {
+  color: #b5ddf7;
+  font: 490 13px/18px var(--numbers);
+  letter-spacing: -.025em;
+  text-transform: none;
+  white-space: nowrap;
+}
+.periods {
+  margin-top: 44px;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+.periods span {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  grid-template-rows: 18px 4px;
+  gap: 8px;
+}
+.periods span::after, .guide span[data-grade]::before {
+  content: "";
+  height: 4px;
+  width: 100%;
+  background: var(--grade, #30404e);
+  border-radius: 4px;
+}
+.periods span svg { height: 15px; width: 15px; color: #f1f8fc }
+.guide {
+  min-height: 37px;
+  color: var(--dim-sea);
+  font: 460 11px/1.3 var(--display);
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.guide span:first-child { margin-right: auto }
+.guide span[data-grade]::before { width: 10px; margin-right: 4px }
+.note {
+  border-bottom: 1px solid var(--rule);
+  padding: 3px 0 14px;
+}
+.outlook .note button {
+  justify-content: start;
+  width: 100%;
+  gap: 6px;
+  min-height: 44px;
+}
+.note button span {
+  font: 490 11px/1.25 var(--numbers);
+  text-transform: uppercase;
+  color: var(--dim-sea);
+  letter-spacing: .05em;
+  margin-right: auto;
+}
+.note button strong { font: 570 15px/1.2 var(--display); letter-spacing: -.025em }
+.outlook .note button svg { width: 15px; height: 15px; color: var(--orange) }
+.outlook .note p { color: #c1cfdb; margin: 0; font: 430 14px/1.45 var(--display); text-wrap: pretty }
+@media (hover: hover) and (pointer: fine) {
+  .outlook .track .day:hover, .outlook .note button:hover { background-color: #ffffff06 }
+  .outlook .head button:hover { color: #ffbb98 }
+}
+@media (pointer: coarse) {
+  .scroll { scrollbar-width: none }
+}
+@container outlook (width < 360px) {
+  .track { min-width: calc(101px * var(--count)) }
+  .outlook .day strong { font-size: 24px }
+  .outlook .day strong[data-long] { font-size: 21px }
+  .guide { gap: 7px }
+  .guide span[data-grade]::before { width: 8px }
+}
+@container outlook (width < 300px) {
+  .guide { gap: 5px; font-size: 10.5px }
+  .outlook .head .best { font-size: 11px; gap: 3px }
+  .note button strong { font-size: 14px }
+  .note button span { font-size: 10px }
+}

@@ -7,10 +7,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import SpotPanel, { EcmwfCredit } from "@/components/spots/SpotPanel";
 import TopBar from "@/components/spots/TopBar";
+import SurfOutlook from "../surf/SurfOutlook";
+import SwellExplorer, { useSwellPanel } from "../surf/SwellExplorer";
 import { TIER, TIER_WORD, tierFor, type Tier } from "@/lib/colors";
 import { faceRangeLabel, faceLabel, heightLabel, heightNumber } from "@/lib/display";
 import { compass, hourWord, M_TO_FT } from "@/lib/fmt";
-import { bestWindow, byDay, forecastFor, usesEcmwf, type ForecastPoint } from "@/lib/forecast";
+import { byDay, dayKeyOf, forecastFor, usesEcmwf, type ForecastPoint } from "@/lib/forecast";
 import { assessWind, type Spot } from "@/lib/quality";
 import { spotById } from "@/lib/spots";
 import { sunTimes } from "@/lib/sun";
@@ -23,14 +25,6 @@ import "./spot-page.css";
 const NY = "America/New_York";
 
 const fmtWhen = new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", timeZone: NY });
-const fmtDayName = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: NY });
-const fmtDayNum = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: NY });
-const fmtLong = new Intl.DateTimeFormat("en-US", {
-  weekday: "long",
-  month: "short",
-  day: "numeric",
-  timeZone: NY,
-});
 const clockFmt = new Intl.DateTimeFormat("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" });
 const clock = (t: number) =>
   clockFmt.format(new Date(t)).replace(/\s*([AP])M$/i, (_, p: string) => p.toLowerCase());
@@ -44,6 +38,7 @@ interface TideEv {
 
 export default function SpotView({ id }: { id: string }) {
   const spot = spotById(id);
+  const swell = useSwellPanel(id, true);
   const data = useForecastData();
   const unit = useUnit();
   const [picked, setPicked] = useState<number | null>(() => {
@@ -77,6 +72,12 @@ export default function SpotView({ id }: { id: string }) {
         : best,
     0,
   );
+  const cutoff = Math.floor(now / 3600000) * 3600000;
+  const cur: ForecastPoint | undefined = points[sel];
+  const selectedDay = cur && dayKeyOf(cur.valid_time);
+  const days = useMemo(() => byDay(points, spot?.location, cutoff).filter(
+    d => d.day === selectedDay || d.points.some(p => Date.parse(p.valid_time) >= cutoff),
+  ), [points, spot, cutoff, selectedDay]);
   // Advance the default selection until the reader picks a time.
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -102,17 +103,8 @@ export default function SpotView({ id }: { id: string }) {
     );
   }
 
-  const cutoff = Math.floor(now / 3600000) * 3600000;
-  const best = bestWindow(
-    points.filter((p) => Date.parse(p.valid_time) >= cutoff),
-    spot.location,
-  );
-  const days = byDay(points, spot.location, cutoff).filter(
-    (d) => d.points.includes(points[sel]) || d.points.some((p) => Date.parse(p.valid_time) >= cutoff),
-  );
-  const cur: ForecastPoint | undefined = points[sel];
   const range = faceRangeLabel(cur?.result.faceRange, unit);
-  const openDay = cur ? days.find((d) => d.points.includes(cur)) : undefined;
+  const openDay = days.find(d => d.day === selectedDay);
   const station = data.tides[spot.tide.station_id] ?? null;
   const hilo: TideEv[] = (station?.hilo ?? []).map((e) => ({
     t: Date.parse(e.t),
@@ -159,58 +151,24 @@ export default function SpotView({ id }: { id: string }) {
             <p role="status">{loading ? "Loading forecast…" : "No forecast hours available"}</p>
           )}
         </div>
-        {cur && <NowReadout spot={spot} p={cur} unit={unit} />}
+        {cur && <NowReadout spot={spot} p={cur} unit={unit} panel={swell} />}
       </header>
-      {days.length > 0 && (
+      {days.length > 0 && cur && (
         <section className="sp-card" aria-label={`The week at ${spot.name}`}>
-          <div className="ne-kicker">Best surf by day · {unit}</div>
-          {best && best.result.available !== false && (
-            <button className="ne-best" onClick={() => choose(points.indexOf(best))}>
-              <span>Best of the week</span>
-              <b>
-                {fmtWhen.format(new Date(best.valid_time))} · {faceLabel(best.result.face_ft, unit)} ↗
-              </b>
-            </button>
+          <SurfOutlook spot={spot} groups={days} time={Date.parse(cur.valid_time)} from={cutoff} unit={unit}
+            onPick={t => { setPicked(t); swell.show(swell.metric ?? "Overview", "day"); }} />
+          {openDay && cur && (
+            <SwellExplorer spot={spot} points={points} time={Date.parse(cur.valid_time)}
+              start={Date.parse(openDay.points[0].valid_time)} end={Date.parse(openDay.points.at(-1)!.valid_time)}
+              panel={swell} unit={unit} onPickTime={setPicked} />
           )}
-          <div className="ne-days" role="group" aria-label="Best surf by day">
-            {days.map((d) => {
-              const b = d.best,
-                t = Date.parse(b.valid_time),
-                tier = tierFor(b.result.score),
-                ok = b.result.available !== false;
-              return (
-                <button
-                  key={d.day}
-                  aria-pressed={d === openDay}
-                  onClick={() => choose(points.indexOf(b))}
-                  aria-label={
-                    fmtLong.format(t) +
-                    (ok
-                      ? " " + faceLabel(b.result.face_ft, unit) + " at " + hourWord(t) + ", " + TIER_WORD[tier]
-                      : " unavailable")
-                  }
-                >
-                  <span>{fmtDayName.format(t)}</span>
-                  <small>{fmtDayNum.format(t)}</small>
-                  <i>
-                    <em
-                      style={{
-                        height: (ok ? (b.result.face_ft / yMax) * 100 : 0) + "%",
-                        color: tierText(tier),
-                      }}
-                    />
-                  </i>
-                  <b>{!ok ? "—" : b.result.face_ft < 0.5 ? "Flat" : heightNumber(b.result.face_ft, unit)}</b>
-                </button>
-              );
-            })}
-          </div>
           {openDay && cur && (
             <HourStrip
               spot={spot}
               day={openDay}
               cur={cur}
               unit={unit}
+              compact={!!swell.metric}
               yMax={yMax}
               hilo={hilo}
               choose={(p) => choose(points.indexOf(p))}
@@ -241,27 +199,29 @@ export default function SpotView({ id }: { id: string }) {
   );
 }
 
-function NowReadout({ spot, p, unit }: { spot: Spot; p: ForecastPoint; unit: Unit }) {
+function NowReadout({ spot, p, unit, panel }: {
+  spot: Spot; p: ForecastPoint; unit: Unit; panel: ReturnType<typeof useSwellPanel>;
+}) {
   const d = p.result.dominant,
     w = p.cond.wind,
     tide = p.cond.tide;
   return (
     <div className="ne-trio">
-      <div>
+      <button type="button" aria-controls={panel.id} onClick={() => panel.show("Swell", "hero")}>
         <span>Swell</span>
         <b>{d ? heightLabel(d.hs * M_TO_FT, unit) : "—"}</b>
         <small>{d && Math.round(d.tp) + "s · " + compass(d.dp)}</small>
-      </div>
-      <div>
+      </button>
+      <button type="button" aria-controls={panel.id} onClick={() => panel.show("Wind", "hero")}>
         <span>Wind</span>
         <b>{w ? Math.round(w.speed_kts) + " kt" : "—"}</b>
         <small>{w && compass(w.dir_from_deg) + " " + assessWind(spot, w).label}</small>
-      </div>
-      <div>
+      </button>
+      <button type="button" aria-controls={panel.id} onClick={() => panel.show("Tide", "hero")}>
         <span>Tide</span>
         <b>{tide ? heightLabel(tide.height_m * M_TO_FT, unit) : "—"}</b>
         <small>{tide?.phase}</small>
-      </div>
+      </button>
     </div>
   );
 }
@@ -277,6 +237,7 @@ function HourStrip({
   cur,
   unit,
   yMax,
+  compact,
   hilo,
   choose,
 }: {
@@ -285,6 +246,7 @@ function HourStrip({
   cur: ForecastPoint;
   unit: Unit;
   yMax: number;
+  compact: boolean;
   hilo: TideEv[];
   choose: (p: ForecastPoint) => void;
 }) {
@@ -306,7 +268,7 @@ function HourStrip({
   const grade = tierFor(cur.result.score);
   return (
     <div className="ne-hours">
-      <div className="ne-line" aria-live="polite">
+      {!compact && <div className="ne-line" aria-live="polite">
         <b>{fmtWhen.format(t)}</b>
         {cur.result.available === false ? (
           "Unavailable"
@@ -315,8 +277,8 @@ function HourStrip({
             {faceLabel(cur.result.face_ft, unit)} · <b style={{ color: tierText(grade) }}>{TIER_WORD[grade]}</b>
           </span>
         )}
-      </div>
-      {end > 0 && (
+      </div>}
+      {!compact && end > 0 && (
         <>
           <div className="ne-curve">
             <svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">

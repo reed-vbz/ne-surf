@@ -28,6 +28,8 @@ import Picker, { Star, type Panel } from "./Picker";
 import MapInset from "./MapInset";
 import Signal from "./Signal";
 import Chart from "./Chart";
+import SwellExplorer, { useSwellPanel } from "../surf/SwellExplorer";
+import SurfOutlook from "../surf/SurfOutlook";
 import Icon from "./Icon";
 import { mountainStyle, surfStyle } from "@/lib/forecastArt";
 import "../forecast-art.css";
@@ -39,8 +41,8 @@ const fmt = (n: number | null) => (n == null ? "—" : String(Math.round(n * 10)
 const rating = (score: number) => TIER_WORD[tierFor(score)];
 const coastIds = new Set(coast.map((p) => p.id));
 const natural = (id: string): Face => (coastIds.has(id) ? "surf" : "snow");
-function useFeedDays(now: number, link: number, zone?: string) {
-  return useMemo(() => feedDays(now, link, zone), [now, link, zone]);
+function useFeedDays(now: number, link: number, zone: string | undefined, surf: boolean) {
+  return useMemo(() => feedDays(now, link, zone, surf), [now, link, zone, surf]);
 }
 function nearest(times: number[], time: number) {
   return times.reduce((a, b) => (Math.abs(b - time) < Math.abs(a - time) ? b : a));
@@ -112,11 +114,11 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const validHour = (t: number) => Number.isFinite(new Date(t).getTime()) ? feedHour(t, zone) : 0;
   const link = validHour(linkedHour);
   const selectedHour = validHour(picked);
-  const days = useFeedDays(now, link, zone);
+  const days = useFeedDays(now, link, zone, wet);
   const time = days.some((day) => day.includes(selectedHour)) ? selectedHour : now;
   const day = days.find((d) => d.includes(time))!;
   useEffect(() => {
-    if (days.length <= 4) return;
+    if (wet || days.length <= 4) return;
     const strip = document.querySelector<HTMLElement>(".forecast-home .days");
     const active = strip?.querySelector<HTMLElement>(".active");
     if (strip && active) {
@@ -125,7 +127,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
         strip.scrollLeft += offset - (strip.clientWidth - active.offsetWidth) / 2;
       }
     }
-  }, [day, days.length]);
+  }, [day, days.length, wet]);
   // Keep an evening reading useful even at 11 PM. A drag across midnight
   // keeps the same axis until the viewer explicitly picks another day.
   const [carry, setCarry] = useState(false);
@@ -158,7 +160,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     [compare, place, data, now],
   );
   const points = forecasts.get(place.id);
-  const daily = useMemo(() => points && byDay(points, place.spot?.location), [points, place]);
+  const swell = useSwellPanel(wet ? place.spot?.id : undefined);
+  const daily = useMemo(() => points && byDay(points, place.spot?.location)
+    .filter(group => days.some(d => dayKeyOf(d[0]) === group.day)), [points, place, days]);
   const point = (p: Place, t: number) => forecasts.get(p.id)?.find((q) => Date.parse(q.valid_time) === t);
   const selectedPoint = point(place,time);
   const p = selectedPoint?.result.available === false ? undefined : selectedPoint,
@@ -464,120 +468,99 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                 </div>
               </div>
               <div className="metrics">
-                {metric.map(([label, value], i) => (
-                  <div key={label} className="metric">
-                    <Icon
-                      name={
-                        wet
-                          ? i === 2
-                            ? "thermo"
-                            : i === 1
-                              ? "tide"
-                              : "Surf"
-                          : icy
-                            ? "peak"
-                            : i === 2
-                              ? "clock"
-                              : "wind"
-                      }
-                    />
-                    <div>
-                      <span>{label}</span>
-                      <strong>{value}</strong>
+                {metric.map(([label, value], i) => {
+                  const target = wet && points?.length && i < 2 ? (i === 0 ? "Swell" : "Tide") : null;
+                  const icon = wet ? (i === 2 ? "thermo" : i === 1 ? "tide" : "Surf") :
+                    icy ? "peak" : i === 2 ? "clock" : "wind";
+                  const reading = <><span>{label}</span><strong>{value}</strong></>;
+                  return target ? (
+                    <button key={label} className="metric" type="button" aria-controls={swell.id}
+                      onClick={() => swell.show(target, "hero")}>
+                      <Icon name={icon} />
+                      <span className="metricValue">{reading}</span>
+                    </button>
+                  ) : (
+                    <div key={label} className="metric">
+                      <Icon name={icon} />
+                      <div>{reading}</div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
             {icy && place.mountain && selectedSnow && (
               <Explore mountain={place.mountain} at={time} days={days.flatMap(d => dailySnow(place,d[0]) ?? [])} />
             )}
             <section className="paper forecast">
-              <div className="days">
-                {days.map((d, i) => {
-                  const b = best(d),
-                    at = nearest(d, time + (i - days.indexOf(day)) * 86400000),
-                    row = icy ? dailySnow(place, d[0]) : null,
-                    n = row?.newIn[0];
-                  return (
+              {wet && place.spot && daily ? (
+                <SurfOutlook spot={place.spot} groups={daily} time={time} from={now} unit={unit}
+                  onPick={t => { setCarry(false); pick(t); swell.show(swell.metric ?? "Overview", "day"); }} />
+              ) : (
+                <div className="days">
+                  {days.map((d, i) => {
+                    const at = nearest(d, time + (i - days.indexOf(day)) * 86400000),
+                      row = icy ? dailySnow(place, d[0]) : null,
+                      n = row?.newIn[0];
+                    return (
+                      <button
+                        key={d[0]}
+                        className={d === day ? "active" : ""}
+                        aria-pressed={d === day}
+                        onClick={() => { setCarry(false); pick(at); }}
+                      >
+                        {i === 0 ? "Today" : icy ? snowDate(place, d[0]) : dayWord(d[0])}
+                        <b>{icy && n != null ? snowText(n) + " " + snowUnit : wx ? temp(air(place, at)) : "—"}</b>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {wet && place.spot && !!points?.length && (
+                <SwellExplorer spot={place.spot} points={points} time={time} start={times[0]} end={times[times.length - 1]}
+                  panel={swell} unit={unit} onPickTime={t => { setCarry(extended); pick(t); }} />
+              )}
+              {(!wet || !swell.metric) && <>
+                <div className="head call">
+                  <div>
+                    <h2>{wet ? "Surf quality" : icy ? "Hourly snow estimate" : "Air temperature"}</h2>
+                    <div className="sub">
+                      {icy ? clock(time) + " – " + clock(time + HOUR_MS) : dateTime} ·{" "}
+                      {icy ? hourText : wet
+                        ? p
+                          ? p.result.score + " / 100"
+                          : "No rating"
+                        : number === "—"
+                          ? "No reading"
+                          : number + " " + suffix}
+                    </div>
+                  </div>
+                  {target != null && (
                     <button
-                      key={d[0]}
-                      className={d === day ? "active" : ""}
-                      aria-pressed={d === day}
+                      className="link"
                       onClick={() => {
                         setCarry(false);
-                        pick(
-                          wet && b && i !== 0
-                            ? Date.parse(b.valid_time)
-                            : nearest(d, time + (i - days.indexOf(day)) * 86400000),
-                        );
+                        pick(target);
                       }}
                     >
-                      {i === 0 ? "Today" : icy ? snowDate(place, d[0]) : dayWord(d[0])}
-                      <b>
-                        {wet && b ? (
-                          <>
-                            <i className={rating(b.result.score).toLowerCase()} />
-                            {faceLabel(b.result.face_ft, unit).replace("~", "")}
-                          </>
-                        ) : icy && n != null ? (
-                          snowText(n) + " " + snowUnit
-                        ) : wet ? (
-                          point(place, at) ? (
-                            faceLabel(point(place, at)!.result.face_ft, unit).replace("~", "")
-                          ) : (
-                            "—"
-                          )
-                        ) : wx ? (
-                          temp(air(place, at))
-                        ) : (
-                          "—"
-                        )}
-                      </b>
+                      {wet ? "Best" : "Warmest"} · {stamp(target)}
+                      <Icon name="next" />
                     </button>
-                  );
-                })}
-              </div>
-              <div className="head call">
-                <div>
-                  <h2>{wet ? "Surf quality" : icy ? "Hourly snow estimate" : "Air temperature"}</h2>
-                  <div className="sub">
-                    {icy ? clock(time) + " – " + clock(time + HOUR_MS) : dateTime} ·{" "}
-                    {icy ? hourText : wet
-                      ? p
-                        ? p.result.score + " / 100"
-                        : "No rating"
-                      : number === "—"
-                        ? "No reading"
-                        : number + " " + suffix}
-                  </div>
+                  )}
                 </div>
-                {target != null && (
-                  <button
-                    className="link"
-                    onClick={() => {
-                      setCarry(false);
-                      pick(target);
-                    }}
-                  >
-                    {wet ? "Best" : "Warmest"} · {stamp(target)}
-                    <Icon name="next" />
-                  </button>
-                )}
-              </div>
-              <Chart
-                quality={wet}
-                times={times}
-                values={chartValues}
-                unit={wet ? "" : icy ? "" : "°"}
-                index={times.indexOf(time)}
-                pick={(t) => {
-                  setCarry(extended);
-                  pick(t);
-                }}
-                label={icy ? hourText : number + " " + suffix}
-                snowZone={zone}
-              />
+                <Chart
+                  quality={wet}
+                  times={times}
+                  values={chartValues}
+                  unit={wet ? "" : icy ? "" : "°"}
+                  index={times.indexOf(time)}
+                  pick={(t) => {
+                    setCarry(extended);
+                    pick(t);
+                  }}
+                  label={icy ? hourText : number + " " + suffix}
+                  snowZone={zone}
+                />
+              </>}
               <div className="summary">
                 <Icon name={wet ? "Surf" : icy ? "peak" : "wind"} />
                 <p>

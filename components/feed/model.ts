@@ -92,10 +92,10 @@ export function feedHour(t: number, zone?: string) {
 }
 
 // Step in absolute hours so both DST transition days are represented correctly.
-// Keep the compact four-day strip for a normal visit. A shared map
-// selection further out needs the rest of that forecast week, too.
-export function feedDays(now: number, linkedHour?: number, tz?: string) {
-  const limit = linkedHour && linkedHour >= now && linkedHour <= now + 169 * HOUR_MS ? 7 : 4;
+// Surf shows the full week. Snow and weather retain the four-day strip
+// unless a shared map selection calls for a later day.
+export function feedDays(now: number, linkedHour?: number, tz?: string, fullWeek = false) {
+  const limit = fullWeek || (linkedHour && linkedHour >= now && linkedHour <= now + 169 * HOUR_MS) ? 7 : 4;
   const days = new Map<string, number[]>();
   for (let t = now; t < now + (limit * 24 + 1) * HOUR_MS; t += HOUR_MS) {
     const key = tz ? localDayKey(t, tz) : dayKeyOf(t);
@@ -106,5 +106,5 @@ export function feedDays(now: number, linkedHour?: number, tz?: string) {
     days.get(key)!.push(t);
   }
   const week = [...days.values()];
-  return linkedHour && week.slice(4).some((d) => d.includes(linkedHour)) ? week : week.slice(0, 4);
+  return fullWeek || (linkedHour && week.slice(4).some((d) => d.includes(linkedHour))) ? week : week.slice(0, 4);
 }

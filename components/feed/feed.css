@@ -452,6 +452,27 @@
   font-weight: 540;
   white-space: nowrap;
 }
+.forecast-home .metric .metricValue strong { text-transform: none }
+.forecast-home .metric .metricValue {
+  margin-bottom: 0;
+  color: inherit;
+  letter-spacing: normal;
+}
+.forecast-home button.metric {
+  text-align: left;
+  justify-content: start;
+  padding-block: 4px;
+}
+.forecast-home button.metric .metricValue > span::after {
+  display: inline-block;
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 0 2px 8px;
+  border: solid var(--trace);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
 .forecast-home .forecast,
 .forecast-home .feed-list {
   padding: 0 23px 20px;
