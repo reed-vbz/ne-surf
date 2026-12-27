@@ -174,6 +174,7 @@ export const meshFrag =
  in float z;
  uniform sampler2D paths;
  uniform bool coast;
+ uniform bool moving;
  uniform float exaggeration;
  uniform float spacing;
  uniform float span;
@@ -210,10 +211,12 @@ export const meshFrag =
   vec3 norm=normalize(vec3(-slope*(coast?clamp(exaggeration,4.,26.):2.10),1.));
   float intensity=dot(norm,light);
   float ao=0.;
-  for(int i=1;i<5;i++){
+  // Only reduce the decorative shadow taps during motion. Preserve
+  // slope, aspect, contour, track and weather samples in both passes.
+  for(int i=1;i<5;i+=(moving?2:1)){
    vec2 offset=float(i*i)*pixel*2.0;
    float z0=(heightAt(uv+offset)+heightAt(uv-offset)+heightAt(uv+vec2(offset.x,-offset.y))+heightAt(uv+vec2(-offset.x,offset.y)))*.25;
-   ao+=clamp((z0-h)/(spacing*float(i*i)*4.),0.,1.)*.24;
+   ao+=clamp((z0-h)/(spacing*float(i*i)*4.),0.,1.)*(moving ? .48 : .24);
   }
   float total=mix(snow.z,snow.y,rampHeight(anchors.z,anchors.y,h));
   total=mix(total,snow.x,rampHeight(anchors.y,anchors.x,h));

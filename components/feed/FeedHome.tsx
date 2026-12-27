@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import LogoMark from "@/components/brand/LogoMark";
 import { warmMap, type Launch } from "./MapEntry";
+import { surfInputsPending } from "@/lib/surfValidity";
 import type { LoadedData } from "@/lib/useForecastData";
 import { useUnit } from "@/lib/units";
 import { useAccount, useStars, readStars } from "@/lib/stars";
@@ -160,7 +161,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
       new Map(
         [...new Set([place, ...compare])]
           .filter((p) => p.spot)
-          .map((p) => [p.id, forecastFor(p.spot!, data).filter((q) => Date.parse(q.valid_time) >= now)]),
+          .map((p) => [p.id, surfInputsPending(data, p.spot!.tide.station_id)
+            ? [] : forecastFor(p.spot!, data).filter((q) => Date.parse(q.valid_time) >= now)]),
       ),
     [compare, place, data, now],
   );
@@ -222,7 +224,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const range = wet && faceRangeLabel(p?.result.faceRange, unit);
   const suffix = wet ? unit : icy ? snowUnit : unit === "m" ? "C" : "F";
   const pending = wet
-    ? data.loading
+    ? (place.spot ? surfInputsPending(data, place.spot.tide.station_id) : data.loading)
     : icy
       ? !snow && !snowFailed
       : !weather.failed && (weather.loading || (!!frame && planes === undefined));

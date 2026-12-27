@@ -177,6 +177,7 @@ export default function Timeline(p: Props) {
           <button
             key={d.start}
             aria-pressed={i === active}
+            disabled={surf && d.value == null}
             onClick={() => p.select(d.jump, true)}
             aria-label={
               local.date(d.start) +

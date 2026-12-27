@@ -1,5 +1,6 @@
 "use client";
 import { loadMountains } from "@/lib/mountains";
+import { useFieldWorker } from "@/components/field/useField";
 import { primeSnow } from "@/lib/useSnowPoints";
 import { useForecastData } from "@/lib/useForecastData";
 import ForecastFrame from "@/components/feed/ForecastFrame";
@@ -68,6 +69,7 @@ function Start() {
   // A mountain deep link should never wait for coastal forcing, 29 breaks
   // or a batch of tide stations. Keep an already open feed's run intact.
   const snowOnly = map && !specialty && (query.has("m") || query.has("snow") || query.get("face")==="snow");
+  useFieldWorker(map && !specialty);
   useEffect(() => {
     if (!map || specialty || launch) return;
     void loadMountains().catch(() => {}); // usePlaces handles retries and missing data

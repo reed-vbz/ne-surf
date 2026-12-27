@@ -9,7 +9,9 @@ export function renderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("webgl2", {
     alpha: false,
     preserveDrawingBuffer: false,
-    antialias: true,
+    // On Retina displays each CSS pixel already has several samples.
+    // Avoid another multisample color/depth buffer on these devices.
+    antialias: window.devicePixelRatio < 1.5,
     depth: true,
     powerPreference: "low-power",
   });
@@ -191,6 +193,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     u.scalar("span", m.span);
     u.scalar("spacing", m.span / m.size);
     u.int("coast", !!m.water);
+    u.int("moving", rough);
     u.scalar("exaggeration", paint.lift);
     u.xy("fit", (2 * view.scale) / view.w, (2 * view.scale) / view.h);
     u.rect("angles", ...view.trig);

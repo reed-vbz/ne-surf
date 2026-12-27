@@ -29,9 +29,12 @@ function connect() {
   return thread;
 }
 let consumers = 0;
-export function useFieldWorker() {
+// Let the decoder load alongside the dynamic chart and its catalogue.
+export function useFieldWorker(enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return;
     consumers++;
+    connect();
     return () => {
       if (!--consumers) {
         thread?.terminate();
@@ -39,7 +42,7 @@ export function useFieldWorker() {
         waiting.clear();
       }
     };
-  }, []);
+  }, [enabled]);
 }
 
 // A frame belongs to a particular immutable request. During playback start

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentWaves, olderWaves, usableSurf } from "../surfValidity";
+import { currentWaves, olderWaves, surfInputsPending, usableSurf } from "../surfValidity";
 import type { LoadedData } from "../useForecastData";
 import type { Ww3Index } from "../forecastInputs";
 import { feedDays } from "@/components/feed/model";
@@ -10,6 +10,18 @@ const index = {cycle:iso(7), generated_at:iso(3)} as Ww3Index;
 const data = {ww3:{index}, cal:{generated_at:iso(2)}, hrrr:{index:{cycle:iso(7)}}, tides:{}, stale:false} as unknown as LoadedData;
 
 describe("forecast carryover", () => {
+  it("waits only for the scoring inputs at the selected break and settles on missing tides", () => {
+    const first = { ...data, loading: true, tidesPending: true };
+    expect(surfInputsPending(first, "local")).toBe(true);
+    const wind = { ...first, loading: false };
+    expect(surfInputsPending(wind, "local")).toBe(true);
+    const tides = { local: { id: "local", kind: "reference", hilo: [], series: [], latest_obs: null } };
+    expect(surfInputsPending({ ...first, tides }, "local")).toBe(true);
+    expect(surfInputsPending({ ...wind, tides }, "local")).toBe(false);
+    expect(surfInputsPending({ ...wind, tides }, "remote")).toBe(true);
+    expect(surfInputsPending({ ...wind, tidesPending: false }, "remote")).toBe(false);
+    expect(surfInputsPending({ ...wind, ww3: null }, "remote")).toBe(false);
+  });
   it("expires the old model even when just republished, or on a failed offline wake", () => {
     expect(currentWaves({...index,cycle:iso(19)},now)).toBe(false);
     expect(currentWaves({...index,generated_at:iso(13)},now)).toBe(false);

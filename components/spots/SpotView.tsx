@@ -20,6 +20,7 @@ import { assessWind, type Spot } from "@/lib/quality";
 import { spotById } from "@/lib/spots";
 import { sunTimes } from "@/lib/sun";
 import { useUnit, type Unit } from "@/lib/units";
+import { surfInputsPending } from "@/lib/surfValidity";
 import { useForecastData } from "@/lib/useForecastData";
 import { useWebcams } from "@/lib/useWebcams";
 import { groupCams } from "@/lib/webcams";
@@ -48,7 +49,8 @@ export default function SpotView({ id }: { id: string }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [now, setNow] = useState(0); // 0 on the server: nothing is "now" until the page is on a clock
   // `data` is a new object on every poll (checkedAt), so this recomputes each minute: a buoy going quiet can never stay applied here
-  const points = useMemo(() => (spot ? forecastFor(spot, data) : []), [spot, data]);
+  const pending = !!spot && surfInputsPending(data, spot.tide.station_id);
+  const points = useMemo(() => (spot && !pending ? forecastFor(spot, data) : []), [spot, data, pending]);
   // live webcams at this break (the map's own 1.2 km attach rule), for the camera mark in the top row
   const cams = useWebcams();
   const camCount = useMemo(
@@ -117,7 +119,7 @@ export default function SpotView({ id }: { id: string }) {
   }));
   // one height scale for every card and the open day, so a 2 ft day and a 6 ft day look different
   const yMax = Math.max(2, ...points.map((p) => p.result.face_ft)) * 1.12;
-  const loading = data.loading && !points.length;
+  const loading = pending && !points.length;
 
   return (
     <main className="sp ne-report">

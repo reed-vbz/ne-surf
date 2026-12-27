@@ -1,6 +1,13 @@
 import { fresh, type Ww3Index } from "./forecastInputs";
 import type { LoadedData } from "./useForecastData";
 
+// A daylight recommendation uses wind and the break's tide as well as
+// waves. Don't rank an incomplete first pass or wait on unrelated stations.
+// A settled but missing tide remains a supported, labelled fallback.
+export function surfInputsPending(data: LoadedData, station: string) {
+  return data.loading || (!!data.ww3 && !!data.tidesPending && !data.tides[station]);
+}
+
 export function currentWaves(index: Pick<Ww3Index, "cycle" | "generated_at">, now = Date.now()) {
   return fresh(index.cycle, 18, now) && fresh(index.generated_at, 12, now);
 }

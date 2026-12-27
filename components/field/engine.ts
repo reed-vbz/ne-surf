@@ -75,9 +75,9 @@ export function createChart(
     hasMesh = false,
     lastTile = "",
     lastTrain = "";
-  let maxPixels = 3400000,
-    slow = 0,
-    lastRender = 0;
+  let slow = 0,
+    lastMotion = 0,
+    reduced = false;
   function schedule() {
     dirty = true;
     if (!request && !document.hidden) request = requestAnimationFrame(draw);
@@ -125,10 +125,14 @@ export function createChart(
     width = box.width;
     height = box.height;
     if (!width || !height) return;
-    ratio = Math.min(devicePixelRatio, rough ? 1.35 : 2.25, Math.sqrt(maxPixels / (width * height)));
+    ratio = Math.min(devicePixelRatio, 2.25, Math.sqrt(3400000 / (width * height)));
+    const movingRatio = Math.min(ratio, reduced ? 1 : 1.35, Math.sqrt((reduced ? 560000 : 1250000) / (width * height)));
     for (const el of [stage, symbols, motion]) {
-      const w = Math.round(width * ratio),
-        h = Math.round(height * ratio);
+      // Resizing a canvas discards its entire backing store. Leave the
+      // labels and vector overlay sharp and stable for the whole gesture.
+      const density = el === stage && rough ? movingRatio : ratio;
+      const w = Math.round(width * density),
+        h = Math.round(height * density);
       if (el.width !== w) el.width = w;
       if (el.height !== h) el.height = h;
     }
@@ -176,7 +180,21 @@ export function createChart(
       }
     }
     const rough = move || !!anim;
-    if (resize) measure(rough);
+    if (lastMotion) {
+      // Sample the next frame only. Time between independent taps isn't
+      // a missed frame, and time in the background doesn't count.
+      const ms = t - lastMotion;
+      lastMotion = 0;
+      if (ms < 1200) {
+        slow = clamp(slow + (ms > 34 ? 1 : -0.05), 0, 5);
+        const lighten = reduced ? slow > 0 : slow >= 2;
+        if (lighten !== reduced) {
+          reduced = lighten;
+          resize = true;
+        }
+      }
+    }
+    if (resize && dirty) measure(rough);
     if (width < 1 || height < 1) return;
     const refresh = dirty;
     if (refresh) {
@@ -244,11 +262,7 @@ export function createChart(
         ctx.fillRect(0, 0, width, height);
       }
       if (needle) needle.style.transform = "rotate(" + -(model?.yaw ?? 0) + "deg)";
-      if (rough && lastRender && t - lastRender > 40 && t - lastRender < 200 && ++slow > 5) {
-        maxPixels = Math.min(maxPixels, 950000);
-        resize = true;
-      }
-      lastRender = t;
+      if (rough) lastMotion = t;
       if ((mesh || data.atlas) && !host.dataset.chartReady) {
         host.dataset.chartReady = "1";
         window.dispatchEvent(new Event("noreast-chart-ready"));
@@ -258,13 +272,14 @@ export function createChart(
       !!model &&
       !!mesh &&
       !quiet.matches &&
+      !(rough && reduced) &&
       !!gpu &&
       (mesh.water ? !!rayData && data.paint.waves : !!data.forecast && data.paint.winds);
     if (refresh || (live && t - previous > 47)) {
       previous = t;
       weatherMotion(live ? t : 0);
     }
-    if ((anim || live) && !request) request = requestAnimationFrame(draw);
+    if ((anim || live || lastMotion) && !request) request = requestAnimationFrame(draw);
   }
   function update(next: ChartProps) {
     const initial = !data;
@@ -391,6 +406,7 @@ export function createChart(
     options,
   );
   const changed = () => {
+    lastMotion = 0;
     resize = true;
     schedule();
   };

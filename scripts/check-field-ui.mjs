@@ -40,6 +40,14 @@ async function pageFor(width, height, fallback = false) {
         }
       : {}),
   });
+  if (preview) {
+    // Leave Vercel's injected preview feedback client out of WebKit journeys.
+    // Keep the application, all forecast requests and all error checks intact.
+    await p.route((u) => u.origin === site && (u.pathname === "/" || /^\/(spots|mountains)\//.test(u.pathname)),
+      (route) => route.request().isNavigationRequest()
+        ? route.continue({ headers: { ...route.request().headers(), "x-vercel-skip-toolbar": "1" } })
+        : route.continue());
+  }
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (msg) => {
     if (/WebGL: INVALID|uncaught|hydration failed/i.test(msg.text())) errors.push(msg.text().slice(0, 100));
@@ -243,6 +251,7 @@ async function journey(phone, fallback = false) {
     await p.locator(".f-sheet .f-row").first().click();
     await switchTo("Surf map");
     const featured = p.locator(".f-days button").nth(1);
+    assert(await featured.isEnabled(), "the featured hour has finished loading");
     const jump = await featured.locator("time").getAttribute("datetime");
     await featured.click();
     await ready(p);

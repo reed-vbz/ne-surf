@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
+import { surfInputsPending } from "@/lib/surfValidity";
 import type { LoadedData } from "@/lib/useForecastData";
 import { forecastFor, usesEcmwf } from "@/lib/forecast";
 import { swellEnergy } from "@/lib/swellEnergy";
@@ -36,7 +37,7 @@ import { usePlaces, useSnowPoints } from "../feed/useLocalData";
 import { useMapViews } from "../map/useMapViews";
 import { type Atlas, type Relief, type Terrain } from "./assets";
 import { type Detail } from "./fetchField";
-import { useField, useFieldWorker } from "./useField";
+import { useField } from "./useField";
 import {
   seaRequest,
   singleRequest,
@@ -194,7 +195,8 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   );
   const interval = useMemo(() => inspectTime(intervals, at), [intervals, at]);
   const rate = interval ? { ...interval, value: interval.rate } : null;
-  const waves = useMemo(() => (spot ? forecastFor(spot, data) : []), [spot, data]);
+  const preparing = !!spot && surfInputsPending(data, spot.tide.station_id);
+  const waves = useMemo(() => (spot && !preparing ? forecastFor(spot, data) : []), [spot, data, preparing]);
   const point = waves.find((p) => Date.parse(p.valid_time) === at);
   const wave = point?.result.available === false ? undefined : point;
   const energy = spot ? swellEnergy(spot, wave) : null;
@@ -226,7 +228,6 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     [surf, liveBuoys, now, place],
   );
 
-  useFieldWorker();
   const quick = useField<Atlas>(three ? null : { kind: "atlas", preview: true }, retry);
   const terrain = useField<Terrain>(
     three ? { kind: "terrain", position: { id, lat: place.lat, lon: place.lon, facing: spot?.facing_deg } } : null,
@@ -261,7 +262,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   // Keep the detailed atlas off the critical path. It can be several
   // times larger than the preview. Once enabled it stays through scrubs.
   const [refine, setRefine] = useState(false);
-  const waiting = overlay.loading || atmospheric.loading || (surf ? data.loading && !data.ww3 : !index && !failed);
+  const waiting = overlay.loading || atmospheric.loading || (surf ? preparing : !index && !failed);
   useEffect(() => {
     if (refine || three || quick.loading || waiting) return;
     const t = window.setTimeout(() => setRefine(true), 120);
@@ -339,7 +340,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     let credit = usesEcmwf(waves);
     for (const { place: p } of ranked) {
       if (p.spot) {
-        const row = forecastFor(p.spot, data, at)[0];
+        const row = surfInputsPending(data, p.spot.tide.station_id) ? undefined : forecastFor(p.spot, data, at)[0];
         if (row?.cond.blend) credit = true;
         const text = surfQty(row, unit);
         result.set(p.id, text + (text === "Flat" || text === "—" ? "" : " " + unit));
