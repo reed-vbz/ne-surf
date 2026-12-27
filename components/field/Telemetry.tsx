@@ -8,7 +8,7 @@ import { snowPointSeries, snowRange } from "@/lib/snow";
 import type { StationOut } from "@/lib/liveBuoys/types";
 import type { Unit } from "@/lib/units";
 import type { LoadedData } from "@/lib/useForecastData";
-import type { SwellEnergy } from "@/lib/swellEnergy";
+import { energyLabel, energyNumber, type SwellEnergy } from "@/lib/swellEnergy";
 import { assessWind } from "@/lib/quality";
 import { TIER_WORD, tierFor } from "@/lib/colors";
 import { faceRangeLabel, heightLabel } from "@/lib/display";
@@ -105,20 +105,21 @@ export function reading(p: TelemetryProps) {
 function Sea({ place, unit, wave, energy, at, local }: TelemetryProps) {
   if (!wave || !place.spot) return <p>Waiting for a valid wave forecast.</p>;
   const { wind, tide } = wave.cond;
-  const train = energy?.sources[0]?.train;
-  const kJ = energy ? Math.round(energy.kj) : null;
+  const dominant = energy?.sources.find((source) => source.kj > 0);
+  const train = dominant?.train;
+  const kJ = energyNumber(energy?.kj);
   return (
     <>
       <div className="f-levels">
         <div>
           <span>Energy</span>
           <strong>
-            {kJ ?? "—"} <small>kJ</small>
+            {kJ} {kJ !== "—" && <small>kJ</small>}
           </strong>
           <small>Est. · 10 s</small>
         </div>
         <div>
-          <span>Primary</span>
+          <span>{dominant?.label ?? "Period"}</span>
           <strong>{train ? Math.round(train.tp) + " s" : "—"}</strong>
           <small>{train ? "From " + direction(train.dp) : "—"}</small>
         </div>
@@ -154,7 +155,7 @@ function Sea({ place, unit, wave, energy, at, local }: TelemetryProps) {
               {heightLabel(t.hs * FT, unit)} · {Math.round(t.tp)} s · {direction(t.dp)}
             </small>
           </span>
-          <strong>{Math.round(kj)} kJ</strong>
+          <strong>{energyLabel(kj)}</strong>
         </div>
       ))}
       {!energy?.sources.length && <p>No resolved swell trains at this hour.</p>}

@@ -61,9 +61,14 @@ export function swellEnergy(spot: Spot, p?: ForecastPoint): SwellEnergy | null {
 }
 
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-export function energyLabel(kj?: number | null): string {
+export function energyNumber(kj?: number | null): string {
   if (kj == null || !Number.isFinite(kj) || kj < 0) return "—";
-  return (kj > 0 && kj < 1 ? "<1" : integer.format(kj)) + " kJ";
+  return kj > 0 && kj < 1 ? "<1" : integer.format(kj);
+}
+
+export function energyLabel(kj?: number | null): string {
+  const value = energyNumber(kj);
+  return value === "—" ? value : value + " kJ";
 }
 
 export interface SwellHour {

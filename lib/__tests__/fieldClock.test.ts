@@ -4,6 +4,7 @@ import {
   calendarPeriod,
   clockStart,
   closestFrame,
+  fieldCursor,
   fieldPeriod,
   fieldStops,
   fieldUrl,
@@ -91,6 +92,14 @@ describe("one clock, independent forecast periods", () => {
       const b = anchor + (a + 0.5) * H;
       expect(intervalSnow(p, "cannon", 0, { start: anchor, end: b, partial: false })).toBe(0);
     }
+  });
+  it("keeps half-hour snow intervals and uses the valid surf hour across sport changes", () => {
+    const midnight = calendarPeriod(at, "America/St_Johns").start;
+    expect(fieldCursor(midnight, anchor, false)).toBe(midnight);
+    expect(fieldCursor(midnight, anchor, true)).toBe(midnight - H / 2);
+    expect(fieldCursor(at + 1, anchor, true)).toBe(at);
+    expect(fieldCursor(NaN, anchor, true)).toBe(anchor);
+    expect(fieldCursor(anchor + 200 * H, anchor, true)).toBe(anchor + 168 * H);
   });
   it("has 97 stops, honors in-between links, and refuses distant source frames", () => {
     const ts = fieldStops(anchor);

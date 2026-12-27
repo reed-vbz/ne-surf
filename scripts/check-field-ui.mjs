@@ -94,7 +94,18 @@ function layout() {
     document.scrollingElement.scrollHeight > innerHeight + 1
   )
     records.push(["doc", document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight]);
-  const nodes = $(".f-console :is(button,a,select,input):not(.f-side *,.f-days *,.f-status *,.f-collapse)");
+  const modal = document.querySelector("dialog.f-sheet[open]");
+  // A modal makes the chart controls underneath inert. Compare only controls
+  // that can be hit together, including those in the visible scroll viewport.
+  const nodes = modal
+    ? $("dialog.f-sheet[open] :is(button,a,select,input)").filter((n) => {
+        const scroll = n.closest(".f-scroll");
+        if (!scroll) return true;
+        const box = scroll.getBoundingClientRect(),
+          r = n.getBoundingClientRect();
+        return r.top >= box.top && r.bottom <= box.bottom;
+      })
+    : $(".f-console :is(button,a,select,input):not(.f-side *,.f-days *,.f-status *,.f-collapse)");
   function name(e) {
     return (e.className || e.getAttribute("aria-label") || e.innerText || e.tagName).toString().trim().slice(0, 26);
   }

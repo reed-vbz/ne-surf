@@ -1672,7 +1672,7 @@ body:has(.f-console) {
     display: flex;
   }
 }
-@media (max-height: 610px) and (max-width: 580px) {
+@media (max-height: 610px) and (max-width: 519px) {
   .f-header nav button svg,
   .f-header .f-brand svg:nth-child(2),
   .f-tools button:first-child {
@@ -1773,7 +1773,7 @@ body:has(.f-console) {
     flex-direction: row;
     align-items: end;
     gap: 6px;
-    bottom: 26px;
+    bottom: 31px;
   }
   .f-overlay .f-scale {
     min-width: 180px;
@@ -1783,7 +1783,7 @@ body:has(.f-console) {
   }
   .f-overlay .f-zoom {
     top: auto;
-    bottom: 26px;
+    bottom: 31px;
     transform: none;
     flex-direction: row;
   }
@@ -1793,7 +1793,7 @@ body:has(.f-console) {
   }
   .f-overlay .f-credit {
     font-size: 9.5px;
-    min-height: 26px;
+    min-height: 30px;
   }
   .f-overlay .f-status {
     left: 50%;
@@ -1812,5 +1812,103 @@ body:has(.f-console) {
   }
   .f-overlay .f-bottom-tools:has(.f-pose) .f-scale {
     display: none;
+  }
+}
+
+/* Rotated phones. Share a row between the local reading and the clock.
+   Preserve the dock's inset and a full-width map between the two bars. */
+@media (min-width: 520px) and (max-width: 1080px) and (max-height: 610px) {
+  .f-console {
+    --pad: 10px;
+    grid-template-columns: minmax(0, 31%) minmax(0, 1fr);
+  }
+  .f-header .f-brand {
+    margin-left: var(--pad);
+  }
+  .f-peek {
+    align-content: center;
+    justify-content: start;
+    padding-block: 10px 4px;
+    border-right: 1px solid var(--axis);
+    gap: 4px;
+  }
+  .f-peek .f-name,
+  .f-peek .f-peek-stat {
+    min-height: 30px;
+  }
+  .f-peek .f-name strong {
+    font-size: 15px;
+  }
+  .f-timehead {
+    min-height: 48px;
+    gap: 7px;
+  }
+  .f-timehead .f-transport {
+    gap: 4px;
+  }
+  .f-timehead .f-transport button {
+    width: 40px;
+    min-height: 40px;
+  }
+  .f-timehead .f-cursor {
+    display: grid;
+    justify-items: end;
+    justify-content: end;
+    gap: 0;
+  }
+  .f-timehead .f-cursor button {
+    min-height: 0;
+  }
+  .f-timehead .f-cursor time {
+    font-size: 14px;
+  }
+  .f-timehead .f-cursor small {
+    font-size: 10px;
+  }
+  .f-timehead .f-jump {
+    line-height: 1.45;
+    font-size: 11px;
+    text-align: right;
+  }
+  .f-timehead .f-jump b {
+    display: none;
+  }
+  .f-time .f-scrub {
+    height: 40px;
+  }
+  .f-console[data-expand="true"] .f-peek {
+    justify-content: space-between;
+    padding: 10px 14px;
+  }
+}
+@media (min-width: 520px) and (max-width: 600px) and (max-height: 610px) {
+  .f-timehead .f-transport button {
+    width: 36px;
+  }
+  .f-header nav button {
+    padding-inline: 6px;
+  }
+  .f-header .f-brand svg:nth-child(2) {
+    display: none;
+  }
+}
+@container (min-width: 520px) and (max-height: 162px) {
+  .f-overlay {
+    --gap: 5px;
+    --key: 36px;
+  }
+  .f-overlay .f-trail select {
+    min-height: var(--key);
+  }
+  .f-overlay .f-credit,
+  .f-overlay .f-credit button {
+    min-height: 24px;
+  }
+  .f-overlay .f-bottom-tools,
+  .f-overlay .f-zoom {
+    bottom: 25px;
+  }
+  .f-overlay .f-scale {
+    padding-block: 4px;
   }
 }

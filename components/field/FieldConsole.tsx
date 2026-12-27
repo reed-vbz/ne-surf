@@ -13,6 +13,7 @@ import { useLiveBuoys, kmBetween } from "@/lib/useLiveBuoys";
 import {
   adjacentStop,
   clockStart,
+  fieldCursor,
   restoreAnchor,
   fieldStops,
   fieldPeriod,
@@ -185,7 +186,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   const origin = Date.parse((surf ? data.ww3?.index.steps[0]?.valid_time : snow?.origin) ?? "");
   const start = restoreAnchor(startNow, pinned?.anchor, origin, pinned?.revision, revision);
   const times = useMemo(() => fieldStops(start), [start]);
-  const at = cursor == null ? start : clamp(cursor, start, start + duration);
+  const at = fieldCursor(cursor, start, surf);
   const period = useMemo(() => fieldPeriod(span, at, start, zone, snow), [span, at, start, zone, snow]);
   const intervals = useMemo(
     () => (!surf && snow && index ? sourceIntervals(index, snow, id, level) : []),
@@ -296,7 +297,9 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
       : different
         ? "A newer forecast is loaded. Times use the current run."
         : cursor && at !== cursor
-          ? "Selection outside coverage. Showing the nearest covered hour."
+          ? cursor < start || cursor > start + duration
+            ? "Selection outside coverage. Showing the nearest covered hour."
+            : "Surf forecasts use the start of the selected hour."
           : !surf && failed && snow
             ? "Refresh delayed. Still within this run’s coverage."
             : !surf && snow?.points[id]?.flag === 255

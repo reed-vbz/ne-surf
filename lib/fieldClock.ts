@@ -22,6 +22,15 @@ export function clockStart(now: number, origin?: string) {
   return Math.max(floorHour(now), Number.isFinite(first) ? first : -Infinity);
 }
 
+// Old bookmarks and local midnight in Newfoundland can have partial
+// UTC hours. Keep those boundaries on snow. Break estimates are hourly,
+// so use the beginning of the requested hour on the coast.
+export function fieldCursor(cursor: number | null, start: number, surf: boolean) {
+  const requested = cursor == null || !Number.isFinite(cursor) ? start : cursor;
+  const at = Math.min(start + duration, Math.max(start, requested));
+  return surf ? floorHour(at) : at;
+}
+
 // Reopen an inspected interval only when it still belongs to this run.
 // A new publication or a bare /?map link follows the current clock.
 export function restoreAnchor(
