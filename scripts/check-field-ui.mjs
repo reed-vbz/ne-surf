@@ -1,4 +1,4 @@
-// node scripts/check-field-ui.mjs http://127.0.0.1:3000
+// node scripts/check-field-ui.mjs http://127.0.0.1:3000 [--sweep] [--layers]
 // Optionally set WEBKIT_PATH or CHROME_PATH and local SNOW_DIR / WW3_DIR
 // for pre-publication checks. Never substitute data on the public host.
 import assert from "node:assert/strict";
@@ -255,10 +255,99 @@ async function journey(phone, fallback = false) {
   }
 }
 
+async function surfaces(sizes, exerciseLayers) {
+  const p = await pageFor(390, 844);
+  const variants = ["Snow map", "3D terrain", "Storm Mode", "Surf map", "3D seafloor"];
+  try {
+    await p.goto(site + "/?map=1&face=snow&m=cannon-mountain-nh", { waitUntil: "domcontentloaded" });
+    await ready(p);
+    for (const variant of variants) {
+      await p.setViewportSize({ width: 390, height: 844 });
+      if (variant === "Surf map") {
+        await click(p, "Find a location");
+        await click(p, "Breaks");
+        await p.getByRole("searchbox").fill("Rye Rocks");
+        await p.locator(".f-sheet .f-row").first().click();
+      }
+      await click(p, variant);
+      await ready(p);
+      for (const [width, height] of sizes) {
+        await p.setViewportSize({ width, height });
+        // Let media queries, ResizeObserver and the gestures' quality ramp settle.
+        await p.waitForTimeout(180);
+        const issues = await p.evaluate(layout);
+        assert.deepEqual(issues, [], [variant, width, height, JSON.stringify(issues)].join(" "));
+      }
+      if (sizes.length) console.log(variant, sizes.length, "viewport sizes passed");
+      if (!exerciseLayers) continue;
+      await p.setViewportSize({ width: 390, height: 844 });
+      await click(p, "Layers and sensors");
+      const options = p.locator(".f-layer-list button");
+      const count = await options.count();
+      assert(count > 0);
+      const selected = [];
+      for (let i = 0; i < count; i++) {
+        const option = options.nth(i);
+        if (await option.isDisabled()) continue;
+        const label = await option.locator("span").first().innerText();
+        await option.click();
+        await ready(p);
+        await click(p, "Layers and sensors");
+        assert.equal(await option.getAttribute("aria-pressed"), "true", label);
+        selected.push(label);
+      }
+      assert(selected.length > 0);
+      console.log(variant, "selected", selected.join(", "));
+      await click(
+        p,
+        variant.startsWith("Surf") || variant === "3D seafloor" ? "Buoys & cameras" : "Mountain observations",
+      );
+      const link = p.getByRole("link", { name: /MRMS radar/ });
+      await link.waitFor();
+      assert.equal(new URL(await link.getAttribute("href"), site).searchParams.get("face"), "weather");
+      await click(p, "Close");
+      await ready(p);
+    }
+  } finally {
+    await p.close();
+  }
+}
+
 try {
-  await journey(true);
-  await journey(false);
-  await journey(true, true);
+  const sweep = process.argv.includes("--sweep"),
+    layers = process.argv.includes("--layers");
+  if (sweep || layers) {
+    await surfaces(
+      sweep
+        ? [
+            [320, 568],
+            [360, 640],
+            [568, 320],
+            [568, 340],
+            [620, 310],
+            [1024, 530],
+            [375, 812],
+            [390, 844],
+            [430, 932],
+            [667, 375],
+            [740, 360],
+            [844, 390],
+            [932, 430],
+            [768, 1024],
+            [900, 740],
+            [1024, 768],
+            [1280, 720],
+            [1440, 900],
+            [1920, 1080],
+          ]
+        : [],
+      layers,
+    );
+  } else {
+    await journey(true);
+    await journey(false);
+    await journey(true, true);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

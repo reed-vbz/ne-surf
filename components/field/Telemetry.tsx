@@ -14,6 +14,7 @@ import { TIER_WORD, tierFor } from "@/lib/colors";
 import { faceRangeLabel, heightLabel } from "@/lib/display";
 import { toggleStar, useStars } from "@/lib/stars";
 import { kmBetween } from "@/lib/useLiveBuoys";
+import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { loadPast } from "../mountains/mountainLoad";
 import { latestDepth, type MountainPast } from "../mountains/mountainData";
 import type { Place } from "../feed/model";
@@ -489,6 +490,16 @@ function Ground({ place, level, unit, now }: TelemetryProps & { now: number }) {
 
 export function Sensors(p: TelemetryProps & { now: number }) {
   const { place, stations, local, unit } = p;
+  // Read just the scan index while the observations drawer is open. Radar
+  // lives on a separate observed clock, never at the forecast cursor.
+  const { radar, failed } = useRadar(true);
+  const scan = radar?.frames.at(-1)?.t;
+  const observed =
+    scan != null && radar && radar.ageMin >= 0 && radar.ageMin < RADAR_STALE_MIN
+      ? local.time(scan) + " " + local.zone(scan)
+      : radar || failed
+        ? "Unavailable"
+        : "Checking…";
   return (
     <>
       <div className="f-kicker">{place.name} · observations</div>
@@ -500,6 +511,19 @@ export function Sensors(p: TelemetryProps & { now: number }) {
         Camera time comes from its operator and may be unavailable. Observations stay at their recorded time during
         playback.
       </p>
+      <a
+        className="f-row"
+        href={"/?map=1&face=weather&" + (place.spot ? "spot" : "m") + "=" + encodeURIComponent(place.id)}
+      >
+        <span>
+          <Icon name="Weather" />
+          MRMS radar
+        </span>
+        <small>
+          {observed}
+          <Icon name="next" />
+        </small>
+      </a>
       {place.spot ? (
         <>
           <div className="f-kicker">Nearest reporting buoys · last 3 hours</div>

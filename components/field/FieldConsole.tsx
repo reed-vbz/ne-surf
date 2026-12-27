@@ -242,22 +242,27 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   );
   const detail = useField<Relief>(three ? null : detailReq, retry);
   const met = singleRequest(index, indexUrl ?? "", at, true);
-  const atmospheric = useField<Weather>(needsGfs ? met : null, retry);
+  const ahead = playing ? adjacentStop(times, at, 1) : null;
+  const atmospheric = useField<Weather>(
+    needsGfs ? met : null,
+    retry,
+    needsGfs && ahead ? singleRequest(index, indexUrl ?? "", ahead, true) : null,
+  );
   const weather = atmospheric.value;
   const lineReq = singleRequest(index, indexUrl ?? "", at, false);
-  const grid = three
-    ? null
-    : layer === "snow" || layer === "rate"
-      ? snowRequest(
-          index,
-          indexUrl ?? "",
-          layer === "snow" ? period : interval ? { ...interval, partial: false } : null,
-          layer === "rate",
-        )
-      : layer === "line"
-        ? lineReq
-        : seaRequest(data.ww3?.index, data.base, at, layer);
-  const overlay = useField<Raster>(grid, retry);
+  function requestAt(t: number) {
+    if (three) return null;
+    if (layer === "snow")
+      return snowRequest(index, indexUrl ?? "", t === at ? period : fieldPeriod(span, t, start, zone, snow), false);
+    if (layer === "rate") {
+      const bounds = t === at ? interval : inspectTime(intervals, t);
+      return snowRequest(index, indexUrl ?? "", bounds ? { ...bounds, partial: false } : null, true);
+    }
+    if (layer === "line") return t === at ? lineReq : singleRequest(index, indexUrl ?? "", t, false);
+    return seaRequest(data.ww3?.index, data.base, t, layer);
+  }
+  const grid = requestAt(at);
+  const overlay = useField<Raster>(grid, retry, ahead ? requestAt(ahead) : null);
   const weatherField = useMemo(() => weatherRaster(weather, layer), [weather, layer]);
   const raster = overlay.value ?? weatherField;
   const tracks = index?.atmosphere?.tracks ?? [];
