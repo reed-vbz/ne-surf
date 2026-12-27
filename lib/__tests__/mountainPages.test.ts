@@ -10,7 +10,7 @@ import { parseSnowIndex, parseSnowManifest, parseSnowPoints, snowPointSeries, ty
 import {
   LOWER_CONFIDENCE, NO_OBSERVED_SNOWFALL, PAGE_FOOTER, SNOW_CREDITS, chartTopIn, clockLabel, cumAt, dayLabel, feet, forecastDays,
   inches, joinDays, latestDepth, localDayKey, localMidnight, mountainStaticParams, nextDayKey, nowFraction, pageMountains,
-  parseMountainPast, spanLabel, tzOffsetMs, whenLabel, windowLabel, type MountainPast,
+  parseMountainPast, snowSamplingNote, spanLabel, tzOffsetMs, whenLabel, windowLabel, type MountainPast,
 } from "@/components/mountains/mountainData";
 
 const ROOT = join(__dirname, "..", "..");
@@ -233,6 +233,14 @@ describe("past file (C7) and the past / forecast join", () => {
 });
 
 describe("display", () => {
+  it("describes the published snow method without assigning NBM skill to secondary coverage", () => {
+    expect(SNOW_CREDITS.nbm + PAGE_FOOTER).not.toMatch(/adjusted by|downscaling/);
+    expect(snowSamplingNote("nbm_raw", 85)).toContain("no local elevation correction");
+    expect(snowSamplingNote("nbm_raw", 255)).toContain("secondary coverage");
+    expect(snowSamplingNote("nbm_raw", 255)).not.toContain("NBM baseline");
+    expect(snowSamplingNote("nbm_raw", 0)).toBe("");
+    expect(snowSamplingNote("lt_additive-a0.5-t1000", 170)).toBe("");
+  });
   it("prints feet, metres, inches and the C14 strings", () => {
     expect(feet(1917)).toBe("6,289");
     expect(inches(0.04)).toBe("0.0");
@@ -244,7 +252,7 @@ describe("display", () => {
     expect(SNOW_CREDITS.snodasCitation).toContain("https://doi.org/10.7265/N5TB14TC");
     expect(SNOW_CREDITS.nohrsc).toBe("Past snowfall on mountain pages (US): NOAA NOHRSC National Snowfall Analysis.");
     expect(SNOW_CREDITS.mountains).toBe("Mountains and ski areas: © OpenStreetMap contributors, OpenSkiMap (ODbL).");
-    expect(PAGE_FOOTER).toBe("Derived from NOAA NBM, adjusted by ne-surf for terrain; not an official NOAA product.");
+    expect(PAGE_FOOTER).toBe("Nor’easter estimates are derived from model data. This is not an official NOAA product.");
     expect(LOWER_CONFIDENCE.toLowerCase()).toBe("outside the noaa blend: lower confidence");
     expect(NO_OBSERVED_SNOWFALL).toBe("observed snowfall not available");
   });

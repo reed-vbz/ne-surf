@@ -36,6 +36,7 @@ import {
   latestDepth,
   metres,
   snowLevelWord,
+  snowSamplingNote,
   spanLabel,
   stampLabel,
   whenLabel,
@@ -287,7 +288,8 @@ export default function MountainView({
         {index && (
           <p>
             {index.source} · Cycle {stampLabel(Date.parse(index.inputs.nbm.cycle), tz)} · Built{" "}
-            {stampLabel(Date.parse(index.built_at), tz)}
+            {stampLabel(Date.parse(index.built_at), tz)}.{" "}
+            {snowSamplingNote(index.method.id, series?.flag)}
           </p>
         )}
         {depth && (

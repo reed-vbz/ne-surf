@@ -16,7 +16,7 @@ import { toggleStar, useStars } from "@/lib/stars";
 import { kmBetween } from "@/lib/useLiveBuoys";
 import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { loadPast } from "../mountains/mountainLoad";
-import { latestDepth, type MountainPast } from "../mountains/mountainData";
+import { latestDepth, snowSamplingNote, type MountainPast } from "../mountains/mountainData";
 import type { Place } from "../feed/model";
 import Icon from "../feed/Icon";
 import Webcam from "../feed/Webcam";
@@ -358,8 +358,7 @@ export function Receipt(p: TelemetryProps) {
           {index && (
             <p>
               Built {local.stamp(Date.parse(index.built_at))} {local.zone(Date.parse(index.built_at))}.{" "}
-              {index.method.id === "nbm_raw" ? "NBM baseline. " : ""}
-              {series?.flag === 255 ? "Lower confidence here. Secondary coverage only. " : ""}Regional shading and
+              {snowSamplingNote(index.method.id, series?.flag)}{" "}Regional shading and
               elevation samples can differ. Totals between model steps use proportional amounts. Rates are averages over
               the indicated interval.
             </p>

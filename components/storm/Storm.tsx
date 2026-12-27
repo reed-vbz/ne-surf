@@ -612,12 +612,12 @@ export default function Storm({
               comparison curves follow the selected elevation. The marker on the ridge illustration is
               schematic. First inch jumps to the first three-hour step with at least one inch of new snow.
               Below one inch, Peak total goes to the first step at the maximum. Compare shows saved mountains
-              first and fills any empty rows with nearby mountains. The Snow layer shows terrain-adjusted
+              first and fills any empty rows with nearby mountains. The Snow layer shows forecast
               accumulation since {label(snowStart)} ET. Thin lines mark elevation, every 200 m regionally and 100
               m when zoomed in. Terrain detail follows the elevation model. Forecast resolution is coarser
               than the terrain.{" "}
               {snow ? "Forecast starts " + forecastTime(snow.origin) + "." : "Snow data unavailable."}{" "}
-              Terrain-adjusted NOAA NBM data. NOAA does not endorse these estimates.
+              Forecasts use NOAA NBM where available. NOAA does not endorse these estimates.
             </p>
             <h2>Surf</h2>
             <p>

@@ -275,8 +275,8 @@ export function snowLevelWord(sl: ForecastDay["snowLevelM"]): string | null {
 
 /** The About "Snow" entry and the page footer lines, copied from CONTRACTS C14. Edit the contract first, then this. */
 export const SNOW_CREDITS = Object.freeze({
-  nbm: "Snowfall, snow level and snow ratio: NOAA/NWS National Blend of Models (NBM), adjusted by ne-surf for terrain (orographic downscaling after Smith & Barstad 2004, and elevation). Derived from NOAA data; not an official NOAA product, and NOAA does not endorse ne-surf.",
-  gfs: "Winds, temperature and humidity for the terrain adjustment and the orographic-lift diagnosis: NOAA GFS.",
+  nbm: "NOAA/NWS National Blend of Models (NBM) supplies snowfall guidance where covered. Nor’easter derives local estimates from the available grids. This is not an official NOAA product, and NOAA does not endorse ne-surf.",
+  gfs: "NOAA GFS supplies atmospheric fields, including wind, temperature and pressure.",
   ecmwf: "Precipitation for Cape Breton and western Newfoundland (outside the NBM grid): ECMWF IFS open data, © ECMWF, licensed CC BY 4.0; modified by ne-surf (terrain adjustment and snow ratio). Lower confidence: few stations to check against.",
   caldas: "Snow on the ground in Canada (Estimated): ECCC CaLDAS analysis. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.",
   snodas: "Snow on the ground in the US (Estimated): NOAA NOHRSC SNODAS, distributed by NSIDC.",
@@ -285,8 +285,15 @@ export const SNOW_CREDITS = Object.freeze({
   nohrsc: "Past snowfall on mountain pages (US): NOAA NOHRSC National Snowfall Analysis.",
   mountains: "Mountains and ski areas: © OpenStreetMap contributors, OpenSkiMap (ODbL).",
 });
+/** C14. The 3D relief and the snowfall model have different resolutions. */
+export function snowSamplingNote(method: string, flag?: number): string {
+  if (flag === 255) return "Lower confidence. This location relies on secondary coverage outside the NOAA blend.";
+  if (flag === 85 && method === "nbm_raw") return "NBM baseline. Summit, mid and base sample the grid at separate locations. This run adds no local elevation correction to NBM snowfall.";
+  return "";
+}
+
 /** C14 "Pages footer". */
-export const PAGE_FOOTER = "Derived from NOAA NBM, adjusted by ne-surf for terrain; not an official NOAA product.";
+export const PAGE_FOOTER = "Nor’easter estimates are derived from model data. This is not an official NOAA product.";
 export const PAGE_FOOTER_ENDORSE = "NOAA does not endorse ne-surf.";
 /** The banner where the summit point's source flag is 255 (C2: fill outside the NBM). */
 export const LOWER_CONFIDENCE = "Outside the NOAA blend: lower confidence";
