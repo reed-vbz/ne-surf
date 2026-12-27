@@ -16,7 +16,10 @@ import {
 import { forecastDays } from "../components/mountains/mountainData";
 import { parseMountains } from "../lib/mountains";
 import { SPOTS } from "../lib/spots";
-import { forecastFor, type ForecastData } from "../lib/forecast";
+import { byDay, forecastFor, type ForecastData } from "../lib/forecast";
+import { coast } from "../components/feed/model";
+import { clock, daysAndBars } from "../components/field/series";
+import { surfDay } from "../lib/surfOutlook";
 import { validGrid, fresh, acceptEcmwf, type Ww3Index, type Ww3Spots } from "../lib/forecastInputs";
 import {
   loadEcmwfSpots,
@@ -139,6 +142,8 @@ async function main() {
     );
   }
   const stops = fieldStops(clockStart(now));
+  const zone = "America/New_York", local = clock(zone);
+  let featured = 0;
   let checked = 0,
     blended = 0,
     wind = 0,
@@ -147,6 +152,20 @@ async function main() {
     energy = 0;
   for (const spot of SPOTS) {
     const points = forecastFor(spot, data);
+    const place = coast.find(p => p.id === spot.id)!;
+    const { days } = daysAndBars(place, stops[0], 0, local, "ft", null, [], points, zone);
+    const groups = byDay(points, spot.location, stops[0]);
+    for (const d of days) {
+      // The final date can extend beyond the map. Compare equal windows only.
+      if (d.end > stops.at(-1)!) continue;
+      const group = groups.find(g => g.points.some(p => Date.parse(p.valid_time) === d.jump));
+      assert(group, spot.id + " " + d.name);
+      const report = surfDay(spot, group, stops[0]);
+      assert.equal(Date.parse(report.pick.valid_time), d.jump);
+      assert.equal(report.pick.result.face_ft, d.value);
+      assert.deepEqual(swellEnergy(spot, forecastFor(spot, data, d.jump)[0]), report.energy);
+      featured++;
+    }
     for (const t of stops) {
       const v = points.find((q) => Date.parse(q.valid_time) === t);
       assert(
@@ -174,7 +193,7 @@ async function main() {
     "points",
     energy,
     "energy estimates",
-    { blended, wind, tides, calibrated },
+    { blended, wind, tides, calibrated, featured },
   );
 }
 main().catch((e) => {

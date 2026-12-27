@@ -925,6 +925,14 @@ body:has(.f-console) {
   color: #b4c6d4;
   white-space: nowrap;
 }
+.f-days span time {
+  display: block;
+  margin-top: 1px;
+  color: var(--ice-text);
+  font: 500 11px/1.1 var(--numbers);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
 .f-days strong {
   white-space: nowrap;
   font-size: 16px;

@@ -62,7 +62,7 @@ function Summary({ current, spot, unit }: { current: SwellHour; spot: Spot; unit
   return <div className={s.summary}>
     <div className={s.size}>
       {hasSurf(p) ? p.result.face_ft < .5 ? "Flat" : <>{heightNumber(p.result.face_ft, unit)}<small>{unit}</small></> : "—"}
-      {grade && <span data-grade={grade}>{TIER_WORD[grade]} · {p?.result.score}</span>}
+      {grade && <span data-grade={grade}>{TIER_WORD[grade]} · {p?.result.score}/100</span>}
     </div>
     <div className={s.readings}>
       <div>

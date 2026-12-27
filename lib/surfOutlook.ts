@@ -20,9 +20,9 @@ export const hasSurf = (p?: ForecastPoint): p is ForecastPoint =>
 
 const stamp = (p: ForecastPoint) => Date.parse(p.valid_time);
 
-/** A day's span describes change over time. Model disagreement at one
- * instant remains the separate "Models" reading in the hero. */
-export function surfDay(spot: Spot, group: SurfDay, from: number) {
+/** Choose the same featured hour on the map, feed and full report. When a
+ * daylight forecast is missing, never silently fill it with an overnight high. */
+export function surfWindow(spot: Spot, group: SurfDay, from: number) {
   const sun = sunTimes(group.day, spot.location.lat, spot.location.lon);
   const remaining = group.points.filter(p => stamp(p) >= from);
   const window = remaining.length ? remaining : group.points;
@@ -32,6 +32,13 @@ export function surfDay(spot: Spot, group: SurfDay, from: number) {
   // Keep the existing three-hour ranking, including its neighbours. Only
   // reconsider the winner when its reading is missing or outside this window.
   const pick = valid.includes(group.best) ? group.best : bestWindow(valid) ?? pool[0];
+  return { sun, daylight, valid, pick };
+}
+
+/** A day's span describes change over time. Model disagreement at one
+ * instant remains the separate "Models" reading in the hero. */
+export function surfDay(spot: Spot, group: SurfDay, from: number) {
+  const { sun, daylight, valid, pick } = surfWindow(spot, group, from);
   const heights = valid.map(p => p.result.face_ft);
   const periods = [0, 1, 2].map(i => {
     if (!sun) return undefined;

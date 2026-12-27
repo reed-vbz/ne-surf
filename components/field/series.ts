@@ -1,6 +1,7 @@
 import { calendarPeriod, closestFrame, duration, intervalSnow, type Period, type Level } from "@/lib/fieldClock";
 import type { ForecastPoint } from "@/lib/forecast";
-import { bestWindow } from "@/lib/forecast";
+import { bestWindow, dayKeyOf } from "@/lib/forecast";
+import { hasSurf, surfWindow } from "@/lib/surfOutlook";
 import type { Place } from "../feed/model";
 import { type SnowPoints, type SnowIndex } from "@/lib/snow";
 import type { Unit } from "@/lib/units";
@@ -83,7 +84,7 @@ export function daysAndBars(
   const bars: Bar[] = place.spot
     ? waves
         .filter(
-          (p) => p.result.available !== false && Date.parse(p.valid_time) >= start && Date.parse(p.valid_time) < finish,
+          (p) => hasSurf(p) && Date.parse(p.valid_time) >= start && Date.parse(p.valid_time) < finish,
         )
         .map((p) => ({ start: Date.parse(p.valid_time), end: Date.parse(p.valid_time) + H, value: p.result.face_ft }))
     : intervals.filter((p) => p.end > start && p.start < finish).map((p) => ({ ...p, value: p.rate }));
@@ -94,10 +95,12 @@ export function daysAndBars(
     const limit = Math.min(p.end, finish);
     const name = local.day(midnight);
     if (place.spot) {
-      const rows = waves.filter(
-        (r) => r.result.available !== false && Date.parse(r.valid_time) >= mid && Date.parse(r.valid_time) < limit,
-      );
-      const best = rows.length ? bestWindow(rows, place.spot.location) : null;
+      const rows = waves.filter((r) => Date.parse(r.valid_time) >= mid && Date.parse(r.valid_time) < limit);
+      const ranked = bestWindow(rows, place.spot.location);
+      const window = ranked
+        ? surfWindow(place.spot, { day: dayKeyOf(mid), points: rows, best: ranked }, mid)
+        : null;
+      const best = window?.valid.length ? window.pick : null;
       const jump = best ? Date.parse(best.valid_time) : mid;
       return { ...p, name, jump, value: best?.result.face_ft ?? null, detail: surfQty(best, unit) };
     }

@@ -8,7 +8,9 @@ import { chromium, webkit } from "playwright-core";
 const url = new URL(process.argv[2] ?? "http://127.0.0.1:3000");
 const site = url.origin;
 const local = ["localhost", "127.0.0.1"].includes(url.hostname);
-assert(local || site === "https://ne-surf.vercel.app");
+// Only this project's public site and its own branch previews may use real data.
+const preview = /^https:\/\/ne-surf-git-[a-z0-9-]+-vbz-s-projects\.vercel\.app$/.test(site);
+assert(local || site === "https://ne-surf.vercel.app" || preview);
 const { WEBKIT_PATH, CHROME_PATH, SNOW_DIR, WW3_DIR } = process.env;
 assert(local || (!SNOW_DIR && !WW3_DIR), "Live checks require the real forecast");
 const browser = WEBKIT_PATH
@@ -231,8 +233,14 @@ async function journey(phone, fallback = false) {
     await p.getByRole("searchbox").fill("Rye Rocks");
     await p.locator(".f-sheet .f-row").first().click();
     await switchTo("Surf map");
+    const featured = p.locator(".f-days button").nth(1);
+    const jump = await featured.locator("time").getAttribute("datetime");
+    await featured.click();
+    await ready(p);
+    assert.equal(await time(), jump);
     const sea = await value();
     assert.match(sea, /ft$|^Flat$/);
+    assert.equal((await featured.locator("strong").innerText()).replace(/\s+/g, ""), sea);
     await switchTo("3D seafloor");
     assert.equal(await value(), sea);
     await click(p, "Layers and sensors");

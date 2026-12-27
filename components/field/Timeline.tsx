@@ -178,11 +178,19 @@ export default function Timeline(p: Props) {
             key={d.start}
             aria-pressed={i === active}
             onClick={() => p.select(d.jump, true)}
-            aria-label={local.date(d.start) + " " + d.detail + " " + units + (d.partial ? " partial day" : "")}
+            aria-label={
+              local.date(d.start) +
+              (surf && d.value != null ? " best window at " + local.time(d.jump) + " " + local.zone(d.jump) : "") +
+              (d.value == null ? " unavailable" : " " + d.detail + (d.detail === "Flat" ? "" : " " + units)) +
+              (d.partial ? " partial day" : "")
+            }
           >
             <span>
               {d.name}
               {d.partial ? "*" : ""}
+              {surf && d.value != null && (
+                <time dateTime={new Date(d.jump).toISOString()}>{local.time(d.jump)}</time>
+              )}
             </span>
             <strong>
               {d.detail}

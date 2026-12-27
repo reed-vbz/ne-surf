@@ -96,7 +96,7 @@ function WindowNote({ d, spot, unit, onPick }: { d: Day; spot: Spot; unit: Unit;
   const outlook = [swell, breeze].filter(Boolean).join(" with ");
   return <div className={css.note}>
     <button type="button" onClick={() => onPick(when)}>
-      <span>{d.night ? "Night forecast" : "Best window"}</span>
+      <span>{d.night ? "Night window" : "Best daylight"}</span>
       <strong>{dayWord(when).split(" ")[0]} {hourWord(when)} · {faceLabel(p.result.face_ft, unit)}</strong>
       <Icon name="next" />
     </button>
@@ -148,6 +148,7 @@ export default function SurfOutlook({ groups, spot, time, from, unit, onPick }: 
             <span className={css.date}>{d === best && <Icon name="Saved" />}{name}</span>
             <strong data-long={size.length > 5 || undefined}>{size}{suffix && <small>{suffix}</small>}</strong>
             <span className={css.kj}>{energy}</span>
+            {d.energy && <time className={css.when} dateTime={d.pick.valid_time}>{hourWord(t)}</time>}
             <span className={css.periods} aria-hidden="true">
               {slots.map((p, i) => <span key={i} data-grade={hasSurf(p) ? tierFor(p.result.score) : undefined} title={description(p)}>
                 {p?.cond.wind ? <WindArrow from={p.cond.wind.dir_from_deg} /> : "·"}

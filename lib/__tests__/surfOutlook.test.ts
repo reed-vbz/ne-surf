@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { feedDays } from "@/components/feed/model";
+import { coast, feedDays } from "@/components/feed/model";
+import { clock, daysAndBars } from "@/components/field/series";
 import { HOUR_MS } from "@/lib/faces";
 import { byDay, dayKeyOf, type ForecastPoint } from "@/lib/forecast";
 import { scoreSpot, type Conditions } from "@/lib/quality";
@@ -31,6 +32,26 @@ describe("daily surf outlook", () => {
     expect(d.energy?.kj).toBeLessThan(swellEnergy(spot, readings[4])!.kj);
     expect(faceSpan(d.low, d.high, "ft")).toBe("2–4");
     expect(faceSpan(d.low, d.high, "m")).toBe("0.6–1.2");
+  });
+
+  it("keeps the day shortcut at the featured hour and the overnight peak on its own clock", () => {
+    const rows = [reading(1, 8, 99), reading(8, 2), reading(12, 4, 65), reading(15, 2.5), reading(22, 10, 90)];
+    const zone = "America/New_York", local = clock(zone);
+    const place = coast.find(p => p.id === spot.id)!;
+    const timeline = () => daysAndBars(place, start, 0, local, "ft", null, [], rows, zone);
+    const { days, peak } = timeline();
+    expect(days[0].jump).toBe(Date.parse(model(rows)[0].pick.valid_time));
+    expect(local.time(days[0].jump)).toBe("12:00");
+    expect(days[0].detail).toBe("4");
+    expect(peak?.start).toBe(start + 22 * HOUR_MS);
+    expect(peak?.value).toBe(10);
+    for (const point of rows.slice(1, 4)) point.result.available = false;
+    expect(timeline().days[0].value).toBeNull();
+    expect(timeline().days[0].detail).toBe("—");
+    expect(timeline().bars).toHaveLength(2);
+    const night = daysAndBars(place, start + 20 * HOUR_MS, 0, local, "ft", null, [], rows, zone);
+    expect(local.time(night.days[0].jump)).toBe("22:00");
+    expect(night.days[0].value).toBe(10);
   });
 
   it("keeps missing, flat, variable and same-height forecasts distinct", () => {
