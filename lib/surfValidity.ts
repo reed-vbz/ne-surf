@@ -23,4 +23,3 @@ export function usableSurf(data: LoadedData, now: number): LoadedData {
   if (cal === data.cal && hrrr === data.hrrr) return data;
   return { ...data, hrrr, cal, checkedAt: now };
 }
-

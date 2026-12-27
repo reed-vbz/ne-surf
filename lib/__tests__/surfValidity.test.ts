@@ -29,4 +29,3 @@ describe("forecast carryover", () => {
     expect(feedDays(now,now+170*h,"America/New_York",true)).toHaveLength(7);
   });
 });
-

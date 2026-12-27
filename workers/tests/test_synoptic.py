@@ -118,4 +118,3 @@ def test_publisher_rejects_cross_cycle_storm_frames(tmp_path):
     met["cycle"] = "2026-12-26T18:00:00Z"
     publish._check_fields(tmp_path, idx, errors)
     assert "cycle" in errors.pop()
-

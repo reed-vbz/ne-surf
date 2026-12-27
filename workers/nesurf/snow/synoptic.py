@@ -285,4 +285,3 @@ def build(stage: Path, cycle: datetime, origin: datetime, log=print) -> dict | N
         f"{sum(v is not None for v in fixes.values())}/{len(jobs)} GEFS in {time.monotonic()-t0:.1f}s")
     return dict(version=1, cycle=iso(cycle), frames=[r[0] for r in results], tracks=track_data,
                 grid=dict(west=WEST, north=NORTH, step=.25, nx=153, ny=97))
-
