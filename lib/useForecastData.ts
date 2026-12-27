@@ -6,6 +6,8 @@ import {
   loadCalibration, loadEcmwfSpots, loadHrrrIndex, loadHrrrSpots, loadNdbc, loadTideStation, loadTidesIndex, loadWw3Index, loadWw3Spots,
   type Bathymetry, type EcmwfSpots, type HrrrIndex, type HrrrSpots, type NdbcLatest, type TideStation, type Ww3Index, type Ww3Spots,
 } from "./cache";
+import { currentWaves, olderWaves, usableSurf } from "./surfValidity";
+import { watchLiveSnow } from "./useSnowExpiry";
 import { taperKey } from "./conditions";
 import type { ForecastData } from "./forecast";
 export const BATHY = bathyJson as unknown as Bathymetry;
@@ -22,10 +24,9 @@ export function useForecastData(): LoadedData {
   const [state, setState] = useState<LoadedData>({ refreshStatus:null, ww3: null, hrrr: null, ecmwf: null, tides: {}, cal: null, bathy: BATHY, ndbc: null, error: null, loading: true, base: CACHE_BASE, revision: "unversioned", stale: true, checkedAt: 0 });
   const tidesSig = useRef("");
   useEffect(() => {
-    let live = true, busy = false;
+    let live = true;
     const refresh = async () => {
-      if (!live || busy || document.hidden) return;
-      busy = true;
+      if (!live || document.hidden) return;
       try {
         const source = await resolveDataSource();
         // Don't start wave, wind or tide downloads for a report that closed
@@ -33,8 +34,8 @@ export function useForecastData(): LoadedData {
         if (!live || document.hidden) return;
         const auxiliaryBase=source.base.startsWith(`${CACHE_BASE}/runs/`)?CACHE_BASE:source.base;
         // ECMWF is optional and read from the SAME immutable run folder as ww3 (a missing file = GFS-Wave only)
-        const core = Promise.all([loadWw3Index(source.base), loadWw3Spots(source.base)]);
-        const extras = Promise.all([loadHrrrIndex(source.base), loadHrrrSpots(source.base), loadEcmwfSpots(source.base),
+        const core = Promise.all([loadWw3Index(source.base), loadWw3Spots(source.base), loadEcmwfSpots(source.base)]);
+        const extras = Promise.all([loadHrrrIndex(source.base), loadHrrrSpots(source.base),
           loadCalibration(auxiliaryBase), loadNdbc(auxiliaryBase), loadJson<RefreshStatus>(CACHE_BASE + "/refresh-status.json")]);
         // Let a fast batch arrive together, but never hold the coast hostage to a single slow station.
         const stations = loadTidesIndex(auxiliaryBase).then(async ti => {
@@ -59,29 +60,35 @@ export function useForecastData(): LoadedData {
           }));
           if (flushTimer) { clearTimeout(flushTimer); flush(); }
         });
-        const [wi,ws] = await core;
+        const [wi,ws,es] = await core;
         if (!live) return;
         if (!validGrid(wi) || !ws || ws.cycle !== wi.cycle || !Array.isArray(ws.spots)) {
           setState(s => ({...s,loading:false,stale:true,checkedAt:Date.now(),error:"Forecast unavailable. Retrying shortly."}));
           await stations;
           return;
         }
+        if (!currentWaves(wi)) {
+          setState(s => usableSurf({ ...s, loading: false, error: "Wave update delayed. Retrying shortly." }, Date.now()));
+          await stations;
+          return;
+        }
+        const ecmwf = acceptEcmwf(es, wi.cycle);
         const early = setTimeout(() => {
-          if (live) setState(prev => prev.ww3 ? prev : ({...prev, ...source, ww3:{index:wi,spots:ws},
+          if (live) setState(prev => prev.ww3 ? prev : ({...prev, ...source, ww3:{index:wi,spots:ws}, ecmwf,
             loading:false, checkedAt:Date.now(), stale:!fresh(wi.cycle,18) || !fresh(wi.generated_at,12), error:null}));
         }, 80);
-        const [hi,hs,es,cal,ndbc,refreshStatus] = await extras;
+        const [hi,hs,cal,ndbc,refreshStatus] = await extras;
         clearTimeout(early);
         if (!live) return;
         const hrrr = validGrid(hi) && fresh(hi.cycle, 8) && hs?.cycle === hi.cycle && Array.isArray(hs.spots) ? { index: hi, spots: hs } : null;
         // a stale file is dropped here (not only inside calibrationFor) so the forecasts recompute without it; a buoy going quiet
         // inside a kept file changes taperKey(cal, checkedAt), which memoised forecasts must list in their deps (app/page.tsx)
         const calNow = cal?.cycle === wi.cycle && fresh(cal.generated_at, 12) ? cal : null;
-        const ecmwf = acceptEcmwf(es, wi.cycle);
         // The minute check re-reads the same files as new objects. Keep the previous ones when nothing changed (a published
         // run is immutable per revision), so every spot forecast is not recomputed and the map does not rebuild its swell
         // flow once a minute (a 150-260 ms hitch in the animation).
         setState((prev) => {
+          if (olderWaves(prev.ww3?.index, wi)) return usableSurf(prev, Date.now());
           const sameRun = !!prev.ww3 && prev.revision === source.revision && prev.base === source.base && prev.ww3.index.cycle === wi.cycle;
           return { refreshStatus, ww3: sameRun ? prev.ww3 : { index: wi, spots: ws },
             // wind can be republished inside a run (newer HRRR cycle, or a corrected rebuild): compare generated_at too
@@ -98,13 +105,20 @@ export function useForecastData(): LoadedData {
             ...source, stale: !fresh(wi.cycle, 18) || !fresh(wi.generated_at, 12), checkedAt: Date.now() };
         });
         await stations;
-      } catch { if (live) setState((s) => ({ ...s, error: "Forecast refresh failed. Retrying shortly.", loading: false, stale: true })); } finally { busy = false; }
+      } catch { if (live) setState((s) => ({ ...s, error: "Forecast refresh failed. Retrying shortly.", loading: false, stale: true })); }
     };
-    void refresh();
-    const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
-    const visible = () => { if (!document.hidden) void refresh(); };
-    document.addEventListener("visibilitychange", visible);
-    return () => { live = false; clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
+    const unwatch = watchLiveSnow(refresh, 60_000);
+    const expire = () => setState(s => usableSurf(s, Date.now()));
+    const timer = setInterval(expire, 15_000);
+    document.addEventListener("visibilitychange", expire);
+    window.addEventListener("pageshow", expire);
+    return () => {
+      live = false;
+      unwatch();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", expire);
+      window.removeEventListener("pageshow", expire);
+    };
   }, []);
   return state;
 }

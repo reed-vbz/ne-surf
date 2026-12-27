@@ -259,7 +259,7 @@ function loadRealRun() {
   const index = parseSnowIndex(JSON.parse(readFileSync(join(dir, "index.json"), "utf8")));
   const points = parseSnowPoints(JSON.parse(readFileSync(join(dir, index.points), "utf8")), index);
   const pages = pageMountains(JSON.parse(readFileSync(CATALOGUE, "utf8")));
-  return { points, pages };
+  return { points, pages, index };
 }
 
 describe.skipIf(!HAVE_REAL_RUN)("the real run in public/cache/snow", () => {
@@ -342,7 +342,7 @@ describe("MountainView static HTML (what the prerender carries before any fetch)
 });
 
 describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from the real run", () => {
-  const { points, pages } = HAVE_REAL_RUN ? loadRealRun() : ({} as ReturnType<typeof loadRealRun>);
+  const { points, pages, index } = HAVE_REAL_RUN ? loadRealRun() : ({} as ReturnType<typeof loadRealRun>);
   const readPast = (id: string) => { const f = join(SNOW, "past", `${id}.json`); return existsSync(f) ? parseMountainPast(JSON.parse(readFileSync(f, "utf8")), id) : null; };
   const render = async (el: unknown) => {
     const { renderToString } = await import("react-dom/server");
@@ -375,6 +375,7 @@ describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from th
     const { Windows } = await import("@/components/mountains/MountainView");
     const m = pages.find(x => x.tz === NL) ?? pages[0];
     const s = structuredClone(snowPointSeries(points, m.id)!);
+    delete s.pctMask;
     const legacy = await render(createElement(Windows, { series: s, tz: m.tz }));
     expect(count(legacy, /Range unavailable/g)).toBe(6);
     s.pctMask = { "24h": 7, "72h": 7 };

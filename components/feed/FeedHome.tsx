@@ -1,4 +1,5 @@
 "use client";
+import { clockStart, fieldUrl } from "@/lib/fieldClock";
 import Explore from "../terrain/Explore";
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
@@ -108,13 +109,14 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const wet = mode === "surf",
     icy = mode === "snow",
     wx = mode === "weather";
-  const { snow, failed: snowFailed } = useSnowPoints(icy || stars.some((id) => !coastIds.has(id)));
+  const { snow, index: snowIndex, failed: snowFailed } = useSnowPoints(icy || stars.some((id) => !coastIds.has(id)));
   const zone = icy ? place.mountain?.tz ?? "America/New_York" : undefined;
-  const now = feedHour(minute, zone);
+  const start = icy ? clockStart(minute, snow?.origin) : minute;
+  const now = icy && start > minute ? feedHour(start + HOUR_MS - 1, zone) : feedHour(minute, zone);
   const validHour = (t: number) => Number.isFinite(new Date(t).getTime()) ? feedHour(t, zone) : 0;
   const link = validHour(linkedHour);
   const selectedHour = validHour(picked);
-  const days = useFeedDays(now, link, zone, wet);
+  const days = useFeedDays(now, link, zone, wet || icy);
   const time = days.some((day) => day.includes(selectedHour)) ? selectedHour : now;
   const day = days.find((d) => d.includes(time))!;
   useEffect(() => {
@@ -178,8 +180,9 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     return snowDate(loc, time) + (row?.clippedStart || row?.clippedEnd ? " partial" : "");
   };
   const partial = selectedSnow?.clippedStart || selectedSnow?.clippedEnd;
-  const first = firstSnowWindow(snow, place.id, selectedSnow);
-  const rolling = icy ? snowfall(snow, place.id, minute) : null;
+  const first = firstSnowWindow(snow, place.id, selectedSnow, snowIndex);
+  const rollingStart = Math.max(minute, start);
+  const rolling = icy ? snowfall(snow, place.id, rollingStart) : null;
   const localZone = zone ?? "America/New_York";
   const clock = (t: number) => clockLabel(t, localZone);
   const hourly = (loc: Place, t: number) => snowfall(snow, loc.id, t, 0, 1);
@@ -214,7 +217,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     data.ww3 ? "Wave model run · " + forecastTime(data.ww3.index.cycle) : "Wave model unavailable",
     p && wet ? (p.result.faceBasis === "local" ? "Break-specific estimate" : p.result.faceBasis === "beach" ? "Regional beach estimate" : "Regional estimate") : "",
     snow ? "Snow forecast starts " + forecastTime(snow.origin) : "",
-    icy ? "Daily totals follow local midnight. Hourly estimates spread snow evenly within each model interval. The next 24 hours always start now." : "",
+    icy ? "Daily totals follow local midnight. Hourly estimates spread snow evenly within each model interval. The 24-hour total starts now or at the first covered hour, as labeled." : "",
     frame ? "Weather valid " + forecastTime(new Date(frame.at).toISOString()) : "",
   ]
     .filter(Boolean)
@@ -299,7 +302,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     changeMode(f);
   }
   const location = place.spot ? "spot" : "m";
-  const mapUrl =
+  const mapUrl = !wx ? fieldUrl(place.id, wet, "map", time, "day", 0,
+    clockStart(minute, icy ? snow?.origin : undefined), wet ? data.revision : snow?.run) :
     "/?map=1&face=" +
     mode +
     "&" +
@@ -457,7 +461,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                         : number === "0" && first ? "Trace possible"
                         : selectedSnow && first && first.start >= selectedSnow.start && first.end <= selectedSnow.end
                           ? "First snow · " + clock(first.start) + " – " + clock(first.end)
-                          : first ? "Snow expected" : "No snow expected"}
+                          : !selectedSnow ? "Forecast unavailable" : selectedSnow.newIn[0] > 0 ? "Snow expected" : "No snow expected"}
                     </>
                   ) : (
                     <>
@@ -581,8 +585,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                     )
                   ) : icy ? (
                     rolling == null ? "Full 24-hour forecast unavailable" : (
-                      <><b>Next 24h · {snowText(rolling)} {snowUnit}</b><br />
-                      {windowLabel(minute, minute + 24 * HOUR_MS, localZone)} local</>
+                      <><b>{rollingStart > minute ? "First 24h" : "Next 24h"} · {snowText(rolling)} {snowUnit}</b><br />
+                      {windowLabel(rollingStart, rollingStart + 24 * HOUR_MS, localZone)} local</>
                     )
                   ) : (
                     "Local temperature and wind at the selected hour."

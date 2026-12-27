@@ -318,7 +318,7 @@ export function pickSnowSteps(hours: readonly number[], originMs: number, t: num
 }
 
 /** (1 - m) * a + m * b. */
-export function blendSnow(a: number, b: number, m: number): number { return (1 - m) * a + m * b; }
+export function blendSnow(a: number, b: number, m: number): number { return a + (b - a) * m; }
 
 /** A mountain's point forecast in inches/metres, or null if the id is not in the file. */
 export function snowPointSeries(points: SnowPoints, id: string): SnowPointSeries | null {

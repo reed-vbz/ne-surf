@@ -6,7 +6,7 @@ export const SNOW_DELAYED = "Snow update delayed. Waiting for a fresh forecast."
 export function snowExpired(cycle: string | undefined, now: number) {
   if (cycle === undefined) return false;
   const start = Date.parse(cycle);
-  return !Number.isFinite(start) || now - start >= MAX_SNOW_AGE;
+  return !Number.isFinite(start) || start > now + 300_000 || now - start >= MAX_SNOW_AGE;
 }
 
 /** If a phone reconnects while the old request is failing, poll again once

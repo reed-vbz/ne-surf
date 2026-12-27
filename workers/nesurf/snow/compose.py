@@ -97,7 +97,7 @@ def bundle_origin(bundle: InputBundle) -> datetime:
 
 
 def default_out_hours(bundle: InputBundle, origin: datetime) -> list[int]:
-    """Output hours (DESIGN O9): hourly to origin + 36 h, then 3-hourly (multiples of 3 h from the cycle) to the first internal
+    """Output hours (DESIGN O9): hourly to origin + 36 h or the end of genuine hourly ASNOW, then 3-hourly to the first internal
     boundary >= origin + 48 h, then every NBM 6-hourly boundary to the run end; only internal step boundaries."""
     origin = utc(origin)
     cyc = utc(bundle.run.nbm_cycle)
@@ -112,10 +112,11 @@ def default_out_hours(bundle: InputBundle, origin: datetime) -> list[int]:
         return int(round((t - cyc).total_seconds() / 3600.0))
 
     out = []
+    native_end = (getattr(bundle, "meta", None) or {}).get("snow_hourly_end", 0)
     t48 = next((b for b in bset if b >= origin + timedelta(hours=48)), None)
     for b in bset:
         h = hrs(b)
-        if h <= 36:
+        if h <= 36 or lead(b) <= native_end:
             out.append(h)
         elif t48 is not None and b <= t48:
             if lead(b) % 3 == 0:
