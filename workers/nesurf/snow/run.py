@@ -367,6 +367,7 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
     from . import dem, nbm, snowpack
     from .mountains import load_catalogue
     from .products import PointsBuilder, past_is_current, write_past
+    from . import synoptic
 
     t_all = time.time()
     r = publish.snow_root(root)
@@ -416,6 +417,10 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             h = int(sf.h)
             q = encode.write_step_png(stage / f"step_{h:03d}.png", sf, ocean_mask=statics.ocean_zero_N)
             st = {"h": h, "valid_time": iso(sf.valid), "file": f"step_{h:03d}.png"}
+            if not replay:
+                name = f"field_{h:03d}.bin"
+                (stage / name).write_bytes(synoptic.summary_frame(sf, q, origin))
+                st["field"] = name
             if sf.lift_mm_h is not None:
                 encode.write_lift_png(stage / f"lift_{h:03d}.png", sf.lift_mm_h, cfg.lift_smax_mm_h)
                 st["lift"] = f"lift_{h:03d}.png"
@@ -487,6 +492,15 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
             "ground": ground,
             "points": "points.json",
         }
+        if not replay and cycle is None:
+            # Any optional layer can be missing without discarding freshly
+            # built snow. Never copy a track or a frame from another cycle.
+            try:
+                met = synoptic.build(stage, bundle.run.gfs_cycle, origin, log)
+                if met:
+                    idx["atmosphere"] = met
+            except Exception as exc:
+                log(f"Optional storm charts unavailable: {type(exc).__name__}: {str(exc)[:160]}")
         idx["credits"] = publish.required_credits(idx)
         publish.write_json_atomic(stage / "index.json", idx, indent=1)
         expect = [m["id"] for m in mountains]
