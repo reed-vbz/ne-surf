@@ -19,6 +19,16 @@ assert.deepEqual(overview.head.bounds, head.bounds);
 assert.equal(overview.head.w * 2, head.w);
 assert.equal(overview.head.h * 2, head.h);
 assert(overview.values.every((n) => n !== 0 && Number.isFinite(n)));
+// No signed cell may switch between land and sea in the opening preview.
+for (let i = 0; i < overview.values.length; i++) {
+  const offset = Math.floor(i / overview.head.w) * 2 * head.w + (i % overview.head.w) * 2;
+  const block = [0, 1, head.w, head.w + 1].map((d) => values[offset + d]);
+  const land = block.filter((v) => v > 0).length >= 2;
+  const sameSide = block.filter((v) => (v > 0) === land);
+  const average = sameSide.reduce((sum, h) => sum + h, 0) / sameSide.length;
+  assert.equal(overview.values[i] > 0, land);
+  assert(Math.abs(overview.values[i] - average) <= 4);
+}
 let lifts = 0,
   trails = 0,
   clipped = 0,

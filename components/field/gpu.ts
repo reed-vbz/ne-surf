@@ -127,6 +127,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   let geo: ReturnType<typeof topology>[] = [];
   let lastLand: Relief | undefined, lastDetail: Relief | null | undefined, lastFrame: Raster | null | undefined;
   let terrainKey: Terrain | undefined, activeRun: string | undefined;
+  let movingPaths: WebGLSampler | null = null;
   function begin() {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.disable(gl.DEPTH_TEST);
@@ -170,6 +171,14 @@ export function renderer(canvas: HTMLCanvasElement) {
       mesh = program(meshVertex, meshFrag);
       sky = program(screenVertex, skyFrag);
       geo = [topology(112), topology(view.w < 800 ? 256 : 360), topology(2), topology(68)];
+      // Avoid anisotropic filtering of the trail atlas while rotating.
+      // Reuse the same mipmaps without touching the full-detail texture.
+      movingPaths = gl.createSampler();
+      if (movingPaths) {
+        gl.samplerParameteri(movingPaths, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.samplerParameteri(movingPaths, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.samplerParameteri(movingPaths, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+      }
     }
     begin();
     sky!.use();
@@ -188,6 +197,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     u.use();
     u.colors(paint);
     u.int("dem", 2);
+    gl.bindSampler(3, rough ? movingPaths : null);
     u.int("paths", 3);
     u.xy("pixel", 1 / m.size, 1 / m.size);
     u.scalar("span", m.span);
@@ -228,6 +238,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     flat,
     terrain,
     destroy() {
+      if (movingPaths) gl.deleteSampler(movingPaths);
       for (const t of textures) gl.deleteTexture(t);
       for (const release of resources) release();
     },

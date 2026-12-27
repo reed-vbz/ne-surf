@@ -170,6 +170,15 @@ export function createChart(
     const target = animate ? wind : ctx;
     target.save();
     if (model && data.terrain && rayData && data.paint.waves && data.train) {
+      // The animated canvas sits above the labels. Use the same disjoint
+      // marker and reading bounds as hit testing, even in reduced motion.
+      target.beginPath();
+      target.rect(0, 0, width, height);
+      for (const { x, y, w, h } of hits) {
+        // One extra pixel around the anti-aliased outline.
+        target.roundRect(x - 1, y - 1, w + 2, h + 2, w === h ? w / 2 + 1 : 5);
+      }
+      target.clip("evenodd");
       wavefronts(target, model, data.terrain, rayData, data.train, t);
     }
     vectors(target, view, data, data.terrain, busy, t);

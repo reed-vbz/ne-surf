@@ -87,6 +87,19 @@ def mosaic(cache, bounds, z, w, h):
     return map_coordinates(img,np.meshgrid(ys-y0*256,xs-x0*256,indexing="ij"),order=1)
 
 
+def overview_grid(grid):
+    """First-paint relief only. Keep shorelines and all 720 x 640 nodes."""
+    h, w = grid.shape
+    blocks = np.rint(grid).reshape(h // 2, 2, w // 2, 2)
+    above = blocks > 0
+    majority = above.sum(axis=(1, 3), keepdims=True) >= 2
+    height = np.mean(blocks, axis=(1, 3), where=above == majority)
+    # Rounding this temporary background to 8 m saves ~150 KiB. Never let
+    # a shallow cell cross zero. The full atlas, local DEMs and forecast
+    # products are separate and retain their original precision.
+    return np.sign(height) * np.maximum(1, np.rint(np.abs(height) / 8) * 8)
+
+
 def regional(cache):
     w,h=1440,1280
     left,top=xy(W,N)
@@ -101,14 +114,7 @@ def regional(cache):
     grid=np.where(land, np.maximum(dem,1),np.minimum(dem,-1))
     bounds = {"bounds": [W, top*360-180, E, bottom*360-180]}
     write("northeast", bounds, grid)
-    # A quarter of the samples gets the first field on screen without
-    # waiting for the detailed shaded relief. Preserve coasts by taking
-    # the mean of the majority surface only in each 2x2 block.
-    blocks = np.rint(grid).reshape(h//2, 2, w//2, 2)
-    above = blocks > 0
-    majority = above.sum(axis=(1, 3), keepdims=True) >= 2
-    overview = np.mean(blocks, axis=(1, 3), where=above == majority)
-    write("overview", bounds, overview)
+    write("overview", bounds, overview_grid(grid))
     limits=box(W,S,E,N)
     borders=[]
     for f in json.loads((terrain/"borders.geojson").read_text())["features"]:
