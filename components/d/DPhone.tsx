@@ -7,6 +7,7 @@
  * radar in words (lib/useRadarWords.ts). The map's Layers and Locate buttons, the Layers sheet and the time bar are MarineMap's
  * own (components/d/DLayers.tsx, the sheet's slot). Wider screens keep the full layout (OverviewScreen).
  */
+import { followSheet, settleSheet } from "../ui/sheetMotion";
 import Link from "next/link";
 import { useDock } from "@/components/feed/ForecastFrame";
 import {openSaved} from "@/components/feed/ForecastNav";
@@ -114,7 +115,7 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
   const lastTop = useRef<number | null>(null), gliding = useRef(0), awayRef = useRef(away);
   useEffect(() => { awayRef.current = away; });
   useLayoutEffect(() => {
-    const el = ref.current; if (!el) return;
+    const el = ref.current; if (!el || el.hasAttribute("data-dragging")) return;
     const top = el.getBoundingClientRect().top, was = lastTop.current;
     if (was == null || awayRef.current || Math.abs(was - top) < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.style.transition = "none"; el.style.translate = `0 ${Math.round(was - top)}px`;
@@ -129,7 +130,7 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
     const root = document.documentElement; let raf = 0;
     const set = () => {
       raf = 0;
-      if (gliding.current || el.getAnimations().some(a => "transitionProperty" in a && a.transitionProperty === "transform" && a.playState === "running")) return;
+      if (el.hasAttribute("data-dragging") || gliding.current || el.getAnimations().some(a => "transitionProperty" in a && a.transitionProperty === "transform" && a.playState === "running")) return;
       const top = el.getBoundingClientRect().top;
       if (!away) lastTop.current = top;
       const tabs = el.closest(".forecast-frame")?.querySelector<HTMLElement>(".phone-dock")?.getBoundingClientRect();
@@ -147,28 +148,59 @@ function Sheet({ label, k, away, compact, children }: { compact?: DModel["compac
   }, [away, folded]);
   useEffect(() => () => window.clearTimeout(gliding.current), []);
   useEffect(() => () => { document.documentElement.style.removeProperty("--d-foot"); }, []);
-  // a drag on the grabber or the first line: down folds, up opens
-  const drag = useRef<{ id: number; y: number; done: boolean } | null>(null);
+  // Keep the map camera still while the sheet tracks the finger. The
+  // existing transform transition handles the remainder once released.
+  const drag = useRef<{ id: number; y: number; x: number; at: number; height: number; travel: number; offset: number; folded: boolean } | null>(null);
   const ignoreClick = useRef(false);
+  const track = (el: HTMLElement, offset: number, height: number) => {
+    el.dataset.dragging = "";
+    // Forecast rows may arrive mid-drag. Anchor a folded sheet to the dock.
+    if (!folded) el.style.height = height + "px";
+    el.style.transform = folded
+      ? "translateY(max(0px, calc(100% - var(--sheet-peek, 74px) - " + offset + "px)))"
+      : "translateY(" + offset + "px)";
+  };
   const down = (e: React.PointerEvent<HTMLElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
     ignoreClick.current = false;
     const target = e.target as Element;
     const handle = target.closest<HTMLElement>(".d-grab,.atlas-compact,.d-head");
     if (!handle || target.closest(".d-head button,a,input,select")) return;
+    const el = e.currentTarget;
+    const style = getComputedStyle(el);
+    const peek = parseFloat(style.getPropertyValue("--sheet-peek")) || 74;
     handle.setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, y: e.clientY, done: false };
+    const height = el.getBoundingClientRect().height;
+    // A second grab can interrupt the return animation. Freeze its visible
+    // position immediately, then track movement relative to that frame.
+    const travel = height - peek;
+    const y = style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42;
+    const offset = followSheet(folded ? travel - y : y, travel);
+    drag.current = { id: e.pointerId, y: e.clientY, x: e.clientX, at: e.timeStamp, height, travel, folded, offset };
+    if (offset > 0.5) track(el, offset, height);
   };
-  const move = (e: React.PointerEvent) => {
+  const move = (e: React.PointerEvent<HTMLElement>) => {
     const g = drag.current;
-    if (!g || g.id !== e.pointerId || g.done) return;
-    const dy = e.clientY - g.y;
-    if (Math.abs(dy) < 16) return;
-    g.done = true;
+    if (!g || g.id !== e.pointerId || folded !== g.folded) return;
+    const dy = (e.clientY - g.y) * (folded ? -1 : 1);
+    if (!ignoreClick.current && (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(e.clientX - g.x))) return;
     ignoreClick.current = true;
-    setFolded(dy > 0);
+    track(e.currentTarget, followSheet(g.offset + dy, g.travel), g.height);
   };
-  const up = (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
+  const up = (e: React.PointerEvent<HTMLElement>) => {
+    const g = drag.current;
+    if (g?.id !== e.pointerId) return;
+    drag.current = null;
+    const el = e.currentTarget;
+    delete el.dataset.dragging;
+    el.style.removeProperty("transform");
+    el.style.removeProperty("height");
+    const dy = (e.clientY - g.y) * (folded ? -1 : 1);
+    const change = settleSheet(dy, e.timeStamp - g.at) || g.offset + dy > g.travel / 2;
+    if (ignoreClick.current && e.type === "pointerup" && g.folded === folded && change) {
+      setFolded(!folded);
+    }
+  };
   return (
     <section ref={ref} className="d-sheet" aria-label={label} data-folded={folded || undefined} data-away={away || undefined} inert={away}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}

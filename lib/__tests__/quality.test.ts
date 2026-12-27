@@ -117,7 +117,8 @@ describe("scoreSpot", () => {
     const r = scoreSpot(matunuck, ideal);
     expect(r.color).toBe("green");
     expect(r.score).toBeGreaterThanOrEqual(85);
-    expect(r.face_ft).toBeGreaterThan(5);
+    // The reef receives the regional face estimate even in ideal conditions.
+    expect(r.face_ft).toBeCloseTo(3.4, 1);
   });
   it("same swell, blown out onshore → red", () => {
     const r = scoreSpot(matunuck, { ...ideal, wind: { speed_kts: 22, dir_from_deg: 170 } });

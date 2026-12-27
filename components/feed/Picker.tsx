@@ -3,6 +3,7 @@ import MountainFilters, { useSummitHistory } from "./MountainFilters";
 import { compareMountains, regions, stateCode, totals, type SnowDays } from "@/lib/mountainBrowser";
 import Account from "./Account";
 import { useAccount, moveStar, toggleStar, useStars } from "@/lib/stars";
+import MapSettings from "@/components/map/MapSettings";
 import { setUnit, useUnit } from "@/lib/units";
 import Icon from "./Icon";
 import type { Place } from "./model";
@@ -129,6 +130,8 @@ export default function Picker({
                 </button>
               ))}
             </div>
+            <MapSettings />
+            <h3>Forecast data</h3>
             <p>{source}</p>
             <p>The surf number estimates breaking faces. When two model inputs give different rounded heights, Models shows the range between them. Individual waves can be larger.</p>
             <p>

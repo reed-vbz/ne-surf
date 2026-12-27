@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -27,6 +29,13 @@ def fixture(name):
 
 
 class UnitTableTest(unittest.TestCase):
+    def test_core_snow_level_requires_metre_parameter(self):
+        nbm._check_snow_level_parameter(7, 0, 19, 236)  # NCEP local
+        nbm._check_snow_level_parameter(7, 0, 19, 40)   # standard
+        for keys in ((98, 0, 19, 236), (7, 0, 1, 29), (7, 1, 19, 40), (7, 0, 19, 235)):
+            with self.subTest(keys=keys), self.assertRaises(nbm.UnitError):
+                nbm._check_snow_level_parameter(*keys)
+
     def test_snowlvl_feet(self):
         raw, _ = fixture("snowlvl")
         st = nbm.check_units("snowlvl", raw)
@@ -91,6 +100,32 @@ class UnitTableTest(unittest.TestCase):
             nbm.check_units("prbsleet", a * 1.5)
         with self.assertRaises(nbm.UnitError):
             nbm.assert_si("psnow", a)
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_version_boundary_and_clock_alignment(self):
+        self.assertEqual(nbm.version_for(nbm.V51_ARCHIVE - timedelta(hours=6)), "blendv5.0")
+        self.assertEqual(nbm.version_for(nbm.V51_ARCHIVE), "blendv5.1")
+        c = datetime(2026, 12, 26, 18, tzinfo=timezone.utc)
+        origin = c + timedelta(hours=10)
+        a = nbm.pct_window_end([30, 36, 42], c, origin, 24)
+        b = nbm.pct_window_end([78, 90, 102], c, origin, 72)
+        self.assertEqual(a - timedelta(hours=24), c + timedelta(hours=12))
+        self.assertEqual(b - timedelta(hours=72), c + timedelta(hours=18))
+
+    def test_hourly_extension_is_atomic_and_preserves_original_level_sources(self):
+        for complete in (False, True):
+            ext = {p: {h: f"t{h}" for h in range(37, 49)} for p in ("qpf01", "snowamt01")}
+            if not complete:
+                del ext["qpf01"][39]
+            with mock.patch.object(nbm, "list_cycle", return_value=ext):
+                lst = nbm.operational_listing(nbm.V51_ARCHIVE)
+            self.assertFalse(nbm.check_complete(lst, need_pct=False))
+            self.assertEqual(max(lst["qpf01"]), 48 if complete else 36)
+            self.assertEqual(max(lst["snowamt01"]), max(lst["qpf01"]))
+            plan = nbm.plan_steps(lst)[36]
+            self.assertEqual([h for h, _ in plan.phase["snowlvl"]], [36, 39])
+            self.assertEqual(plan.snow, [("h", 37, 1.0)] if complete else [("6", 42, 1.0 / 6)])
 
 
 def full_listing(version="blendv5.0"):
@@ -335,6 +370,69 @@ def NBM_GRID_inverse(col, row):
 
 
 class NativeStoreTest(unittest.TestCase):
+    def test_between_core_hours_requires_both_recorded_metre_sources(self):
+        # Dec 23 06Z f037: an hourly app frame between the f036 and f039 files.
+        schedule, _ = nbm.with_core_schedule({})
+        plan = nbm.plan_steps(schedule, max_lead=48, cycle=C)[36]
+        leads = [lead for lead, _ in plan.phase["snowlvl"]]
+        self.assertEqual(leads, [36, 39])
+        run = SimpleNamespace(nbm_version="blendv5.0", nbm_cycle=C)
+        bundle = SimpleNamespace(run=run, nbm_mask=np.ones(E_SHAPE, bool), edge_dist_km=np.full(E_SHAPE, 100),
+                                 meta={"snowlvl_brackets": {"37": leads}})
+
+        def read():
+            return nbm.reference_level_m(bundle, plan.t1, 75)
+
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(nbm, "nbm_cache_root", return_value=Path(td)):
+            def save(lead, value, *, src=None, factor=1.0):
+                metres = np.full(nbm.WIN_SHAPE, value, np.float32)
+                meta = {"source": "core", "url": nbm.core_url(C, src or lead)}
+                raw = nbm.core_to_file_units("snowlvl", metres) * factor
+                nbm.save_native(nbm.native_path(run.nbm_version, C, "snowlvl", lead), raw, meta, level_m=metres)
+
+            save(36, 2400)
+            self.assertIsNone(read())
+            save(39, 3300, src=42)
+            self.assertIsNone(read())
+            save(39, 3300)
+            ref = read()
+            self.assertGreater(np.isfinite(ref).sum(), 1000)
+            np.testing.assert_allclose(ref[np.isfinite(ref)], 2700, atol=0.001)
+            for invalid in (None, {}, {"37": [36]}, {"37": [39, 36]}, {"37": [36, 42]}, {"37": [35, 39]}):
+                bundle.meta = {} if invalid is None else {"snowlvl_brackets": invalid}
+                self.assertIsNone(read())
+            bundle.meta = {"snowlvl_brackets": {"37": leads}}
+            save(36, 2400, factor=0.3048)
+            with self.assertRaisesRegex(nbm.UnitError, "original GRIB2"):
+                read()
+
+    def test_reference_only_from_exact_lead_native_grib_metres(self):
+        valid = C + timedelta(hours=60)
+        run = SimpleNamespace(nbm_version="blendv5.0", nbm_cycle=C)
+        mask = np.ones(E_SHAPE, bool)
+        mask[:300, :] = False
+        distance = np.full(E_SHAPE, 100, np.float32)
+        distance[:, :300] = 5
+        bundle = SimpleNamespace(run=run, nbm_mask=mask, edge_dist_km=distance)
+        metres = np.full(nbm.WIN_SHAPE, 2410.16, np.float32)
+        raw = nbm.core_to_file_units("snowlvl", metres)
+        meta = {"source": "core", "url": nbm.core_url(C, 60)}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "level.npz"
+            with mock.patch.object(nbm, "native_path", return_value=path):
+                nbm.save_native(path, raw, meta)
+                self.assertIsNone(nbm.reference_level_m(bundle, valid, 75))  # legacy
+                nbm.save_native(path, raw, meta, level_m=metres)
+                self.assertIsNone(nbm.reference_level_m(bundle, valid + timedelta(hours=1), 75))
+                self.assertIsNone(nbm.reference_level_m(bundle, valid + timedelta(minutes=5), 75))
+                ref = nbm.reference_level_m(bundle, valid, 75)
+                self.assertTrue(np.isnan(ref[:100]).all() and np.isnan(ref[:, :100]).all())
+                self.assertGreater(np.isfinite(ref).sum(), 1000)
+                np.testing.assert_allclose(ref[np.isfinite(ref)], 2410.16, atol=0.001)
+                nbm.save_native(path, metres, meta, level_m=metres)
+                with self.assertRaisesRegex(nbm.UnitError, "original GRIB2"):
+                    nbm.reference_level_m(bundle, valid, 75)
+
     def test_open_and_load(self):
         from nesurf.snow.bundle import RunId
         with tempfile.TemporaryDirectory() as td:

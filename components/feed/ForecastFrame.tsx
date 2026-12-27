@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePhone } from "@/lib/useMedia";
-import { installedPhoneHeight } from "@/lib/install";
+import { useInstalledFrame } from "@/lib/useInstalledFrame";
 import ForecastNav, { type NavProps } from "./ForecastNav";
 
 type View = "feed" | "map";
@@ -31,28 +31,7 @@ export default function ForecastFrame({ map, feed, children }: { map: boolean; f
   const surface = useRef<HTMLDivElement>(null);
   const [dock, publish] = useState<Dock | null>(null);
   const view = map ? "map" : "feed";
-  useLayoutEffect(() => {
-    const el = surface.current;
-    if (!phone || !el) return;
-    const sync = () => {
-      // Standalone WebKit can shorten both dvh and innerHeight by the
-      // status bar when the scrolling document gives way to the map.
-      const top = parseFloat(getComputedStyle(el).getPropertyValue("--phone-top")) || 0;
-      const height = installedPhoneHeight(
-        (navigator as Navigator & { standalone?: boolean }).standalone === true,
-        screen, window.innerWidth, window.innerHeight, top,
-      );
-      el.style.height = height ? height + "px" : "";
-    };
-    sync();
-    window.addEventListener("resize", sync);
-    window.addEventListener("pageshow", sync);
-    return () => {
-      window.removeEventListener("resize", sync);
-      window.removeEventListener("pageshow", sync);
-      el.style.height = "";
-    };
-  }, [phone]);
+  useInstalledFrame(surface);
 
   return (
     <>

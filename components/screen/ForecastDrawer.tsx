@@ -36,6 +36,7 @@ interface Props {
   cams?: number; onCams?: () => void;
   /** the break report (components/report/BreakReport.tsx): when given, it is the Forecast tab in place of 24-Hour and 7-Day */
   report?: ReactNode;
+  swellChart?: ReactNode;
 }
 const PAD = 4;   // chart inset: room for the end arrows and the picked-hour dot
 const path = (pts: Array<[number, number]>) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
@@ -69,7 +70,7 @@ function Row({ title, value, max, w, h = 54, children }: { title: string; value:
   );
 }
 
-export default function ForecastDrawer({ open, onClose, spotName, tier, score, dayLabel, hours, tide, activeTime, onPickTime, days, onPickDay, windAt, defaultTime, tab, onTab, charts, unit, starred, onStar, onShare, cams = 0, onCams, report }: Props) {
+export default function ForecastDrawer({ open, onClose, spotName, tier, score, dayLabel, hours, tide, activeTime, onPickTime, days, onPickDay, windAt, defaultTime, tab, onTab, charts, unit, starred, onStar, onShare, cams = 0, onCams, report, swellChart }: Props) {
   // One viewBox unit is one pixel of the body, so a wide sheet stretches the lines and never scales the text.
   const bodyRef = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(320);
@@ -166,6 +167,7 @@ export default function ForecastDrawer({ open, onClose, spotName, tier, score, d
             </button>))
           : hours.length === 0 ? <div style={{ fontSize: 12, color: "#9fb1bc" }}>No hourly data for this day yet.</div> : <>
             {cur && <div style={{ width: "100%", maxWidth: 420, margin: "0 auto", borderRadius: 12, background: "linear-gradient(180deg, rgba(54,121,145,.12), rgba(8,24,39,.75))", border: "1px solid rgba(155,206,219,.12)", overflow: "hidden" }}><WaveAvatar faceFt={cur.faceFt} tpS={cur.tp} wind={windAt(cur)} windKts={cur.windKts} nearshore={cur.nearshore} /></div>}
+            {swellChart}
             <div role="group" tabIndex={0} className="nesurf-drawer-charts" aria-label="Hourly forecast. Left and right arrows change the hour." onKeyDown={onKey}
               onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
               style={{ display: "flex", flexDirection: "column", gap: 10, cursor: "pointer", borderRadius: 4 }}>

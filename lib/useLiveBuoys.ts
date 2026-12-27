@@ -1,18 +1,18 @@
 "use client";
 /** Live ocean buoys from /api/buoys (NDBC + CDIP + NERACOOS, merged server-side). Re-read every 5 min while visible. */
 import { useEffect, useState } from "react";
-import type { LiveBuoys } from "./liveBuoys/fetch";
+import type { LiveBuoys } from "./liveBuoys/types";
+import { platform } from "./platform";
 
-export function useLiveBuoys(): LiveBuoys | null {
+export function useLiveBuoys(enabled = true): LiveBuoys | null {
   const [value, setValue] = useState<LiveBuoys | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     const load = async () => {
       if (document.hidden) return;
       try {
-        const r = await fetch("/api/buoys", { cache: "no-cache" });
-        if (!r.ok) throw Error(String(r.status));
-        const j = (await r.json()) as LiveBuoys;
+        const j = await platform.buoys();
         if (!live || !Array.isArray(j.stations)) return;
         // same answer (the route caches 5 min): keep the object so nothing downstream rebuilds
         setValue((prev) => (prev && prev.generated_at === j.generated_at ? prev : j));
@@ -22,8 +22,8 @@ export function useLiveBuoys(): LiveBuoys | null {
     const id = setInterval(load, 5 * 60_000);
     document.addEventListener("visibilitychange", load);
     return () => { live = false; clearInterval(id); document.removeEventListener("visibilitychange", load); };
-  }, []);
-  return value;
+  }, [enabled]);
+  return enabled ? value : null;
 }
 
 /** Great-circle distance in km. */

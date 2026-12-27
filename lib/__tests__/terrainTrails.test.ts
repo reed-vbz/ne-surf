@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import type { Mountain } from "@/lib/mountains";
+import { parseMountains } from "@/lib/mountains";
 import { frameFor, frameKey, terrainUV } from "@/components/terrain/mesh";
 import { loadTrails, trailBounds, type Trails } from "@/components/terrain/trails";
 import { trailView } from "@/components/terrain/render";
 import views from "@/data/terrain-trails.json";
 
-const mountains: Mountain[] = JSON.parse(readFileSync("public/data/mountains.json", "utf8")).mountains;
+// The raw catalogue predates some corrected chairlift coordinates.
+const mountains = parseMountains(JSON.parse(readFileSync("public/data/mountains.json", "utf8")));
 const cannon = mountains.find(m => m.id === "cannon-mountain-nh")!;
 describe("ski trails", () => {
   it("projects all three weather points onto the same surface as the runs", () => {
@@ -41,6 +42,22 @@ describe("ski trails", () => {
       expect(pack.runs.every(([, , path]) => path.length >= 4 && path.length % 2 === 0 &&
         path.every(n => Number.isInteger(n) && n >= 3277 && n <= 62258)), id).toBe(true);
     }
+  });
+
+  it("aligns the McIntyre network with both corrected chairlift terminals", () => {
+    const m = mountains.find(m => m.id === "mcintyre-ski-area-nh")!;
+    const frame = frameFor(m);
+    const { runs }: Pick<Trails, "runs"> = JSON.parse(readFileSync(
+      "public/atlas/trails/" + m.id + ".json", "utf8"));
+    const points = runs.flatMap(([, , path]) => Array.from({length: path.length / 2},
+      (_, i) => [path[2 * i] / 65535 - .5, .5 - path[2 * i + 1] / 65535]));
+    // A new frame identifier alone must never make displaced paths pass.
+    for (const [x, y] of [frame.positions[0], frame.positions[2]]) {
+      const metres = Math.min(...points.map(([u, v]) => Math.hypot(x - u, y - v))) * frame.span;
+      expect(metres).toBeLessThan(5);
+    }
+    const [cx, cy] = trailView(m.id).center;
+    expect(points.every(([u, v]) => Math.hypot(cx - u, cy - v) < .25)).toBe(true);
   });
 
   it("avoids requests at peaks and rejects mismatched or missing trail packs", async () => {

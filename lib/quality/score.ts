@@ -16,10 +16,9 @@ export const BAND_LABEL: Record<Band, string> = {
 export const bandFor = (score: number): Band => BANDS.find(([max]) => score < max)![1];
 export const colorFor = (score: number): Color => (score < 30 ? "grey" : score < 60 ? "yellow" : "green");
 
-// Regional forecast proxies are kept for offline comparisons. Their fitted bins
-// exclude low days and caused discontinuities in the served face height.
-const regional = { ...FACE_CALIBRATION, fitted: [] };
-const unitTransfer = { ...regional, seed: {a:1, b:0, lo:1, hi:1} };
+// A neutral transfer produces the unscaled breaker height. Period, exposure
+// and shelter still act on each wave train before the face estimate.
+const unitTransfer = { ...FACE_CALIBRATION, fitted: [], seed: { a: 1, b: 0, lo: 1, hi: 1 } };
 const factors: Record<string, number> = fit.factors;
 
 /**
@@ -38,32 +37,30 @@ export function scoreSpot(spot: Spot, c: Conditions, calibration?: FaceCalibrati
   const wind = assessWind(spot, c.wind);
   const tide = assessTide(spot, c.tide);
 
-  const base = calibration ?? regional;
+  const base = calibration ?? unitTransfer;
   const ns = nearshore(swell.usable_hs_m, tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1, base);
   let score = 100 * size * (0.5 + 0.5 * period) * (0.35 + 0.65 * wind.score) * (0.6 + 0.4 * tide.score) * ns.shape;
   if (wind.blown_out) score = Math.min(score, 20);
   if (tide.blocked) score = Math.min(score, 15);
   score = Math.round(Math.max(0, Math.min(100, score)));
 
-  // Apply each period-dependent transfer to its share of variance. Using total Hs in
-  // each coefficient keeps this invariant when one system is split into equal-period partitions.
-  const transferred = (cal: FaceCalibration) => totalEnergy > 0 ? Math.sqrt(swell.assessments.reduce((sum, a) => {
-    const transfer = nearshore(swell.usable_hs_m, a.train.tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1, cal);
+  // Combine by variance, using total Hs per transfer so splitting an
+  // equal-period train cannot change the resulting height.
+  const raw = totalEnergy > 0 ? Math.sqrt(swell.assessments.reduce((sum, a) => {
+    const transfer = nearshore(swell.usable_hs_m, a.train.tp, c.bathy ?? null, spot.swell.shoaling_factor ?? 1, base);
     return sum + a.usable_energy / totalEnergy * transfer.face_m ** 2;
   }, 0)) : 0;
-  // Only the default path uses site adjustments. Offline fitting must be
-  // independent of the factors already installed. Preserve the regional
-  // rate of growth for energy above the largest raw training example.
+
+  // Use one regional reporting scale (pooled beach comparisons) for all
+  // break types. Only the local adjustment stops growing at the sample
+  // limit. The old long-period multiplier inflated reefs and larger swells.
   const local = factors[spot.id];
-  const k = calibration || spot.break_type !== "beach" ? undefined : local ?? fit.beach;
-  const raw = k == null ? 0 : transferred(unitTransfer);
   const limit = fit.maxRawFt / 3.28084;
-  const regionalFace = transferred(base);
   const faceAt = (scale: number) => {
-    const growth = scale ** 0.8; // Komar-Gaughan with period and heading fixed
-    if (k == null) return regionalFace * growth;
-    const h = raw * growth;
-    return h <= limit ? h * k : limit * k + (h - limit) * regionalFace / raw;
+    const h = raw * scale ** 0.8; // Komar-Gaughan with period and heading fixed
+    if (calibration) return h; // Offline comparisons supply their own transfer.
+    if (local == null) return h * fit.beach;
+    return Math.min(h, limit) * local + Math.max(0, h - limit) * fit.beach;
   };
   const face_m = faceAt(1);
   // Compare the two height inputs after the same break transformation.
@@ -95,7 +92,7 @@ export function scoreSpot(spot: Spot, c: Conditions, calibration?: FaceCalibrati
   return {
     available: c.wave_status !== "missing", score, band: bandFor(score), color: colorFor(score),
     face_m, face_ft: face_m * 3.28084, faceRange,
-    faceBasis: calibration ? undefined : local != null ? "local" : k != null ? "beach" : "regional",
+    faceBasis: calibration ? undefined : local != null ? "local" : spot.break_type === "beach" ? "beach" : "regional",
     components: { swell_angle: swell.angle_score, swell_size: size, swell_period: period, wind: wind.score, tide: tide.score },
     dominant: swell.dominant?.train ?? null,
     usable_hs_m: swell.usable_hs_m,

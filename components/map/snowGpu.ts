@@ -123,6 +123,17 @@ export class SnowGpu {
     if (!this.supported) this.warnOnce("snow: maxTextureDimension2D < 2048, snow mode unavailable");
     this.kick();
   }
+  /** Full map teardown. Do not upload a new map's bitmaps into the device
+   * from a destroyed canvas while its replacement is still loading tiles. */
+  detachDevice(): void {
+    this.scheduled = false;
+    this.setFrame(null);
+    this.device = null;
+    this.supported = null;
+    this.liftFormat = "r8unorm";
+    this.liftVerified = false;
+  }
+
   /** null until a device is attached; false when the GPU cannot hold the whole-extent textures (snow mode must not start). */
   isSupported(): boolean | null { return this.supported; }
 
@@ -188,8 +199,9 @@ export class SnowGpu {
 
   private kick() {
     if (this.scheduled || !this.device || !this.supported || !this.frame || !this.hasWork()) return;
+    const device = this.device;
     this.scheduled = true;
-    this.schedule(() => { if (this.scheduled) this.pump(); });
+    this.schedule(() => { if (this.scheduled && device === this.device) this.pump(); });
   }
 
   private warnOnce(msg: string) { if (!this.warned.has(msg)) { this.warned.add(msg); this.warnFn(msg); } }
@@ -368,6 +380,7 @@ export function getSnowTextures(): SnowGpuState | null { return gpu.get(); }
 export function subscribeSnow(cb: () => void): () => void { return gpu.subscribe(cb); }
 /** Called by the terrain tiles with their device (textures are created lazily on it). */
 export function attachSnowDevice(device: Device): void { gpu.attachDevice(device); }
+export function detachSnowDevice(): void { gpu.detachDevice(); }
 /** false when the GPU's maxTextureDimension2D is under 2048 (snow mode must not start); null before the first terrain draw. */
 export function snowGpuSupported(): boolean | null { return gpu.isSupported(); }
 /** DESIGN F2: sample step B only while playing, if the real-GPU pass misses the frame budget. */

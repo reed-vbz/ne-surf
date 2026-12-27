@@ -1,10 +1,11 @@
 // SKI_GEOMETRY=<directory with OpenSkiMap runs.geojson and lifts.geojson> node --experimental-strip-types scripts/terrainTrails.mjs
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { skiProfiles } from "./skiProfiles.mjs";
+import { alignMountain } from "../lib/mountainAnchors.ts";
 import { frameFor, frameKey, terrainUV } from "../components/terrain/mesh.ts";
 
 const { mountains } = JSON.parse(await readFile("public/data/mountains.json", "utf8"));
-const areas = mountains.filter(m => m.kind === "ski" && m.page && m.id !== "big-snow-american-dream-nj");
+const areas = mountains.filter(m => m.kind === "ski" && m.page && m.id !== "big-snow-american-dream-nj").map(alignMountain);
 const profiles = await skiProfiles(areas, process.env.SKI_GEOMETRY);
 const dir = "public/atlas/trails";
 await mkdir(dir, { recursive: true });

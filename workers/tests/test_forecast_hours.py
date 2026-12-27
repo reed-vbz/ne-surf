@@ -18,10 +18,10 @@ class HourSpecTests(unittest.TestCase):
         self.assertEqual(parse_hours('0:48:1'),list(range(49)))
     def test_range_list_is_noaa_native_ladder(self):
         hours=parse_hours(WW3_HOURS)
-        self.assertEqual(WW3_HOURS,'0:120:1,123:168:3')
-        self.assertEqual(len(hours),137)
+        self.assertEqual(WW3_HOURS,'0:120:1,123:186:3')
+        self.assertEqual(len(hours),143)
         self.assertEqual(hours[:121],list(range(121)))
-        self.assertEqual(hours[121:],list(range(123,169,3)))
+        self.assertEqual(hours[121:],list(range(123,187,3)))
         self.assertNotIn(121,hours);self.assertNotIn(122,hours)
         self.assertFalse(any(h>120 and h%3 for h in hours))   # fetch_ww3's own guard accepts it
     def test_mixed_list_sorted_unique(self):
@@ -34,7 +34,7 @@ class LadderTests(unittest.TestCase):
     def test_three_hourly_by_valid_time_across_midnight(self):
         cycle='2026-09-28T18:00:00Z';hourly=steps(cycle,parse_hours(WW3_HOURS))
         picked=three_hourly(hourly,cycle)
-        self.assertEqual([s['hour'] for s in picked],list(range(0,169,3)))
+        self.assertEqual([s['hour'] for s in picked],list(range(0,187,3)))
         self.assertEqual(picked[2]['valid_time'],'2026-09-29T00:00:00Z')
     def test_wavefield_cache_matches_ladder_not_every_hour(self):
         cycle='2026-09-28T18:00:00Z'
@@ -45,7 +45,7 @@ class LadderTests(unittest.TestCase):
                 st=[{'valid_time':s['valid_time'],'file':f"f{s['hour']:03d}.png"} for s in steps(cycle,hours)]
                 for s in st:(out/s['file']).write_bytes(b'')
                 return {'solver_version':wavefield.SOLVER_VERSION,'domain_version':wavefield.DOMAIN['version'],'source_hash':'h','cycle':cycle,'generated_at':'g','steps':st}
-            self.assertTrue(wavefield.cache_is_current(old(range(0,169,3)),index,out,'h'))
+            self.assertTrue(wavefield.cache_is_current(old(range(0,187,3)),index,out,'h'))
             self.assertFalse(wavefield.cache_is_current(old(parse_hours(WW3_HOURS)),index,out,'h'))
-            self.assertFalse(wavefield.cache_is_current(old(range(0,166,3)),index,out,'h'))
+            self.assertFalse(wavefield.cache_is_current(old(range(0,169,3)),index,out,'h'))
 if __name__=='__main__':unittest.main()

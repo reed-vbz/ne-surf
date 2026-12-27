@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { z } from "zod";
 import mountains from "@/public/data/mountains.json";
+import { shortCode } from "@/lib/invitation";
+import { shortInvite, shortInviteSlot } from "@/lib/shortInvite.server";
 import { SPOTS } from "@/lib/spots";
 
 export const runtime = "nodejs";
@@ -23,7 +25,8 @@ const favorites = z
   )
   .max(valid.size)
   .refine((ids) => new Set(ids).size === ids.length);
-const invite = z.string().regex(/^(?:[0-9]|10)\.[\w-]{43}$/);
+const signedToken = z.string().regex(/^(?:[0-9]|10)\.[\w-]{43}$/);
+const invite = z.union([signedToken, z.string().refine((value) => shortCode(value) !== null)]);
 const input = z.discriminatedUnion("action", [
   z.object({ action: z.literal("register"), name, password, invite, stars: favorites }),
   z.object({ action: z.literal("check"), invite }),
@@ -49,7 +52,7 @@ const prefix = () => (production ? "v1/" : "testing/" + mac("local").slice(0, 24
 // locates the slot at login, but grants no access and never owns a feed.
 const memberPath = (slot: string) => prefix() + "member-" + slot + ".json";
 const namePath = (username: string) => prefix() + "names/" + mac("name:" + username.toLowerCase()) + ".json";
-const slotOf = (token: string | undefined) => token && invite.safeParse(token).success ? token.split(".")[0] : null;
+const slotOf = (token: string | undefined) => token && signedToken.safeParse(token).success ? token.split(".")[0] : null;
 const pathFor = (m: Member) => prefix() + "feed-" + m.slot + ".json";
 const ready = () => (process.env.NOREAST_ACCOUNT_SECRET?.length ?? 0) >= 43 && !!process.env.BLOB_READ_WRITE_TOKEN;
 const mac = (s: string) => createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET!).update(s).digest("base64url");
@@ -153,19 +156,24 @@ export async function POST(req: NextRequest) {
   const token = req.cookies.get(cookie)?.value;
   if (body.action === "save" && !token) return expired();
   if (body.action === "logout" && !token) return response({ name: null }, 200, "");
-  if ("invite" in body) {
-    const [slot, signature] = body.invite.split(".");
-    if (!equal(signature, mac("invite:" + slot))) return error("This invitation is invalid.", 403);
-  }
   if ((body.action === "login" || "invite" in body) && frequent(req))
     return error("Too many attempts. Wait a minute.", 429);
+  let inviteSlot: string | null = null;
+  if ("invite" in body) {
+    const alias = shortCode(body.invite);
+    const [slot, signature] = alias ? [shortInviteSlot, alias] : body.invite.split(".");
+    const signed = mac("invite:" + slot);
+    const expected = alias ? shortInvite(slot + "." + signed) : signed;
+    if (!equal(signature, expected)) return error("This invitation is invalid.", 403);
+    inviteSlot = slot;
+  }
   const denied = () => error("Check your username and password.", 401);
   const spent = () => error("This invitation was already used. Sign in with your username.", 409);
   const conflict = () => error("Your feed changed elsewhere. Reload to see those changes.", 409);
   try {
     let computed: string | undefined;
     const salt = randomBytes(16).toString("hex");
-    const slot = "invite" in body ? body.invite.split(".")[0] : body.action === "login"
+    const slot = "invite" in body ? inviteSlot : body.action === "login"
       ? (await read<string | null>(namePath(body.name), null)).data : slotOf(token);
     if (!slot) {
       if (body.action === "login") { await hash(body.password, salt); return denied(); }
@@ -205,7 +213,7 @@ export async function POST(req: NextRequest) {
           return error("That username is taken. Try another.", 409);
         computed ??= await hash(body.password, salt);
         user = {
-          slot: body.invite.split(".")[0],
+          slot,
           name: username,
           salt,
           digest: computed,

@@ -3,6 +3,7 @@
  *  loaded the way the mountain page loads them (mountainLoad.ts); `id` null = nothing loads. */
 import { useEffect, useState } from "react";
 import { LOADING, errMsg, loadPast, loadRun, type Load, type Run } from "./mountainLoad";
+import { SNOW_DELAYED, useSnowExpiry, watchLiveSnow } from "@/lib/useSnowExpiry";
 import type { MountainPast } from "./mountainData";
 
 export interface MountainSnow { run: Load<Run>; past: Load<MountainPast> }
@@ -15,15 +16,28 @@ export function useMountainSnow(id: string | null): MountainSnow {
   useEffect(() => {
     if (!id) return;
     const ac = new AbortController();
-    loadRun(id, ac.signal).then(
-      (r) => setRun({ state: "ok", data: r }),
-      (e) => { if (!ac.signal.aborted) setRun(e instanceof Error && e.message === "404" ? { state: "missing" } : { state: "error", message: errMsg(e, "Snow forecast unavailable") }); },
-    );
+    const refresh = async () => {
+      try {
+        const data = await loadRun(id, ac.signal);
+        if (!ac.signal.aborted) setRun(prev => prev.state === "ok" &&
+          Date.parse(prev.data.index.inputs.nbm.cycle) > Date.parse(data.index.inputs.nbm.cycle)
+          ? prev : { state: "ok", data });
+      } catch (e) {
+        if (!ac.signal.aborted) setRun(prev => prev.state === "ok" ? prev :
+          e instanceof Error && e.message === "404" ? { state: "missing" } :
+          { state: "error", message: errMsg(e, "Snow forecast unavailable") });
+      }
+    };
+    const unwatch = watchLiveSnow(refresh, 300000);
     loadPast(id, ac.signal).then(
-      (p) => setPast({ state: "ok", data: p }),
+      (p) => { if (!ac.signal.aborted) setPast({ state: "ok", data: p }); },
       (e) => { if (!ac.signal.aborted) setPast(e instanceof Error && e.message === "404" ? { state: "missing" } : { state: "error", message: errMsg(e, "Past days unavailable") }); },
     );
-    return () => ac.abort();
+    return () => {
+      unwatch();
+      ac.abort();
+    };
   }, [id]);
-  return { run, past };
+  const expired = useSnowExpiry(run.state === "ok" ? run.data.index.inputs.nbm.cycle : undefined);
+  return { run: expired ? { state: "error", message: SNOW_DELAYED } : run, past };
 }

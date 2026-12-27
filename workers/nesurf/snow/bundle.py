@@ -72,7 +72,7 @@ def hours_between(a: datetime, b: datetime) -> float:
 
 @dataclass(frozen=True)
 class RunId:
-    nbm_version: str                 # "blendv4.3" | "blendv5.0"
+    nbm_version: str                 # snapshot of the provider archive version
     nbm_cycle: datetime              # UTC
     gfs_cycle: datetime
     fill_source: str                 # "ecmwf" | "gfs" | "hrdps" | "none"
@@ -162,6 +162,9 @@ class StepFields:
                                      #   "q_mm": (1001,1151), "ds_in": (9,1001,1151)}} summed over [start, end] (C6 windows)
     diag: dict                       # {"froude": {range_id: {"fr", "u_perp", "n_dry", "h_m"}}, "steady": [per window],
                                      #  "wet_px": [per window], "openwater_frac", "seam_ratio", ...}
+
+    # Optional internal validation sample. Never used to change the displayed level or accumulated snowfall.
+    mid_snowlevel_m: np.ndarray | None = None
 
     def check(self) -> None:
         """Shape/dtype assertions (cheap; consumers call it before encoding)."""
