@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from nesurf.snow import synoptic as wx
+from nesurf.snow import publish, synoptic as wx
 
 C = datetime(2026,12,27,tzinfo=timezone.utc)
 
@@ -78,4 +78,44 @@ def test_absent_guidance_cannot_erase_baseline_or_show_false_agreement(tmp_path,
     assert all("members" not in point for line in m["tracks"] for point in line)
     for frame in m["frames"]:
         assert (tmp_path/frame["file"]).stat().st_size>16
+
+
+
+def test_publisher_verifies_gzip_size_clock_and_coverage(tmp_path):
+    stamp = C.strftime("%Y-%m-%dT%H:%M:%SZ")
+    step = dict(h=0, valid_time=stamp)
+    idx = dict(steps=[step], origin=stamp, grid=dict(nx=4, ny=3))
+    errors = []
+    publish._check_fields(tmp_path, idx, errors)
+    assert not errors  # legacy archive
+    step.update(field="field_000.bin", line="line_000.bin")
+    line = tmp_path / step["line"]
+    field = tmp_path / step["field"]
+    grid = np.zeros((3, 4), dtype="<u2")
+    packet = wx.packet(b"NES1", C, C, grid)
+    field.write_bytes(packet)
+    publish._check_fields(tmp_path, idx, errors)
+    assert len(errors) == 1 and "line" in errors.pop()
+    line.write_bytes(wx.packet(b"NSL1", C, C, grid.astype("u1")))
+    publish._check_fields(tmp_path, idx, errors)
+    assert not errors
+    for data in (packet[:-2], wx.packet(b"NES1", C, C + timedelta(hours=1), grid),
+                 wx.packet(b"NES1", C, C, grid.T), wx.packet(b"NES1", C, C, grid.astype("u1"))):
+        field.write_bytes(data)
+        publish._check_fields(tmp_path, idx, errors)
+        assert len(errors) == 1 and "field" in errors.pop()
+
+
+def test_publisher_rejects_cross_cycle_storm_frames(tmp_path):
+    stamp = C.strftime("%Y-%m-%dT%H:%M:%SZ")
+    met = dict(version=1, cycle=stamp, grid=dict(west=-88, north=55, step=.25, nx=153, ny=97),
+               frames=[dict(h=0, file="met_000.bin", valid_time=stamp)])
+    idx = dict(inputs=dict(gfs=dict(cycle=stamp)), atmosphere=met)
+    (tmp_path / "met_000.bin").write_bytes(wx.packet(b"NEA1", C, C, np.zeros((5, 97, 153), dtype="<i2")))
+    errors = []
+    publish._check_fields(tmp_path, idx, errors)
+    assert not errors
+    met["cycle"] = "2026-12-26T18:00:00Z"
+    publish._check_fields(tmp_path, idx, errors)
+    assert "cycle" in errors.pop()
 
