@@ -1,0 +1,245 @@
+// Regional Mercator and local metre-space passes share an elevation sampler and isoline antialiasing.
+export const screenVertex=`#version 300 es
+ precision highp float;
+ out vec2 uv;
+ void main(){
+  vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+  gl_Position=vec4(p*2.-1.,0,1);
+  uv=vec2(p.x,1.-p.y);
+ }`;
+export const shared=`precision highp float;
+ precision highp sampler2D;
+ in vec2 uv;
+ out vec4 frag;
+ uniform sampler2D dem;
+ uniform vec2 pixel;
+ uniform bool lines;
+ uniform int channel;
+ uniform vec3 palette[6];
+ uniform float breaks[6];
+ float edge(float v,float size){
+   float q=abs(fract(v+0.5)-0.5);
+   float w=max(.00001,fwidth(v));
+   return (1.-smoothstep(0.,w*size,q))*(1.-smoothstep(.42,.95,w));
+ }
+ vec3 ramp(float v){
+  vec3 color=palette[0];
+  for(int i=1;i<6;i++){
+   float b=breaks[i];
+   float feather=(b-breaks[i-1])*.12;
+   color=mix(color,palette[i],smoothstep(b-feather,b+feather,v));
+  }
+  return color;
+ }
+ float heightAt(vec2 p){return texture(dem,p).r;}
+ float grain(vec2 p){
+  vec3 q=fract(vec3(p.xyx)*.0931);q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z)-.5;
+ }
+ `;
+export const regional=`#version 300 es
+ `+shared+`
+ uniform vec4 bounds;
+ uniform vec4 geoRect;
+ uniform float cut;
+ uniform bool details;
+ uniform vec4 detailRect;
+ uniform sampler2D detail;
+ vec2 gradient(vec2 q,vec2 tap) {
+  return vec2(texture(detail,q+vec2(tap.x,0)).r-texture(detail,q-vec2(tap.x,0)).r,
+              texture(detail,q+vec2(0,tap.y)).r-texture(detail,q-vec2(0,tap.y)).r);
+ }
+ uniform vec4 viewport;
+ uniform sampler2D levels;
+ uniform float opacity;
+ vec2 difference(vec2 p,vec2 tap){
+  return vec2(heightAt(p+vec2(tap.x,0))-heightAt(p-vec2(tap.x,0)),
+              heightAt(p+vec2(0,tap.y))-heightAt(p-vec2(0,tap.y)));
+ }
+ void main(){
+  vec2 geo=viewport.xy+(uv-.5)*viewport.zw;
+  vec2 p=(geo-bounds.xy)/(bounds.zw-bounds.xy);
+  float lat=degrees(atan(sinh(-radians(geo.y))));
+  vec2 sampleAt=(vec2(geo.x,lat)-geoRect.xy)/geoRect.zw;
+  vec2 size=vec2(textureSize(levels,0));
+  vec2 weather=(sampleAt*(size-1.)+.5)/size;
+  vec2 q=(geo-detailRect.xy)/detailRect.zw;
+  bool zoom=details && min(q.x,q.y)>0. && max(q.x,q.y)<1.;
+  vec2 stepSize=1./vec2(textureSize(detail,0));
+  float h=zoom?texture(detail,q).r:heightAt(p);
+  vec2 fine=zoom?gradient(q,stepSize):difference(p,pixel);
+  vec2 broad=zoom?gradient(q,stepSize*3.6):difference(p,pixel*3.6);
+  float metres=111320.*cos(radians(lat))*(zoom?stepSize.x*detailRect.z:pixel.x*(bounds.z-bounds.x));
+  vec2 slope=(fine+.25*broad)/max(45.,metres*.88);
+  float shade=clamp(dot(normalize(vec3(-slope,1)),normalize(vec3(-.68,-.54,.46))),-1.,1.);
+  float height=smoothstep(0.,1250.,h);
+  float line=edge(h/(metres<85.?50.:200.),.72);
+  vec3 ocean=mix(vec3(.020,.058,.090),vec3(.055,.120,.168),uv.y*.52+uv.x*.48);
+  vec3 base=vec3(.080,.118,.148)+.20*height+.12*(shade-.38);
+  float sea=1.-smoothstep(-.6,.6,h);
+  vec3 color=mix(base,ocean,sea);
+  float f=texture(levels,weather).r;
+  bool inside=all(greaterThanEqual(sampleAt,vec2(0))) && all(lessThanEqual(sampleAt,vec2(1)));
+  if(channel==2) f=texelFetch(levels,clamp(ivec2(weather*size),ivec2(0),ivec2(size)-1),0).r;
+  if(channel==8){ f=max(0.,-h);inside=true; }
+  bool water=channel>=8 && channel<=10;
+  float floorValue=channel<=1?.0001:channel==2?.5:0.;
+  float mag=clamp((shade-.40)*.78,-.68,.55);
+  float contour=0.;
+  for(int i=1;i<6;i++){
+    float d=abs(breaks[i]-f)/max(.000001,fwidth(f));
+    contour=max(contour,1.-smoothstep(0.,1.1,d));
+  }
+  if(inside && f>=max(floorValue,cut)){
+   vec3 c=ramp(f);
+   float a=opacity;
+   if(channel<=1)a*=(smoothstep(0.,.15*breaks[1],f)*.56+.44)*(1.-sea);
+   if(channel==2)c=palette[clamp(int(f)-1,0,3)];
+   if(water)a*=sea;
+   else if(channel==4)a*=1.-sea;
+   else a*=1.-sea*.40;
+   color=mix(color,c*(.85+mag+height*.14),a);
+   if(lines&&channel!=2)color=mix(color,vec3(.89,.96,1.),.36*contour*a);
+  }
+  if(lines)color+=max(h/800.,0.)*.064*line;
+  if(lines && water && h<0.)color+=.075*edge(h/(metres<160.?10.:50.),.95);
+  float coast=1.-smoothstep(0.,.8,abs(h)/max(fwidth(h),0.001));
+  color=mix(color,vec3(.65,.81,.9),coast*.70);
+  color*=1.-.23*pow(length(uv-.5)*1.6,2.);
+  color+=grain(gl_FragCoord.xy)*.012;
+  frag=vec4(color,1.);
+ }`;
+
+export const meshVertex=`#version 300 es
+ precision highp float;
+ precision highp sampler2D;
+ layout(location=0) in vec2 point;
+ uniform sampler2D dem;
+ uniform vec2 center;
+ uniform vec2 fit;
+ uniform vec4 angles;
+ uniform vec3 relief;
+ uniform bool plane;
+ uniform float altitude;
+ out vec2 uv;
+ out float depth;
+ out float z;
+ void main(){
+  uv=point;
+  float h=plane?altitude:texture(dem,point).r;
+  z=h;
+  vec2 xy=point-center;
+  float x=dot(xy,angles.xy);
+  float y=dot(xy,vec2(-angles.y,angles.x));
+  float e=(h-relief.x)*relief.y;
+  float sy=y*angles.z-e*angles.w;
+  depth=y*angles.w+e*angles.z;
+  gl_Position=vec4(fit*vec2(x,-sy),-.62*depth,1.-depth*relief.z);
+ }`;
+export const skyFrag=`#version 300 es
+ precision highp float;
+ in vec2 uv;
+ out vec4 frag;
+ void main(){
+  float beam=exp(-length((uv-vec2(.42,.26))*vec2(2.,3.)));
+  vec3 sky=vec3(.019,.044,.065)+beam*vec3(.115,.217,.295);
+  sky+=vec3(.016,.034,.05)*smoothstep(0.,.48,uv.y);
+  frag=vec4(sky,1.);
+ }`;
+export const meshFrag=`#version 300 es
+ `+shared+`
+ in float depth;
+ in float z;
+ uniform sampler2D paths;
+ uniform bool coast;
+ uniform float exaggeration;
+ uniform float spacing;
+ uniform float span;
+ uniform vec3 anchors;
+ uniform vec3 snow;
+ uniform bool plane;
+ uniform bool intersection;
+ uniform bool showRuns;
+ uniform bool showLifts;
+ uniform bool section;
+ uniform float altitude;
+ uniform float opacity;
+ uniform float cut;
+ uniform vec3 light;
+ uniform vec3 waterColor;
+ float rampHeight(float a,float b,float x){return clamp((x-a)/max(1.,b-a),0.,1.);}
+ vec2 slopeAt(vec2 p,float stepPixels){
+  vec2 dx=vec2(pixel.x,0)*stepPixels;
+  vec2 dy=vec2(0,pixel.y)*stepPixels;
+  return vec2(heightAt(p+dx)-heightAt(p-dx),heightAt(p+dy)-heightAt(p-dy))/(2.*spacing*stepPixels);
+ }
+ void main(){
+  float h=heightAt(uv);
+  float d=distance(uv,vec2(.5));
+  vec2 m=(uv-.5)*span;
+  float grid=max(edge(m.x/250.,.8),edge(m.y/250.,.8));
+  if(plane){
+   float fade=1.-smoothstep(.29,.48,d);
+   float edgeRing=1.-smoothstep(1.,4.,abs(length(m)-span*.39));
+   frag=vec4(waterColor,fade*(.092+grid*.24+edgeRing*.3));return;
+  }
+  vec2 slope=slopeAt(uv,1.)*.44+slopeAt(uv,2.3)*.34+slopeAt(uv,5.)*.22;
+  float grade=degrees(atan(length(slope)));
+  vec3 norm=normalize(vec3(-slope*(coast?clamp(exaggeration,4.,26.):2.10),1.));
+  float intensity=dot(norm,light);
+  float ao=0.;
+  for(int i=1;i<5;i++){
+   vec2 offset=float(i*i)*pixel*2.0;
+   float z0=(heightAt(uv+offset)+heightAt(uv-offset)+heightAt(uv+vec2(offset.x,-offset.y))+heightAt(uv+vec2(-offset.x,offset.y)))*.25;
+   ao+=clamp((z0-h)/(spacing*float(i*i)*4.),0.,1.)*.24;
+  }
+  float total=mix(snow.z,snow.y,rampHeight(anchors.z,anchors.y,h));
+  total=mix(total,snow.x,rampHeight(anchors.y,anchors.x,h));
+  float upper=coast?0.:smoothstep(anchors.z-80.,anchors.x,h);
+  vec3 fresh=ramp(total);
+  float ice=.49*upper+.33*smoothstep(.7,1.,intensity);
+  vec3 rock=mix(vec3(.103,.157,.190),vec3(.46,.56,.61),upper);
+  vec3 surface=mix(rock,mix(fresh,vec3(.79,.923,1.),ice),opacity*step(max(.025,cut),total)*(.46+upper*.41));
+  if(coast){
+    float amt=max(0.,-h);
+    rock=vec3(.041,.126,.185);
+    surface=mix(rock,ramp(amt),opacity*step(cut,amt));
+  }
+  if(channel==6){
+   float dir=(atan(-slope.x,slope.y)+6.2831853)/1.5707963;
+   int k=int(floor(dir))%4;
+   surface=mix(rock,mix(palette[k],palette[(k+1)%4],fract(dir)),opacity*smoothstep(1.,8.,grade));
+  }else if(channel==7)surface=mix(rock,ramp(grade),opacity*step(cut,grade));
+  float shade=.30+.66*max(.0,intensity)+.16*intensity;
+  vec3 c=surface*shade*(1.-ao*.86)+vec3(.014,.038,.063);
+  c+=smoothstep(.82,1.,intensity)*vec3(.08,.105,.126)*upper;
+  float minor=edge(h/(coast?2.:25.),.75);
+  float major=edge(h/(coast?10.:100.),1.0);
+  if(coast){
+    float shore=1.-smoothstep(0.,.65,abs(h+.4)/max(fwidth(h),.01));
+    c=mix(c,vec3(.09,.137,.164),smoothstep(-.6,-.05,h));
+    c=mix(c,vec3(.79,.945,.99),.85*shore);
+  }
+  if(lines){
+   vec3 ink=mix(vec3(.60,.82,.94),vec3(.015,.040,.074),smoothstep(.22,.58,c.g));
+   c=mix(c,ink,minor*.22+major*.34);
+  }
+  if(section)c=mix(c,vec3(.01,.025,.052),.3*smoothstep(20.,110.,abs(h-altitude)));
+  if(intersection){
+   float s=max(.55,fwidth(h));
+   float ring=1.-smoothstep(0.,1.6,abs(h-altitude)/s);
+   c=mix(c,waterColor,.99*ring);
+   c+=waterColor*.17*(1.-smoothstep(1.,9.,abs(h-altitude)/s));
+  }
+  vec4 path=texture(paths,uv);
+  if(showRuns)c=mix(c,vec3(.01,.075,.12),path.r*.88);
+  if(showRuns)c=mix(c,vec3(.77,.947,1.),path.g*.98);
+  if(showLifts)c=mix(c,vec3(.986,.846,.58),path.b);
+  if(showLifts)c+=vec3(.08,.075,.050)*path.b;
+  float haze=smoothstep(0.,.58,-depth);
+  float rim=smoothstep(.39,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
+  c=mix(c,vec3(.135,.238,.303),haze*.60);
+  c=mix(c,vec3(.026,.063,.097),rim*.86);
+  c+=grain(gl_FragCoord.xy)*.015;
+  frag=vec4(c,1.);
+ }`;

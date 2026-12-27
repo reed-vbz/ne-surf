@@ -421,6 +421,8 @@ def build(*, root: Path | None = None, cycle: datetime | None = None, version: s
                 name = f"field_{h:03d}.bin"
                 (stage / name).write_bytes(synoptic.summary_frame(sf, q, origin))
                 st["field"] = name
+                st["line"] = f"line_{h:03d}.bin"
+                (stage / st["line"]).write_bytes(synoptic.transition_frame(sf, q, origin))
             if sf.lift_mm_h is not None:
                 encode.write_lift_png(stage / f"lift_{h:03d}.png", sf.lift_mm_h, cfg.lift_smax_mm_h)
                 st["lift"] = f"lift_{h:03d}.png"

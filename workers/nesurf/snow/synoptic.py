@@ -59,6 +59,12 @@ def summary_frame(sf, q, origin: datetime) -> bytes:
     return packet(b"NES1", origin, sf.valid, amounts)
 
 
+def transition_frame(sf, q, origin: datetime) -> bytes:
+    # The encoded snow/rain boundary and the free-air freezing height
+    # are separate products. Do not infer one by offsetting the other.
+    return packet(b"NSL1", origin, sf.valid, q[3, :, :, 0].astype("u1"))
+
+
 def _read(url, deadline, byte_range=None):
     if not hasattr(_local, "session"):
         _local.session = requests.Session()

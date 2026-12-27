@@ -38,7 +38,17 @@ const HOUR_MS = 3_600_000;
 // ---------------------------------------------------------------------------------------------------------------- C12 types (frozen)
 
 export interface SnowGrid { west: number; south: number; east: number; north: number; nx: number; ny: number }
-export interface SnowStep { h: number; valid_time: string; file: string; lift?: string; max_in: number }
+export interface LowFix {
+  h: number; lon: number; lat: number; pressure: number;
+  checked?: number; members?: [number, number, number, number][];
+}
+export interface Atmosphere {
+  version: 1; cycle: string;
+  grid: { west: number; north: number; step: number; nx: number; ny: number };
+  frames: { h: number; file: string; valid_time: string }[];
+  tracks: LowFix[][];
+}
+export interface SnowStep { field?: string; line?: string; h: number; valid_time: string; file: string; lift?: string; max_in: number }
 export interface SnowIndex {
   version: 1; run: string; origin: string; end: string; built_at: string; source: string;
   inputs: { nbm: { version: string; cycle: string; hourly_end?: number | null }; gfs: { cycle: string; via: "nomads" | "s3" };
@@ -50,6 +60,7 @@ export interface SnowIndex {
   code: { maxIn: number; snowLevelStepM: number; rateMaxMmH: number };
   lift: { grid: SnowGrid; sMaxMmH: number; shown: boolean } | null;
   steps: SnowStep[];
+  atmosphere?: Atmosphere | null;
   ground: { valid_time: string; file: string; sources: string[] } | null;
   points: string; credits: string[];
 }
@@ -199,8 +210,45 @@ export function parseSnowIndex(x: unknown, manifest?: SnowManifest): SnowIndex {
     need(isIso(s.valid_time) && Date.parse(s.valid_time) === origin + (s.h as number) * HOUR_MS, `step ${n} valid_time`);
     need(isStr(s.file) && STEP_FILE_RE.test(s.file), `step ${n} file`);
     need(s.lift === undefined || (isStr(s.lift) && LIFT_FILE_RE.test(s.lift)), `step ${n} lift`);
+    for (const field of ["field", "line"]) {
+      need(s[field] === undefined || s[field] === field + "_" + String(s.h).padStart(3, "0") + ".bin", "display frame");
+    }
     need(isNum(s.max_in) && s.max_in >= 0, `step ${n} max_in`);
   });
+  if (x.atmosphere != null) {
+    const a = x.atmosphere;
+    need(isRec(a) && a.version === 1 && isIso(a.cycle) && a.cycle === inp.gfs.cycle, "weather cycle");
+    const grid = a.grid;
+    need(isRec(grid) && grid.west === -88 && grid.north === 55 && grid.step === .25 &&
+      grid.nx === 153 && grid.ny === 97, "weather footprint");
+    need(Array.isArray(a.frames) && a.frames.length > 0 && a.frames.length <= 128, "weather frames");
+    const hours = new Set<number>();
+    let last = -1;
+    for (const f of a.frames) {
+      need(isRec(f) && isInt(f.h) && Number(f.h) > last && Number(f.h) <= 384 &&
+        f.file === "met_" + String(f.h).padStart(3, "0") + ".bin" &&
+        isIso(f.valid_time) && Date.parse(f.valid_time) === Date.parse(a.cycle) + Number(f.h) * HOUR_MS, "weather time");
+      last = Number(f.h);
+      hours.add(last);
+    }
+    const good = (x: unknown, y: unknown, p: unknown) => isNum(x) && x >= -88 && x <= -50 &&
+      isNum(y) && y >= 31 && y <= 55 && isNum(p) && p >= 850 && p < 1080;
+    need(Array.isArray(a.tracks), "weather tracks");
+    for (const line of a.tracks) {
+      last = -1;
+      need(Array.isArray(line), "low track");
+      for (const p of line) {
+        need(isRec(p) && isNum(p.h) && hours.has(p.h) && p.h > last && good(p.lon, p.lat, p.pressure), "low fix");
+        last = p.h;
+        if (p.members !== undefined) {
+          need(p.checked === 31 && Array.isArray(p.members) && p.members.length <= 31 &&
+            p.members.every(m => Array.isArray(m) && m.length === 4 && Number.isInteger(m[0]) &&
+              m[0] >= 0 && m[0] < 31 && good(m[1],m[2],m[3])) &&
+            new Set(p.members.map(m => m[0])).size === p.members.length, "ensemble fixes");
+        }
+      }
+    }
+  }
   const g = x.ground;
   need(g === null || (isRec(g) && isIso(g.valid_time) && isRelFile(g.file) && !g.file.includes("..")
     && Array.isArray(g.sources) && g.sources.every(isStr)), "ground");

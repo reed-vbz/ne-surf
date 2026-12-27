@@ -19,6 +19,8 @@ def test_land_and_water_are_distinct_and_packets_have_both_clocks():
     raw = gzip.decompress(wx.summary_frame(field,q,C))
     assert struct.unpack("<4sIIHH",raw[:16]) == (b"NES1",C.timestamp(),field.valid.timestamp(),4,3)
     assert list(np.frombuffer(raw[16:],dtype="<u2")[:3]) == [65535,0,616]
+    line = gzip.decompress(wx.transition_frame(field, q, C))
+    assert line[:4] == b"NSL1" and line[16:] == bytes([85]*12)
 
 
 def test_precipitation_type_wins_over_rain_and_has_no_average_or_assumed_pressure():
