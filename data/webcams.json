@@ -98,8 +98,8 @@
    "lon": -71.81719,
    "provider": "Pleasant View Inn",
    "page": "https://www.pvinn.com/beach-cam",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/pleasantviewbeach",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/pleasantviewbeach",
    "youtubeChannelId": null,
    "free": true,
    "views": "Misquamicut beach looking east along the sand and surf zone from the inn terrace",
@@ -109,7 +109,9 @@
     "lon": -71.81719
    },
    "facesDeg": null,
-   "verifiedFrame": "Brownrice snapshot (player.brownrice.com/snapshot/pleasantviewbeach), fetched 2026-09-29 20:58:44Z, 1280x720, west view: stone terrace with string-light posts, the inn wall at right, a boulder revetment, the sand beach running west with waves breaking along it, and Watch Hill land on the horizon. Th"
+   "verifiedFrame": "Brownrice snapshot (player.brownrice.com/snapshot/pleasantviewbeach), fetched 2026-09-29 20:58:44Z, 1280x720, west view: stone terrace with string-light posts, the inn wall at right, a boulder revetment, the sand beach running west with waves breaking along it, and Watch Hill land on the horizon. Th",
+   "bust": true,
+   "evidence": "2026-12-14: Provider snapshot decoded in browser. Owner: https://www.pvinn.com/beach-cam"
   },
   {
    "id": "ri-narragansett-bonnet-shores-beach-club",
@@ -405,7 +407,7 @@
    "lat": 42.91157,
    "lon": -70.80831,
    "provider": "Hampton Beach Village District",
-   "page": "https://www.youtube.com/watch?v=2GDRzKPSwK8",
+   "page": "https://hamptonbeach.org/beach-cam/",
    "kind": "youtube",
    "embed": "2GDRzKPSwK8",
    "youtubeChannelId": "UCztcSr39dluY_X0U7Nu2C7A",
@@ -417,7 +419,8 @@
     "lon": -70.80815
    },
    "facesDeg": 60,
-   "verifiedFrame": "maxresdefault_live (1280x720, overlay 'Beach North 1', about 21:07Z) and the headless player at 21:12Z (isLiveNow true, title 'Sandcastles 2') show the same fixed view. Tyre-tracked sand with a seaweed patch, waves breaking along the shore and on an outer bar, and Great Boars Head with its houses on"
+   "verifiedFrame": "maxresdefault_live (1280x720, overlay 'Beach North 1', about 21:07Z) and the headless player at 21:12Z (isLiveNow true, title 'Sandcastles 2') show the same fixed view. Tyre-tracked sand with a seaweed patch, waves breaking along the shore and on an outer bar, and Great Boars Head with its houses on",
+   "evidence": "2026-12-14: Owner: https://hamptonbeach.org/beach-cam/"
   },
   {
    "id": "nh-hampton-ashworth-beach",
@@ -603,7 +606,7 @@
    "lat": 42.63013,
    "lon": -70.61658,
    "provider": "Cape Ann Motor Inn",
-   "page": "https://capeannmotorinn.com/beach-cam/",
+   "page": "https://capeannmotorinn.com/",
    "kind": "iframe",
    "embed": "https://video.nest.com/embedded/live/QRVtyw7LrR?autoplay=0",
    "youtubeChannelId": null,
@@ -615,7 +618,8 @@
     "lon": -70.61939
    },
    "facesDeg": 70,
-   "verifiedFrame": "Headless screenshot of the Nest embed QRVtyw7LrR, LIVE badge, 1280x720 playing, 2026-09-29 21:10Z. Deck railing, post and chair in the foreground, wide sand with seaweed and people at low tide, a thin line of small breakers at the waterline, a cottage-lined beach receding left, Thacher Island at cen"
+   "verifiedFrame": "Headless screenshot of the Nest embed QRVtyw7LrR, LIVE badge, 1280x720 playing, 2026-09-29 21:10Z. Deck railing, post and chair in the foreground, wide sand with seaweed and people at low tide, a thin line of small breakers at the waterline, a cottage-lined beach receding left, Thacher Island at cen",
+   "evidence": "2026-12-14: Owner: https://capeannmotorinn.com/"
   },
   {
    "id": "ma-rockport-front-beach-captains-bounty",
@@ -979,7 +983,7 @@
    "provider": "Steve Seabury, Higgins Beach Properties",
    "page": "http://www.higginsbeachproperties.com/id837.htm",
    "kind": "youtube",
-   "embed": "E2JvPKohPEM",
+   "embed": "CNjJze-S_R4",
    "youtubeChannelId": "UCZ63kVFT7hf1K-Mx82MxFnQ",
    "free": true,
    "views": "Higgins Beach sand and surf",
@@ -989,7 +993,8 @@
     "lon": -70.27943
    },
    "facesDeg": 150,
-   "verifiedFrame": "The channel is offline now: /live redirects to the channel home, and the last session E2JvPKohPEM ran 2026-09-27 16:53Z to 2026-09-28 04:25Z. A frame captured from that recording 3 h in (overlay 'Sunday, September 27, 2026 3:..' pm) shows fog, stairs with a railing and a sign post at lower left, rip"
+   "verifiedFrame": "The channel is offline now: /live redirects to the channel home, and the last session E2JvPKohPEM ran 2026-09-27 16:53Z to 2026-09-28 04:25Z. A frame captured from that recording 3 h in (overlay 'Sunday, September 27, 2026 3:..' pm) shows fog, stairs with a railing and a sign post at lower left, rip",
+   "evidence": "2026-12-14: Video advanced in browser. Owner: http://www.higginsbeachproperties.com/id837.htm"
   },
   {
    "id": "me-southwest-harbor-seawall",
@@ -1021,7 +1026,7 @@
    "lon": -70.59217,
    "page": "https://seachambers.com/sea-chambers-webcam/",
    "kind": "youtube",
-   "embed": "xLiVcouRwMY",
+   "embed": "M_WvozBjKhQ",
    "youtubeChannelId": "UC86A8JKWW-C2Bqtk6XbWJxQ",
    "free": true,
    "views": "beach + river mouth + surf",
@@ -1033,7 +1038,8 @@
     "lon": -70.59269
    },
    "facesDeg": 73,
-   "verifiedFrame": "Embedded player on seachambers.com/sea-chambers-webcam/, headless, playing live at 2026-09-29 22:11:58Z (video xLiVcouRwMY, hd720, isLive true, overcast, lower tide). Foreground: the Ogunquit River channel and the rocky south bank below the Sea Chambers deck. Middle: a wide sand flat/spit. Behind it"
+   "verifiedFrame": "Embedded player on seachambers.com/sea-chambers-webcam/, headless, playing live at 2026-09-29 22:11:58Z (video xLiVcouRwMY, hd720, isLive true, overcast, lower tide). Foreground: the Ogunquit River channel and the rocky south bank below the Sea Chambers deck. Middle: a wide sand flat/spit. Behind it",
+   "evidence": "2026-12-14: Video advanced in browser. Owner: https://seachambers.com/sea-chambers-webcam/"
   },
   {
    "id": "ma-salisbury-beach-sctv-groundswell",

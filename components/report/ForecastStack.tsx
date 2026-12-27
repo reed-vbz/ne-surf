@@ -30,7 +30,7 @@ export default function ForecastStack({ hours, idx, unit, onPickTime, compact = 
   if (!n) return null;
   const every = plotW && (plotW / N) * 3 < 30 ? 6 : 3;
   const k = unit === "m" ? 1 / M_FT : 1, u = unit === "m" ? "m" : "ft";
-  const top = Math.max(...hours.map((h) => h.ft + (h.spreadFt ?? 0)), 4);
+  const top = Math.max(...hours.map((h) => h.faceRange?.hi ?? h.ft), 4);
   const maxFt = Math.ceil((top * 1.08) / 2) * 2;                       // the axis ends on an even foot above the tallest whisker
   const ticks = [maxFt * 0.25, maxFt * 0.5, maxFt * 0.75];
   const x = (i: number) => `${((i + before) / N) * 100}%`, w = `${100 / N}%`, mid = (i: number) => `${((i + before + 0.5) / N) * 100}%`;
@@ -66,11 +66,11 @@ export default function ForecastStack({ hours, idx, unit, onPickTime, compact = 
         <div className="fs-row fs-surf"><span className="fs-lab">Surf</span>
           {ticks.map((v) => <span key={v} className="fs-grid" style={{ bottom: `${(v / maxFt) * 100}%` }}><em>{+(v * k).toFixed(1)} {u}</em></span>)}
           {hours.map((h, i) => {
-            const on = i === sel, lo = Math.max(0, h.ft - (h.spreadFt ?? 0)), hi = Math.min(maxFt, h.ft + (h.spreadFt ?? 0));
+            const on = i === sel, lo = h.faceRange?.lo ?? h.ft, hi = Math.min(maxFt, h.faceRange?.hi ?? h.ft);
             return (
               <span key={h.t} className="fs-col" style={{ left: x(i), width: w }}>
                 <i className="fs-bar" style={{ height: `${Math.max(1.5, (h.ft / maxFt) * 100)}%`, background: on ? "#EAF2F5" : tierColor(h.score), opacity: h.light || on ? 1 : 0.7 }} />
-                {h.spreadFt != null && <i className="fs-whisk" style={{ bottom: `${(lo / maxFt) * 100}%`, height: `${((hi - lo) / maxFt) * 100}%` }} />}
+                {h.faceRange && h.faceRange.hi > h.faceRange.lo && <i className="fs-whisk" style={{ bottom: `${(lo / maxFt) * 100}%`, height: `${((hi - lo) / maxFt) * 100}%` }} />}
               </span>
             );
           })}

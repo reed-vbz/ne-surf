@@ -12,7 +12,7 @@ import { camHow, camPlayerSrc, freshImage, groupPlays, nearbyGroups, viewOf, typ
 const PULL_CLOSE = 60;
 /** The camera count on a Nearby chip: a small amber pill, like the camera chip on the map's beach names. */
 const countPill: CSSProperties = { minWidth: 14, height: 14, padding: "0 4px", boxSizing: "border-box", borderRadius: 999, background: "#ffc440", color: "#1c1204",
-  font: "800 9.5px/14px 'Barlow', system-ui, sans-serif", textAlign: "center" };
+  font: "800 9.5px/14px 'Geist', system-ui, sans-serif", textAlign: "center" };
 /** One line for the owner credit; long owner names end in an ellipsis. */
 const oneLine: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
@@ -71,7 +71,7 @@ export default function CamViewer({ group, cam, groups, onPick, onClose, nearTit
       </div>}
       <div className="nesurf-cam-frame">
         {src && !broken && (cam.kind === "youtube" || cam.kind === "iframe") &&
-          <iframe key={cam.id} src={src} title={`${cam.name} live camera from ${cam.provider}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
+          <iframe key={cam.id} src={src} title={`${cam.name} live camera from ${cam.provider}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" />}
         {src && !broken && cam.kind === "image" &&
           // eslint-disable-next-line @next/next/no-img-element -- the owner's live still, not a static asset
           <img key={cam.id} src={cam.bust === false ? src : freshImage(src, now)} alt={`Latest still from the ${cam.name} camera`} onError={() => setBroken(true)} />}

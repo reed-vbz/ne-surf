@@ -1,19 +1,25 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { invitationCode } from "@/lib/invitation";
-import { accountRequest, authenticate, guestStars, refreshAccount, retrySave, useAccount } from "@/lib/stars";
+import { platform } from "@/lib/platform";
+import { resolveInvitation } from "@/lib/platform/crew";
+import { useRouter } from "next/navigation";
+import { authenticate, guestStars, refreshAccount, retrySave, useAccount } from "@/lib/stars";
 
 export default function Account({
   create,
   invite: incoming,
   clearInvite,
   showLogin,
+  inProfile = false,
 }: {
   create: boolean;
   invite: string;
   clearInvite: () => void;
   showLogin: boolean;
+  inProfile?: boolean;
 }) {
+  const router = useRouter();
   const { user, status, error } = useAccount();
   const [entered, setInvite] = useState("");
   const invite = entered || incoming;
@@ -21,15 +27,18 @@ export default function Account({
   const [signIn, setSignIn] = useState(showLogin);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const [available, setAvailable] = useState(false);
+  const [checked, setChecked] = useState<{ entered: string; signed: string } | null>(null);
+  const available = checked?.entered === invite ? checked.signed : "";
   const [importStars, setImportStars] = useState(false);
   const registering = !!invite && !signIn;
   useEffect(() => {
     if (!registering || user || joining) return;
     let live = true;
-    accountRequest({ action: "check", invite })
-      .then(() => {
-        if (live) setAvailable(true);
+    resolveInvitation(invite)
+      .then(async (signed) => {
+        if (!live) return;
+        await platform.checkInvite(signed);
+        if (live) setChecked({ entered: invite, signed });
       })
       .catch((e) => {
         if (live)
@@ -43,6 +52,7 @@ export default function Account({
   }, [invite, registering, user, joining]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const name = String(form.get("username")).trim(),
       password = String(form.get("password"));
@@ -58,14 +68,17 @@ export default function Account({
         window.location.replace("/");
         return;
       }
+      if (registering && !available) return;
       await authenticate(
         registering
-          ? { action: "register", name, password, invite, stars: importStars ? guestStars() : [] }
+          ? { action: "register", name, password, invite: available, stars: importStars ? guestStars() : [] }
           : { action: "login", name, password },
       );
       setInvite("");
+      setChecked(null);
       clearInvite();
       setSignIn(false);
+      if (registering && !inProfile) router.push("/crew");
     } catch (e) {
       setFailure(e instanceof Error && e.name === "Error" ? e.message : "Couldn’t connect. Try again.");
     } finally {
@@ -78,8 +91,13 @@ export default function Account({
         <form onSubmit={submit}>
           <div className="ne-line">
             <strong>@{user.name}</strong>
-            <button type="submit" className="link" disabled={busy || status === "saving"}>
-              Sign out
+            {!inProfile && (
+              <button type="button" className="link" disabled={busy || status === "saving"} onClick={() => router.push("/crew")}>
+                Edit profile
+              </button>
+            )}
+            <button type="submit" className="link" disabled={busy || status === "saving"} aria-busy={busy}>
+              {busy ? "Signing out…" : "Sign out"}
             </button>
           </div>
           <small role="status">
@@ -100,20 +118,20 @@ export default function Account({
             const link = String(new FormData(event.currentTarget).get("link")).trim();
             const code = invitationCode(link);
             if (!code) {
-              setFailure("Paste the complete invitation link or code.");
+              setFailure("Enter your invitation code or paste the full link.");
               return;
             }
             setFailure("");
             setInvite(code);
-            setAvailable(false);
+            setChecked(null);
             setJoining(false);
             setSignIn(false);
           }}
         >
           <h3>Create profile</h3>
-          <p>Profiles are invite-only. Paste the link you received to sync your saved breaks and mountains.</p>
+          <p>Enter your code or paste your invitation link to create a profile.</p>
           <label>
-            Invitation link
+            Invitation code or link
             <input
               type="text"
               name="link"
@@ -121,7 +139,7 @@ export default function Account({
               autoCapitalize="none"
               autoComplete="off"
               spellCheck={false}
-              placeholder="Paste your invitation"
+              placeholder="Enter code or paste link"
             />
           </label>
           <button type="submit" className="ne-submit">
@@ -194,8 +212,8 @@ export default function Account({
                   Copy saved places from this browser
                 </label>
               )}
-              <button className="ne-submit" disabled={busy} type="submit">
-                {busy ? "Please wait…" : registering ? "Create profile" : "Sign in"}
+              <button className="ne-submit" disabled={busy} aria-busy={busy} type="submit">
+                {busy ? (registering ? "Creating profile…" : "Signing in…") : registering ? "Create profile" : "Sign in"}
               </button>
             </>
           )}
@@ -205,17 +223,20 @@ export default function Account({
             disabled={busy}
             onClick={() => {
               setFailure("");
+              if (!registering && inProfile) { router.push("/"); return; }
               setSignIn(registering);
+              setChecked(null);
               setInvite("");
               clearInvite();
             }}
           >
-            {registering ? "Already registered? Sign in" : "Continue as guest"}
+            {registering ? "Already registered? Sign in" : inProfile ? "Back to feed" : "Continue as guest"}
           </button>
           {(!registering || (failure && !available)) && (
             <button
               type="button"
               className="link"
+              disabled={busy}
               onClick={() => {
                 setJoining(true);
                 setFailure("");

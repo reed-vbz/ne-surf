@@ -6,6 +6,16 @@
   display: flex; flex-direction: column; gap: 12px; color: #eef5f9; font-family: 'Barlow', system-ui, sans-serif; font-variant-numeric: tabular-nums }
 .sp a { color: #9fd3e6 }
 .sp a:hover { color: #c6e9f5 }
+.sp .ne-trio button > span::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 2px 8px;
+  border: solid #90d2ff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
 .sp-card { position: relative; border-radius: 20px; padding: 16px 18px }
 .sp-label { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8ea2ad }
 .sp-dim { color: #8ea2ad; font-weight: 500 }
@@ -81,8 +91,7 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--c) 15%, transparent) 0%, color-mix(in srgb, var(--c) 6%, transparent) 50%, rgba(255,255,255,.02) 100%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 55%, rgba(255,255,255,.12)), 0 1px 0 rgba(0,0,0,.35), 0 12px 28px -18px color-mix(in srgb, var(--c) 60%, transparent);
   transition: transform 180ms var(--ease), filter 160ms ease, border-color 160ms ease, box-shadow 220ms ease }
-.sp-day:hover { filter: brightness(1.12); transform: translateY(-1px) }
-.sp-day:active { transform: translateY(0) }
+@media (hover:hover) and (pointer:fine) { .sp-day:hover { filter: brightness(1.12) } }
 .sp-day:focus-visible { outline: 2px solid #91edff; outline-offset: 2px }
 .sp-day[data-tier=poor] { border-color: rgba(255,255,255,.09);
   background: linear-gradient(180deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.025) 46%, rgba(255,255,255,.01) 100%);

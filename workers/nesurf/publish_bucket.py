@@ -70,7 +70,7 @@ SERVE = re.compile(rf"""^(?:
   | radar/(?:index\.json | {STAMP}\.[^/]+\.png)
   | radar3d/(?:index\.json | {STAMP}\.[^/]+)
   | weather/[^/]+\.(?:json|bin|png)
-  | snow/(?:manifest\.json | status\.json | reports\.json | runs/.+ | past/[^/]+\.json | static/[^/]+)
+  | snow/(?:manifest\.json | status\.json | reports\.json | recent\.json | runs/.+ | past/[^/]+\.json | static/[^/]+)
   | tiles/seafloor/.+\.png
 )$""", re.X)
 # written once under a name that is never reused (hrrr/ and ecmwf/ are updated inside a run, so they stay short)

@@ -1,52 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { camPlayerSrc, freshImage, type Webcam as Camera } from "@/lib/webcams";
+import { useMemo, useState } from "react";
+import CameraPlayer from "./CameraPlayer";
+import { camPlayerSrc, playOrder, type Webcam as Camera } from "@/lib/webcams";
 import { kmBetween } from "@/lib/useLiveBuoys";
 import { useWebcams } from "@/lib/useWebcams";
 import { useMountainCams } from "@/lib/useMountainCams";
 import type { Place } from "./model";
 import Icon from "./Icon";
-
-function Player({ cam }: { cam: Camera }) {
-  const [broken, setBroken] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (cam.kind !== "image") return;
-    const tick = window.setInterval(() => {
-      if (!document.hidden) setNow(Date.now());
-    }, 60000);
-    return () => window.clearInterval(tick);
-  }, [cam.kind]);
-  const src = camPlayerSrc(cam);
-  return (
-    <>
-      {src &&
-        !broken &&
-        (cam.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={cam.bust === false ? src : freshImage(src, now)}
-            alt={cam.name}
-            onError={() => setBroken(true)}
-          />
-        ) : (
-          <iframe
-            src={src}
-            title={cam.name}
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        ))}
-      <div className="cam-credit">
-        {broken ? "Image unavailable" : cam.kind === "image" ? "Checks every minute" : "Webcam source"}
-        <a href={cam.page} target="_blank" rel="noopener noreferrer">
-          {cam.provider} ↗
-        </a>
-      </div>
-    </>
-  );
-}
 
 function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
   const choices = useMemo(
@@ -62,7 +22,10 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
         .filter((c) => c.exact || c.miles <= 25)
         .sort(
           (a, b) =>
-            Number(b.exact) - Number(a.exact) || Number(b.summit) - Number(a.summit) || a.miles - b.miles,
+            Number(b.exact) - Number(a.exact) ||
+            playOrder(a.cam) - playOrder(b.cam) ||
+            Number(b.summit) - Number(a.summit) ||
+            a.miles - b.miles,
         ),
     [cams, place],
   );
@@ -86,7 +49,7 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
                 ? " · ~" + miles.toFixed(1) + " mi away"
                 : ""}
           </small>
-          <strong>{exact ? cam.name.split(" — ").at(-1) : cam.name.split(" — ")[0]}</strong>
+          <strong>{exact ? cam.name.split(" — ").at(-1)?.replace(/\s*\((?:ipcamlive|Brownrice|HDRelay|Angelcam|official)\)$/i, "") : cam.name.split(" — ")[0]}</strong>
         </span>
         <b>{open ? "Close" : "Watch"}</b>
         <Icon name={open ? "close" : "next"} />
@@ -102,7 +65,7 @@ function Cameras({ cams, place }: { cams: Camera[]; place: Place }) {
               ))}
             </select>
           )}
-          <Player key={cam.id} cam={cam} />
+          <CameraPlayer cam={cam} />
         </>
       )}
     </section>

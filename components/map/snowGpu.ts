@@ -123,6 +123,17 @@ export class SnowGpu {
     if (!this.supported) this.warnOnce("snow: maxTextureDimension2D < 2048, snow mode unavailable");
     this.kick();
   }
+  /** Full map teardown. Do not upload a new map's bitmaps into the device
+   * from a destroyed canvas while its replacement is still loading tiles. */
+  detachDevice(): void {
+    this.scheduled = false;
+    this.setFrame(null);
+    this.device = null;
+    this.supported = null;
+    this.liftFormat = "r8unorm";
+    this.liftVerified = false;
+  }
+
   /** null until a device is attached; false when the GPU cannot hold the whole-extent textures (snow mode must not start). */
   isSupported(): boolean | null { return this.supported; }
 
@@ -161,6 +172,13 @@ export class SnowGpu {
   /** Current textures; null until geometry and step A are resident. Same object while nothing changed. */
   get(): SnowGpuState | null { return this.state; }
 
+  // Playback must wait for the selected textures, including interpolated hours.
+  displayed(): SnowFrame | null {
+    const f = this.frame;
+    if (!f || !this.state || !this.state.paint || this.ringIndex(f.a.id) < 0 || this.ringIndex(f.b.id) < 0) return null;
+    return f;
+  }
+
   subscribe(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
 
   /** DESIGN F2 fallback: while playing, sample step B only (mixT 1). Off by default. */
@@ -181,8 +199,9 @@ export class SnowGpu {
 
   private kick() {
     if (this.scheduled || !this.device || !this.supported || !this.frame || !this.hasWork()) return;
+    const device = this.device;
     this.scheduled = true;
-    this.schedule(() => { if (this.scheduled) this.pump(); });
+    this.schedule(() => { if (this.scheduled && device === this.device) this.pump(); });
   }
 
   private warnOnce(msg: string) { if (!this.warned.has(msg)) { this.warned.add(msg); this.warnFn(msg); } }
@@ -345,7 +364,7 @@ export class SnowGpu {
     }
     const changed = next !== this.state;
     this.state = next;
-    if (changed || uploaded) this.notify();
+    if (changed || uploaded || next) this.notify();
   }
 }
 
@@ -355,11 +374,13 @@ const gpu = new SnowGpu();
 /** C12: queues per-layer uploads (one layer per animation frame); null releases every snow texture (snow mode off). */
 export function setSnowFrame(frame: SnowFrame | null): void { gpu.setFrame(frame); }
 /** C12: null until geometry and step A are resident. */
+export function snowDisplayed() { return gpu.displayed(); }
 export function getSnowTextures(): SnowGpuState | null { return gpu.get(); }
 /** C12: fires after an upload or a change of what is shown; the map owner calls `map.triggerRepaint()`. */
 export function subscribeSnow(cb: () => void): () => void { return gpu.subscribe(cb); }
 /** Called by the terrain tiles with their device (textures are created lazily on it). */
 export function attachSnowDevice(device: Device): void { gpu.attachDevice(device); }
+export function detachSnowDevice(): void { gpu.detachDevice(); }
 /** false when the GPU's maxTextureDimension2D is under 2048 (snow mode must not start); null before the first terrain draw. */
 export function snowGpuSupported(): boolean | null { return gpu.isSupported(); }
 /** DESIGN F2: sample step B only while playing, if the real-GPU pass misses the frame budget. */

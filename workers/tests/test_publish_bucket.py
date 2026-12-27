@@ -55,7 +55,7 @@ class PublishBucketTest(unittest.TestCase):
                                 grace_s=600, clock=lambda: self.now[0])
         for rel in ("manifest.json", "runs/2026101506-51d78688/ww3/index.json", "runs/2026101506-51d78688/ww3/steps/f001.json",
                     "runs/2026101506-51d78688/hrrr/spots.json", "radar/index.json", "radar/20261015T135041Z.r10.png",
-                    "radar3d/20261015T142840Z.tops.h.png", "weather/20261015T00Z.bin", "snow/manifest.json",
+                    "radar3d/20261015T142840Z.tops.h.png", "weather/20261015T00Z.bin", "snow/manifest.json", "snow/recent.json",
                     "snow/runs/2026101306-f84b7ad1/index.json", "snow/runs/2026101306-f84b7ad1/step_000.png"):
             write(self.cache, rel)
         write(self.tiles, "7/37/47.png")
@@ -77,7 +77,8 @@ class PublishBucketTest(unittest.TestCase):
                   "snow/.staging/x/index.json", "snow/replay/e09/index.json", "runs/2026101506-51d78688/wavefield/sdf.npy",
                   "weather/index.json.tmp", "calibration/history.jsonl"):
             self.assertNotIn(k, keys)
-        self.assertEqual(len(keys), 12)
+        self.assertIn("snow/recent.json", keys)
+        self.assertEqual(len(keys), 13)
 
     def test_data_first_then_index_deepest_first(self):
         self.pub.run_pass()

@@ -47,7 +47,6 @@ export function mountainBounds(m: Pick<Mountain, "lon" | "lat">): [[number, numb
   return [[m.lon - 0.08, m.lat - 0.06], [m.lon + 0.08, m.lat + 0.06]];
 }
 /** The swell picture (the swell field and its crests, the buoys, the wind ribbon): the layers the rail's Swell switch hides.
- *  Swell, Snow, Radar and Depth are independent switches (Reed, 2026-10-13: "together or one on, one off"); snow hides nothing.
  *  The camera layers are never in this set: MarineMap feeds them the mountain cameras in snow mode. */
 const SWELL = new Set(["wide-swell", "wide-swell-local", "wavefronts", "buoys", "buoy-pings", "ribbon"]);
 export function swellLayer(layerId: string): boolean {

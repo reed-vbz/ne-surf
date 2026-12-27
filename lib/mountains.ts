@@ -3,6 +3,7 @@
  * ("© OpenStreetMap contributors, OpenSkiMap"). Regions and time zones come from the catalogue (DESIGN F9), not from client code.
  */
 import { timeoutSignal } from "./abort";
+import { alignMountain } from "./mountainAnchors";
 
 export interface Mountain { id: string; name: string; kind: "ski" | "peak"; region: string; lon: number; lat: number;
   summit: [number, number, number]; mid: [number, number, number]; base: [number, number, number];
@@ -80,7 +81,7 @@ export function parseMountainCatalogue(x: unknown, onDrop?: (id: string, problem
     const bad = !isRec(m) ? "entry" : entryProblem(m) ?? (seen.has(id) ? "duplicate id" : null);
     if (bad) { onDrop?.(id, bad); return; }
     seen.add(id);
-    mountains.push(m as unknown as Mountain);
+    mountains.push(alignMountain(m as unknown as Mountain));
   });
   return { ...(x as unknown as MountainCatalogue), mountains };
 }

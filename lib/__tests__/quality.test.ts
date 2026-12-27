@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import spotsJson from "../../data/spots.json";
 import { angleDiff, inSector, windComponents } from "../quality/geometry";
+import { breakingHeightM } from "../quality/breaking";
 import { scoreSpot } from "../quality/score";
 import { assessTrain, summarizeSwell } from "../quality/swellMatch";
 import type { Conditions, Spot } from "../quality/types";
@@ -116,7 +117,8 @@ describe("scoreSpot", () => {
     const r = scoreSpot(matunuck, ideal);
     expect(r.color).toBe("green");
     expect(r.score).toBeGreaterThanOrEqual(85);
-    expect(r.face_ft).toBeGreaterThan(5);
+    // The reef receives the regional face estimate even in ideal conditions.
+    expect(r.face_ft).toBeCloseTo(3.4, 1);
   });
   it("same swell, blown out onshore → red", () => {
     const r = scoreSpot(matunuck, { ...ideal, wind: { speed_kts: 22, dir_from_deg: 170 } });
@@ -136,4 +138,15 @@ describe("scoreSpot", () => {
     const r = scoreSpot(matunuck, { trains: ideal.trains, wind: null, tide: null });
     expect(r.score).toBeGreaterThan(40);
   });
+});
+
+it("removes the transfer from each component when calibrating a mixed sea", () => {
+  const spot = byId("nauset-beach-ma");
+  const c: Conditions = { wind: null, tide: null, bathy: { slope_tan: 0.02, quality: "ok" },
+    trains: [{ hs: 1.2, tp: 5, dp: 95, kind: "windsea" }, { hs: 0.9, tp: 11, dp: 95, kind: "swell" }] };
+  const raw = scoreSpot(spot, c, {
+    seed: { a: 1, b: 0, lo: 1, hi: 1 }, fitted: [], min_pairs: 0, min_days: 0,
+  });
+  expect(raw.face_m).toBeCloseTo(Math.hypot(0.8 * breakingHeightM(1.5, 5), 0.6 * breakingHeightM(1.5, 11)), 8);
+  expect(raw.score).toBe(scoreSpot(spot, c).score);
 });

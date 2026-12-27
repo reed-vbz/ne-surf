@@ -2,26 +2,28 @@
 
 `PointsBuilder` is fed one `StepFields` at a time by `run.py` (streaming, DESIGN O11):
 - `cum` = C3 **float path** (`sample.sample_step(..., "float")`) at each catalogue mountain's own summit / mid / base point
-  (C8 coordinates and heights), integer tenths of an inch; the paint path of the same bytes the PNG writer stored is sampled too
+  (C8 coordinates and heights), integer hundredths of an inch; the paint path of the same bytes the PNG writer stored is sampled too
   and the largest |float - paint| beyond max(0.5 in, 10%) is recorded (`check`), so a run reports how far its chips can sit
   from the paint (C3 tolerance; DESIGN 6.1 B4 test).
 - `sl` = snow level at the summit point (bilinear of the unquantised node field), integer decametres, -1 where the rate < 0.02 mm/h.
 - `flag` = source flag of the summit point's nearest node, the most frequent non-zero flag over the run's steps [I: one value per
   point in C6; LT-off-by-place steps make 85/170 alternate].
-- `pct` = `compose.window_percentiles` (the only percentile code, C12) on the step that carries `window_sums`; tenths, after
+- `pct` = `compose.window_percentiles` (the only percentile code, C12) on the step that carries `window_sums`; hundredths, after
   widening. Where NBM has no percentile grid (outside NBM: Cape Breton / western Newfoundland; window_percentiles returns NaN)
   or the bundle holds no percentile for a window, the three values are the deterministic window total at that point
   (`encode.eval_levels` on `window_sums.ds_in`), i.e. no spread [I; recorded in `stats["pct_fallback"]`]. F-B's parser requires
-  both windows with integer triples for every point, so a missing value is never written as null.
+  both windows with integer triples for every point. Only the elevation bits set in pctMask are estimates from a
+  distribution. A zero bit means deterministic-only and clients must not display those compatibility values as quantiles.
 
 `write_past` writes C7 files for `page: true` mountains: NOHRSC sfav2 24-h snowfall (US; Canada masked -> null) and SNODAS
-(US) / CaLDAS (Canada) snow depth at the three points for the 7 days ending today (24 h ending 12Z).
+(US) / CaLDAS (Canada) snow depth at the three points for the 7 days through the latest completed 12Z window.
 """
 from __future__ import annotations
 
 import json
 import time
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,7 +35,7 @@ from .bundle import StepFields, iso, utc
 from .grid import NODES
 
 ELEV_KEYS = ("summit", "mid", "base")
-SCALE = 0.1                     # tenths of an inch (C6)
+SCALE = 0.01        # keep precision through interval subtraction. Display rounds the result.
 SL_RATE_MIN_MM_H = 0.02         # sl = -1 below this aux rate (C6)
 WINDOW_KEYS = ("24h", "72h")
 
@@ -48,7 +50,7 @@ def catalogue_points(mountains: list[dict]) -> list[tuple[str, int, float, float
     return out
 
 
-def _tenths(x) -> np.ndarray:
+def _hundredths(x) -> np.ndarray:
     a = np.asarray(x, dtype=np.float64)
     return np.rint(np.where(np.isfinite(a), np.maximum(a, 0.0), 0.0) / SCALE).astype(np.int64)
 
@@ -67,10 +69,12 @@ class PointsBuilder:
         self.rgba, self.zlo, self.zhi, ocean_default = smp._geometry(geometry)
         self.ocean = ocean_default if ocean_mask is None else ocean_mask
         self.hours: list[int] = []
-        self.cum: list[np.ndarray] = []        # per step (npts,) tenths
+        self.cum: list[np.ndarray] = []        # per step (npts,) hundredths
         self.sl: list[np.ndarray] = []         # per step (nmount,) dam / -1
         self.flags: list[np.ndarray] = []      # per step (nmount,) uint8
-        self.pct: dict[str, np.ndarray] = {}   # window -> (nmount, 3 elevations, 3 quantiles) tenths
+        self.pct: dict[str, np.ndarray] = {}   # window -> (nmount, 3 elevations, 3 quantiles) hundredths
+        self.pct_mask: dict[str, np.ndarray] = {}
+        self.pct_source: dict[str, dict] = {}
         self.windows: dict[str, tuple[datetime, datetime]] = {}
         self.stats = {"paint_checked": 0, "paint_violations": 0, "paint_max_excess_in": 0.0, "paint_max_abs_in": 0.0,
                       "pct_fallback": {}, "pct_seconds": 0.0, "sample_seconds": 0.0}
@@ -82,7 +86,7 @@ class PointsBuilder:
         if self.hours and h <= self.hours[-1]:
             raise ValueError(f"steps must arrive in increasing h ({h} after {self.hours[-1]})")
         v, has, sl, rate, flag = smp.sample_step(sf, self.pts, "float", self.rgba, self.zlo, self.zhi)
-        c = _tenths(v)
+        c = _hundredths(v)
         if self.cum:
             c = np.maximum(c, self.cum[-1])   # float path is non-decreasing; guard the rounding of float32 noise
         self.hours.append(h)
@@ -109,26 +113,39 @@ class PointsBuilder:
         from . import compose
         t = time.perf_counter()
         pts = [(f"{mid}|{e}", lon, lat, z) for (mid, e, lon, lat, z) in self.cat]
-        try:
-            res = compose.window_percentiles(bundle, sf, statics, cfg, pts)
-            err = None
-        except ValueError as ex:      # no NBM percentile for this window (bundle/origin mismatch): deterministic values
-            res, err = {p[0]: {} for p in pts}, str(ex)
         for key, sums in sf.window_sums.items():
             if key not in WINDOW_KEYS:
                 continue
+            # Fail closed on mismatched dates. A missing product affects this
+            # interval only, including when two windows share their end.
+            pkey = f"qpf{key[:-1]}"
+            src = bundle.pct.get(pkey)
+            res, err = {}, None
+            if src is not None:
+                end = sums.get("end", sf.valid)
+                start = sums.get("start") or end - timedelta(hours=int(key[:-1]))
+                if end - start != timedelta(hours=int(key[:-1])):
+                    raise ValueError(f"wrong denominator for {key}")
+                res = compose.window_percentiles(bundle, replace(sf, window_sums={key: sums}), statics, cfg, pts)
+                self.pct_source[key] = {"product": pkey, "cycle": iso(src.get("cycle") or bundle.run.nbm_cycle)}
+            else:
+                err = f"no {pkey} distribution"
             ds, _ = encode.eval_levels(self.pts[:, 0], self.pts[:, 1], self.pts[:, 2], sums["ds_in"], sf.flag,
                                        np.asarray(self.zlo, np.float64), np.asarray(self.zhi, np.float64))
             arr = np.zeros((len(self.cat), 3), dtype=np.float64)
             nfb = 0
+            mask = np.zeros(len(self.ids), dtype=np.uint8)
             for n, p in enumerate(pts):
                 trip = res.get(p[0], {}).get(key)
                 if trip is None or not np.all(np.isfinite(trip)):
                     d = float(ds[n]) if np.isfinite(ds[n]) else 0.0
                     trip = [d, d, d]
                     nfb += 1
+                else:
+                    mask[n // 3] |= 1 << (n % 3)
                 arr[n] = trip
-            q = _tenths(arr)
+            self.pct_mask[key] = mask
+            q = _hundredths(arr)
             q.sort(axis=1)          # p10 <= p50 <= p90 already (widening keeps the order); sort only guards float noise
             self.pct[key] = q.reshape(len(self.ids), 3, 3)
             start = sums.get("start")
@@ -165,10 +182,12 @@ class PointsBuilder:
                 "cum": [cum[3 * n + e].tolist() for e in range(3)],
                 "sl": sl[n].tolist(),
                 "pct": {k: self.pct[k][n].tolist() for k in WINDOW_KEYS},
+                "pctMask": {k: int(self.pct_mask[k][n]) for k in WINDOW_KEYS},
                 "flag": int(flags[n]),
             }
         return {"version": 1, "run": run, "origin": iso(origin), "hours": list(self.hours), "scale": SCALE,
-                "windows": {k: {"start": iso(self.windows[k][0]), "end": iso(self.windows[k][1])} for k in WINDOW_KEYS},
+                "windows": {k: {"start": iso(self.windows[k][0]), "end": iso(self.windows[k][1]),
+                                "source": self.pct_source.get(k)} for k in WINDOW_KEYS},
                 "points": pts}
 
     def write(self, path: str | Path, run: str, origin: datetime) -> int:
@@ -248,20 +267,37 @@ def past_documents(mountains: list[dict], end_day: datetime | None = None, days:
     return out
 
 
+def summit_history(docs: dict[str, dict]) -> dict:
+    """One index for the browser. Keep gaps explicit and never substitute pack depth or model predictions."""
+    dates = sorted({r["date"] for doc in docs.values() for r in doc["days"]})
+    readings = {}
+    for mid, doc in docs.items():
+        by_day = {r["date"]: r["new_in"][0] for r in doc["days"]
+                  if r["new_source"] == "NOHRSC sfav2" and r["new_in"]}
+        if any(v is not None for v in by_day.values()):
+            readings[mid] = [by_day.get(day) for day in dates]
+    return {"dates": dates, "summit_in": readings}
+
+
 def write_past(mountains: list[dict], root: str | Path, end_day: datetime | None = None, log=print, with_depth: bool = True) -> dict:
     """Write `root/past/<id>.json` for every page mountain; returns {"files", "seconds", "bytes"}."""
     from .publish import write_json_atomic
     t = time.time()
-    docs = past_documents(mountains, end_day, log=log, with_depth=with_depth)
+    # Before noon UTC today's analysis is still in the future.
+    end = end_day or (datetime.now(timezone.utc) - timedelta(hours=12))
+    docs = past_documents(mountains, end, log=log, with_depth=with_depth)
     d = Path(root) / "past"
     nbytes = 0
     for mid, doc in docs.items():
         nbytes += write_json_atomic(d / f"{mid}.json", doc)
+    history = summit_history(docs)
+    if history["summit_in"]:
+        nbytes += write_json_atomic(Path(root) / "recent.json", history)
     return {"files": len(docs), "seconds": round(time.time() - t, 1), "bytes": nbytes}
 
 
 def past_is_current(root: str | Path, mountains: list[dict], now: datetime | None = None) -> bool:
-    """True when the first page mountain's past file was generated today (UTC): C7 is rebuilt once a day."""
+    """True when the first page mountain's past file was generated this 12Z cycle: C7 is rebuilt once a day."""
     now = utc(now or datetime.now(timezone.utc))
     pages = [m for m in mountains if m.get("page")]
     if not pages:
@@ -271,7 +307,11 @@ def past_is_current(root: str | Path, mountains: list[dict], now: datetime | Non
         g = json.loads(p.read_text()).get("generated_at", "")
     except (OSError, ValueError):
         return False
-    return g[:10] == f"{now:%Y-%m-%d}"
+    try:
+        generated = datetime.fromisoformat(g.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return False
+    return (generated - timedelta(hours=12)).date() == (now - timedelta(hours=12)).date()
 
 
 __all__ = ["PointsBuilder", "catalogue_points", "past_documents", "write_past", "past_is_current", "ELEV_KEYS", "SCALE"]

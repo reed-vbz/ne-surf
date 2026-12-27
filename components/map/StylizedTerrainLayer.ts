@@ -55,7 +55,7 @@ export const LAND_PALETTES = {
   toon: { label: "Toon forest", bands: ["#cfe8b8", "#b7dd9c", "#9fd281", "#86c56b", "#74b45f", "#7aa35c", "#8e9660", "#9a8468", "#a28a85", "#ffffff"], ink: "#3e5a34", shadow: "#cfdcff", light: "#12100a", water: "#8fd0ea", waterEdge: "#4c9ec0", waterText: "#1f6788" },
   // dark bands barely show multiplied shading, so Midnight leans on the additive highlight (moonlit ridges), a deep
   // blue shadow tint, wide teal→moss→bronze band steps and bright mint contour ink
-  graphite: { label: "Graphite", bands: ["#1b272f", "#223039", "#293a43", "#31454e", "#3e545d", "#526a75", "#65808d", "#859da5", "#a3b8c2", "#d9e4e8"], ink: "#a3c0ce", shadow: "#8299b3", light: "#58636e", dark: true, water: "#112f46", waterEdge: "#6697af", waterText: "#acd4ed" },
+  graphite: { label: "Graphite", bands: ["#131f28", "#162630", "#192d36", "#1c343b", "#243b42", "#2b4149", "#354f5d", "#466074", "#728e9e", "#9cb4c3"], ink: "#b0d3e0", shadow: "#7594ac", light: "#9bc4da", dark: true, water: "#0c2739", waterEdge: "#5e95af", waterText: "#b6ddf3" },
   midnight: { label: "Midnight", bands: ["#1f3137", "#274245", "#2f514b", "#375d4a", "#3f6943", "#5a7647", "#7e874f", "#988857", "#a2876d", "#c7cbd1"], ink: "#9ff0d6", shadow: "#8595cc", light: "#4e5a5e", dark: true, water: "#17506a", waterEdge: "#4fb2d6", waterText: "#a6dcf0" },
 } satisfies Record<string, LandPalette>;
 export type LandPaletteId = keyof typeof LAND_PALETTES;
@@ -122,24 +122,45 @@ const FS_FILTER = /* glsl */ `{
   vec3 sun = normalize(vec3(-0.6, 0.65, 0.9));
   float lam = dot(nrm, sun);
 
-  // stepped pastel elevation bands, antialiased edges
-  // low bands are close together: the seacoast (0–80 m) gets its own gentle terraces instead of one flat tone
+  // Interpolate the hypsometric tint between real elevation stops. A shelf of
+  // nearly level ground must not acquire a false cliff at a palette boundary.
   const int NB = 10;
   float stops[10] = float[10](0.0, 15.0, 40.0, 80.0, 150.0, 300.0, 500.0, 800.0, 1200.0, 1500.0);
   vec3 cols[10] = vec3[10](terrain.c0.rgb, terrain.c1.rgb, terrain.c2.rgb, terrain.c3.rgb, terrain.c4.rgb,
                            terrain.c5.rgb, terrain.c6.rgb, terrain.c7.rgb, terrain.c8.rgb, terrain.c9.rgb);
-  float fw = max(fwidth(h), 1e-3);
   vec3 base = cols[0];
-  for (int k = 1; k < NB; k++) base = mix(base, cols[k], smoothstep(-0.75, 0.75, (h - stops[k]) / fw));
+  for (int k = 1; k < NB; k++) {
+    float f = clamp((h - stops[k-1]) / (stops[k] - stops[k-1]), 0.0, 1.0);
+    base += (cols[k] - cols[k-1]) * f;
+  }
 
-  // cel shading: three tones with soft 1-px edges, then 35 % smooth shading for detail
-  float lw = max(fwidth(lam), 0.01);
-  float shadow = 1.0 - smoothstep(0.52 - lw, 0.52 + lw, lam);
-  float light = smoothstep(0.93 - lw, 0.93 + lw, lam);
-  vec3 cel = base * mix(1.0, 0.80, shadow) + terrain.highlight.rgb * light;
-  cel = mix(cel, cel * terrain.shadowTint.rgb, shadow * 0.6);      // tinted (cool) shadows
-  vec3 smoothShade = base * (0.72 + 0.36 * clamp(lam, 0.0, 1.0));
-  vec3 rgb = mix(cel, smoothShade, 0.35);
+  // A broad NW key with a softer NE fill reveals both sides of a spur.
+  // A second, wider slope sample distinguishes shoulders from gullies.
+  // Screen derivatives already filter distant ground. Fade the wide sample
+  // near tile edges, where neighbours are unknown, rather than invent data.
+  float spread = max(texels.x, texels.y);
+  float shadow = 1.0 - smoothstep(-0.28, 0.73, lam);
+  float light = smoothstep(0.70, 1.0, lam);
+  float fillLight = clamp(dot(nrm, vec3(0.74,0.32,0.59)),0.0,1.0);
+  float rim = clamp(1.0 - nrm.z, 0.0, 1.0);
+  ivec2 dim = textureSize(elevTex, 0);
+  ivec2 at = ivec2(geometry.uv * vec2(dim));
+  vec2 edge = min(geometry.uv, 1.0 - geometry.uv) * vec2(dim);
+  float wide = smoothstep(5.0, 12.0, min(edge.x,edge.y)) * (1.0 - smoothstep(1.2, 3.5, spread));
+  float shoulder = 0.0;
+  if (wide > 0.0) {
+    ivec2 mx = dim - 1;
+    float west = terrainTexel(elevTex, at - ivec2(5,0), mx);
+    float east = terrainTexel(elevTex, at + ivec2(5,0), mx);
+    float north = terrainTexel(elevTex, at - ivec2(0,5), mx);
+    float south = terrainTexel(elevTex, at + ivec2(0,5), mx);
+    float rise = terrainTexel(elevTex, at, mx) - (east+west+north+south)*0.25;
+    shoulder = wide * clamp(rise * float(dim.x) / terrain.tileM, -0.45, 0.45);
+  }
+  vec3 shade = mix(terrain.shadowTint.rgb, vec3(1.0), 1.0 - shadow * 0.52);
+  float gain = 0.59 + 0.47 * clamp(lam, -0.2, 1.0) + 0.15 * fillLight;
+  vec3 rgb = base * shade * (gain + 0.38 * shoulder)
+           + terrain.highlight.rgb * (light * 0.205 + rim * fillLight * 0.065 + max(0.0, shoulder) * 0.12);
 
   // snow mode (snowShader.ts): skipped on the uniform snow.on when off; lakes below still paint over snow
 ${SNOW_FS_APPLY}
@@ -150,12 +171,16 @@ ${SNOW_FS_APPLY}
   float px = terrain.pxScale;
   float v = h / terrain.interval, fv = max(fwidth(v), 1e-5) * px;
   float dMinor = abs(fract(v - 0.5) - 0.5) / fv;
-  float minor = 1.0 - smoothstep(0.25, 1.05, dMinor);
+  float minor = 1.0 - smoothstep(0.10, 0.90, dMinor);
   float v5 = v / 5.0, fv5 = max(fwidth(v5), 1e-5) * px;
-  float major = 1.0 - smoothstep(0.55, 1.45, abs(fract(v5 - 0.5) - 0.5) / fv5);
-  float crowd = 1.0 - smoothstep(0.25, 0.5, fv);
-  float line = max(minor * 0.55, major) * crowd * step(0.5, v) * terrain.lineAlpha;
-  rgb = mix(rgb, terrain.ink.rgb, line * 0.55);
+  float major = 1.0 - smoothstep(0.36, 1.17, abs(fract(v5 - 0.5) - 0.5) / fv5);
+  // Keep index contours when the smaller interval is too dense to resolve.
+  minor *= 1.0 - smoothstep(0.11, 0.28, fv);
+  major *= 1.0 - smoothstep(0.12, 0.29, fv5);
+  float line = max(minor * 0.45, major) * step(0.5, v) * terrain.lineAlpha;
+  float litGround = smoothstep(0.48, 0.69, dot(rgb, vec3(0.21,0.72,0.07)));
+  vec3 ink = mix(terrain.ink.rgb, vec3(0.085,0.15,0.22), litGround);
+  rgb = mix(rgb, ink, line * 0.34);
 
   // inland water (exact OpenStreetMap shorelines rasterised per tile, antialiased edge): covers relief and contours.
   // Where a survey measured the lake bed, it is shaded like the ocean near the NH coast (same depth ramp, bed relief and
@@ -441,7 +466,7 @@ export class StylizedTerrainTile extends SimpleMeshLayer<unknown, TileProps> {
 /** Contour spacing for a zoom: wide at the overview, 10 m at beach zoom. */
 export const contourInterval = (zoom: number) => (zoom < 7 ? 200 : zoom < 8.5 ? 100 : zoom < 10 ? 50 : zoom < 11.5 ? 20 : 10);
 /** Vertical exaggeration: New England's hills are modest; exaggerate at the overview, less up close. */
-export const terrainExaggeration = (zoom: number) => 4.5 - 2 * Math.max(0, Math.min(1, (zoom - 6) / 7));   // 4.5× overview → 2.5× beach
+export const terrainExaggeration = (zoom: number) => 4.1 - 2.3 * Math.max(0, Math.min(1, (zoom - 6) / 6));
 /**
  * Vertical exaggeration of the lifted relief in the 3D view: 6× at the overview, where New England's hills are otherwise a
  * few pixels tall (Mt Washington ≈ 28 px at zoom 7.4), easing to ~3× at zoom 9.6 and 1.6× at beach zoom.
@@ -577,7 +602,7 @@ const tileOffset = () => (typeof window !== "undefined" && window.devicePixelRat
  * for as many fine tiles as the foreground: 439 zoom-15 tiles for one desktop view at zoom 12.6, ~18 s to arrive, with
  * blurry zoom-12 stand-ins next to finished tiles meanwhile. Here every tile drawn narrower than ~0.8 of its texels is
  * swapped for its parent (lib/terrainTiles.ts): the foreground keeps full detail, the distance stops over-sampling, and
- * the view needs under half the tiles. Top-down the choice is deck's own.
+ * the view needs under half the tiles. Top-down keeps deck's detail level but stages larger requests as well.
  */
 const lonOfTile = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
 const latOfTile = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
@@ -592,7 +617,8 @@ class TerrainTileset extends Tileset2D {
   getTileIndices(opts: Parameters<Tileset2D["getTileIndices"]>[0]) {
     const picked = super.getTileIndices(opts), vp = opts.viewport as unknown as { pitch?: number; zoom: number; project: (p: number[]) => number[] };
     this.staged = false;
-    if (!((vp.pitch ?? 0) > 20) || picked.length * SPLIT * SPLIT < 12) return picked;
+    const tilted = (vp.pitch ?? 0) > 20;
+    if (picked.length * SPLIT * SPLIT < (tilted ? 12 : 24)) return picked;
     const widthOf = (t: TileIndex) => {
       const c = [[t.x, t.y], [t.x + 1, t.y], [t.x + 1, t.y + 1], [t.x, t.y + 1]].map(([x, y]) => vp.project([lonOfTile(x, t.z), latOfTile(y, t.z), 0]));
       let w = 0;
@@ -600,16 +626,60 @@ class TerrainTileset extends Tileset2D {
       return w;
     };
     // top-down a tile is drawn 362-724 CSS px wide (half that with the high-density offset): keep that floor when tilted
-    const sized = coarsenSmallTiles(picked as TileIndex[], widthOf, (tileOffset() ? 102 : 204) * SPLIT, opts.minZoom ?? 0);
+    const sized = tilted ? coarsenSmallTiles(picked as TileIndex[], widthOf, (tileOffset() ? 102 : 204) * SPLIT, opts.minZoom ?? 0) : picked as TileIndex[];
     // The zoom-15 source level that only the high-density offset asks for (view zoom under 13.5) is left out: the source
     // data is ~10 m, a zoom-14 texel is 7 m, and side by side the two were the same picture for twice the tiles at ~95 KB each.
-    const minZoom = opts.minZoom ?? 0, fine = tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14 - Math.log2(SPLIT), minZoom) : sized;
+    const minZoom = opts.minZoom ?? 0, fine = tilted && tileOffset() && vp.zoom < 13.5 ? capZoom(sized, 14 - Math.log2(SPLIT), minZoom) : sized;
     // Then parents first, children after (lib/terrainTiles.ts): the download is megabytes, so the order is what the eye gets.
     const cache = (this as unknown as { _cache: Map<string, { isLoaded: boolean }> })._cache;
     const ready = (t: TileIndex) => cache.get(this.getTileId(t))?.isLoaded === true;
     const out = parentsFirst(fine, ready, minZoom);
     this.staged = out.some((t) => !ready(t));
     return out as typeof picked;
+  }
+}
+
+// When jumping to an uncached area, keep the continuous relief visible for a
+// short interval so adjacent tiles can appear together. Never blank a tile
+// already on screen, and never wait indefinitely on a slow water or DEM tile.
+class ReliefTileLayer extends TileLayer<TerrainTileData> {
+  static layerName = "ReliefTileLayer";
+  declare state: TileLayer<TerrainTileData>["state"] & {
+    shown: WeakSet<object>;
+    batch?: number;
+    released?: boolean;
+  };
+  initializeState() {
+    super.initializeState();
+    this.state.shown = new WeakSet();
+  }
+  filterSubLayer(ctx: Parameters<TileLayer["filterSubLayer"]>[0]) {
+    if (!super.filterSubLayer(ctx)) return false;
+    const { shown, tileset } = this.state;
+    const tile = (ctx.layer.props as { tile?: object }).tile;
+    if (!tile || !tileset || this.props.zRange || shown.has(tile)) return true;
+    const parent = (tile as {parent?: object}).parent;
+    if (parent && shown.has(parent)) { shown.add(tile); return true; }
+    if (!tileset.isLoaded && !this.state.released) {
+      if (this.state.batch === undefined) {
+        this.state.batch = window.setTimeout(() => {
+          this.state.released = true;
+          this.getCurrentLayer()?.setNeedsRedraw();
+        }, 480);
+      }
+      return false;
+    }
+    if (tileset.isLoaded) {
+      clearTimeout(this.state.batch);
+      this.state.batch = undefined;
+      this.state.released = false;
+    }
+    shown.add(tile);
+    return true;
+  }
+  finalizeState() {
+    clearTimeout(this.state.batch);
+    super.finalizeState();
   }
 }
 
@@ -622,7 +692,7 @@ export function stylizedTerrain(maskId: string, zoom: number, palette: LandPalet
   // maxLift: the 3D radar caps the relief's exaggeration so storms and mountains share one vertical scale (radar3d.ts). The
   // contour spacing, exaggeration, lake isobaths and lift follow the camera inside StylizedTerrainTile.draw.
   const zoomOffset = tileOffset();
-  return new TileLayer<TerrainTileData>({
+  return new ReliefTileLayer({
     // a lake label's `z` is the tile zoom it first appeared at: take the finer tiles' extra level off, so names show at the same zoom everywhere
     id: "land-stylized", data: TERRAIN_TILES, TilesetClass: TerrainTileset, tileSize: 256 * SPLIT, zoomOffset, getTileData: loadTerrainTile, onTileLoad: (t) => addLakeLabels((t.content as TerrainTileData | null)?.labels?.map((l) => ({ ...l, z: l.z - zoomOffset }))), minZoom: 0, maxZoom: 15 - Math.log2(SPLIT), extent: [-78, 35, -55, 50],
     // a laptop overview holds ~35 tiles (each four source tiles), over half of them empty sea; a phone keeps fewer on the GPU

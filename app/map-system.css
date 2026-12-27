@@ -1,0 +1,95 @@
+/* Keep the portal sheets on the same tokens as the feed even outside the map root. */
+body :is(.nesurf-mpanel,.nesurf-mpeek,.nesurf-mtns,.nesurf-drawer,.nesurf-spots,.nesurf-rail,.d-layers,.d-sheet,.nesurf-install-card,.nesurf-cam) {
+  font-family:var(--display);font-variant-numeric:tabular-nums;color:var(--light);
+  background-color:var(--plate);border-color:var(--rule);backdrop-filter:none
+}
+body :is(.nesurf-mpanel,.nesurf-mpeek,.d-layers) {background:var(--plate);border-color:#36424c}
+body :is(.nesurf-mpanel-name,.nesurf-mpeek-name,.d-layers-head h2,.d-title) {font-weight:570;letter-spacing:-.04em}
+body :is(.nesurf-mkick,.coast-now dt,.d-k,.sl-head,.d-strip button span:last-child,.nesurf-wx-ticks,.rp-mono) {
+  font:500 11px/1.4 var(--numbers);letter-spacing:.065em;color:#a4b6c5;text-transform:uppercase
+}
+body :is(.nesurf-mbtn,.nesurf-mx,.nesurf-mthumb,.nesurf-mhero,.nesurf-mstrip button,.nesurf-mstrip button>span,.d-layers .d-icon,.d-layers .d-layer,.d-seg,.d-seg button,.d-layers select,.d-sheet .d-row,.d-sheet .d-day,.nesurf-radar-play) {
+  border-radius:6px;box-shadow:none
+}
+body :is(.nesurf-mbtn,.nesurf-mx,.d-layers .d-icon,.d-layers .d-layer,.d-seg,.d-layers select,.nesurf-radar-play) {
+  background:#192129;border:1px solid #33404b;color:var(--light);font-weight:500
+}
+body .d-layer-grid {gap:7px}
+body .d-layers .d-layer {min-height:65px;padding:10px;gap:10px}
+body .d-layers .d-layer b {font-weight:560;font-size:14px;letter-spacing:-.02em}
+body .d-layer span small {font-size:11.5px;line-height:1.35;color:#a6b6c3}
+body .d-layers .d-layer[aria-pressed=true],body .d-layers .d-seg button[aria-pressed=true],
+body .nesurf-mbtn[data-primary],body .nesurf-overview .nesurf-layers-row[aria-checked=true] {
+  color:var(--orange);background:#281f1c!important;border-color:#895134;box-shadow:none
+}
+body .d-layer[aria-pressed=true] svg,body .d-seg button[aria-pressed=true],body .nesurf-snow-chip[aria-pressed=true],
+body .nesurf-mpanel figcaption a,body .nesurf-radar .nesurf-wx-ticks .now {color:var(--orange);border-color:var(--orange)}
+body .d-layers .d-opt>span {font-size:14px;font-weight:500}
+body .nesurf-overview .d-strip {gap:0}
+body .nesurf-overview .d-strip button,body .rp .rp-daytabs button,.coast-week button {
+  border:0;border-right:1px solid var(--rule);border-radius:0;background:#161d23;color:var(--light);box-shadow:none
+}
+body .nesurf-overview .d-strip button[aria-pressed=true],body .rp .rp-daytabs button[aria-selected=true],.coast-week button[aria-pressed=true] {
+  background:linear-gradient(#ff925d12,transparent);box-shadow:inset 0 2px var(--orange);color:var(--orange)
+}
+body .rp .rp-daytabs {gap:0;border-block:1px solid var(--rule)}
+body .rp .rp-hero,.coast-height {
+  padding:14px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+  background:linear-gradient(90deg,#10171e 12%,#10171e35 76%),url(/atlas/breaker.webp) right center/auto 110% no-repeat,
+    repeating-linear-gradient(90deg,#64788922 0 1px,transparent 1px 40px),
+    repeating-linear-gradient(#64788922 0 1px,transparent 1px 40px),#10171e
+}
+body .rp-hero .rp-tier,.coast-quality {
+  display:inline-flex;align-items:center;gap:6px;background:#1b232b;color:#d4dfe8;border:1px solid #394753;
+  padding:4px 8px;font:500 11px/1.2 var(--numbers);text-transform:uppercase;letter-spacing:.06em;border-radius:4px
+}
+.coast-quality i {width:7px;height:7px;border-radius:50%}
+body .coast-panel {gap:16px}
+.coast-panel .nesurf-mpanel-head {align-items:center}
+.coast-panel .nesurf-mpanel-name {font-size:clamp(23px,6.6vw,30px);line-height:1.1;overflow-wrap:anywhere}
+.coast-panel .nesurf-mhero figcaption {padding:0 12px;gap:8px;background:#181f26}
+.coast-panel .nesurf-mhero figcaption b {font-weight:500;font-size:13px}
+.coast-panel .nesurf-mhero figcaption>span {min-width:0}
+.coast-panel .nesurf-mhero figcaption a {font:500 12px var(--display)!important}
+.coast-panel .nesurf-mlive {border-radius:4px;font:500 10px var(--numbers)}
+.coast-now {border:1px solid #33414c;border-radius:8px;overflow:hidden}
+.coast-height>div {font:550 54px/.98 var(--display);letter-spacing:-.06em}
+.coast-height small {color:#afc2d1;font-size:24px;margin-left:6px;letter-spacing:-.02em}
+.coast-now dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 0;border-top:1px solid var(--rule);margin:0}
+.coast-now dl div {padding-inline:clamp(7px,2.8vw,14px)}
+.coast-now dl div+div {border-left:1px solid var(--rule)}
+.coast-now dd {margin:2px 0 0;font:540 clamp(14px,3.95vw,17px)/1.28 var(--display);letter-spacing:-.025em}
+.coast-now dd+dd,.coast-panel .nesurf-mnote,.coast-details p {font:420 13px/1.45 var(--display);color:#b5c5d2}
+.coast-week {display:grid;border-block:1px solid var(--rule)}
+.coast-week button {display:grid;grid-template-rows:18px 33px 22px;place-items:center;padding:9px 0 5px;cursor:pointer;gap:2px}
+.coast-week button:last-child {border-right:0}
+.coast-week span {font:500 11px var(--numbers);text-transform:uppercase}
+.coast-week b {font:520 14px var(--display)}
+.coast-week i {align-self:end;width:35%;border-radius:2px 2px 0 0}
+.coast-details {border-block:1px solid var(--rule)}
+.coast-details summary {cursor:pointer;color:#b9c8d5;font:500 12px/1.4 var(--numbers);text-transform:uppercase;padding:14px 0}
+.coast-details p {margin:0 0 10px}
+.coast-panel .nesurf-mpanel-foot>span {display:grid;grid-template-columns:repeat(2,1fr);width:100%}
+.coast-panel .nesurf-mbtn {height:44px}
+.nesurf-map .chart-retry.snow-progress {padding:9px 14px;pointer-events:auto;font:500 12px var(--numbers)}
+body .nesurf-radar .nesurf-wx-fcast {font:450 11px var(--numbers);color:#afbfcb}
+body .nesurf-radar .nesurf-snow-chip {font:500 13px var(--display);min-height:38px}
+.snow-display-options {display:contents}
+body .nesurf-radar .nesurf-radar-play {color:var(--orange);fill:currentColor}
+@media(max-width:743px) {
+  .d-slot .snow-display-options,.d-slot .nesurf-snow-row>a {display:none}
+  body .d-slot .nesurf-snow-row {justify-content:space-between;gap:6px}
+  body .d-slot .nesurf-radar .nesurf-snow-chip {min-height:44px}
+}
+@media(max-width:360px) {
+  body .d-layers .d-layer {padding:6px;gap:5px}
+  body .d-layers .d-layer b {font-size:13px}
+  .coast-week b {font-size:12px}
+}
+
+body .nesurf-radar .nesurf-snow-chip[aria-pressed=true] {box-shadow:inset 0 -2px var(--orange)}
+body .nesurf-radar .nesurf-wx-now {background:var(--orange)}
+body .nesurf-radar .nesurf-wx-ticks span.on {color:var(--orange)}
+body .d-slot .nesurf-snow-top>.nesurf-radar-time {flex:1;flex-wrap:wrap}
+body .nesurf-overview .d-sheet .d-strip button {border-radius:0;border-right:1px solid var(--rule)}
+body .nesurf-overview .d-sheet .d-strip button:last-child {border-right:none}

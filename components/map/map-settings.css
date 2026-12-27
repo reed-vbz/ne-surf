@@ -1,0 +1,39 @@
+.ne-map-settings {
+  margin: 14px 0;
+  color: var(--light);
+  font: 450 14px/1.4 var(--display);
+  border-block: 1px solid var(--rule);
+  padding: 10px 0 16px;
+}
+.ne-map-settings :is(.ne-settings-title,.ne-map-default > div,.ne-map-memory) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.ne-map-settings .ne-settings-title h3 { margin:0; font: 600 19px/1.2 var(--display); letter-spacing:-.03em; text-transform:none; color:var(--light) }
+.ne-map-settings button {
+  margin:0; padding:0 6px; min-height:44px; min-width:44px;
+  color: #bdcedc; font: 540 14px/1.15 var(--display);
+  border:1px solid transparent; border-radius:4px; cursor:pointer;
+  background:none; touch-action:manipulation;
+}
+.ne-map-settings .ne-settings-title button { font-size:13px; color:var(--orange) }
+.ne-map-settings.ne-map-settings p { margin:0; color:#afbfcc; font:430 13px/1.45 var(--display) }
+.ne-map-settings .ne-map-default { padding:10px 0 12px; border-bottom:1px solid var(--rule) }
+.ne-map-settings .ne-map-default strong { font-size:15px; font-weight:580; letter-spacing:-.02em }
+.ne-map-settings .ne-map-default > div + div { margin-top:6px }
+.ne-map-settings .ne-map-choices { display:flex; padding:2px; gap:1px; background:#0b1116; border:1px solid #34414b; border-radius:6px }
+.ne-map-settings .ne-map-choices button { flex:1 0 0; font-size:14px }
+.ne-map-settings .ne-map-choices button[aria-pressed="true"] { background:#233442; border-color:#405462; color:#f7fbff }
+.ne-map-settings .ne-map-default small { display:block; color:#a3cbe9; margin-top:7px; font-size:12px }
+.ne-map-settings .ne-map-memory { width:100%; padding:0; font-weight:550; min-height:52px; color:var(--light) }
+.ne-map-settings .ne-map-memory span { width:40px; height:23px; background:#405161; display:flex; align-items:center; padding:3px; border-radius:16px }
+.ne-map-settings .ne-map-memory span::before { content:""; width:17px; height:17px; border-radius:50%; background:#e8eef4 }
+.ne-map-settings .ne-map-memory[aria-checked="true"] span { background:var(--orange) }
+.ne-map-settings .ne-map-memory[aria-checked="true"] span::before { transform:translateX(17px); background:#10171f }
+@media(prefers-reduced-motion:no-preference) {
+  .ne-map-settings .ne-map-memory span::before { transition:transform .16s ease-out }
+  .ne-map-settings button { transition:background-color .14s ease-out, color .14s }
+}
+@media(hover:hover) { .ne-map-settings .ne-map-choices button:hover { background:#1a2834; color:white } }

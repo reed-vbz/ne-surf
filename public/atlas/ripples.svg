@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 240">
+  <defs>
+    <path id="s" d="M0 0q70 26 150 0t150 0 150 0 150 0"/>
+    <g id="lines"><use xlink:href="#s"/><use xlink:href="#s" x="4" y="6"/><use xlink:href="#s" x="9" y="12"/><use xlink:href="#s" x="15" y="18"/></g>
+  </defs>
+  <g fill="none" stroke="#9bd3ff" stroke-width="1.6">
+    <use xlink:href="#lines" y="62" opacity=".22"/>
+    <use xlink:href="#lines" x="19" y="86" opacity=".4"/>
+    <use xlink:href="#lines" x="40" y="110" opacity=".85"/>
+    <use xlink:href="#lines" x="63" y="134" opacity=".6"/>
+    <use xlink:href="#lines" x="88" y="158" opacity=".36"/>
+    <use xlink:href="#lines" x="115" y="182" opacity=".14"/>
+  </g>
+</svg>

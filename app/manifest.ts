@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     // no orientation lock: the map is used sideways on tablets and phones too
-    background_color: "#0e2029",
-    theme_color: "#0e2029",
+    background_color: "#101419",
+    theme_color: "#101419",
     icons: [
       { src: "/icons/icon-192.png?v=breakline", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png?v=breakline", sizes: "512x512", type: "image/png" },

@@ -4,7 +4,7 @@ from NOAA's GFS-Wave (WaveWatch III) model and write a small JSON cache.
 
     python -m nesurf.fetch_ww3                      # latest complete cycle, 0..168 h every 3 h
     python -m nesurf.fetch_ww3 --hours 0:48:1       # hourly for 2 days
-    python -m nesurf.fetch_ww3 --hours 0:120:1,123:168:3   # every step NOAA publishes (137; refresh_forecast uses this)
+    python -m nesurf.fetch_ww3 --hours 0:120:1,123:186:3   # seven days plus the maximum run age
     python -m nesurf.fetch_ww3 --cycle 2026092112   # pin a cycle (UTC, YYYYMMDDHH)
     python -m nesurf.fetch_ww3 --source aws         # skip NOMADS, use the AWS mirror + .idx byte ranges
 
@@ -203,6 +203,8 @@ def messages_to_fields(msgs: list[dict[str, Any]]) -> tuple[np.ndarray, np.ndarr
             continue
         if lat is None:
             lat, lon, valid = m["lat"], m["lon"], m["valid_time"]
+        if valid != m["valid_time"]:
+            raise ValueError(f"Mixed wave valid times: {valid} and {m['valid_time']}")
         fields[name] = m["values"]
     if lat is None:
         raise RuntimeError("no mapped variables decoded")
@@ -248,6 +250,9 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
         raw = fetch_step(session, source, cycle, fh, bbox)
         msgs = decode_grib_messages(raw, bbox=bbox)
         lat, lon, valid, fields = messages_to_fields(msgs)
+        expected = (cycle + timedelta(hours=fh)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if valid != expected:
+            raise ValueError(f"Wrong GFS-Wave step for f{fh:03d}: {valid}, expected {expected}")
         # wave model directions are "from"; sanity-check the arrays are on our clipped grid
         assert fields["hs"].shape == (len(lat), len(lon)), fields["hs"].shape
 

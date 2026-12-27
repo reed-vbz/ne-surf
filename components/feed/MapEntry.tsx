@@ -4,7 +4,6 @@ import { PositionMap } from "./MapInset";
 import { FACE_WORD, type Face } from "@/lib/faces";
 import { dayWord, hourWord } from "@/lib/report";
 import type { Place } from "./model";
-import ForecastNav from "./ForecastNav";
 import Icon from "./Icon";
 
 export interface Launch {
@@ -16,11 +15,10 @@ export interface Launch {
   scroll: number;
 }
 
-// Start the two imports in parallel. Do not start a GL context or fetch the
+// Only warm the shared map controls. Do not start a GL context or fetch the
 // regional grids on a normal feed visit. Failed speculation can be retried.
 export function warmMap() {
-  void import("@/app/MapExperience").catch(() => {});
-  void import("@/components/map/MarineMap").catch(() => {});
+  void import("@/components/field/FieldConsole").catch(() => {});
 }
 
 export function MapEntry({ launch, close }: { launch: Launch; close: () => void }) {
@@ -32,9 +30,11 @@ export function MapEntry({ launch, close }: { launch: Launch; close: () => void 
     // On slow connections the map's own controls, fallback and retry must
     // always be accessible, even if the tile worker never returns a mask.
     let fade = 0;
+    let readySeen = false;
     const ready = () => {
-      window.clearTimeout(fade);
-      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 310;
+      if (readySeen) return;
+      readySeen = true;
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250;
       fade = window.setTimeout(() => setLeaving(true), Math.max(0, duration - performance.now() + started));
     };
     const failed = () => close();
@@ -53,7 +53,7 @@ export function MapEntry({ launch, close }: { launch: Launch; close: () => void 
   }, [close, started]);
   useEffect(() => {
     if (!leaving) return;
-    const id = setTimeout(close, 210);
+    const id = setTimeout(close, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 155);
     return () => clearTimeout(id);
   }, [leaving, close]);
   const bounds =
@@ -62,17 +62,14 @@ export function MapEntry({ launch, close }: { launch: Launch; close: () => void 
           "--entry-x": from.x + "px",
           "--entry-y": Math.max(0, from.y) + "px",
           "--entry-dx": from.left + from.width / 2 - window.innerWidth / 2 + "px",
-          "--entry-dy": from.top + from.height / 2 - window.innerHeight / 2 + "px",
+          "--entry-dy": `calc(${from.top + from.height / 2}px - 50%)`,
           "--entry-scale": from.width / window.innerWidth,
           "--entry-r": Math.max(0, window.innerWidth - from.right) + "px",
-          "--entry-b": Math.max(0, window.innerHeight - from.bottom) + "px",
+          "--entry-b": `max(0px, 100% - ${from.bottom}px)`,
         } as CSSProperties)
       : undefined;
   return (
     <div className="atlas-entry" data-leaving={leaving || undefined} role="status">
-      <div inert aria-hidden="true" className="forecast-home entry-navigation">
-        <ForecastNav face={mode} select={() => {}} openFeed={() => {}} />
-      </div>
       <div className="forecast-home atlas-sheet" style={bounds}>
         <div className="entry-crop">
           <PositionMap place={place} places={places} />

@@ -10,7 +10,7 @@ import { parseSnowIndex, parseSnowManifest, parseSnowPoints, snowPointSeries, ty
 import {
   LOWER_CONFIDENCE, NO_OBSERVED_SNOWFALL, PAGE_FOOTER, SNOW_CREDITS, chartTopIn, clockLabel, cumAt, dayLabel, feet, forecastDays,
   inches, joinDays, latestDepth, localDayKey, localMidnight, mountainStaticParams, nextDayKey, nowFraction, pageMountains,
-  parseMountainPast, spanLabel, tzOffsetMs, whenLabel, windowLabel, type MountainPast,
+  parseMountainPast, snowSamplingNote, spanLabel, tzOffsetMs, whenLabel, windowLabel, type MountainPast,
 } from "@/components/mountains/mountainData";
 
 const ROOT = join(__dirname, "..", "..");
@@ -233,6 +233,14 @@ describe("past file (C7) and the past / forecast join", () => {
 });
 
 describe("display", () => {
+  it("describes the published snow method without assigning NBM skill to secondary coverage", () => {
+    expect(SNOW_CREDITS.nbm + PAGE_FOOTER).not.toMatch(/adjusted by|downscaling/);
+    expect(snowSamplingNote("nbm_raw", 85)).toContain("no local elevation correction");
+    expect(snowSamplingNote("nbm_raw", 255)).toContain("secondary coverage");
+    expect(snowSamplingNote("nbm_raw", 255)).not.toContain("NBM baseline");
+    expect(snowSamplingNote("nbm_raw", 0)).toBe("");
+    expect(snowSamplingNote("lt_additive-a0.5-t1000", 170)).toBe("");
+  });
   it("prints feet, metres, inches and the C14 strings", () => {
     expect(feet(1917)).toBe("6,289");
     expect(inches(0.04)).toBe("0.0");
@@ -244,7 +252,7 @@ describe("display", () => {
     expect(SNOW_CREDITS.snodasCitation).toContain("https://doi.org/10.7265/N5TB14TC");
     expect(SNOW_CREDITS.nohrsc).toBe("Past snowfall on mountain pages (US): NOAA NOHRSC National Snowfall Analysis.");
     expect(SNOW_CREDITS.mountains).toBe("Mountains and ski areas: © OpenStreetMap contributors, OpenSkiMap (ODbL).");
-    expect(PAGE_FOOTER).toBe("Derived from NOAA NBM, adjusted by ne-surf for terrain; not an official NOAA product.");
+    expect(PAGE_FOOTER).toBe("Nor’easter estimates are derived from model data. This is not an official NOAA product.");
     expect(LOWER_CONFIDENCE.toLowerCase()).toBe("outside the noaa blend: lower confidence");
     expect(NO_OBSERVED_SNOWFALL).toBe("observed snowfall not available");
   });
@@ -259,7 +267,7 @@ function loadRealRun() {
   const index = parseSnowIndex(JSON.parse(readFileSync(join(dir, "index.json"), "utf8")));
   const points = parseSnowPoints(JSON.parse(readFileSync(join(dir, index.points), "utf8")), index);
   const pages = pageMountains(JSON.parse(readFileSync(CATALOGUE, "utf8")));
-  return { points, pages };
+  return { points, pages, index };
 }
 
 describe.skipIf(!HAVE_REAL_RUN)("the real run in public/cache/snow", () => {
@@ -329,7 +337,10 @@ describe("MountainView static HTML (what the prerender carries before any fetch)
       expect(html, m.id).toContain("Estimated snow on the ground");
       expect(html, m.id).toContain(PAGE_FOOTER);
       expect(html, m.id).toContain(SNOW_CREDITS.mountains.replace("©", "©"));
-      expect(html, m.id).toContain("2 live webcams");
+      expect(html, m.id).toContain("2 webcams");
+      expect(html, m.id).toContain("More forecast options");
+      expect(html, m.id).toContain("Back to my feed");
+      expect(html, m.id).toContain("Share this forecast");
       expect(html, m.id).not.toContain("next 24");
     }
     // an id the catalogue does not know (the build never emits it, but the client guards it too)
@@ -339,7 +350,7 @@ describe("MountainView static HTML (what the prerender carries before any fetch)
 });
 
 describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from the real run", () => {
-  const { points, pages } = HAVE_REAL_RUN ? loadRealRun() : ({} as ReturnType<typeof loadRealRun>);
+  const { points, pages, index } = HAVE_REAL_RUN ? loadRealRun() : ({} as ReturnType<typeof loadRealRun>);
   const readPast = (id: string) => { const f = join(SNOW, "past", `${id}.json`); return existsSync(f) ? parseMountainPast(JSON.parse(readFileSync(f, "utf8")), id) : null; };
   const render = async (el: unknown) => {
     const { renderToString } = await import("react-dom/server");
@@ -371,7 +382,13 @@ describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from th
     const { createElement } = await import("react");
     const { Windows } = await import("@/components/mountains/MountainView");
     const m = pages.find(x => x.tz === NL) ?? pages[0];
-    const s = snowPointSeries(points, m.id)!;
+    const s = structuredClone(snowPointSeries(points, m.id)!);
+    delete s.pctMask;
+    const legacy = await render(createElement(Windows, { series: s, tz: m.tz }));
+    expect(count(legacy, /Range unavailable/g)).toBe(6);
+    s.pctMask = { "24h": 7, "72h": 7 };
+    s.windows["24h"].source = { product: "qpf24", cycle: index.inputs.nbm.cycle };
+    s.windows["72h"].source = { product: "qpf72", cycle: index.inputs.nbm.cycle };
     const html = await render(createElement(Windows, { series: s, tz: m.tz }));
     expect(html).toContain(windowLabel(s.windows["24h"].start, s.windows["24h"].end, m.tz));
     expect(html).toContain(windowLabel(s.windows["72h"].start, s.windows["72h"].end, m.tz));

@@ -1,15 +1,22 @@
 "use client";
+import ExplorerLink from "../field/ExplorerLink";
+import { clock as fieldClock, metric, snowQty, elevationText } from "../field/series";
+import { modes } from "../field/layers";
+import { clockStart, fieldPeriod, fieldUrl, readFieldLink, reportTotals, reportUrl, restoreAnchor, type Level } from "@/lib/fieldClock";
+import { useReportSelection } from "../field/useReportSelection";
+import { useUnit } from "@/lib/units";
 /** A single elevation drives the headline and daily chart. Keep source timestamps and all three series available. */
+import resortMaps from "@/data/ski-maps.json";
+import { mountainStyle } from "@/lib/forecastArt";
+import "../forecast-art.css";
 import "../report.css";
 import SnowDays from "./SnowDays";
 import Link from "next/link";
-import { toggleStar, useStars } from "@/lib/stars";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import LogoMark from "@/components/brand/LogoMark";
-import CamMark from "@/components/screen/CamMark";
+import TopBar from "@/components/spots/TopBar";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { loadMountains, type Mountain } from "@/lib/mountains";
-import { SNOW_ROOT, type SnowIndex, type SnowPointSeries } from "@/lib/snow";
+import { snowRange, type SnowIndex, type SnowPointSeries } from "@/lib/snow";
 import {
   ELEV_WORD,
   LOWER_CONFIDENCE,
@@ -19,21 +26,17 @@ import {
   SNOW_CREDITS,
   cm,
   dateLabel,
-  clockLabel,
-  localDayKey,
   dayLabel,
   depthSourceWord,
-  feet,
   fillSourceWord,
   forecastDays,
   hasValue,
-  inches,
   joinDays,
   kindWord,
   latestDepth,
   metres,
-  parseMountainPast,
   snowLevelWord,
+  snowSamplingNote,
   spanLabel,
   stampLabel,
   whenLabel,
@@ -51,9 +54,7 @@ const vars = (o: Record<string, string | number>) => o as CSSProperties;
 /** Summit, mid, base: the three bar colours (the page's --summit/--mid/--base). */
 const ELEV_VAR = ["var(--summit)", "var(--mid)", "var(--base)"] as const;
 const WINDOWS = ["24h", "72h"] as const;
-const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-
-import { LOADING, getJson, loadRun, type Load, type Run } from "./mountainLoad";
+import { useMountainSnow } from "./useMountainSnow";
 
 export default function MountainView({
   id,
@@ -71,8 +72,9 @@ export default function MountainView({
 }) {
   // the live catalogue (one request shared with the map) refreshes the build-time entry; null = not in the catalogue
   const [live, setLive] = useState<Mountain | null | undefined>(undefined);
-  const [run, setRun] = useState<Load<Run>>(LOADING);
-  const [past, setPast] = useState<Load<MountainPast>>(LOADING);
+  const { run, past } = useMountainSnow(id);
+  const [link] = useState(() => readFieldLink(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)));
+  const unit = useUnit();
   const [now, setNow] = useState(0); // 0 on the server: nothing is "now" until the page is on a clock
 
   useEffect(() => {
@@ -86,36 +88,6 @@ export default function MountainView({
     return () => {
       alive = false;
     };
-  }, [id]);
-  useEffect(() => {
-    const ac = new AbortController();
-    loadRun(id, ac.signal).then(
-      (r) => setRun({ state: "ok", data: r }),
-      (e) => {
-        if (!ac.signal.aborted)
-          setRun(
-            e instanceof Error && e.message === "404"
-              ? { state: "missing" }
-              : { state: "error", message: errMsg(e, "Snow forecast unavailable") },
-          );
-      },
-    );
-    return () => ac.abort();
-  }, [id]);
-  useEffect(() => {
-    const ac = new AbortController();
-    getJson(`${SNOW_ROOT}/past/${encodeURIComponent(id)}.json`, ac.signal, true).then(
-      (j) => setPast({ state: "ok", data: parseMountainPast(j, id) }),
-      (e) => {
-        if (!ac.signal.aborted)
-          setPast(
-            e instanceof Error && e.message === "404"
-              ? { state: "missing" }
-              : { state: "error", message: errMsg(e, "Past days unavailable") },
-          );
-      },
-    );
-    return () => ac.abort();
   }, [id]);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -132,20 +104,34 @@ export default function MountainView({
   const wx = useMountainWeather(mountain);
   const rr = useResortStatus(mountain?.kind === "ski" ? mountain.id : null);
   const index = run.state === "ok" ? run.data.index : null;
-  const series = run.state === "ok" ? run.data.series : null;
+  const series = run.state === "ok" && run.data.series?.flag ? run.data.series : null;
   const pastFile = past.state === "ok" ? past.data : null;
   const fdays = useMemo(() => (series ? forecastDays(series, tz) : []), [series, tz]);
   const rows = useMemo(() => joinDays(pastFile, fdays), [pastFile, fdays]);
   const depth = latestDepth(pastFile);
-  const lastDay = fdays.length ? fdays[fdays.length - 1] : null;
-  const [level, setLevel] = useState(0);
+  const resort = (resortMaps as Record<string, { map?:string; geometry?:boolean; matches?:string[] }>)[id];
+  const [terrainTime, setTerrainTime] = useState(0);
+  const [elevation, setLevel] = useState<Level|null>(null);
+  const level = elevation ?? (now ? link.level : 0);
+  const local = useMemo(() => fieldClock(tz), [tz]);
+  const anchor = restoreAnchor(clockStart(now,index?.origin),link.anchor,series?.times[0]??NaN,link.revision,index?.run);
+  const span = !terrainTime && now && link.at ? link.span : "day";
+  const target = terrainTime || link.at || anchor;
+  const at = !now ? 0 : Math.max(series?.times[0]??anchor,target);
+  const selected = index && series && at ?
+    fieldPeriod(span,at,anchor,tz,{origin:index.origin,hours:series.hours}) : null;
+  const total = reportTotals(series,selected);
+  useReportSelection((terrainTime || elevation != null) && index && at && selected
+    ? reportUrl(id, false, at, span, level, anchor, index.run) : null);
+  const amount = (v:number) => snowQty(v,unit);
+  const snowUnit = metric(unit);
   const ground = depth?.depth_in?.[level];
   const lowConfidence = series?.flag === 255;
 
   if (live === null && !initial) {
     return (
       <main className="sp mp ne-report">
-        <TopRow id={id} />
+        <TopBar mountainId={id} />
         <div className="sp-card nesurf-glass sp-doc-intro">
           <h1>Unknown mountain</h1>
           <p>
@@ -159,22 +145,22 @@ export default function MountainView({
 
   return (
     <main className="sp mp ne-report">
-      <TopRow id={id} name={mountain?.name} cams={cams} />
+      <TopBar mountainId={id} place={mountain?.name} cams={cams}
+        mapLink={at?fieldUrl(id,false,"map",at,span,level,anchor,index?.run):undefined} />
 
       <header className="sp-card ne-hero ne-snow">
-        <div className="ne-landscape">
+        <div className="ne-landscape forecast-art" data-ski={mountain?.kind === "ski" ? "" : undefined} style={mountainStyle(mountain?.page ? mountain.id : undefined, total?.[level])}>
           <h1>{mountain?.name ?? "Loading the mountain…"}</h1>
-          <span className="ne-meta">{mountain && [mountain.region, kindWord(mountain.kind)].join(" · ")}</span>
-          <div className="ne-kicker">{ELEV_WORD[level]} · New snow</div>
-          {lastDay && series ? (
+          <span className="ne-meta">{mountain && [mountain.id === "mcintyre-ski-area-nh" ? "Manchester, NH" : mountain.region, kindWord(mountain.kind)].join(" · ")}</span>
+          <div className="ne-kicker">{ELEV_WORD[level]} · {span==="day" ? "Daily snow" : modes[span]+" · new snow"}</div>
+          {selected && total ? (
             <>
               <strong className="ne-number">
-                {inches(lastDay.cumIn[level])}
-                <small>in</small>
+                {amount(total[level])}
+                <small>{snowUnit}</small>
               </strong>
               <span className="ne-meta">
-                {dateLabel(localDayKey(series.times[0], tz))} {clockLabel(series.times[0], tz)} –{" "}
-                {dateLabel(localDayKey(lastDay.end, tz))} {clockLabel(lastDay.end, tz)} · local
+                {local.window(selected)} {local.zone(selected.end)}{selected.partial && " · Partial"}
               </span>
             </>
           ) : (
@@ -183,17 +169,17 @@ export default function MountainView({
                 ? "Loading forecast…"
                 : run.state === "error"
                   ? run.message
-                  : "Forecast unavailable"}
+                  : series ? "Outside forecast window" : "Forecast unavailable"}
             </p>
           )}
         </div>
         {mountain && (
           <div className="ne-trio" role="group" aria-label="Choose elevation">
             {[mountain.summit_m, mountain.mid_m, mountain.base_m].map((m, i) => (
-              <button type="button" key={i} aria-pressed={level === i} onClick={() => setLevel(i)}>
+              <button type="button" key={i} aria-pressed={level === i} onClick={() => setLevel(i as Level)}>
                 <span>{ELEV_WORD[i]}</span>
-                <b>{lastDay ? inches(lastDay.cumIn[i]) + " in" : "—"}</b>
-                <small>{feet(m)} ft</small>
+                <b>{total ? amount(total[i]) + " "+snowUnit : "—"}</b>
+                <small>{elevationText(series?.z[i]??m,unit)}</small>
               </button>
             ))}
           </div>
@@ -202,8 +188,15 @@ export default function MountainView({
           <span>
             {ELEV_WORD[level]} depth · estimated{depth && " · " + dateLabel(depth.date)}
           </span>
-          <b>{ground == null ? "—" : inches(ground) + " in"}</b>
+          <b>{ground == null ? "—" : amount(ground) + " "+snowUnit}</b>
         </div>
+        {mountain && <ExplorerLink id={id} surf={false} at={at} level={level} span={span} anchor={anchor} revision={index?.run}/>}
+        {!!index && link.revision && index.run!==link.revision && <p className="mp-src">Forecast updated since this link was opened.</p>}
+        {resort?.map && (
+          <a className="ne-line resort-map-link" href={resort.map} target="_blank" rel="noopener noreferrer">
+            Resort trail map <span aria-hidden="true">↗</span>
+          </a>
+        )}
       </header>
 
       {lowConfidence && index && (
@@ -220,9 +213,9 @@ export default function MountainView({
         className="sp-card nesurf-glass mp-chart-card"
         aria-label={`Past 7 days and the forecast${mountain ? ` at ${mountain.name}` : ""}`}
       >
-        <div className="ne-kicker">Daily snow · {ELEV_WORD[level]} · in</div>
-        {rows.length ? (
-          <SnowDays rows={rows} level={level} tz={tz} />
+        <div className="ne-kicker">Daily snow · {ELEV_WORD[level]} · {snowUnit}</div>
+        {rows.length && run.state !== "loading" ? (
+          <SnowDays onForecastTime={setTerrainTime} rows={rows} level={level} tz={tz} at={at} />
         ) : run.state === "loading" || past.state === "loading" ? (
           <div className="sp-skel sp-skel-row" aria-busy="true">
             {Array.from({ length: 7 }, (_, i) => (
@@ -270,23 +263,33 @@ export default function MountainView({
           <summary>24 &amp; 72 hour snowfall</summary>
           <Windows series={series} tz={tz} />
           <p className="mp-src">
-            Median snowfall in inches. Ranges show the 10th to 90th percentiles where they differ.
+            These estimates convert NOAA liquid precipitation percentiles into snow using the forecast snow fraction.
+            Each row shows the middle estimate and the low and high cases for its exact window. They are not calibrated snowfall odds.
           </p>
         </details>
       )}
       <details className="sp-card mp-credits">
         <summary>Sources, forecast times &amp; metric values</summary>
+        <p>Illustrated relief from <a href="/about#sources">Mapzen Terrain Tiles</a>. Vertical scale is exaggerated. Brightness reflects forecast snowfall.</p>
+        {resort?.geometry && (
+          <p>Blue and white lines show runs. Orange marks lifts. Geometry from{" "}
+            <a href="https://openskimap.org/">OpenSkiMap</a> and © OpenStreetMap contributors.
+            {resort.matches && " Selected names matched to the resort’s published map or trail information."}
+            {" "}Use the resort’s current map for navigation and open trails.
+          </p>
+        )}
         {mountain &&
           [mountain.summit_m, mountain.mid_m, mountain.base_m].map((m, i) => (
             <p key={i}>
-              {ELEV_WORD[i]} · {metres(m)} m{lastDay && " · new snow " + cm(lastDay.cumIn[i])}
+              {ELEV_WORD[i]} · {metres(m)} m{total && " · new snow " + cm(total[i])}
               {depth?.depth_in?.[i] != null && " · estimated depth " + cm(depth.depth_in[i]!)}
             </p>
           ))}
         {index && (
           <p>
             {index.source} · Cycle {stampLabel(Date.parse(index.inputs.nbm.cycle), tz)} · Built{" "}
-            {stampLabel(Date.parse(index.built_at), tz)}
+            {stampLabel(Date.parse(index.built_at), tz)}.{" "}
+            {snowSamplingNote(index.method.id, series?.flag)}
           </p>
         )}
         {depth && (
@@ -311,99 +314,6 @@ export default function MountainView({
         </p>
       </details>
     </main>
-  );
-}
-
-/** ← Map (snow mode on this mountain, C15), the brand, the camera mark slot and share. */
-function TopRow({ id, name, cams = 0 }: { id: string; name?: string; cams?: number }) {
-  const [toast, setToast] = useState("");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const say = (msg: string) => {
-    setToast(msg);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(""), 2200);
-  };
-  const starred = useStars().includes(id);
-  const mapHref = `/?snow=1&m=${encodeURIComponent(id)}`;
-  const share = async () => {
-    const url = window.location.href,
-      title = name ? `${name} snow forecast — Nor’easter` : document.title;
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ title, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      say("Link copied");
-    } catch (e) {
-      if ((e as { name?: string })?.name !== "AbortError") say("Could not share");
-    }
-  };
-  return (
-    <div className="sp-top nesurf-glass">
-      <Link href={mapHref} className="nesurf-glass-btn sp-back hit44" aria-label="Back to the snow map">
-        <span aria-hidden="true" style={{ display: "inline" }}>
-          ←
-        </span>
-        <span>Map</span>
-      </Link>
-      <Link className="nesurf-brand" href="/" prefetch={false} aria-label="Back to my feed">
-        <span className="nesurf-brand-mark">
-          <LogoMark size={22} title="Nor’easter" />
-        </span>
-        <span className="nesurf-brand-name">My feed</span>
-      </Link>
-      <div className="sp-actions">
-        {cams > 0 && (
-          <CamMark count={cams} name={name ?? "this mountain"} href={`${mapHref}&cams=1`} className="sp-cam" />
-        )}
-        <button
-          type="button"
-          className="nesurf-glass-btn sp-icon hit44"
-          style={{ fontSize: 23 }}
-          aria-pressed={starred}
-          aria-label={starred ? "Remove mountain from my feed" : "Save mountain to my feed"}
-          onClick={() => toggleStar(id)}
-        >
-          {starred ? "★" : "☆"}
-        </button>
-        <button
-          type="button"
-          className="nesurf-glass-btn sp-icon hit44"
-          aria-label="Share this forecast"
-          title="Share"
-          onClick={share}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 3v12" />
-            <path d="M8 7l4-4 4 4" />
-            <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
-          </svg>
-        </button>
-      </div>
-      <div
-        className="sp-toast nesurf-glass"
-        role="status"
-        aria-live="polite"
-        data-show={toast ? "" : undefined}
-      >
-        {toast}
-      </div>
-    </div>
   );
 }
 
@@ -451,6 +361,8 @@ export function ChartSources({
 
 /** Day by day, folded: new snow at the three heights, the summit total or the depth, the snow level, the source. */
 export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
+  const unit = useUnit();
+  const amount = (v:number) => snowQty(v,unit);
   return (
     <details className="mp-days">
       <summary>Day by day</summary>
@@ -475,7 +387,7 @@ export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
                     {dayLabel(r.date)} <span className="sp-dim">{dateLabel(r.date)}</span>
                   </th>
                   {hasValue(r.newIn) ? (
-                    r.newIn.map((v, e) => <td key={e}>{v === null ? "–" : inches(v)}</td>)
+                    r.newIn.map((v, e) => <td key={e}>{v === null ? "–" : amount(v)}</td>)
                   ) : (
                     <td colSpan={3} className="mp-td-na">
                       {NO_OBSERVED_SNOWFALL}
@@ -483,7 +395,7 @@ export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
                   )}
                   <td>
                     {hasValue(r.depthIn)
-                      ? `depth ${r.depthIn.map((v) => (v === null ? "–" : inches(v))).join(" / ")}`
+                      ? `depth ${r.depthIn.map((v) => (v === null ? "–" : amount(v))).join(" / ")}`
                       : "–"}
                   </td>
                   <td>–</td>
@@ -504,10 +416,10 @@ export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
                     </span>
                   </th>
                   {r.newIn.map((v, e) => (
-                    <td key={e}>{inches(v)}</td>
+                    <td key={e}>{amount(v)}</td>
                   ))}
-                  <td>total {inches(r.cumIn[0])}</td>
-                  <td>{snowLevelWord(r.snowLevelM) ?? <span className="sp-dim">none</span>}</td>
+                  <td>total {amount(r.cumIn[0])}</td>
+                  <td>{unit === "m" && r.snowLevelM ? Math.round(r.snowLevelM.min)+"–"+Math.round(r.snowLevelM.max)+" m" : snowLevelWord(r.snowLevelM) ?? <span className="sp-dim">none</span>}</td>
                   <td className="mp-td-src">
                     NBM point forecast{r.clippedStart ? ", from the run origin" : ""}
                     {r.clippedEnd ? ", to the run end" : ""}
@@ -519,8 +431,7 @@ export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
         </table>
       </div>
       <p className="mp-src">
-        Inches, one decimal. Snow level: rain below this height, snow above, over the day&apos;s steps at the
-        summit point (C6 `sl`; none = no precipitation).
+        Snowfall in {metric(unit)}. Total counts from the run start. The snow level shows the estimated rain and snow transition at times with precipitation.
       </p>
     </details>
   );
@@ -528,7 +439,9 @@ export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
 
 /** The two C6 windows: p10 to p90 range with the p50 tick, per elevation, titled by the span in local time. */
 export function Windows({ series, tz }: { series: SnowPointSeries; tz: string }) {
-  const max = Math.max(1, ...WINDOWS.flatMap((w) => series.pctIn[w].map((t) => t[2])));
+  const unit = useUnit();
+  const amount = (v:number) => snowQty(v,unit);
+  const max = Math.max(1, ...WINDOWS.flatMap((w) => series.pctIn[w].map((_, e) => snowRange(series, w, e)?.[2] ?? 0)));
   return (
     <div className="mp-wins">
       {WINDOWS.map((w) => {
@@ -539,7 +452,11 @@ export function Windows({ series, tz }: { series: SnowPointSeries; tz: string })
               <b>{windowLabel(win.start, win.end, tz)}</b>
               <span>{spanLabel(win.start, win.end)}</span>
             </div>
-            {series.pctIn[w].map(([p10, p50, p90], e) => (
+            {series.pctIn[w].map(([p10, p50, p90], e) => !snowRange(series, w, e) ? (
+              <div key={e} className="mp-range-row">
+                <span>{ELEV_WORD[e]}</span><span /><span>Range unavailable</span>
+              </div>
+            ) : (
               <div key={e} className="mp-range-row" style={vars({ "--c": ELEV_VAR[e] })}>
                 <span>{ELEV_WORD[e]}</span>
                 <div className="mp-track" aria-hidden="true">
@@ -552,12 +469,12 @@ export function Windows({ series, tz }: { series: SnowPointSeries; tz: string })
                   <b style={{ left: `${((p50 / max) * 100).toFixed(1)}%` }} />
                 </div>
                 <span
-                  aria-label={`${ELEV_WORD[e]}: median ${inches(p50)} inches, range ${inches(p10)} to ${inches(p90)}`}
+                  aria-label={`${ELEV_WORD[e]}: middle ${amount(p50)} ${metric(unit)}, range ${amount(p10)} to ${amount(p90)}`}
                 >
-                  {inches(p50)} in{" "}
-                  {inches(p10) !== inches(p90) && (
+                  {amount(p50)} {metric(unit)}{" "}
+                  {amount(p10) !== amount(p90) && (
                     <small>
-                      ({inches(p10)}–{inches(p90)})
+                      ({amount(p10)}–{amount(p90)})
                     </small>
                   )}
                 </span>

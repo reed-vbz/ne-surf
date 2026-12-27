@@ -1,0 +1,2087 @@
+{
+  "a-venir-qc": {
+    "geometry": true
+  },
+  "abenaki-ski-area-nh": {
+    "geometry": true
+  },
+  "arrowhead-recreation-area-nh": {
+    "geometry": true
+  },
+  "ascutney-outdoors-vt": {
+    "geometry": true
+  },
+  "attitash-mountain-resort-nh": {
+    "geometry": true,
+    "map": "https://www.attitash.com/the-mountain/about-the-mountain/trail-map.aspx",
+    "matches": [
+      "Abenaki Quad",
+      "Alley Way",
+      "Avenger",
+      "Bear Necessity",
+      "Bear Notch Pass",
+      "Bear Right",
+      "Bearback",
+      "Bearfoot",
+      "Bearfoot Creek Trail",
+      "Cathedral",
+      "Chicken's Option",
+      "Councilor's Run",
+      "Crawford Path",
+      "Far Out",
+      "Flying Bear",
+      "Flying Yankee",
+      "Grandstand",
+      "Homeward Bound",
+      "Hotel Way",
+      "Humphrey's Ledge",
+      "Idiot's Option",
+      "Illusion",
+      "Inside Out",
+      "Just Bearly",
+      "Kachina Falls",
+      "Kachina Triple",
+      "Learning Center Triple",
+      "Moonbeam",
+      "Morning Star",
+      "Northwest Passage",
+      "Pinball Alley",
+      "Progression",
+      "Quiver",
+      "Snowbelt",
+      "Spillway",
+      "Straight Shot",
+      "Thad's Choice",
+      "Tightrope",
+      "Turkey Chute",
+      "Wandering Skis",
+      "White Horse",
+      "Wilfred's Gawm"
+    ],
+    "reference": "https://www.attitash.com/-/aemasset/sitecore/attitash/maps/20221122_AT_winter-trail_map_001.pdf#page=1"
+  },
+  "baie-des-sables-qc": {
+    "geometry": true
+  },
+  "baker-mountain-ski-area-me": {
+    "geometry": true
+  },
+  "batawa-on": {
+    "map": "https://www.batawaskihill.com/ski-map"
+  },
+  "bear-creek-mountain-resort-ski-slopes-pa": {
+    "geometry": true
+  },
+  "beartown-ski-area-ny": {
+    "geometry": true
+  },
+  "belle-neige-qc": {
+    "geometry": true
+  },
+  "belle-neige-qc-2": {
+    "geometry": true
+  },
+  "belleayre-mountain-ski-center-ny": {
+    "geometry": true
+  },
+  "bellows-falls-ski-tow-vt": {
+    "geometry": true
+  },
+  "ben-eoin-ns": {
+    "geometry": true
+  },
+  "berkshire-east-ski-resort-ma": {
+    "geometry": true,
+    "map": "https://berkshireeast.com/plan/trail-maps"
+  },
+  "big-bear-ski-resort-pa": {
+    "geometry": true
+  },
+  "big-boulder-ski-resort-area-pa": {
+    "geometry": true,
+    "map": "https://www.jfbb.com/the-mountain/about-the-mountain/trail-map.aspx"
+  },
+  "big-moose-mountain-ski-area-me": {
+    "geometry": true,
+    "map": "https://skibigmoose.com/trail-map",
+    "matches": [
+      "Bog Brook",
+      "Piscataquis",
+      "Rip Gorge"
+    ]
+  },
+  "big-rock-mountain-me": {
+    "geometry": true
+  },
+  "black-mountain-nh": {
+    "geometry": true,
+    "map": "https://www.blackmt.com/trail-map"
+  },
+  "black-mountain-of-maine-me": {
+    "geometry": true
+  },
+  "blue-hills-ski-area-ma": {
+    "geometry": true,
+    "map": "https://bluehillsboston.com/wp-content/uploads/2024/11/BHSA_Trail-Map-scaled.avif"
+  },
+  "blue-mountain-resort-pa": {
+    "geometry": true,
+    "map": "https://www.skibluemt.com/winter-sports/skiing-snowboarding/trail-map/"
+  },
+  "bolton-valley-resort-vt": {
+    "geometry": true,
+    "map": "https://www.boltonvalley.com/winter/trail-maps-snow-reports/trail-maps/",
+    "matches": [
+      "Abenaki Trail",
+      "Adam's Solitude",
+      "Alta Vista",
+      "Bear Run",
+      "Beech Seal",
+      "Brandywine",
+      "Coyote",
+      "Deer Path",
+      "Deer Run",
+      "Devil's Playground",
+      "Enchanted Forest",
+      "Fanny Hill",
+      "Five Corners",
+      "Glades",
+      "Hard Luck",
+      "Hide Away",
+      "Lost Boyz",
+      "Lower Brandywine",
+      "Lower Crossover",
+      "Lower Fanny Hill",
+      "Lower Foxy",
+      "Lower Tattle Tale",
+      "Lower Turnpike",
+      "Lower Wilderness",
+      "Mighty Mite",
+      "Moonlight Park",
+      "Moose Run",
+      "Moose Woods",
+      "Mouse Hole",
+      "Old Turnpike",
+      "Outlaw Woods",
+      "Peggy Dow's",
+      "Preacher",
+      "Schuss",
+      "Sherman's Pass",
+      "Showtime",
+      "Sleepy Hollow",
+      "Snowflake",
+      "Snowflake Bentley",
+      "Spillway",
+      "Sprig o' Pine",
+      "Sure Shot",
+      "Swing",
+      "Timberline Lane",
+      "Timberline Run",
+      "Twice as Nice",
+      "Upper Crossover",
+      "Upper Fanny Hill",
+      "Upper Tattle Tale",
+      "Valley Road",
+      "Vermont 200",
+      "Vista Glades",
+      "Wilderness",
+      "Wilderness Liftline",
+      "Wilderness Woods",
+      "Wood's Hole",
+      "Work Road"
+    ],
+    "reference": "https://www.boltonvalley.com/wp-content/uploads/2024/12/BV-trail-map-for-web-24-25.pdf#page=1"
+  },
+  "bousquet-mountain-ma": {
+    "geometry": true,
+    "map": "https://bousquetmountain.com/wp-content/uploads/2025/10/Trail-Map-1.pdf"
+  },
+  "brantling-ski-slopes-ny": {
+    "geometry": true
+  },
+  "brattleboro-ski-hill-vt": {
+    "geometry": true
+  },
+  "bretton-woods-ski-area-nh": {
+    "geometry": true,
+    "map": "https://www.brettonwoods.com/plan-visit/maps/",
+    "matches": [
+      "Abel's Traverse",
+      "Almost Home",
+      "Alpine Gardens",
+      "Among the Clouds",
+      "Avalon",
+      "Big Ben",
+      "Bigger Ben",
+      "Blowdown Alley",
+      "Cherry Mountain Slide",
+      "Cliff's Cliff",
+      "Crawford Ridge",
+      "Crawford's Cutoff",
+      "Dark Star",
+      "Enchanted Bear",
+      "Fast Fall",
+      "Glade West",
+      "Hemlock",
+      "High Ridge",
+      "Inferno",
+      "John Grave's glades",
+      "Jump Turn",
+      "Learning Center Quad",
+      "Maple Woods",
+      "Millennium Maze",
+      "Mr. Moose",
+      "Outer Bounds",
+      "Over The Falls",
+      "Presidential",
+      "Rag's Run",
+      "Range View",
+      "Rosebrook Lane",
+      "Rosebrook Meadow",
+      "Rosebrook Summit Express Quad",
+      "Roz's",
+      "Short Cut",
+      "Sierra's Crest",
+      "Skyway Gondola",
+      "Snowmaker's Gully",
+      "Snowplay Zone",
+      "Stillwater",
+      "Telegraph T-bar",
+      "Telegraph Traverse",
+      "Two Miles Home",
+      "Wild West",
+      "Wonder Carpet",
+      "Zephyr High Speed Quad"
+    ]
+  },
+  "bristol-mountain-ski-resort-ny": {
+    "geometry": true,
+    "map": "https://www.bristolmountain.com/trail-map/"
+  },
+  "bromley-mountain-ski-resort-bromley-mountain-vt": {
+    "geometry": true,
+    "map": "https://bromley.com/trail-map",
+    "matches": [
+      "Avalanche",
+      "Blue Ribbon",
+      "Blue Ribbon Quad",
+      "Chase It",
+      "Havoc",
+      "Little Dipper",
+      "Lord's Prayer",
+      "Lord's Prayer T-Bar",
+      "Lower Boulevard",
+      "Lower East Meadow",
+      "Lower Thruway",
+      "Pabst Panic",
+      "Plaza",
+      "Ridge",
+      "School Slope",
+      "Stargazer",
+      "Upper Boulevard",
+      "Upper East Meadow",
+      "Upper Thruway",
+      "Woods Run",
+      "Yodeler"
+    ],
+    "reference": "https://admin.bromley.com/publicFiles/documents/Bromley_TrailMap_25-26.pdf#page=1"
+  },
+  "bromont-montagne-d-experience-qc": {
+    "geometry": true
+  },
+  "burke-mountain-resort-vt": {
+    "geometry": true,
+    "map": "https://www.skiburke.com/the-mountain/weather-conditions/#map",
+    "matches": [
+      "Big Dipper",
+      "Binney Lane",
+      "Birches",
+      "Boarder Line",
+      "Bunker Hill",
+      "Carriage Road",
+      "Carter Country",
+      "Caveman",
+      "Dashney Mile",
+      "Deer Run",
+      "Dipper Doodle",
+      "Dixiland",
+      "Doug's Drop",
+      "East Bowl",
+      "Flaming Eddie's",
+      "Fox's Folly",
+      "Graham Slam",
+      "Hemlock Hill",
+      "Hibernator",
+      "High Meadows Pass",
+      "J-Bar",
+      "Jester",
+      "Ledges",
+      "Lee's Loop",
+      "Lew's Leap",
+      "Lift Line",
+      "Little Dipper",
+      "Lower Bear Den",
+      "Lower Doug's Drop",
+      "Lower Power Line",
+      "Lower Warren's Way",
+      "Lower Willoughby",
+      "Marshland",
+      "McHarg's Cut-Off",
+      "Mid-Burke Express",
+      "Midway",
+      "Mountain Marsh",
+      "Open Slope",
+      "Powderhorn",
+      "Rerun",
+      "Sasquatch",
+      "Scooby Doo",
+      "Sherburne Express",
+      "T-Bar",
+      "The Gap",
+      "The Jungle",
+      "The Shoot",
+      "Throbulator",
+      "Upper Bear Den",
+      "Upper Dipper",
+      "Upper Fox's Folly",
+      "Upper Power Line",
+      "Upper Warren's Way",
+      "Upper Willoughby",
+      "Wayne's World",
+      "Wilderness",
+      "Y-Knot"
+    ]
+  },
+  "calabogie-peaks-on": {
+    "geometry": true,
+    "map": "https://calabogie.com/trail-map/"
+  },
+  "camden-snow-bowl-me": {
+    "geometry": true
+  },
+  "camelback-mountain-resort-pa": {
+    "geometry": true,
+    "map": "https://www.camelbackresort.com/trail-map"
+  },
+  "camillus-ny": {
+    "geometry": true
+  },
+  "camp-ethan-allen-vt": {
+    "geometry": true
+  },
+  "camp-fortune-qc": {
+    "geometry": true,
+    "map": "https://campfortune.com/fr/carte-des-pistes/"
+  },
+  "campgaw-mountain-ski-area-nj": {
+    "geometry": true
+  },
+  "campton-mountain-nh": {
+    "geometry": true,
+    "map": "https://camptonmountain.com/wp-content/uploads/2023/12/Trail_map.jpg"
+  },
+  "cannon-mountain-nh": {
+    "geometry": true,
+    "map": "https://www.cannonmt.com/trail-map"
+  },
+  "catamount-mountain-resort-ny": {
+    "geometry": true,
+    "map": "https://catamountski.com/winter/the-mountain/trail-map"
+  },
+  "cazenovia-ski-club-ny": {
+    "geometry": true,
+    "map": "https://skicaz.com/trail-map/"
+  },
+  "centre-de-plein-air-de-levis-qc": {
+    "geometry": true
+  },
+  "centre-de-plein-air-familiale-richelieu-qc": {
+    "geometry": true,
+    "map": "https://montpits.com/wp-content/uploads/2023/12/Centre-Pein-Air_carte-sentiers.jpg"
+  },
+  "centre-de-ski-le-relais-qc": {
+    "geometry": true
+  },
+  "centre-de-ski-mont-bechervaise-qc": {
+    "geometry": true,
+    "map": "https://montbechervaise.ca/carte-des-pistes/"
+  },
+  "centre-de-ski-saint-georges-qc": {
+    "geometry": true,
+    "map": "https://ski.saint-georges.ca/montagne/carte-des-pistes/"
+  },
+  "centre-dexcellence-acrobatique-de-val-saint-come-qc": {
+    "geometry": true
+  },
+  "centre-vorlage-qc": {
+    "geometry": true
+  },
+  "club-de-ski-de-beauce-qc": {
+    "geometry": true,
+    "map": "https://www.clubskibeauce.com/carte-des-pistes/"
+  },
+  "club-ski-beauce-qc": {
+    "geometry": true
+  },
+  "cochran-s-ski-area-vt": {
+    "geometry": true
+  },
+  "cochran-s-ski-area-vt-2": {
+    "geometry": true
+  },
+  "cortina-valley-ny": {
+    "geometry": true
+  },
+  "cosmic-hill-vt": {
+    "geometry": true
+  },
+  "cpa-haute-gaspesie-qc": {
+    "geometry": true
+  },
+  "crabbe-mountain-nb": {
+    "geometry": true,
+    "map": "https://www.crabbemountain.com/trail-map/",
+    "matches": [
+      "Chair Lift",
+      "Chair Line",
+      "Dave's Dream",
+      "Dax Trax",
+      "Diddle Daddle",
+      "Diddle Daddle Glades",
+      "Dineen's Ravine",
+      "Elgee's Bumps",
+      "Embree's Loop",
+      "Flume Chute",
+      "Greg's Way",
+      "Harold's Fun Run",
+      "Hot Dog",
+      "Hume's Flume",
+      "King's Horn",
+      "Little Brave",
+      "Norm's Nightmare",
+      "Poker Face",
+      "Pole Line",
+      "Pugs Powder",
+      "Rock Drop",
+      "Slam Dunk",
+      "Steve's Drive Thru",
+      "Sun Valley Glades",
+      "T-Bar",
+      "The Glades",
+      "Tippy Canoe",
+      "Tony's Trees",
+      "Upper Dave's Dream",
+      "War Dance",
+      "Whopper"
+    ]
+  },
+  "cranmore-mountain-resort-nh": {
+    "geometry": true
+  },
+  "crotched-mountain-ski-ride-nh": {
+    "geometry": true,
+    "map": "https://www.crotchedmtn.com/the-mountain/about-the-mountain/trail-maps.aspx",
+    "matches": [
+      "Big Dipper",
+      "CM Park",
+      "Comet",
+      "Cosmic Blast",
+      "Eclipse",
+      "Equinox",
+      "Jupiter's Storm",
+      "Launch Pad",
+      "Magnitude",
+      "Milky Way",
+      "NCC-1701",
+      "Pluto's Plunge",
+      "Re-Entry",
+      "Retro",
+      "Satellite Summit",
+      "Shooting Star",
+      "Valley",
+      "Velocity"
+    ],
+    "reference": "https://www.crotchedmtn.com/-/aemasset/sitecore/crotched/maps/20231031_CR_winter-trail_map_001.pdf#page=1"
+  },
+  "dartmouth-skiway-nh": {
+    "geometry": true
+  },
+  "do-mi-ski-ski-area-qc": {
+    "geometry": true
+  },
+  "double-h-ranch-hidden-valley-ny": {
+    "geometry": true
+  },
+  "dry-hill-ski-area-ny": {
+    "geometry": true
+  },
+  "dynamite-hill-ny": {
+    "geometry": true
+  },
+  "eagle-rock-ski-resort-pa": {
+    "geometry": true
+  },
+  "easton-ski-area-ma": {
+    "geometry": true
+  },
+  "elk-mountain-ski-resort-pa": {
+    "geometry": true,
+    "map": "https://www.elkskier.com/trail-map/"
+  },
+  "fqme-air-eau-bois-qc": {
+    "geometry": true
+  },
+  "fqme-mont-porphyre-qc": {
+    "geometry": true
+  },
+  "fqme-obois-charlevoix-qc": {
+    "geometry": true
+  },
+  "fqme-qc": {
+    "geometry": true
+  },
+  "fqme-ski-vallee-bras-du-nord-qc": {
+    "geometry": true
+  },
+  "fqme-station-mont-ste-cecile-qc": {
+    "geometry": true
+  },
+  "gore-mountain-ny": {
+    "geometry": true
+  },
+  "granite-gorge-ski-area-nh": {
+    "geometry": true,
+    "map": "https://granitegorge.com/winter-trail-map/"
+  },
+  "greek-peak-mountain-resort-ny": {
+    "geometry": true,
+    "map": "https://www.greekpeak.net/ski-ride/current-conditions/",
+    "matches": [
+      "Aesop's Glade",
+      "Alpha",
+      "Alsos Glade",
+      "Arethusa Way",
+      "Atlas",
+      "Boardwalk",
+      "Castor",
+      "Castor Connection",
+      "Cristy's Run",
+      "East Alpha",
+      "East Meadow",
+      "Electra",
+      "Elysian Fields",
+      "Epicurus Way",
+      "Freebird",
+      "Hercules",
+      "Iliad",
+      "Karyatis Way",
+      "Keres",
+      "Khione",
+      "Labyrinth Glade",
+      "Lambi",
+      "Lift 1",
+      "Lift 2",
+      "Lift 3",
+      "Lift 4",
+      "Lift 5",
+      "Lower Arcadian Gate",
+      "Lower Atlas",
+      "Lower Electra",
+      "Lower Pollux",
+      "Lower Poseidon",
+      "Marathon",
+      "Mars Hill",
+      "Mars Hill Connection",
+      "Meadow",
+      "Medusa",
+      "Middle Pollux",
+      "Nemesis",
+      "Odyssey",
+      "Olympian",
+      "Pipe Cutter",
+      "Platonic",
+      "Poseidon",
+      "Spartan",
+      "Stoic",
+      "Thanatos",
+      "Trident",
+      "Trojan",
+      "Upper Arcadian Gate",
+      "Upper Mars Hill",
+      "Upper Pollux",
+      "Wendy's Way",
+      "Zephyr"
+    ]
+  },
+  "grill-hill-vt": {
+    "geometry": true
+  },
+  "groupe-plein-air-terrebonne-qc": {
+    "geometry": true
+  },
+  "gunstock-recreation-area-nh": {
+    "geometry": true,
+    "map": "https://www.gunstock.com/discover/resort-maps/"
+  },
+  "hard-ack-ski-area-vt": {
+    "geometry": true
+  },
+  "harrington-hill-vt": {
+    "geometry": true
+  },
+  "hermon-mountain-me": {
+    "geometry": true
+  },
+  "hickory-ski-center-ny": {
+    "geometry": true
+  },
+  "holiday-mountain-ny": {
+    "geometry": true
+  },
+  "hors-piste-mont-shefford-ferme-qc": {
+    "geometry": true
+  },
+  "hors-piste-station-de-ski-mont-edouard-qc": {
+    "geometry": true
+  },
+  "hunt-hollow-ski-club-ny": {
+    "geometry": true
+  },
+  "hunter-mountain-ny": {
+    "geometry": true
+  },
+  "jack-frost-mountain-resort-pa": {
+    "geometry": true,
+    "map": "https://www.jfbb.com/the-mountain/about-the-mountain/trail-map.aspx"
+  },
+  "jay-peak-resort-vt": {
+    "geometry": true,
+    "map": "https://jaypeakresort.com/skiing-riding/snow-report-maps/trail-map",
+    "matches": [
+      "Aerial Tram",
+      "Alligator Alley",
+      "Andre's Paradise",
+      "Angel's Wiggle",
+      "Beaver Pond Glade",
+      "Bonaventure Glade",
+      "Bonaventure Quad",
+      "Buck Woods",
+      "Buckaroo Bonzai",
+      "Bushwacker",
+      "Canyonland",
+      "Catwalk",
+      "Chalet Meadows",
+      "Deer Run",
+      "Deliverance",
+      "Doe Woods",
+      "Everglade",
+      "Expo Glade",
+      "Face Chutes",
+      "Flyer Express Quad",
+      "Full Moon",
+      "Grammy Jay",
+      "Green Beret",
+      "Green Mountain Boys",
+      "Half Moon",
+      "Harmony Lane",
+      "Haynes",
+      "Heaven's Road",
+      "Hell's Crossing",
+      "Hell's Woods",
+      "Hotshot Derick",
+      "Interstate",
+      "Jet Triple Chair",
+      "Kangaroo Trail",
+      "Kitz Woods",
+      "Kitzbuehel",
+      "Kokomo",
+      "Lift Line",
+      "Lower Can Am",
+      "Lower Exhibition",
+      "Lower Goat Run",
+      "Lower Milk Run",
+      "Lower River Quai",
+      "Metro Quad",
+      "Micky",
+      "Mont L'Entrepide",
+      "Montrealer",
+      "North Glade",
+      "Northwest Passage",
+      "Paradise Meadows",
+      "Perry Merrill Ave",
+      "Poma Line",
+      "Progression Terrain",
+      "Quarter Moon",
+      "Queen's Highway",
+      "Rabbit Trail",
+      "Raccoon Run",
+      "Racer",
+      "Show-off Glade",
+      "Sis Boom Bah",
+      "St. George's Prayer",
+      "Staircase",
+      "Stateside Glade",
+      "Sweetheart",
+      "Taxi Quad",
+      "The Boulevard",
+      "Timbuktu",
+      "Tuckerman's Chute",
+      "Ullr's Dream",
+      "Upper Can Am",
+      "Upper Exhibition",
+      "Upper Goat Run",
+      "Upper Milk Run",
+      "Upper River Quai",
+      "Valhalla",
+      "Vermonter",
+      "Vertigo",
+      "Village Double Chair",
+      "Wedelmaster"
+    ]
+  },
+  "jiminy-peak-resort-ma": {
+    "geometry": true,
+    "map": "https://www.jiminypeak.com/the-mountain/mountain-information/jiminy-maps/"
+  },
+  "kanc-recreation-area-nh": {
+    "geometry": true
+  },
+  "killington-resort-vt": {
+    "geometry": true,
+    "map": "https://killington.com/winter-trail-map"
+  },
+  "king-pine-nh": {
+    "geometry": true,
+    "map": "https://www.kingpine.com/the-mountain/trail-map/"
+  },
+  "la-tuque-qc": {
+    "geometry": true
+  },
+  "labrador-mountain-ny": {
+    "geometry": true
+  },
+  "lakeridge-ct": {
+    "geometry": true
+  },
+  "le-massif-qc": {
+    "geometry": true
+  },
+  "le-valinouet-qc": {
+    "geometry": true
+  },
+  "les-montagnes-bleues-du-tableau-qc": {
+    "geometry": true
+  },
+  "liberty-mountain-resort-pa": {
+    "geometry": true,
+    "map": "https://www.libertymountainresort.com/the-mountain/about-the-mountain/trail-map.aspx"
+  },
+  "locust-lake-village-ski-hill-pa": {
+    "geometry": true
+  },
+  "lonesome-pine-trails-me": {
+    "geometry": true
+  },
+  "loon-mountain-resort-nh": {
+    "geometry": true,
+    "map": "https://www.loonmtn.com/mountain-maps"
+  },
+  "lost-valley-ski-area-me": {
+    "geometry": true
+  },
+  "lyndon-outing-club-vt": {
+    "geometry": true,
+    "map": "https://www.skilyndon.com/skiing-and-riding/trail-map/"
+  },
+  "mad-river-glen-vt": {
+    "geometry": true,
+    "map": "https://www.madriverglen.com/trail-maps/",
+    "matches": [
+      "Antelope",
+      "Broadway",
+      "Bunny",
+      "Callie's Corner",
+      "Callie's Corner Handle Tow",
+      "Canyon",
+      "Catamount",
+      "Chute",
+      "Fall Line",
+      "Gazelle",
+      "Lift Line",
+      "Paradise",
+      "Periwinkle",
+      "Periwinkle Bowl",
+      "Porcupine",
+      "Quacky",
+      "Quacky II",
+      "Single Chair",
+      "Slalom hill",
+      "Sunnyside Double",
+      "Upper Antelope"
+    ]
+  },
+  "madawaska-mountain-on": {
+    "geometry": true
+  },
+  "magic-mountain-ski-area-vt": {
+    "geometry": true,
+    "map": "https://www.magicmtn.com/trail-map"
+  },
+  "maple-ski-ridge-ny": {
+    "geometry": true
+  },
+  "marble-mountain-nl": {
+    "geometry": true,
+    "map": "https://skimarble.com/trail-map/"
+  },
+  "mark-arendz-provincial-ski-park-at-brookvale-pe": {
+    "geometry": true
+  },
+  "maximise-formerly-mont-castor-ste-agathe-qc": {
+    "geometry": true
+  },
+  "mccauley-mountain-ski-area-ny": {
+    "geometry": true
+  },
+  "mcintyre-ski-area-nh": {
+    "chairs": [
+      "East Double",
+      "West Double"
+    ],
+    "geometry": true,
+    "map": "https://www.mcintyreskiarea.com/hours-mountain-report/trail-map/",
+    "matches": [
+      "Exit 8",
+      "Little Mac",
+      "Uncle Gus' Trail",
+      "Mac Pac Terrain Park",
+      "Gilman Race Trail",
+      "The Queen's Trail",
+      "Weston",
+      "The Quarry",
+      "Mighty Mac",
+      "The Ledge",
+      "Sandler's Trail"
+    ]
+  },
+  "middlebury-college-snow-bowl-vt": {
+    "geometry": true,
+    "map": "https://middleburysnowbowl.com/trail-map/"
+  },
+  "mohawk-mountain-ski-area-ct": {
+    "geometry": true,
+    "map": "https://www.mohawkmtn.com/trail-map/"
+  },
+  "mont-adstock-qc": {
+    "geometry": true
+  },
+  "mont-alta-qc": {
+    "map": "https://experiencemontalta.com/carte-des-pistes-et-statistiques/"
+  },
+  "mont-apic-qc": {
+    "geometry": true
+  },
+  "mont-bellevue-sherbrooke-qc": {
+    "geometry": true,
+    "map": "https://www.parcmontbellevue.com/wp-content/uploads/2025/11/Carte-pistes-ski-alpin-03-12-2024_42x55po_12-12-2024_LR.pdf"
+  },
+  "mont-belu-qc": {
+    "geometry": true,
+    "map": "https://www.montbelu.com/carte"
+  },
+  "mont-biencourt-qc": {
+    "geometry": true
+  },
+  "mont-brillant-qc": {
+    "geometry": true
+  },
+  "mont-cascades-ski-qc": {
+    "geometry": true,
+    "map": "https://montcascades.ca/ski/the-mountain/trail-map/",
+    "matches": [
+      "Alliance",
+      "Alouette",
+      "Cascades",
+      "Competition",
+      "Crazy Creek",
+      "Creek Traverse",
+      "Cresta",
+      "Detour",
+      "Exhibition",
+      "Express",
+      "Fun Run",
+      "Gratton",
+      "Hogan",
+      "Panda",
+      "Pioneer",
+      "Premiere",
+      "Promenade",
+      "Quad East",
+      "Touraine",
+      "Toutou",
+      "Viking"
+    ]
+  },
+  "mont-castor-qc": {
+    "geometry": true
+  },
+  "mont-chalco-qc": {
+    "geometry": true,
+    "map": "https://montchalco.ca/hiver/carte-des-pistes/"
+  },
+  "mont-chilly-qc": {
+    "geometry": true
+  },
+  "mont-des-allemands-qc": {
+    "geometry": true
+  },
+  "mont-edouard-qc": {
+    "geometry": true,
+    "map": "https://www.montedouard.com/en/trail-map"
+  },
+  "mont-farlagne-nb": {
+    "geometry": true,
+    "map": "https://republiknature.com/sentiers-madawaska/#carte"
+  },
+  "mont-fortin-qc": {
+    "geometry": true
+  },
+  "mont-gleason-qc": {
+    "geometry": true,
+    "map": "https://www.montgleason.ca/montagne/montagne/carte-pistes-fiche-technique/"
+  },
+  "mont-grand-fonds-qc": {
+    "geometry": true
+  },
+  "mont-grand-fonds-qc-2": {
+    "geometry": true
+  },
+  "mont-habitant-qc": {
+    "geometry": true,
+    "map": "https://www.monthabitant.com/station-de-ski/la-montagne",
+    "matches": [
+      "Bonbon",
+      "Caribou",
+      "Grande-allée",
+      "La Cabane",
+      "La Ski Tôt",
+      "La Tuque",
+      "Le P'tit Vin",
+      "Mickey's Run",
+      "Stephen's",
+      "W'Ski"
+    ]
+  },
+  "mont-lac-vert-qc": {
+    "geometry": true,
+    "map": "https://www.montlacvert.com/fr/carte_des_pistes"
+  },
+  "mont-orford-qc": {
+    "geometry": true
+  },
+  "mont-orignal-qc": {
+    "geometry": true,
+    "map": "https://www.montorignal.com/carte-des-pistes/"
+  },
+  "mont-rigaud-qc": {
+    "geometry": true
+  },
+  "mont-saint-mathieu-qc": {
+    "geometry": true
+  },
+  "mont-sainte-anne-qc": {
+    "geometry": true,
+    "map": "https://mont-sainte-anne.com/en/alpine-skiing-trail-maps/"
+  },
+  "mont-sauvage-qc": {
+    "geometry": true
+  },
+  "mont-ste-marie-qc": {
+    "geometry": true,
+    "map": "https://montstemarie.com/pages/trail-map",
+    "matches": [
+      "Betsy",
+      "Frank Pouliotte",
+      "Promenade"
+    ]
+  },
+  "mont-sutton-qc": {
+    "geometry": true,
+    "map": "https://montsutton.com/wp-content/uploads/2026/12/CartePistes_Web_2027.jpg"
+  },
+  "mont-ti-basse-qc": {
+    "geometry": true
+  },
+  "mont-tremblant-resort-station-mont-tremblant-qc": {
+    "geometry": true
+  },
+  "mont-video-qc": {
+    "geometry": true
+  },
+  "mont-villa-saguenay-qc": {
+    "geometry": true,
+    "map": "https://parcdunerivealautre.ca/activites/ski-alpin"
+  },
+  "montage-mountain-ski-area-pa": {
+    "geometry": true
+  },
+  "montagne-grande-coulee-parc-des-appalaches-qc": {
+    "geometry": true
+  },
+  "mount-abram-me": {
+    "geometry": true,
+    "map": "https://www.mtabram.com/winter/trail-map/",
+    "matches": [
+      "Boris Badenov",
+      "Bullwinkle",
+      "Dudley Do-Right",
+      "Dudley-Do-Right",
+      "Natasha's",
+      "Way Back Machine"
+    ]
+  },
+  "mount-greylock-ski-club-ma": {
+    "geometry": true
+  },
+  "mount-jefferson-ski-area-me": {
+    "geometry": true
+  },
+  "mount-martin-ski-club-on": {
+    "geometry": true
+  },
+  "mount-pakenham-ski-hill-on": {
+    "geometry": true
+  },
+  "mount-peter-ny": {
+    "geometry": true,
+    "map": "https://mtpeter.com/trail-map/"
+  },
+  "mount-pisgah-ski-center-ny": {
+    "geometry": true
+  },
+  "mount-prospect-ski-tow-nh": {
+    "geometry": true
+  },
+  "mount-snow-vt": {
+    "geometry": true,
+    "map": "https://www.mountsnow.com/the-mountain/about-the-mountain/trail-maps.aspx",
+    "matches": [
+      "Canyon",
+      "Challenger",
+      "Chute",
+      "Inferno",
+      "Little Steep",
+      "Lodge",
+      "Nitro",
+      "Olympic",
+      "Ridge",
+      "Somerset Road"
+    ],
+    "reference": "https://www.mountsnow.com/-/aemasset/sitecore/mount-snow/maps/winter-2025-2026/20251103_SO_winter-trail_map_001.pdf#page=1"
+  },
+  "mount-southington-ski-area-ct": {
+    "geometry": true
+  },
+  "mount-sunapee-nh": {
+    "geometry": true,
+    "map": "https://www.mountsunapee.com/the-mountain/about-the-mountain/trail-maps.aspx",
+    "matches": [
+      "Beck Brook",
+      "Beck Brook Glades",
+      "Calypso",
+      "Chase Ledges",
+      "Clipper Ship Quad",
+      "Coconut Grove",
+      "Dare Ya",
+      "Double Dare Ya",
+      "Eggbeater",
+      "Elliot Slope",
+      "Explorer",
+      "Flip Flop",
+      "Flying Carpet",
+      "Guster",
+      "Hansen Chase",
+      "Jet Stream",
+      "Kick Back",
+      "Lemon",
+      "Lower Blast-Off",
+      "Lower Ridge",
+      "Middle Carpet",
+      "North Peak Triple",
+      "Paradise",
+      "Paradise Glades",
+      "Pipeline",
+      "Portage",
+      "Promenade",
+      "Province",
+      "Spinnaker",
+      "Spruce Triple",
+      "Sunnyside Down",
+      "Toboggan Chute",
+      "Upper Flying Goose",
+      "Upper Hansen Chase"
+    ],
+    "reference": "https://www.mountsunapee.com/-/aemasset/sitecore/mount-sunapee/maps/20231031_MS_winter-trail_map_001.pdf#page=1"
+  },
+  "mountain-creek-nj": {
+    "geometry": true,
+    "map": "https://mountaincreek.com/skiing-riding/mountain-report/snow-overview/",
+    "matches": [
+      "Bear Peak Express",
+      "Big Bear",
+      "Cab Ride",
+      "Canyon",
+      "Charlie's Run",
+      "Cloud 9",
+      "Doe Run",
+      "Fox Tail",
+      "Garden State",
+      "Giant Steps",
+      "Gorge Run",
+      "Granite Peak Quad",
+      "Great Northern",
+      "Independence Pass",
+      "Indian Pass",
+      "Jumpin' Jack",
+      "Kamikaze",
+      "Khyber Pass",
+      "Learning Area",
+      "Lower Horizon",
+      "Lower Straightaway",
+      "Matchmaker",
+      "Osprey",
+      "Red Fox",
+      "Red Tail",
+      "Sayonara",
+      "Sojourn Double",
+      "South Peak Express",
+      "Southern Sojourn",
+      "Straightaway",
+      "Sugar Quad",
+      "Sugar Slope",
+      "Tail Spin",
+      "The Cabriolet",
+      "The Gully",
+      "Triple Bound",
+      "Twist",
+      "Upper Horizon",
+      "Vernon Triple",
+      "Zero G"
+    ]
+  },
+  "mt-eustis-nh": {
+    "geometry": true
+  },
+  "nashoba-valley-ski-area-ma": {
+    "geometry": true,
+    "map": "https://skinashoba.com/trail-map/"
+  },
+  "national-winter-activity-center-nj": {
+    "geometry": true
+  },
+  "newcomb-ski-slope-ny": {
+    "geometry": true
+  },
+  "northampton-park-ny": {
+    "geometry": true
+  },
+  "northeast-slopes-vt": {
+    "geometry": true,
+    "map": "https://northeastslopes.org/wp-content/uploads/2018/01/Northeast-Slopes-Trail-Map.pdf"
+  },
+  "oak-mountain-ski-center-ny": {
+    "geometry": true
+  },
+  "okemo-mountain-vt": {
+    "geometry": true,
+    "map": "https://www.okemo.com/the-mountain/about-the-mountain/trail-maps.aspx",
+    "matches": [
+      "Big Bang",
+      "Black Hole",
+      "Black Ridge Triple",
+      "Blue Moon",
+      "Bright Star Basin",
+      "Broken Arrow",
+      "Coleman Brook",
+      "Coleman Brook Express Quad",
+      "Eclipse",
+      "Evergreen Summit Express",
+      "F-10 Carpet",
+      "Glades Peak Quad",
+      "Kettle Brook",
+      "Ledgewood",
+      "Lower Limelight",
+      "Morning Star Triple",
+      "Orion's Belt Carpet",
+      "Quantum Six",
+      "Rolling Thunder",
+      "Sachem",
+      "Sachem Quad",
+      "Ski School Carpet",
+      "Skywalker Carpet",
+      "Snow Star Carpet",
+      "Solitude Express Quad",
+      "South Face Express Quad",
+      "Spur Line",
+      "Stargazer Carpet",
+      "Starlight Carpet",
+      "Sunburst Six",
+      "Sunset Strip",
+      "Sunshine Quad",
+      "Supernova",
+      "The Plunge",
+      "The Pull",
+      "The Shadows",
+      "The Zone",
+      "Tree Tap",
+      "Tuckered Out",
+      "Upper Limelight",
+      "Upper Moonshadow",
+      "Vortex",
+      "White Lightning"
+    ],
+    "reference": "https://www.okemo.com/-/aemasset/sitecore/okemo/maps/20241126_OK_winter-trail_map_001.pdf#page=1"
+  },
+  "otis-ridge-ma": {
+    "geometry": true,
+    "map": "https://otisridge.com/trailmap/"
+  },
+  "owl-s-head-qc": {
+    "geometry": true,
+    "map": "https://owlshead.com/wp-content/uploads/2026/12/Carte-Hiver-OH-scaled.webp"
+  },
+  "parc-du-mont-comi-qc": {
+    "geometry": true,
+    "map": "https://winter.intermaps.com/mont_comi?lang=fr"
+  },
+  "parc-du-mont-hatley-qc": {
+    "geometry": true
+  },
+  "parc-regional-de-la-foret-ouareau-secteur-grande-ourse-qc": {
+    "geometry": true
+  },
+  "pats-peak-nh": {
+    "geometry": true,
+    "map": "https://www.patspeak.com/the-mountain/mountain-info/trail-map/"
+  },
+  "petit-chamonix-qc": {
+    "geometry": true
+  },
+  "pico-mountain-resort-vt": {
+    "geometry": true,
+    "map": "https://picomountain.com/winter-trail-map",
+    "matches": [
+      "A Slope",
+      "Ace of Clubs",
+      "B Slope",
+      "B Slope Cutoff",
+      "Birch Glades",
+      "Bonanza 1",
+      "Bonanza 2",
+      "Bronco",
+      "Bushwacker",
+      "C Slope",
+      "Charlie's Highway",
+      "Easy Street",
+      "Exhibition",
+      "Gold Rush",
+      "Golden Express Quad",
+      "Home Run",
+      "Knomes Knoll Triple",
+      "Little Pico Triple",
+      "Lower Giant Killer",
+      "Lower Pike",
+      "Lower Sunset 71",
+      "Mid Pike",
+      "Mid Pike Glades",
+      "Outpost Rope Tow",
+      "Outpost Run",
+      "Panhandler",
+      "Peekaboo",
+      "Pipeline",
+      "Poma Loop",
+      "Poma Woods",
+      "Sidewinder",
+      "Summit Express Quad",
+      "Summit Glades",
+      "Sundowner",
+      "Sunset Schuss",
+      "Sunset Woods",
+      "That A Way",
+      "Triple Slope",
+      "Upper Giant Killer",
+      "Upper Pike",
+      "Upper Pike Glades",
+      "Wrangler"
+    ],
+    "reference": "https://picomountain.com/client_media/files/mountain_maps/PicoWinterTrailMap2627.pdf#page=1"
+  },
+  "pin-rouge-qc": {
+    "geometry": true
+  },
+  "pinnacle-ski-club-me": {
+    "geometry": true
+  },
+  "plattekill-mountain-ski-area-ny": {
+    "geometry": true,
+    "map": "https://plattekill.com/on-the-trail/#trailMap",
+    "matches": [
+      "Backdraft",
+      "Bail Out",
+      "Blockbuster",
+      "Buckle Up",
+      "Bumps",
+      "Cat Track",
+      "Crossover",
+      "Freefall",
+      "Gateway",
+      "Giant Slalom",
+      "Home Run",
+      "I think I can",
+      "Just do it",
+      "Lower Face",
+      "Lower Northface",
+      "Lower Plunge",
+      "Lower Ridge Run",
+      "Lower Twist",
+      "Northface",
+      "Northface Double Chair",
+      "Overlook",
+      "Pipeline",
+      "Plunge",
+      "Powder Puff",
+      "Ridge Run",
+      "Sundown",
+      "Sunshine Triple Chair",
+      "Switchback",
+      "The Chute",
+      "Twist",
+      "Upper Face",
+      "Wing it"
+    ]
+  },
+  "pleasant-mountain-me": {
+    "geometry": true,
+    "map": "https://www.pleasantmountain.com/trail-map"
+  },
+  "plymouth-notch-vt": {
+    "geometry": true
+  },
+  "pocono-ranch-lands-ski-mountain-pa": {
+    "geometry": true
+  },
+  "polar-peak-ski-bowl-ny": {
+    "map": "https://www.polarpeak.com/trail-map/"
+  },
+  "poley-mountain-ski-area-nb": {
+    "geometry": true,
+    "map": "https://www.poleymountain.com/trail-map-3d/",
+    "matches": [
+      "Big Dipper",
+      "Bullet",
+      "Carousel",
+      "Chute",
+      "Fanny",
+      "L'étoile",
+      "Lem's Lane",
+      "Orion's Way",
+      "Phil's Folly",
+      "Sidewinder",
+      "Sno-Berg",
+      "Super Nova"
+    ]
+  },
+  "powder-mills-park-ny": {
+    "geometry": true
+  },
+  "powder-ridge-ski-area-ct": {
+    "geometry": true,
+    "map": "https://powderridgepark.com/trail-map/",
+    "matches": [
+      "747 Lift",
+      "Dragon's Back",
+      "Festival Lift",
+      "Jib Park",
+      "Jug Run",
+      "Lower 747 Trail",
+      "Lower Middlefield",
+      "Middlefield Lift",
+      "Mini Cross",
+      "Mini Field",
+      "Mini Field Lift",
+      "Moonshine Crossing",
+      "Riglet Carpet",
+      "Shredwood Forest",
+      "The Chute",
+      "Tubing Lift",
+      "Tubing lift 2",
+      "Upper 747 Trail",
+      "Upper Middlefield",
+      "Wonder Carpet"
+    ]
+  },
+  "powderhouse-hill-ski-area-me": {
+    "geometry": true
+  },
+  "proctor-ski-area-nh": {
+    "geometry": true
+  },
+  "quarry-road-trails-me": {
+    "geometry": true
+  },
+  "quoggy-jo-ski-center-me": {
+    "geometry": true
+  },
+  "ragged-mountain-resort-nh": {
+    "geometry": true,
+    "map": "https://www.raggedmountainresort.com/mountain-report-cams/#trails",
+    "matches": [
+      "Barnyard",
+      "Barnyard Triple",
+      "Beginner Basin",
+      "Big Rock",
+      "Birches",
+      "Blueberry Patch",
+      "Cabin Fever",
+      "Cardigan",
+      "Cemetery Gates",
+      "Devil's Den",
+      "Exhibition Glades",
+      "Flying Yankee",
+      "Gobbler's Knob",
+      "Headwall",
+      "Karen's Dream",
+      "Lower Chute",
+      "Lower Crewcut",
+      "Lower Easy Winder",
+      "Lower Exhibition",
+      "Lower Ridge",
+      "Main Street",
+      "Meadows Carpet",
+      "Mikey`s Run",
+      "Miss Behavin'",
+      "Moose Alley",
+      "New Found Ridge",
+      "Not Too Shabby",
+      "Pel's Pass",
+      "Pines",
+      "Raggae Glades",
+      "Ragged Edge",
+      "Raggedy Ann",
+      "Riches",
+      "Ridge Runner",
+      "Showboat",
+      "Showoff",
+      "Spear Mountain Express",
+      "Summit Six Express",
+      "Sunnyside",
+      "Sweepstakes",
+      "The Abyss",
+      "Town Meeting",
+      "Tree Hugger",
+      "Turnpike",
+      "Twister",
+      "Upper Chute",
+      "Upper Crewcut",
+      "Upper Easy Winder",
+      "Upper Exhibition",
+      "Upper Ridge",
+      "Village Green",
+      "Wanna Be Wild",
+      "Wanna Be Wild Carpet",
+      "Wild Ride",
+      "Wild Side"
+    ]
+  },
+  "red-hill-outing-club-nh": {
+    "geometry": true
+  },
+  "ridin-hy-ny": {
+    "geometry": true
+  },
+  "rocking-horse-ranch-ny": {
+    "geometry": true
+  },
+  "roundtop-mountain-resort-pa": {
+    "geometry": true
+  },
+  "royal-mountain-ny": {
+    "geometry": true,
+    "map": "https://www.royalmountain.com/trail-map/stats"
+  },
+  "saddleback-mountain-me": {
+    "geometry": true,
+    "map": "https://www.saddlebackmaine.com/trail-maps/"
+  },
+  "saskadena-six-vt": {
+    "geometry": true
+  },
+  "saw-creek-estates-ski-area-pa": {
+    "geometry": true
+  },
+  "seacoast-snowpark-me": {
+    "geometry": true
+  },
+  "shawnee-mountain-pa": {
+    "geometry": true,
+    "map": "https://shawneemt.com/hours-of-operation-trail-map/"
+  },
+  "skaneateles-ski-club-ny": {
+    "geometry": true
+  },
+  "ski-bradford-ma": {
+    "geometry": true,
+    "map": "https://skibradford.com/trail-map/"
+  },
+  "ski-butternut-ma": {
+    "geometry": true,
+    "map": "https://skibutternut.com/the-mountain/trails-conditions/trail-map-videos",
+    "matches": [
+      "Chute",
+      "Crosstown",
+      "Cruiser",
+      "Cruiser Progression Park",
+      "Cruiser Quad",
+      "Dipsy",
+      "Downspout",
+      "Fiddler",
+      "Freewheeler",
+      "Highline Quad",
+      "Jane's Quad",
+      "Lower Applejack",
+      "Lucifer's Leap",
+      "Main Street",
+      "Paddy's",
+      "Pied Piper",
+      "Race Course",
+      "Top Flight Quad",
+      "Twist",
+      "Twisted Terrain Park",
+      "Upper Applejack",
+      "Uptown",
+      "West Way"
+    ]
+  },
+  "ski-cape-smokey-ns": {
+    "geometry": true
+  },
+  "ski-chantecler-qc": {
+    "geometry": true
+  },
+  "ski-de-fond-mont-tremblant-qc": {
+    "geometry": true
+  },
+  "ski-de-montagne-qc": {
+    "geometry": true
+  },
+  "ski-eldorado-secteur-10e-rang-qc": {
+    "geometry": true
+  },
+  "ski-garceau-qc": {
+    "geometry": true,
+    "map": "https://skigarceau.com/conditions-de-ski-et-carte-des-pistes/",
+    "matches": [
+      "Central Park",
+      "Chiquita",
+      "Flanc",
+      "Forêt Enchantée",
+      "Fouine",
+      "Goéland",
+      "Hibou",
+      "L'abrupte",
+      "La Passe",
+      "La Route",
+      "Le Trottoir",
+      "Marcel-Gauthier",
+      "Porc-Épic",
+      "Rapide XL",
+      "Sous-Bois",
+      "Électrique Avenue"
+    ]
+  },
+  "ski-la-reserve-qc": {
+    "geometry": true,
+    "map": "https://skilareserve.com/carte-des-pistes/",
+    "matches": [
+      "Boisé",
+      "Chute Libre",
+      "Court Rayon",
+      "Croque-Mitaine",
+      "Familiale bas",
+      "Forêt Enchantée",
+      "Gueymard",
+      "Lavoie Bas",
+      "Lavoie Haut",
+      "Loup-Garou",
+      "Loup-Garou Bas",
+      "Loup-Garou Haut",
+      "Luge Bas",
+      "Luge Haut",
+      "Panorama",
+      "Pente Douce",
+      "Pirouette",
+      "Sensation",
+      "Slalom",
+      "Sous-Bois",
+      "Symphonie",
+      "Vertige"
+    ]
+  },
+  "ski-martock-ns": {
+    "geometry": true,
+    "map": "https://www.martock.com/mountain/trail-map/"
+  },
+  "ski-mont-avalanche-qc": {
+    "geometry": true
+  },
+  "ski-mont-blanc-qc": {
+    "geometry": true,
+    "map": "https://skimontblanc.com/info-montagne/carte-des-pistes/",
+    "matches": [
+      "Beaujolais",
+      "Bordeaux",
+      "Boulevard",
+      "Chablis",
+      "Chardonnay",
+      "Chemin Nord",
+      "Chianti",
+      "Chute",
+      "Cigale",
+      "Cougar",
+      "Couloir",
+      "Dufour",
+      "Exhibition",
+      "Forêt Magique",
+      "Forêt de Mambo",
+      "Grand-Maman",
+      "Guy McCann",
+      "Jonction",
+      "Mambo",
+      "Marmotte",
+      "MbPark",
+      "Moustache",
+      "Panda",
+      "Panoramique",
+      "Raton Laveur",
+      "Renard",
+      "Robert",
+      "Sauvignon",
+      "Sous-Bois",
+      "Suisse",
+      "Tigre",
+      "Tire-Bouchon",
+      "Yodel"
+    ]
+  },
+  "ski-mont-gabriel-qc": {
+    "geometry": true
+  },
+  "ski-montcalm-qc": {
+    "geometry": true
+  },
+  "ski-morin-heights-qc": {
+    "geometry": true
+  },
+  "ski-quechee-vt": {
+    "geometry": true
+  },
+  "ski-saguenay-qc": {
+    "geometry": true
+  },
+  "ski-saint-bruno-qc": {
+    "geometry": true,
+    "map": "https://skisaintbruno.ca/conditions-de-glisse/#pistes",
+    "matches": [
+      "Bassin",
+      "De la Trinité",
+      "Dulude",
+      "Fer à cheval",
+      "La Couture",
+      "La Dinielli",
+      "La Huot",
+      "La Montarville",
+      "La Passe",
+      "La Richelieu",
+      "Parc Sensatio",
+      "Parcours du débutant (2)",
+      "Parcours du débutant (3)",
+      "Rabastalière",
+      "Sous-bois"
+    ]
+  },
+  "ski-sawmill-family-resort-pa": {
+    "geometry": true,
+    "map": "https://skisawmill.com/trail-map/"
+  },
+  "ski-sundown-ct": {
+    "geometry": true,
+    "map": "https://skisundown.com/plan-your-trip/trail-map-statistics/"
+  },
+  "ski-venture-ny": {
+    "map": "https://www.skiventure.org/s/sv_trailmap.JPG"
+  },
+  "ski-ward-ma": {
+    "geometry": true
+  },
+  "ski-wentworth-ns": {
+    "geometry": true,
+    "map": "https://www.skiwentworth.ca/trail-map"
+  },
+  "skytops-ski-hill-pa": {
+    "geometry": true
+  },
+  "smugglers-notch-resort-vt": {
+    "geometry": true,
+    "map": "https://www.smuggs.com/conditions-stats/trail-map/"
+  },
+  "snow-ridge-ny": {
+    "geometry": true,
+    "map": "https://snowridge.com/trail-mapstats/",
+    "matches": [
+      "Black River",
+      "Bunny Bowl",
+      "Easy Rider",
+      "Kuersteiner",
+      "Little Lumi Land",
+      "Little Mountain",
+      "Little North",
+      "Lower Pocket Glades",
+      "North Slope",
+      "Pocket Knife",
+      "Ridge Run",
+      "Rockin Robin",
+      "Side Pocket",
+      "Silver Smith",
+      "Snow Pocket",
+      "South Slope",
+      "Upper Pocket Glades",
+      "Von Allmen"
+    ]
+  },
+  "sommet-edelweiss-qc": {
+    "geometry": true
+  },
+  "sommet-olympia-qc": {
+    "geometry": true
+  },
+  "sommet-saint-sauveur-qc": {
+    "geometry": true
+  },
+  "song-mountain-resort-ny": {
+    "geometry": true,
+    "map": "https://www.skicny.com/song/trail-map/"
+  },
+  "spring-mountain-ski-area-pa": {
+    "geometry": true
+  },
+  "spruce-mountain-ski-slope-me": {
+    "geometry": true
+  },
+  "st-alex-ski-qc": {
+    "geometry": true
+  },
+  "st-raymond-qc": {
+    "geometry": true
+  },
+  "station-de-ski-mont-miller-qc": {
+    "geometry": true
+  },
+  "station-petit-chic-chocs-qc": {
+    "geometry": true,
+    "map": "https://www.centrepleinaircap-chat.com/_files/ugd/9e97bf_7737c96975c84c14965ce0889c8e73a7.pdf"
+  },
+  "station-touristique-du-massif-du-sud-qc": {
+    "geometry": true
+  },
+  "station-touristique-stoneham-qc": {
+    "geometry": true,
+    "map": "https://ski-stoneham.com/montagne/carte-des-pistes/"
+  },
+  "station-touristique-val-saint-come-qc": {
+    "geometry": true
+  },
+  "storrs-hill-ski-area-nh": {
+    "geometry": true,
+    "map": "https://skistorrshill.com/trail-map"
+  },
+  "stowe-mountain-resort-vt": {
+    "geometry": true,
+    "map": "https://www.stowe.com/the-mountain/about-the-mountain/trail-maps.aspx"
+  },
+  "stratton-mountain-resort-vt": {
+    "geometry": true,
+    "map": "https://www.stratton.com/the-mountain/interactive-trail-map",
+    "matches": [
+      "Bear Bottom",
+      "Black Bear",
+      "Diamond in the Rough",
+      "Frank's Fall Line",
+      "Free Fall",
+      "Grizzly Access",
+      "Interstate",
+      "Lower East Meadow",
+      "Lower Kidderbrook",
+      "Lower Slalom Glade",
+      "Lower Spruce",
+      "Lower Standard",
+      "Lower Switchback",
+      "Lower Tamarack",
+      "Lower West Meadow",
+      "Mike's Cut Through",
+      "Mike's Way",
+      "Polar Bear",
+      "Rising Star",
+      "Snow Bowl Alley",
+      "Sun Bowl Express",
+      "Tamarack",
+      "Upper East Meadow",
+      "Upper Kidderbrook",
+      "Upper Slalom Glade",
+      "Upper Spruce",
+      "Upper Standard",
+      "Upper Switchback",
+      "Upper Tamarack",
+      "Upper West Meadow",
+      "Way Home",
+      "West Pilot",
+      "Work Road",
+      "World Cup"
+    ],
+    "reference": "https://www.stratton.com/-/media/stratton/pdfs/maps/260811_trailmap_26_27.pdf?rev=360c043af9f94970831c97229296bab8#page=1"
+  },
+  "sugarbush-resort-vt": {
+    "geometry": true,
+    "map": "https://www.sugarbush.com/-/media/sugarbush/maps/sugarbush-winter-trail-map.pdf",
+    "matches": [
+      "Bravo",
+      "Castlerock Double",
+      "Gate House Express Quad",
+      "Green Mountain Express Quad",
+      "Inverness",
+      "Inverness Quad",
+      "North Lynx Triple",
+      "North Ridge Express Quad",
+      "Slide Brook Express Quad",
+      "Summit Quad",
+      "Sunshine Quad",
+      "Super Bravo Express Quad",
+      "Tommy's Toy",
+      "Valley House Quad",
+      "Village Quad",
+      "Welcome Mat"
+    ],
+    "reference": "https://www.sugarbush.com/-/media/sugarbush/maps/sug-winter-trail-map-2023-24-mapside-optimized.pdf#page=1"
+  },
+  "sugarloaf-me": {
+    "geometry": true,
+    "map": "https://www.sugarloaf.com/mountain-info#mountainmaps"
+  },
+  "sugarloaf-outdoor-center-me": {
+    "geometry": true
+  },
+  "sugarloaf-provincial-park-nb": {
+    "geometry": true,
+    "map": "https://parcsugarloafpark.ca/winter/maps/"
+  },
+  "sunday-river-me": {
+    "geometry": true,
+    "map": "https://www.sundayriver.com/resort-maps"
+  },
+  "swain-ski-snowboard-resort-ny": {
+    "geometry": true,
+    "map": "https://swain.com/trail-map/"
+  },
+  "tenney-mountain-resort-nh": {
+    "geometry": true,
+    "map": "https://skitenney.com/trail-map/"
+  },
+  "the-hermitage-club-at-haystack-mountain-vt": {
+    "geometry": true
+  },
+  "the-hideout-pa": {
+    "geometry": true
+  },
+  "the-vermont-tech-rope-tow-vt": {
+    "geometry": true
+  },
+  "thunder-ridge-ny": {
+    "geometry": true,
+    "map": "https://thunderridgeski.com/the-mountain/trail-map/"
+  },
+  "timber-ridge-vt": {
+    "geometry": true
+  },
+  "titcomb-mountain-me": {
+    "geometry": true,
+    "map": "https://www.titcombmountain.com/the-mountain/trail-maps",
+    "matches": [
+      "Beagle",
+      "Bunny",
+      "The Main",
+      "Upper Fox"
+    ]
+  },
+  "titus-mountain-ny": {
+    "geometry": true,
+    "map": "https://www.titusmountain.com/trail-map"
+  },
+  "toboski-qc": {
+    "geometry": true
+  },
+  "touring-refuge-coyote-qc": {
+    "geometry": true
+  },
+  "tuckerman-ravine-nh": {
+    "geometry": true
+  },
+  "tussey-mountain-pa": {
+    "geometry": true
+  },
+  "twin-farms-ski-hill-vt": {
+    "geometry": true
+  },
+  "val-bialas-ski-center-ny": {
+    "geometry": true
+  },
+  "val-d-irene-qc": {
+    "geometry": true,
+    "map": "https://valdi.ski/en/montagne/carte-des-pistes.html",
+    "matches": [
+      "Acrobaski",
+      "Cal-ta-Tuque",
+      "Cascade",
+      "Chum's Law",
+      "Crête",
+      "Division 32",
+      "Dégringolade",
+      "Grand Nord",
+      "Katimavik",
+      "La Gaspésienne",
+      "La Matapédienne",
+      "La Naturelle",
+      "La Penchée",
+      "La Renversante",
+      "Panoramique",
+      "Paradeuse",
+      "Parc à neige",
+      "Petit Détour",
+      "Sous-bois",
+      "Stade de Slalom"
+    ]
+  },
+  "val-d-or-qc": {
+    "geometry": true
+  },
+  "val-mauricie-qc": {
+    "geometry": true
+  },
+  "val-neigette-qc": {
+    "geometry": true
+  },
+  "vallee-bleue-qc": {
+    "geometry": true,
+    "map": "https://www.valleebleue.com/ski-et-planche-a-neige-en-famille-station-familiale-vallee-bleue/conditions-ski-pistes-neige/#cartedespistes",
+    "matches": [
+      "L'École",
+      "Le passage",
+      "Route 42",
+      "Sous-Chaise",
+      "Vallée Bleue"
+    ]
+  },
+  "vallee-du-parc-qc": {
+    "geometry": true
+  },
+  "vertigo-aventures-qc": {
+    "geometry": true
+  },
+  "veterans-memorial-ski-area-nh": {
+    "geometry": true
+  },
+  "victor-constant-ski-area-ny": {
+    "geometry": true
+  },
+  "villa-roma-ski-area-ny": {
+    "geometry": true
+  },
+  "wachusett-mountain-ski-area-ma": {
+    "geometry": true,
+    "map": "https://www.wachusett.com/the-mountain/about-wachusett/trail-map/",
+    "matches": [
+      "Balance Rock",
+      "Conifer Connection",
+      "Lower Balance Rock",
+      "Mass Pike",
+      "Middle Balance Rock",
+      "Norm's Way",
+      "Polar Express",
+      "Roper's Road",
+      "Smith Walton"
+    ],
+    "reference": "https://www.wachusett.com/wp-content/uploads/2022/10/Lower-Lifts-Map.pdf#page=1"
+  },
+  "waterville-valley-resort-nh": {
+    "geometry": true,
+    "map": "https://www.waterville.com/maps"
+  },
+  "west-mountain-ski-resort-ny": {
+    "geometry": true,
+    "map": "https://westmountain.com/trail-maps/"
+  },
+  "whaleback-mountain-nh": {
+    "geometry": true,
+    "map": "https://www.whaleback.com/trail-map"
+  },
+  "whiteface-mountain-ski-center-ny": {
+    "geometry": true
+  },
+  "whitetail-resort-pa": {
+    "geometry": true,
+    "map": "https://www.skiwhitetail.com/the-mountain/about-the-mountain/trail-map.aspx"
+  },
+  "wildcat-mountain-nh": {
+    "geometry": true,
+    "map": "https://www.skiwildcat.com/the-mountain/about-the-mountain/trail-map.aspx",
+    "matches": [
+      "Bobcat",
+      "Cheetah",
+      "Lift-Lion",
+      "Lower-Catapult",
+      "Lynx Lair",
+      "Middle Catapult",
+      "Middle wildcat",
+      "Snowcat Slope",
+      "Snowcat trail",
+      "Top-Cat",
+      "Tree Skiing",
+      "Upper Polecat",
+      "Upper-Catapult",
+      "Upper-Lynx",
+      "Upper-Wildcat",
+      "Wild-Kitten",
+      "Wildcat Express Quad"
+    ],
+    "reference": "https://www.skiwildcat.com/-/aemasset/sitecore/wildcat/maps/winter-2025-2026/20251226_WC_winter-trail_map_001.pdf#page=1"
+  },
+  "willard-mountain-ny": {
+    "geometry": true
+  },
+  "windham-mountain-club-ny": {
+    "geometry": true
+  },
+  "wissahickon-ski-club-pa": {
+    "geometry": true
+  },
+  "woods-valley-ny": {
+    "geometry": true,
+    "map": "https://woodsvalleyskiarea.com/trail-map/"
+  },
+  "yawgoo-valley-ski-area-ri": {
+    "geometry": true,
+    "map": "https://yawgoo.com/winter/about/"
+  },
+  "yawgoo-valley-ski-area-ri-2": {
+    "geometry": true,
+    "map": "https://yawgoo.com/winter/about/"
+  }
+}

@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-10-13T04:04:42.500Z",
+ "generated_at": "2026-12-14T22:58:27.547Z",
  "source": "data/mountain-cams.json",
  "cams": [
   {
@@ -20,7 +20,7 @@
    "mountainId": "mohawk-mountain-ski-area-ct",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:01.332Z"
+   "checkedAt": "2026-12-14T22:42:08.688Z"
   },
   {
    "id": "ct-mohawk-mountain-angelcam-nutmeg",
@@ -40,7 +40,7 @@
    "mountainId": "mohawk-mountain-ski-area-ct",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:01.208Z"
+   "checkedAt": "2026-12-14T22:42:09.661Z"
   },
   {
    "id": "ct-mohawk-mountain-angelcam-summit",
@@ -59,8 +59,8 @@
    "facesDeg": null,
    "mountainId": "mohawk-mountain-ski-area-ct",
    "where": "summit",
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:01.263Z"
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:53:11.555Z"
   },
   {
    "id": "ct-mohawk-mountain-angelcam-timber",
@@ -79,8 +79,8 @@
    "facesDeg": null,
    "mountainId": "mohawk-mountain-ski-area-ct",
    "where": null,
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:01.301Z"
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:53:11.754Z"
   },
   {
    "id": "ct-mount-southington-youtube",
@@ -92,15 +92,15 @@
    "provider": "YouTube (Mount Southington Ski Area channel)",
    "page": "https://www.mountsouthington.com/",
    "kind": "youtube",
-   "embed": null,
+   "embed": "uHMnrV6j8Mg",
    "youtubeChannelId": "UCqMKJRBR8K3tfxY1a0IUm4g",
    "free": true,
    "views": "Live stream labelled WEBCAM on the owner's home page showing the ski slopes (camera spot and aim not verified).",
    "facesDeg": null,
    "mountainId": "mount-southington-ski-area-ct",
    "where": null,
-   "status": "offline",
-   "checkedAt": "2026-10-13T04:04:00.106Z"
+   "status": "live",
+   "checkedAt": "2026-12-14T22:47:47.032Z"
   },
   {
    "id": "ct-powder-ridge-webcamgalore",
@@ -121,7 +121,7 @@
    "where": null,
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:00.128Z"
+   "checkedAt": "2026-12-14T22:47:54.999Z"
   },
   {
    "id": "ct-ski-sundown-youtube",
@@ -141,7 +141,7 @@
    "mountainId": "ski-sundown-ct",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:03.244Z"
+   "checkedAt": "2026-12-14T22:42:20.346Z"
   },
   {
    "id": "ma-berkshire-east-still-base",
@@ -162,7 +162,7 @@
    "where": "base",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:01.923Z"
+   "checkedAt": "2026-12-14T22:47:55.598Z"
   },
   {
    "id": "ma-berkshire-east-still-bigchief",
@@ -182,8 +182,8 @@
    "mountainId": "berkshire-east-ski-resort-ma",
    "where": "mid",
    "bust": true,
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:02.187Z"
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:47:56.975Z"
   },
   {
    "id": "ma-berkshire-east-still-summit",
@@ -195,7 +195,7 @@
    "provider": "Berkshire East (self-hosted still)",
    "page": "https://berkshireeast.com/winter/mountain-conditions#webcams",
    "kind": "image",
-   "embed": "https://berkshireeast.com/images/webcam/summit.jpeg",
+   "embed": "https://berkshireeast.com/images/webcam/lift1.jpeg",
    "youtubeChannelId": null,
    "free": true,
    "views": "Summit still at the top of the lifts looking over the upper mountain (aim not verified).",
@@ -204,7 +204,7 @@
    "where": "summit",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:02.399Z"
+   "checkedAt": "2026-12-14T22:53:21.480Z"
   },
   {
    "id": "ma-blue-hills-bho-youtube-north",
@@ -216,7 +216,7 @@
    "provider": "Blue Hill Observatory & Science Center (YouTube live)",
    "page": "https://bluehill.org/climate-weather/webcams/",
    "kind": "youtube",
-   "embed": "b5VxGPWqIWw",
+   "embed": "G3Fq3U3iTkU",
    "youtubeChannelId": "UCoB9j0xhqCCPdmAWbP0zn2Q",
    "free": true,
    "views": "From the observatory on the summit of Great Blue Hill looking north; the north view takes in the Neponset valley toward Boston",
@@ -224,7 +224,7 @@
    "mountainId": "blue-hills-ski-area-ma",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:02.383Z",
+   "checkedAt": "2026-12-14T22:47:59.478Z",
    "faces": 0
   },
   {
@@ -237,7 +237,7 @@
    "provider": "Blue Hill Observatory & Science Center (YouTube live)",
    "page": "https://bluehill.org/climate-weather/webcams/",
    "kind": "youtube",
-   "embed": "Z27PhuiZNLU",
+   "embed": "8GMJokEeBrs",
    "youtubeChannelId": "UCoB9j0xhqCCPdmAWbP0zn2Q",
    "free": true,
    "views": "From the observatory on the summit of Great Blue Hill looking south",
@@ -245,7 +245,7 @@
    "mountainId": "blue-hills-ski-area-ma",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:02.965Z",
+   "checkedAt": "2026-12-14T22:48:01.929Z",
    "faces": 180
   },
   {
@@ -266,7 +266,7 @@
    "mountainId": "blue-hills-ski-area-ma",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:03.172Z",
+   "checkedAt": "2026-12-14T22:42:26.802Z",
    "faces": 270
   },
   {
@@ -288,7 +288,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.246Z",
+   "checkedAt": "2026-12-14T22:48:02.865Z",
    "faces": 340
   },
   {
@@ -310,7 +310,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.256Z",
+   "checkedAt": "2026-12-14T22:48:04.856Z",
    "faces": 20
   },
   {
@@ -331,7 +331,7 @@
    "mountainId": "bousquet-mountain-ma",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:03.255Z"
+   "checkedAt": "2026-12-14T22:42:31.034Z"
   },
   {
    "id": "ma-bousquet-streamedian-2",
@@ -351,7 +351,7 @@
    "mountainId": "bousquet-mountain-ma",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:03.302Z"
+   "checkedAt": "2026-12-14T22:42:34.621Z"
   },
   {
    "id": "ma-jiminy-peak-hdrelay-express",
@@ -372,7 +372,7 @@
    "where": null,
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:04.858Z"
+   "checkedAt": "2026-12-14T22:48:05.414Z"
   },
   {
    "id": "ma-jiminy-peak-hdrelay-express2",
@@ -393,7 +393,7 @@
    "where": "base",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:04.955Z"
+   "checkedAt": "2026-12-14T22:48:06.707Z"
   },
   {
    "id": "ma-jiminy-peak-hdrelay-triple",
@@ -414,7 +414,7 @@
    "where": null,
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:04.826Z"
+   "checkedAt": "2026-12-14T22:48:07.409Z"
   },
   {
    "id": "ma-mass-pike-blandford-massdot",
@@ -435,7 +435,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:04.061Z"
+   "checkedAt": "2026-12-14T22:48:08.396Z"
   },
   {
    "id": "ma-nashoba-valley-youtube-ski-area",
@@ -447,19 +447,19 @@
    "provider": "YouTube (Nashoba Valley Ski Area channel)",
    "page": "https://skinashoba.com/webcams/",
    "kind": "youtube",
-   "embed": null,
+   "embed": "5GXgBTTPq-U",
    "youtubeChannelId": "UC0YW6yrhtowU-inrgDXVJ-g",
    "free": true,
    "views": "Live video of the ski slopes from the base area, captioned by the owner as 'Live video stream from the ski area' (aim not verified).",
    "facesDeg": null,
    "mountainId": "nashoba-valley-ski-area-ma",
    "where": "base",
-   "status": "offline",
-   "checkedAt": "2026-10-13T04:04:04.766Z"
+   "status": "live",
+   "checkedAt": "2026-12-14T22:48:09.437Z"
   },
   {
    "id": "ma-ski-butternut-rtspme-1",
-   "name": "Ski Butternut — Livestream 1 (rtsp.me)",
+   "name": "Ski Butternut — Learning Area",
    "town": "Great Barrington",
    "state": "MA",
    "lat": 42.17256,
@@ -470,16 +470,16 @@
    "embed": "https://rtsp.me/embed/Q93RN9H7/",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Unlabelled live stream of Butternut's slopes (first player on the owner's Livestream page); aim not stated.",
+   "views": "Learning Area.",
    "facesDeg": null,
    "mountainId": "ski-butternut-ma",
    "where": null,
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.587Z"
+   "status": "unknown",
+   "checkedAt": "2026-12-14T22:53:21.690Z"
   },
   {
    "id": "ma-ski-butternut-rtspme-2",
-   "name": "Ski Butternut — Livestream 2 (rtsp.me)",
+   "name": "Ski Butternut — Main Street",
    "town": "Great Barrington",
    "state": "MA",
    "lat": 42.17256,
@@ -490,12 +490,12 @@
    "embed": "https://rtsp.me/embed/BK6ynZ7b/",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Unlabelled live stream of Butternut's slopes (second player on the owner's Livestream page); aim not stated.",
+   "views": "Main Street.",
    "facesDeg": null,
    "mountainId": "ski-butternut-ma",
    "where": null,
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.586Z"
+   "status": "unknown",
+   "checkedAt": "2026-12-14T22:53:22.674Z"
   },
   {
    "id": "ma-wachusett-wetmet-base-lodge",
@@ -515,7 +515,7 @@
    "mountainId": "wachusett-mountain-ski-area-ma",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.312Z"
+   "checkedAt": "2026-12-14T22:42:45.206Z"
   },
   {
    "id": "ma-wachusett-wetmet-beginner",
@@ -535,7 +535,7 @@
    "mountainId": "wachusett-mountain-ski-area-ma",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.397Z"
+   "checkedAt": "2026-12-14T22:42:47.646Z"
   },
   {
    "id": "ma-wachusett-wetmet-look-mom",
@@ -555,7 +555,7 @@
    "mountainId": "wachusett-mountain-ski-area-ma",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.476Z"
+   "checkedAt": "2026-12-14T22:42:47.851Z"
   },
   {
    "id": "ma-wachusett-wetmet-summit",
@@ -575,7 +575,7 @@
    "mountainId": "wachusett-mountain-ski-area-ma",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.839Z"
+   "checkedAt": "2026-12-14T22:42:50.809Z"
   },
   {
    "id": "me-baxter-peak-5-lakes-lodge-still",
@@ -596,7 +596,7 @@
    "where": "base",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:05.743Z",
+   "checkedAt": "2026-12-14T22:48:17.329Z",
    "faces": 347
   },
   {
@@ -617,7 +617,7 @@
    "mountainId": "baxter-peak-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:06.112Z",
+   "checkedAt": "2026-12-14T22:42:52.439Z",
    "faces": 347
   },
   {
@@ -638,7 +638,7 @@
    "mountainId": "baxter-peak-me",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:12.812Z",
+   "checkedAt": "2026-12-14T22:42:53.517Z",
    "faces": 338
   },
   {
@@ -659,7 +659,7 @@
    "mountainId": "baxter-peak-me",
    "where": "view",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.898Z",
+   "checkedAt": "2026-12-14T22:42:53.737Z",
    "faces": 338
   },
   {
@@ -680,8 +680,8 @@
    "mountainId": "baxter-peak-me",
    "where": "view",
    "bust": true,
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.577Z",
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:48:19.147Z",
    "faces": 338
   },
   {
@@ -701,8 +701,8 @@
    "facesDeg": 290,
    "mountainId": "big-moose-mountain-ski-area-me",
    "where": "view",
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:06.816Z",
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:42:59.375Z",
    "faces": 290
   },
   {
@@ -723,8 +723,8 @@
    "mountainId": "big-moose-mountain-ski-area-me",
    "where": "view",
    "bust": true,
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:06.264Z",
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:53:42.749Z",
    "faces": 290
   },
   {
@@ -745,7 +745,7 @@
    "mountainId": "big-moose-mountain-ski-area-me",
    "where": "view",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:07.529Z",
+   "checkedAt": "2026-12-14T22:42:59.824Z",
    "faces": 330
   },
   {
@@ -758,7 +758,7 @@
    "provider": "Big Moose Mountain / Boston and Maine Live (YouTube)",
    "page": "https://skibigmoose.com/live-web-cam",
    "kind": "youtube",
-   "embed": "sGrMkMV26Uw",
+   "embed": "TBvaT_IEtS4",
    "youtubeChannelId": "UC8gbWbcNNyb5-NIXvFklkOA",
    "free": true,
    "views": "Chairlift view from the lift house looking up the lift line and the slope (thumbnail viewed: chairs, lift line, snow).",
@@ -766,7 +766,7 @@
    "mountainId": "big-moose-mountain-ski-area-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:06.995Z"
+   "checkedAt": "2026-12-14T22:48:22.204Z"
   },
   {
    "id": "me-big-moose-mountain-ski-area-mountain-cam",
@@ -786,7 +786,7 @@
    "mountainId": "big-moose-mountain-ski-area-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:07.605Z"
+   "checkedAt": "2026-12-14T22:43:00.247Z"
   },
   {
    "id": "me-cadillac-mountain-hazecam-acadia-left",
@@ -807,7 +807,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:08.322Z",
+   "checkedAt": "2026-12-14T22:48:25.806Z",
    "faces": 280
   },
   {
@@ -829,7 +829,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:08.261Z",
+   "checkedAt": "2026-12-14T22:48:26.238Z",
    "faces": 290
   },
   {
@@ -841,8 +841,8 @@
    "lon": -69.13144,
    "provider": "Brownrice Internet for Camden Snow Bowl",
    "page": "https://camdensnowbowl.com/web-cam/",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/camdensnowbowl1",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/camdensnowbowl1",
    "youtubeChannelId": null,
    "free": true,
    "views": "Camden Snow Bowl base area on Ragged Mountain (feed was 'scheduled to be offline' off-season when checked, so the framing is unverified).",
@@ -850,7 +850,8 @@
    "mountainId": "camden-snow-bowl-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:08.393Z"
+   "checkedAt": "2026-12-14T22:50:47.502Z",
+   "bust": true
   },
   {
    "id": "me-mcfarland-hill-nps-air-quality",
@@ -871,7 +872,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:08.438Z",
+   "checkedAt": "2026-12-14T22:48:30.289Z",
    "faces": 45
   },
   {
@@ -892,7 +893,7 @@
    "mountainId": "pleasant-mountain-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:09.150Z"
+   "checkedAt": "2026-12-14T22:43:08.562Z"
   },
   {
    "id": "me-sugarloaf-sugarloaf-beach",
@@ -912,7 +913,7 @@
    "mountainId": "sugarloaf-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:09.723Z"
+   "checkedAt": "2026-12-14T22:43:08.974Z"
   },
   {
    "id": "me-sugarloaf-sugarloaf-bullwinkles",
@@ -931,8 +932,8 @@
    "facesDeg": null,
    "mountainId": "sugarloaf-me",
    "where": "mid",
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:09.920Z"
+   "status": "offline",
+   "checkedAt": "2026-12-14T22:53:43.586Z"
   },
   {
    "id": "me-sugarloaf-sugarloaf-golf-course",
@@ -952,7 +953,7 @@
    "mountainId": "sugarloaf-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:10.111Z"
+   "checkedAt": "2026-12-14T22:43:14.688Z"
   },
   {
    "id": "me-sugarloaf-sugarloaf-narrow-gauge",
@@ -972,7 +973,7 @@
    "mountainId": "sugarloaf-me",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:10.576Z"
+   "checkedAt": "2026-12-14T22:43:15.015Z"
   },
   {
    "id": "me-sugarloaf-sugarloaf-snow-stake",
@@ -992,7 +993,7 @@
    "mountainId": "sugarloaf-me",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:10.792Z"
+   "checkedAt": "2026-12-14T22:43:15.405Z"
   },
   {
    "id": "me-sugarloaf-sugarloaf-top-of-skyline",
@@ -1012,7 +1013,7 @@
    "mountainId": "sugarloaf-me",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:10.790Z"
+   "checkedAt": "2026-12-14T22:43:18.868Z"
   },
   {
    "id": "me-sunday-river-barker-6",
@@ -1032,7 +1033,7 @@
    "mountainId": "sunday-river-me",
    "where": null,
    "status": "offline",
-   "checkedAt": "2026-10-13T04:04:11.991Z"
+   "checkedAt": "2026-12-14T22:43:20.716Z"
   },
   {
    "id": "me-sunday-river-golf-club",
@@ -1052,7 +1053,7 @@
    "mountainId": "sunday-river-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:11.760Z"
+   "checkedAt": "2026-12-14T22:43:20.973Z"
   },
   {
    "id": "me-sunday-river-jordan-8",
@@ -1072,7 +1073,7 @@
    "mountainId": "sunday-river-me",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:11.529Z"
+   "checkedAt": "2026-12-14T22:43:21.355Z"
   },
   {
    "id": "me-sunday-river-peak-lodge",
@@ -1092,7 +1093,7 @@
    "mountainId": "sunday-river-me",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:12.159Z"
+   "checkedAt": "2026-12-14T22:43:27.850Z"
   },
   {
    "id": "me-sunday-river-white-cap",
@@ -1112,7 +1113,7 @@
    "mountainId": "sunday-river-me",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:12.557Z"
+   "checkedAt": "2026-12-14T22:43:29.708Z"
   },
   {
    "id": "me-the-bubbles-jordan-pond-house-still",
@@ -1133,7 +1134,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:12.460Z",
+   "checkedAt": "2026-12-14T22:48:34.858Z",
    "faces": 0
   },
   {
@@ -1154,7 +1155,7 @@
    "mountainId": "cadillac-mountain-me",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:12.807Z",
+   "checkedAt": "2026-12-14T22:43:31.248Z",
    "faces": 0
   },
   {
@@ -1166,16 +1167,17 @@
    "lon": -71.22025,
    "provider": "Attitash (Vail) / Brownrice",
    "page": "https://www.attitash.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/attitash1",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/attitash1",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Bear Peak Base Area' camera at the Bear Peak base; offline placeholder in October (seasonal).",
+   "views": "Vail's 'Bear Peak Base Area' camera at the Bear Peak base.",
    "facesDeg": null,
    "mountainId": "attitash-mountain-resort-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.509Z"
+   "checkedAt": "2026-12-14T22:50:47.552Z",
+   "bust": true
   },
   {
    "id": "nh-attitash-brownrice-attitash3",
@@ -1186,16 +1188,17 @@
    "lon": -71.22025,
    "provider": "Attitash (Vail) / Brownrice",
    "page": "https://www.attitash.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/attitash3",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/attitash3",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Attitash Base Area' camera at the main base on US-302 in Bartlett; offline placeholder in October (seasonal).",
+   "views": "Vail's 'Attitash Base Area' camera at the main base on US-302 in Bartlett.",
    "facesDeg": null,
    "mountainId": "attitash-mountain-resort-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.767Z"
+   "checkedAt": "2026-12-14T22:50:47.871Z",
+   "bust": true
   },
   {
    "id": "nh-attitash-brownrice-attitash4",
@@ -1206,16 +1209,17 @@
    "lon": -71.22025,
    "provider": "Attitash (Vail) / Brownrice",
    "page": "https://www.attitash.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/attitash4",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/attitash4",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Snowstake' snow-depth camera; offline placeholder in October (seasonal).",
+   "views": "Vail's 'Snowstake' snow-depth camera.",
    "facesDeg": null,
    "mountainId": "attitash-mountain-resort-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.896Z"
+   "checkedAt": "2026-12-14T22:50:48.110Z",
+   "bust": true
   },
   {
    "id": "nh-bretton-woods-earthcam",
@@ -1235,7 +1239,7 @@
    "mountainId": "bretton-woods-ski-area-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.661Z"
+   "checkedAt": "2026-12-14T22:43:37.388Z"
   },
   {
    "id": "nh-cannon-mountain-ipcamlive",
@@ -1255,7 +1259,7 @@
    "mountainId": "cannon-mountain-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:13.937Z"
+   "checkedAt": "2026-12-14T22:43:40.522Z"
   },
   {
    "id": "nh-cannon-mountain-mwobs-summit",
@@ -1267,7 +1271,7 @@
    "provider": "Mount Washington Observatory",
    "page": "https://mountwashington.org/weather-cams/cannon-mountain-weather-cam/",
    "kind": "youtube",
-   "embed": "NNF7tXuJUSs",
+   "embed": "Al8DjPO4gbU",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "From the top of Cannon Mountain looking down the ski slopes to the Peabody base area and the Franconia/Easton valley (thumbnail: summit meadow, chairlift at right, valley and distant hills below); roughly north-northeast.",
@@ -1275,7 +1279,7 @@
    "mountainId": "cannon-mountain-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:14.435Z",
+   "checkedAt": "2026-12-14T22:48:53.659Z",
    "faces": 30
   },
   {
@@ -1288,7 +1292,7 @@
    "provider": "Mount Washington Observatory / Cranmore",
    "page": "https://cranmore.com/cams",
    "kind": "youtube",
-   "embed": "TMwZInXDfvI",
+   "embed": "j80QDMVrWXQ",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "From the Meister Hut at Cranmore's summit looking west-southwest over North Conway village to the Moat Range and the Saco valley (thumbnail: village below, Moat ridge across).",
@@ -1296,7 +1300,7 @@
    "mountainId": "cranmore-mountain-resort-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.282Z",
+   "checkedAt": "2026-12-14T22:49:01.138Z",
    "faces": 250
   },
   {
@@ -1308,16 +1312,17 @@
    "lon": -71.87943,
    "provider": "Crotched Mountain (Vail) / Brownrice",
    "page": "https://www.crotchedmtn.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/crotchedrocket",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/crotchedrocket",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Base Area' camera (Rocket lift base); offline placeholder in October (seasonal).",
+   "views": "Vail's 'Base Area' camera (Rocket lift base).",
    "facesDeg": null,
    "mountainId": "crotched-mountain-ski-ride-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:14.992Z"
+   "checkedAt": "2026-12-14T22:50:48.648Z",
+   "bust": true
   },
   {
    "id": "nh-crotched-mountain-brownrice-crotchedsummit",
@@ -1328,16 +1333,17 @@
    "lon": -71.87943,
    "provider": "Crotched Mountain (Vail) / Brownrice",
    "page": "https://www.crotchedmtn.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/crotchedsummit",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/crotchedsummit",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Crotched Summit' camera; offline placeholder in October (seasonal).",
+   "views": "Vail's 'Crotched Summit' camera.",
    "facesDeg": null,
    "mountainId": "crotched-mountain-ski-ride-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:15.126Z"
+   "checkedAt": "2026-12-14T22:50:49.033Z",
+   "bust": true
   },
   {
    "id": "nh-granite-gorge-brownrice-lodge",
@@ -1348,8 +1354,8 @@
    "lon": -72.2125,
    "provider": "Granite Gorge Mountain Park / Brownrice",
    "page": "https://granitegorge.com/webcam/",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/granitegorgelodge",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/granitegorgelodge",
    "youtubeChannelId": null,
    "free": true,
    "views": "Lodge camera ('granitegorgelodge') at the base lodge looking at the base/slope; the page has no caption.",
@@ -1357,7 +1363,8 @@
    "mountainId": "granite-gorge-ski-area-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:14.048Z"
+   "checkedAt": "2026-12-14T22:50:49.458Z",
+   "bust": true
   },
   {
    "id": "nh-gunstock-wetmet-base",
@@ -1377,7 +1384,7 @@
    "mountainId": "gunstock-recreation-area-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:14.328Z"
+   "checkedAt": "2026-12-14T22:43:52.211Z"
   },
   {
    "id": "nh-gunstock-wetmet-historic-lodge",
@@ -1397,7 +1404,7 @@
    "mountainId": "gunstock-recreation-area-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:14.363Z",
+   "checkedAt": "2026-12-14T22:43:53.534Z",
    "faces": 225
   },
   {
@@ -1418,29 +1425,29 @@
    "mountainId": "gunstock-recreation-area-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:14.555Z",
+   "checkedAt": "2026-12-14T22:43:58.485Z",
    "faces": 45
   },
   {
    "id": "nh-king-pine-image-summit",
-   "name": "King Pine — Summit Cam (30-second still)",
+   "name": "King Pine — Summit Cam",
    "town": "East Madison",
    "state": "NH",
    "lat": 43.87315,
    "lon": -71.0939,
    "provider": "King Pine / IPTimelapse",
    "page": "https://www.kingpine.com/the-mountain/live-camera/",
-   "kind": "image",
-   "embed": "https://www.kingpine.com/wp-content/webcam/thumbnail2.jpg",
+   "kind": "youtube",
+   "embed": "M0I8-jQAtLA",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Summit camera looking down the White Pine trail toward the base and the wooded hills beyond ('White Pine' trail sign at left; caption 'King Pine Summit Cam').",
+   "views": "Summit view from King Pine.",
    "facesDeg": null,
    "mountainId": "king-pine-nh",
    "where": "summit",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:15.600Z"
+   "checkedAt": "2026-12-14T22:53:43.834Z"
   },
   {
    "id": "nh-king-pine-youtube-base",
@@ -1460,7 +1467,7 @@
    "mountainId": "king-pine-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:15.625Z"
+   "checkedAt": "2026-12-14T22:44:01.202Z"
   },
   {
    "id": "nh-loon-mountain-youtube-camp-iii",
@@ -1480,7 +1487,7 @@
    "mountainId": "loon-mountain-resort-nh",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:15.383Z"
+   "checkedAt": "2026-12-14T22:44:02.228Z"
   },
   {
    "id": "nh-loon-mountain-youtube-kanc8-summit",
@@ -1500,7 +1507,7 @@
    "mountainId": "loon-mountain-resort-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:15.921Z"
+   "checkedAt": "2026-12-14T22:44:02.529Z"
   },
   {
    "id": "nh-loon-mountain-youtube-loon-peak",
@@ -1520,7 +1527,7 @@
    "mountainId": "loon-mountain-resort-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:15.875Z"
+   "checkedAt": "2026-12-14T22:44:07.066Z"
   },
   {
    "id": "nh-loon-mountain-youtube-octagon-base",
@@ -1540,7 +1547,7 @@
    "mountainId": "loon-mountain-resort-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:16.678Z"
+   "checkedAt": "2026-12-14T22:44:07.503Z"
   },
   {
    "id": "nh-mcintyre-rtspme",
@@ -1560,7 +1567,7 @@
    "mountainId": "mcintyre-ski-area-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:18.918Z"
+   "checkedAt": "2026-12-14T22:53:51.704Z"
   },
   {
    "id": "nh-mount-lafayette-pollys-view",
@@ -1579,8 +1586,8 @@
    "facesDeg": 125,
    "mountainId": "mount-lafayette-nh",
    "where": "view",
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:16.847Z",
+   "status": "unknown",
+   "checkedAt": "2026-12-14T22:49:20.754Z",
    "faces": 125
   },
   {
@@ -1602,7 +1609,7 @@
    "where": null,
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:16.094Z",
+   "checkedAt": "2026-12-14T22:49:24.566Z",
    "faces": 335
   },
   {
@@ -1614,16 +1621,17 @@
    "lon": -72.07443,
    "provider": "Mount Sunapee (Vail) / Brownrice",
    "page": "https://www.mountsunapee.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/sunapeeexpresslift",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/sunapeeexpresslift",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Express Lift' camera (Sunapee Express base); offline placeholder in October (seasonal).",
+   "views": "Vail's 'Express Lift' camera (Sunapee Express base).",
    "facesDeg": null,
    "mountainId": "mount-sunapee-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.076Z"
+   "checkedAt": "2026-12-14T22:50:50.013Z",
+   "bust": true
   },
   {
    "id": "nh-mount-sunapee-brownrice-sunapeesprucelodge",
@@ -1643,7 +1651,7 @@
    "mountainId": "mount-sunapee-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.015Z"
+   "checkedAt": "2026-12-14T22:49:31.137Z"
   },
   {
    "id": "nh-mount-sunapee-brownrice-sunapeesummit",
@@ -1654,16 +1662,17 @@
    "lon": -72.07443,
    "provider": "Mount Sunapee (Vail) / Brownrice",
    "page": "https://www.mountsunapee.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/sunapeesummit",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/sunapeesummit",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Summit Camera' on the Mount Sunapee summit; offline placeholder in October (seasonal).",
+   "views": "Vail's 'Summit Camera' on the Mount Sunapee summit.",
    "facesDeg": null,
    "mountainId": "mount-sunapee-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.815Z"
+   "checkedAt": "2026-12-14T22:50:50.953Z",
+   "bust": true
   },
   {
    "id": "nh-mount-washington-cog-marshfield",
@@ -1675,15 +1684,15 @@
    "provider": "Mount Washington Cog Railway",
    "page": "https://www.thecog.com/mount-washington-live-webcam",
    "kind": "youtube",
-   "embed": "8lysODeBE_4",
+   "embed": "Z9qOnoDgABk",
    "youtubeChannelId": "UC9diDJiKGl6K0TuugYZxNkQ",
    "free": true,
-   "views": "Cog Railway's own camera at the Marshfield Base Station yard on the west side of Mount Washington (page heading 'Marshfield Base station'); thumbnail was a night view so the exact framing/bearing is not verified.",
+   "views": "Marshfield Base Station. Video may be a recording.",
    "facesDeg": null,
    "mountainId": "mount-washington-nh",
    "where": "base",
-   "status": "offline",
-   "checkedAt": "2026-10-13T04:04:17.826Z"
+   "status": "unknown",
+   "checkedAt": "2026-12-14T22:49:41.423Z"
   },
   {
    "id": "nh-mount-washington-cog-waumbek-track",
@@ -1695,7 +1704,7 @@
    "provider": "Mount Washington Observatory / Cog Railway",
    "page": "https://mountwashington.org/weather-cams/cog-waumbek-station-upthetracks/",
    "kind": "youtube",
-   "embed": "xYbH_qKYb5A",
+   "embed": "xPzlvIT8tM8",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "From Waumbek Station looking up the tracks east toward the summit of Mount Washington (thumbnail: train climbing with the summit cone ahead).",
@@ -1703,7 +1712,7 @@
    "mountainId": "mount-washington-nh",
    "where": "view",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.713Z",
+   "checkedAt": "2026-12-14T22:49:44.748Z",
    "faces": 80
   },
   {
@@ -1716,7 +1725,7 @@
    "provider": "Mount Washington Observatory / Cog Railway",
    "page": "https://mountwashington.org/weather-cams/waumbek-station-cam/",
    "kind": "youtube",
-   "embed": "V1933u4lyQY",
+   "embed": "JerpN2VbLrU",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "From Waumbek Station, mid-way up the Cog line on the west side, looking down the tracks west toward the Bretton Woods valley and the Twin Range (thumbnail: descending train with the valley beyond).",
@@ -1724,7 +1733,7 @@
    "mountainId": "mount-washington-nh",
    "where": "view",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.904Z",
+   "checkedAt": "2026-12-14T22:49:49.251Z",
    "faces": 265
   },
   {
@@ -1746,7 +1755,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:17.898Z",
+   "checkedAt": "2026-12-14T22:49:52.033Z",
    "faces": 335
   },
   {
@@ -1759,7 +1768,7 @@
    "provider": "Mount Washington Observatory",
    "page": "https://mountwashington.org/weather-cams/observation-deck-weather-camera/",
    "kind": "youtube",
-   "embed": "Z27ghRYocJ4",
+   "embed": "XLP41GH-amE",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "Observation-deck camera mounted in the Observatory tower on the summit, looking out over the Sherman Adams building deck and the ranges beyond (the page itself does not state the bearing; visitor descriptions say it looks east).",
@@ -1767,7 +1776,7 @@
    "mountainId": "mount-washington-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:18.528Z",
+   "checkedAt": "2026-12-14T22:49:52.664Z",
    "faces": 90
   },
   {
@@ -1780,7 +1789,7 @@
    "provider": "Mount Washington Observatory",
    "page": "https://mountwashington.org/weather-cams/north-view/",
    "kind": "youtube",
-   "embed": "gE0Edb4FxjA",
+   "embed": "r8MBx9PY2h4",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "Wide view north from the summit across the Great Gulf to Mount Clay, Jefferson, Adams and Madison (thumbnail shows the alpine ridge running toward the Northern Presidentials).",
@@ -1788,7 +1797,7 @@
    "mountainId": "mount-washington-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.983Z",
+   "checkedAt": "2026-12-14T22:49:52.854Z",
    "faces": 15
   },
   {
@@ -1801,7 +1810,7 @@
    "provider": "Mount Washington Observatory",
    "page": "https://mountwashington.org/weather-cams/tower-weather-camera/",
    "kind": "youtube",
-   "embed": "JuJVUhj9JBo",
+   "embed": "WBif_Ysrjw8",
    "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
    "free": true,
    "views": "Livestream from the top of the Observatory tower on the Sherman Adams building; pans the summit cone, the instruments and the surrounding ranges (thumbnail: rime-iced tower at sunset).",
@@ -1809,7 +1818,7 @@
    "mountainId": "mount-washington-nh",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:18.543Z"
+   "checkedAt": "2026-12-14T22:49:57.149Z"
   },
   {
    "id": "nh-pats-peak-youtube-bluster-area",
@@ -1829,7 +1838,7 @@
    "mountainId": "pats-peak-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.042Z"
+   "checkedAt": "2026-12-14T22:44:36.769Z"
   },
   {
    "id": "nh-pats-peak-youtube-live-cam",
@@ -1841,7 +1850,7 @@
    "provider": "Pats Peak / YouTube",
    "page": "https://www.patspeak.com/the-mountain/cams-media/web-cams/",
    "kind": "youtube",
-   "embed": "KFjl8wPJvyg",
+   "embed": "1sZh5sKGcJg",
    "youtubeChannelId": "UCe5pvOdykmiDAYsLct9lq1g",
    "free": true,
    "views": "'Pats Peak LIVE! Cam', the main slope/base camera (no caption on the page; thumbnail shows the lit base slopes at dusk).",
@@ -1849,7 +1858,7 @@
    "mountainId": "pats-peak-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.239Z"
+   "checkedAt": "2026-12-14T22:50:00.535Z"
   },
   {
    "id": "nh-pats-peak-youtube-park",
@@ -1869,7 +1878,7 @@
    "mountainId": "pats-peak-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.655Z"
+   "checkedAt": "2026-12-14T22:44:41.532Z"
   },
   {
    "id": "nh-ragged-mountain-resortcams-still",
@@ -1890,7 +1899,7 @@
    "where": "base",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:18.882Z"
+   "checkedAt": "2026-12-14T22:50:00.771Z"
   },
   {
    "id": "nh-ragged-mountain-wetmet-elmwood-lodge",
@@ -1910,7 +1919,7 @@
    "mountainId": "ragged-mountain-resort-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:18.995Z"
+   "checkedAt": "2026-12-14T22:44:45.738Z"
   },
   {
    "id": "nh-ragged-mountain-wetmet-meetinghouse-lodge",
@@ -1930,28 +1939,30 @@
    "mountainId": "ragged-mountain-resort-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.059Z"
+   "checkedAt": "2026-12-14T22:44:46.646Z"
   },
   {
    "id": "nh-waterville-valley-hdrelay-base",
-   "name": "Waterville Valley Resort — base camera (HDRelay)",
+   "name": "Waterville Valley Resort — Base camera (HDRelay)",
    "town": "Waterville Valley",
    "state": "NH",
-   "lat": 43.96655,
-   "lon": -71.55659,
+   "lat": 43.96521424688101,
+   "lon": -71.5276750864258,
    "provider": "Waterville Valley Resort / HDRelay",
    "page": "https://www.waterville.com/cams-base",
    "kind": "image",
    "embed": "https://b16.hdrelay.com/camera/e8f5d990-aca1-4d50-9002-8028bcab466c/snapshot",
    "youtubeChannelId": null,
    "free": true,
-   "views": "'Live Base Area Camera': looks across the base area toward the lodge and a lift terminal (night snapshot showed a lodge building with lit lift terminal at right).",
+   "views": "Base lodge and lift terminal.",
    "facesDeg": null,
    "mountainId": "waterville-valley-resort-nh",
    "where": "base",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.794Z"
+   "checkedAt": "2026-12-14T22:50:02.759Z",
+   "siteLabel": "Base area · Provider location",
+   "siteSource": "https://manage.hdrelay.com/player/baf217b8-6a9f-431a-8379-1e62395b6203"
   },
   {
    "id": "nh-waterville-valley-hdrelay-summit",
@@ -1972,7 +1983,7 @@
    "where": "summit",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:19.907Z"
+   "checkedAt": "2026-12-14T22:50:05.257Z"
   },
   {
    "id": "nh-wildcat-mountain-brownrice-wildcat1",
@@ -1983,16 +1994,17 @@
    "lon": -71.20161,
    "provider": "Wildcat Mountain (Vail) / Brownrice",
    "page": "https://www.skiwildcat.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/wildcat1",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/wildcat1",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Base Lodge' camera at the Wildcat base lodge; offline placeholder in October (seasonal).",
+   "views": "Vail's 'Base Lodge' camera at the Wildcat base lodge.",
    "facesDeg": null,
    "mountainId": "wildcat-mountain-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:20.475Z"
+   "checkedAt": "2026-12-14T22:50:51.206Z",
+   "bust": true
   },
   {
    "id": "nh-wildcat-mountain-brownrice-wildcat2",
@@ -2003,16 +2015,17 @@
    "lon": -71.20161,
    "provider": "Wildcat Mountain (Vail) / Brownrice",
    "page": "https://www.skiwildcat.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/wildcat2",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/wildcat2",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Wildcat Base Area' camera at the base on NH-16 in Pinkham Notch; showed the webcam-offline placeholder in October (seasonal).",
+   "views": "Vail's 'Wildcat Base Area' camera at the base on NH-16 in Pinkham Notch.",
    "facesDeg": null,
    "mountainId": "wildcat-mountain-nh",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:20.770Z"
+   "checkedAt": "2026-12-14T22:50:51.628Z",
+   "bust": true
   },
   {
    "id": "nh-wildcat-mountain-brownrice-wildcat3",
@@ -2023,37 +2036,42 @@
    "lon": -71.20161,
    "provider": "Wildcat Mountain (Vail) / Brownrice",
    "page": "https://www.skiwildcat.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/wildcat3",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/wildcat3",
    "youtubeChannelId": null,
    "free": true,
-   "views": "Vail's 'Wildcat Snowstake' camera (snow-depth stake); offline placeholder in October (seasonal).",
+   "views": "Vail's 'Wildcat Snowstake' camera (snow-depth stake).",
    "facesDeg": null,
    "mountainId": "wildcat-mountain-nh",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:20.961Z"
+   "checkedAt": "2026-12-14T22:50:51.886Z",
+   "bust": true
   },
   {
    "id": "nh-wildcat-mountain-mwobs-wildcat",
-   "name": "Wildcat Mountain — MWObs Wildcat weather cam (view of Mt Washington)",
+   "name": "Wildcat Mountain — Mount Washington view",
    "town": "Pinkham's Grant",
    "state": "NH",
-   "lat": 44.2592,
-   "lon": -71.20161,
+   "lat": 44.24908,
+   "lon": -71.2246,
    "provider": "Mount Washington Observatory",
    "page": "https://mountwashington.org/weather-cams/wildcat-weather-camera/",
-   "kind": "youtube",
-   "embed": "IvOGfe53vGM",
-   "youtubeChannelId": "UCq-cqqXchflIRPLsf_n3wlg",
+   "kind": "link",
+   "embed": null,
+   "youtubeChannelId": null,
    "free": true,
-   "views": "From the MWObs mesonet station near the top of the Wildcat lift looking west across Pinkham Notch at the east face of Mount Washington: Tuckerman and Huntington ravines, Lion Head and Boott Spur. PTZ cycles through presets; solar powered, off after sunset and only streams when the battery allows.",
+   "views": "The Observatory’s solar camera faces Mount Washington. It shuts down at sunset and may pause when batteries run low.",
    "facesDeg": 275,
    "mountainId": "wildcat-mountain-nh",
-   "where": "pass",
-   "status": "offline",
-   "checkedAt": "2026-10-13T04:04:21.175Z",
-   "faces": 275
+   "where": "view",
+   "status": "unknown",
+   "checkedAt": "2026-12-14T22:50:21.989Z",
+   "faces": 275,
+   "siteElevation": 1216,
+   "siteLabel": "Wildcat station · Daylight only",
+   "siteSource": "https://journals.ametsoc.org/view/journals/atot/40/4/JTECH-D-22-0054.1.xml",
+   "allowOwnerPage": true
   },
   {
    "id": "vt-bolton-valley-youtube-main-base",
@@ -2073,7 +2091,7 @@
    "mountainId": "bolton-valley-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.340Z"
+   "checkedAt": "2026-12-14T22:44:58.679Z"
   },
   {
    "id": "vt-bolton-valley-youtube-vista-peak",
@@ -2093,7 +2111,7 @@
    "mountainId": "bolton-valley-resort-vt",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.974Z"
+   "checkedAt": "2026-12-14T22:45:00.739Z"
   },
   {
    "id": "vt-bromley-hdrelay-cam-1",
@@ -2104,8 +2122,8 @@
    "lon": -72.93957,
    "provider": "Bromley Mountain / HDRelay",
    "page": "https://bromley.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/62c706fe9c18934d009615cf",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/62c7049a7fd92a4cfa4d6b37/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "One of Bromley's two live video cams (the resort does not label them on the page; OpenSnow lists a Base Cam and a Mid-Mountain Cam at 2,000 ft and 2,650 ft).",
@@ -2113,7 +2131,8 @@
    "mountainId": "bromley-mountain-ski-resort-bromley-mountain-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:20.738Z"
+   "checkedAt": "2026-12-14T22:50:52.243Z",
+   "bust": true
   },
   {
    "id": "vt-bromley-hdrelay-cam-2",
@@ -2124,8 +2143,8 @@
    "lon": -72.93957,
    "provider": "Bromley Mountain / HDRelay",
    "page": "https://bromley.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/62c706d67fd92a4cfa4d6b3a",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/62c706457fd92a4cfa4d6b39/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "One of Bromley's two live video cams (the resort does not label them on the page; OpenSnow lists a Base Cam and a Mid-Mountain Cam at 2,000 ft and 2,650 ft).",
@@ -2133,47 +2152,48 @@
    "mountainId": "bromley-mountain-ski-resort-bromley-mountain-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:20.813Z"
+   "checkedAt": "2026-12-14T22:50:53.641Z",
+   "bust": true
   },
   {
    "id": "vt-burke-rtspme-cam-1",
-   "name": "Burke Mountain — webcam 1 (rtsp.me)",
+   "name": "Burke Mountain — Sherburne Base Lodge",
    "town": "East Burke",
    "state": "VT",
    "lat": 44.57053,
    "lon": -71.89281,
    "provider": "Burke Mountain Resort / rtsp.me",
-   "page": "https://skiburke.com/ski-ride/webcams",
+   "page": "https://www.skiburke.com/webcams",
    "kind": "iframe",
    "embed": "https://rtsp.me/embed/RQyhZSN2/",
    "youtubeChannelId": null,
    "free": true,
-   "views": "One of the two live video streams under 'Burke Mountain Webcams'; the resort does not caption them, so the vantage (base vs mid-mountain) is unverified.",
+   "views": "Sherburne Base Lodge.",
    "facesDeg": null,
    "mountainId": "burke-mountain-resort-vt",
-   "where": "mid",
+   "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.591Z"
+   "checkedAt": "2026-12-14T22:53:59.938Z"
   },
   {
    "id": "vt-burke-rtspme-cam-2",
-   "name": "Burke Mountain — webcam 2 (rtsp.me)",
+   "name": "Burke Mountain — Mid Burke Summit",
    "town": "East Burke",
    "state": "VT",
    "lat": 44.57053,
    "lon": -71.89281,
    "provider": "Burke Mountain Resort / rtsp.me",
-   "page": "https://skiburke.com/ski-ride/webcams",
+   "page": "https://www.skiburke.com/webcams",
    "kind": "iframe",
    "embed": "https://rtsp.me/embed/Ne77N52Z/",
    "youtubeChannelId": null,
    "free": true,
-   "views": "One of the two live video streams under 'Burke Mountain Webcams'; the resort does not caption them, so the vantage (base vs mid-mountain) is unverified.",
+   "views": "Mid Burke Summit.",
    "facesDeg": null,
    "mountainId": "burke-mountain-resort-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.682Z"
+   "checkedAt": "2026-12-14T22:54:04.524Z"
   },
   {
    "id": "vt-camels-hump-national-life-webcam",
@@ -2194,7 +2214,7 @@
    "where": "view",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.691Z",
+   "checkedAt": "2026-12-14T22:50:40.400Z",
    "faces": 287
   },
   {
@@ -2215,7 +2235,7 @@
    "mountainId": "cochran-s-ski-area-vt",
    "where": "base",
    "status": "offline",
-   "checkedAt": "2026-10-13T04:04:23.173Z"
+   "checkedAt": "2026-12-14T22:45:13.639Z"
   },
   {
    "id": "vt-hogback-mountain-vtrans-marlboro-vt9",
@@ -2236,7 +2256,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.755Z"
+   "checkedAt": "2026-12-14T22:50:42.124Z"
   },
   {
    "id": "vt-jay-peak-vtrans-jay-pass-north",
@@ -2257,7 +2277,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.787Z"
+   "checkedAt": "2026-12-14T22:50:43.238Z"
   },
   {
    "id": "vt-jay-peak-vtrans-jay-pass-west",
@@ -2278,7 +2298,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:21.818Z"
+   "checkedAt": "2026-12-14T22:50:43.764Z"
   },
   {
    "id": "vt-killington-hdrelay-bear-mountain",
@@ -2289,8 +2309,8 @@
    "lon": -72.7693,
    "provider": "Killington Resort / HDRelay",
    "page": "https://killington.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/08a3722b-0a07-45f5-b06d-104ccaee4a2b",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/48933086-3e4f-4093-818f-603f6d084c81/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video of the Bear Mountain base area and Outer Limits slope.",
@@ -2298,7 +2318,8 @@
    "mountainId": "killington-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.045Z"
+   "checkedAt": "2026-12-14T22:50:54.258Z",
+   "bust": true
   },
   {
    "id": "vt-killington-hdrelay-golf-course",
@@ -2309,8 +2330,8 @@
    "lon": -72.7765,
    "provider": "Killington Resort / HDRelay",
    "page": "https://killington.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/8caf2867-1235-46e3-a7f4-610d091d05e5",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/5f4fb731-c591-464f-a60d-dccc968e8fa0/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video from the Killington golf clubhouse over the course toward the mountain (OpenSnow calls it 'Clubhouse').",
@@ -2318,7 +2339,8 @@
    "mountainId": "killington-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.544Z"
+   "checkedAt": "2026-12-14T22:50:57.848Z",
+   "bust": true
   },
   {
    "id": "vt-killington-hdrelay-north-ridge",
@@ -2329,8 +2351,8 @@
    "lon": -72.8117,
    "provider": "Killington Resort / HDRelay",
    "page": "https://killington.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/e2734849-933b-4f29-8dea-938fa84d95be",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/61e3ce02-faaa-4499-a547-6574ef6fa4f6/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video near the top of the North Ridge quad (~3,600 ft) on Killington's upper mountain.",
@@ -2338,7 +2360,8 @@
    "mountainId": "killington-resort-vt",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.663Z"
+   "checkedAt": "2026-12-14T22:50:59.241Z",
+   "bust": true
   },
   {
    "id": "vt-killington-hdrelay-snowshed",
@@ -2358,7 +2381,7 @@
    "mountainId": "killington-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.432Z"
+   "checkedAt": "2026-12-14T22:56:38.831Z"
   },
   {
    "id": "vt-killington-hdrelay-superstar",
@@ -2369,8 +2392,8 @@
    "lon": -72.7905,
    "provider": "Killington Resort / HDRelay",
    "page": "https://killington.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/1e967bc6-bfaf-42f8-b7ee-402ea2ed0f06",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/a0de9878-d7b7-4906-9e83-536fde35c8a9/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video of the Superstar trail / Superstar Express base area (the World Cup slope).",
@@ -2378,7 +2401,8 @@
    "mountainId": "killington-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.212Z"
+   "checkedAt": "2026-12-14T22:51:01.022Z",
+   "bust": true
   },
   {
    "id": "vt-killington-roundshot-k1-lodge",
@@ -2397,8 +2421,8 @@
    "facesDeg": null,
    "mountainId": "killington-resort-vt",
    "where": "base",
-   "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.714Z"
+   "status": "unknown",
+   "checkedAt": "2026-12-14T22:51:10.253Z"
   },
   {
    "id": "vt-mad-river-glen-vtrans-appalachian-gap",
@@ -2419,7 +2443,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:22.599Z"
+   "checkedAt": "2026-12-14T22:51:15.512Z"
   },
   {
    "id": "vt-mad-river-glen-youtube-birdcage",
@@ -2438,8 +2462,8 @@
    "facesDeg": null,
    "mountainId": "mad-river-glen-vt",
    "where": "base",
-   "status": "offline",
-   "checkedAt": "2026-10-13T04:04:42.493Z"
+   "status": "live",
+   "checkedAt": "2026-12-14T22:45:35.159Z"
   },
   {
    "id": "vt-mad-river-glen-youtube-single-chair-base",
@@ -2459,7 +2483,7 @@
    "mountainId": "mad-river-glen-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:24.357Z"
+   "checkedAt": "2026-12-14T22:45:37.680Z"
   },
   {
    "id": "vt-mad-river-glen-youtube-single-chair-mid-station",
@@ -2479,7 +2503,7 @@
    "mountainId": "mad-river-glen-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:24.714Z"
+   "checkedAt": "2026-12-14T22:45:40.407Z"
   },
   {
    "id": "vt-magic-mountain-youtube-livestream",
@@ -2491,7 +2515,7 @@
    "provider": "Magic Mountain / YouTube",
    "page": "https://www.magicmtn.com/snow-report",
    "kind": "youtube",
-   "embed": "iMdj-G2rvfA",
+   "embed": "1oIZzUYaA8I",
    "youtubeChannelId": "UC6NWm7Az3OQX0BYPyhsiYug",
    "free": true,
    "views": "Live stream embedded on the Magic snow-report page under its 'Webcam' section; vantage not captioned (SnowStash describes a base-area view).",
@@ -2499,7 +2523,7 @@
    "mountainId": "magic-mountain-ski-area-vt",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:23.929Z"
+   "checkedAt": "2026-12-14T22:51:17.245Z"
   },
   {
    "id": "vt-middlebury-snow-bowl-youtube-sheehan",
@@ -2519,7 +2543,7 @@
    "mountainId": "middlebury-college-snow-bowl-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:23.409Z"
+   "checkedAt": "2026-12-14T22:45:41.913Z"
   },
   {
    "id": "vt-middlebury-snow-bowl-youtube-worth-mountain",
@@ -2539,7 +2563,7 @@
    "mountainId": "middlebury-college-snow-bowl-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:24.512Z"
+   "checkedAt": "2026-12-14T22:45:46.670Z"
   },
   {
    "id": "vt-mount-mansfield-wcax-skywatch",
@@ -2559,7 +2583,7 @@
    "mountainId": "mount-mansfield-vt",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:24.632Z"
+   "checkedAt": "2026-12-14T22:45:49.399Z"
   },
   {
    "id": "vt-mount-snow-brownrice-carinthia",
@@ -2579,7 +2603,7 @@
    "mountainId": "mount-snow-vt",
    "where": "view",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:25.094Z"
+   "checkedAt": "2026-12-14T22:51:22.716Z"
   },
   {
    "id": "vt-mount-snow-brownrice-main-base",
@@ -2590,8 +2614,8 @@
    "lon": -72.894,
    "provider": "Mount Snow (Vail) / Brownrice",
    "page": "https://www.mountsnow.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/mountsnowbase",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/mountsnowbase",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live view of the main base lodge area looking up the front face.",
@@ -2599,7 +2623,8 @@
    "mountainId": "mount-snow-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:25.485Z"
+   "checkedAt": "2026-12-14T22:51:03.781Z",
+   "bust": true
   },
   {
    "id": "vt-mount-snow-brownrice-snow-stake",
@@ -2619,7 +2644,7 @@
    "mountainId": "mount-snow-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:25.446Z"
+   "checkedAt": "2026-12-14T22:51:29.205Z"
   },
   {
    "id": "vt-mount-snow-brownrice-somerset",
@@ -2639,7 +2664,7 @@
    "mountainId": "mount-snow-vt",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:25.494Z"
+   "checkedAt": "2026-12-14T22:51:36.362Z"
   },
   {
    "id": "vt-mount-snow-brownrice-summit",
@@ -2659,7 +2684,7 @@
    "mountainId": "mount-snow-vt",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:25.766Z"
+   "checkedAt": "2026-12-14T22:51:40.816Z"
   },
   {
    "id": "vt-okemo-brownrice-roundhouse",
@@ -2670,8 +2695,8 @@
    "lon": -72.7395,
    "provider": "Okemo (Vail) / Brownrice",
    "page": "https://www.okemo.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/okemoroundhouse",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/okemoroundhouse",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live view from the Roundhouse at the Jackson Gore base toward the Jackson Gore slopes.",
@@ -2679,7 +2704,8 @@
    "mountainId": "okemo-mountain-vt",
    "where": "view",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:25.788Z"
+   "checkedAt": "2026-12-14T22:51:06.739Z",
+   "bust": true
   },
   {
    "id": "vt-okemo-brownrice-snow-stake",
@@ -2699,7 +2725,7 @@
    "mountainId": "okemo-mountain-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.275Z"
+   "checkedAt": "2026-12-14T22:51:50.018Z"
   },
   {
    "id": "vt-okemo-brownrice-sugar-house",
@@ -2710,8 +2736,8 @@
    "lon": -72.7135,
    "provider": "Okemo (Vail) / Brownrice",
    "page": "https://www.okemo.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/okemosugarhouse",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/okemosugarhouse",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live view at the Sugar House base area looking up the slopes.",
@@ -2719,7 +2745,8 @@
    "mountainId": "okemo-mountain-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.420Z"
+   "checkedAt": "2026-12-14T22:51:08.384Z",
+   "bust": true
   },
   {
    "id": "vt-okemo-brownrice-summit",
@@ -2730,8 +2757,8 @@
    "lon": -72.75149,
    "provider": "Okemo (Vail) / Brownrice",
    "page": "https://www.okemo.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/okemosummit",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/okemosummit",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video from the Okemo summit over the upper mountain.",
@@ -2739,7 +2766,8 @@
    "mountainId": "okemo-mountain-vt",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.338Z"
+   "checkedAt": "2026-12-14T22:51:08.879Z",
+   "bust": true
   },
   {
    "id": "vt-pico-hdrelay-base",
@@ -2750,8 +2778,8 @@
    "lon": -72.8427,
    "provider": "Pico Mountain (Killington) / HDRelay",
    "page": "https://picomountain.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/6aee656f-bd4f-455f-b939-0b8c2ea6ba92",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/84943abb-01cd-4907-8cc2-a9a7680d7529/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video of the Pico base lodge area on US-4 looking at the lower slopes.",
@@ -2759,7 +2787,8 @@
    "mountainId": "pico-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.131Z"
+   "checkedAt": "2026-12-14T22:51:10.304Z",
+   "bust": true
   },
   {
    "id": "vt-pico-hdrelay-horizon",
@@ -2770,8 +2799,8 @@
    "lon": -72.83642,
    "provider": "Pico Mountain (Killington) / HDRelay",
    "page": "https://picomountain.com/webcams",
-   "kind": "iframe",
-   "embed": "https://manage.hdrelay.com/webPlayer/iframe/892a9c1e-4360-4a02-804f-e048b21e49ae",
+   "kind": "image",
+   "embed": "https://b15.hdrelay.com/camera/2a8b98fa-994e-4e36-9c61-d62e00a500b0/snapshot",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live 'Horizon' view from Pico (the page says the cams run 'from base area conditions to summit weather'); exact vantage not stated — OpenSnow lists a Pico 'Peak Cam' at 3,900 ft which may be this one.",
@@ -2779,7 +2808,8 @@
    "mountainId": "pico-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.135Z"
+   "checkedAt": "2026-12-14T22:51:10.537Z",
+   "bust": true
   },
   {
    "id": "vt-pico-vtrans-mendon-mountain-east",
@@ -2800,7 +2830,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.648Z"
+   "checkedAt": "2026-12-14T22:52:14.143Z"
   },
   {
    "id": "vt-pico-vtrans-mendon-mountain-west",
@@ -2821,7 +2851,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.284Z"
+   "checkedAt": "2026-12-14T22:52:14.947Z"
   },
   {
    "id": "vt-searsburg-vtrans-vt9",
@@ -2842,7 +2872,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:26.405Z"
+   "checkedAt": "2026-12-14T22:52:15.988Z"
   },
   {
    "id": "vt-smugglers-notch-youtube-madonna-sterling",
@@ -2862,7 +2892,7 @@
    "mountainId": "smugglers-notch-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.271Z"
+   "checkedAt": "2026-12-14T22:46:17.870Z"
   },
   {
    "id": "vt-smugglers-notch-youtube-village-morse",
@@ -2882,7 +2912,7 @@
    "mountainId": "smugglers-notch-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.178Z"
+   "checkedAt": "2026-12-14T22:46:19.714Z"
   },
   {
    "id": "vt-stowe-brownrice-spruce-peak-village",
@@ -2893,8 +2923,8 @@
    "lon": -72.7822,
    "provider": "Stowe Mountain Resort / Brownrice",
    "page": "https://www.stowe.com/the-mountain/mountain-conditions/mountain-cams.aspx",
-   "kind": "iframe",
-   "embed": "https://player.brownrice.com/embed/stowevillage",
+   "kind": "image",
+   "embed": "https://player.brownrice.com/snapshot/stowevillage",
    "youtubeChannelId": null,
    "free": true,
    "views": "Live video of the Spruce Peak Village green at the resort base (page text: 'View from the center of Spruce Peak Village'); the snapshot showed the village green, string lights and base buildings; direction not stated.",
@@ -2902,7 +2932,8 @@
    "mountainId": "stowe-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.364Z"
+   "checkedAt": "2026-12-14T22:51:10.883Z",
+   "bust": true
   },
   {
    "id": "vt-stowe-brownrice-stowe",
@@ -2922,7 +2953,7 @@
    "mountainId": "stowe-mountain-resort-vt",
    "where": null,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.344Z"
+   "checkedAt": "2026-12-14T22:52:19.312Z"
   },
   {
    "id": "vt-stowe-vtrans-vt108",
@@ -2943,7 +2974,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.080Z"
+   "checkedAt": "2026-12-14T22:52:25.740Z"
   },
   {
    "id": "vt-stratton-youtube-golf-course",
@@ -2963,7 +2994,7 @@
    "mountainId": "stratton-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.881Z"
+   "checkedAt": "2026-12-14T22:46:24.833Z"
   },
   {
    "id": "vt-stratton-youtube-main-base-lodge",
@@ -2983,7 +3014,7 @@
    "mountainId": "stratton-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.750Z"
+   "checkedAt": "2026-12-14T22:46:25.631Z"
   },
   {
    "id": "vt-stratton-youtube-mid-mountain",
@@ -3003,7 +3034,7 @@
    "mountainId": "stratton-mountain-resort-vt",
    "where": "mid",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:27.883Z"
+   "checkedAt": "2026-12-14T22:46:29.419Z"
   },
   {
    "id": "vt-stratton-youtube-snow-bowl",
@@ -3023,7 +3054,7 @@
    "mountainId": "stratton-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.160Z"
+   "checkedAt": "2026-12-14T22:46:31.815Z"
   },
   {
    "id": "vt-stratton-youtube-summit",
@@ -3043,7 +3074,7 @@
    "mountainId": "stratton-mountain-resort-vt",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.136Z"
+   "checkedAt": "2026-12-14T22:46:31.944Z"
   },
   {
    "id": "vt-stratton-youtube-sun-bowl",
@@ -3055,7 +3086,7 @@
    "provider": "Stratton Mountain Resort / YouTube (some via CamStreamer)",
    "page": "https://www.stratton.com/the-mountain/webcams",
    "kind": "youtube",
-   "embed": "ju7zEm_gql0",
+   "embed": "ATM2utwOLOE",
    "youtubeChannelId": "UCyfwtHcdx3e3Ia4Fuv72BQA",
    "free": true,
    "views": "Live video at the Sun Bowl base lodge.",
@@ -3063,7 +3094,7 @@
    "mountainId": "stratton-mountain-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.528Z"
+   "checkedAt": "2026-12-14T22:52:26.842Z"
   },
   {
    "id": "vt-sugarbush-youtube-gadd-peak-allyns-lodge",
@@ -3083,7 +3114,7 @@
    "mountainId": "sugarbush-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.807Z"
+   "checkedAt": "2026-12-14T22:53:50.618Z"
   },
   {
    "id": "vt-sugarbush-youtube-gate-house-plaza",
@@ -3103,7 +3134,7 @@
    "mountainId": "sugarbush-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.684Z"
+   "checkedAt": "2026-12-14T22:46:38.297Z"
   },
   {
    "id": "vt-sugarbush-youtube-summit-snow-stake",
@@ -3123,7 +3154,7 @@
    "mountainId": "sugarbush-resort-vt",
    "where": "summit",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.930Z"
+   "checkedAt": "2026-12-14T22:46:38.325Z"
   },
   {
    "id": "vt-sugarbush-youtube-super-bravo-liftcam",
@@ -3143,7 +3174,7 @@
    "mountainId": "sugarbush-resort-vt",
    "where": "base",
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:29.090Z"
+   "checkedAt": "2026-12-14T22:46:42.824Z"
   },
   {
    "id": "vt-woodford-vtrans-vt9",
@@ -3164,7 +3195,7 @@
    "where": "pass",
    "bust": true,
    "status": "live",
-   "checkedAt": "2026-10-13T04:04:28.743Z"
+   "checkedAt": "2026-12-14T22:52:32.883Z"
   }
  ]
 }

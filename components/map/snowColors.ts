@@ -2,6 +2,14 @@
  * The snow chips' colours and numbers (the paint's stepped ramp, WCAG inks, "0.4" / "14"), apart from snowChips.ts so the
  * page's snow card (SnowCardBody) and the time bar's key can use them without deck.gl in the page's first download.
  */
+import type { Unit } from "@/lib/units";
+
+export function snowLabel(inches: number | null, unit: Unit) {
+  if (inches === null || !Number.isFinite(inches)) return "—";
+  const v = inches * (unit === "m" ? 2.54 : 1);
+  return (v > 0 && v < .05 ? "<0.1" : String(+v.toFixed(1))) + (unit === "m" ? " cm" : " in");
+}
+
 export type Rgba = [number, number, number, number];
 
 /** Below this total (in) a chip reads 0: the same threshold where the paint starts (first ramp break). */

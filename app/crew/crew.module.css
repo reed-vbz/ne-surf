@@ -1,0 +1,761 @@
+/* Local composition only. The feed, report, typography and tactile controls
+   remain the source for every surface and pressed state. */
+.shell.shell[data-mode="snow"],
+.shell [data-sport="snow"] {
+  --trace: #bbbffc;
+}
+.shell [data-sport="surf"] {
+  --trace: #90d2ff;
+}
+.shell {
+  --pad: clamp(15px, 3vw, 22px);
+  --gap: 18px;
+}
+.shell .nav.nav,
+.shell .period {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0 0 var(--gap);
+  width: 100%;
+}
+.shell .nav a,
+.shell .period button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 46px;
+  border-radius: 3px;
+  background-color: var(--plate);
+  color: var(--ink);
+  font: 510 14px var(--display);
+  text-decoration: none;
+  transition:
+    background-color 150ms var(--control-ease),
+    color 150ms var(--control-ease);
+}
+.shell .nav [aria-current],
+.shell .period button[aria-pressed="true"] {
+  color: var(--orange);
+  box-shadow: inset 0 2px var(--orange);
+  background-image: linear-gradient(#ff925d12, #ff925d04);
+}
+.shell .period button {
+  background-color: var(--graphite);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+.shell .stack > :global(.paper) {
+  order: 0;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.shell .section.section {
+  padding: var(--pad);
+  min-width: 0;
+  grid-area: auto;
+  align-self: stretch;
+}
+.head,
+.shell .link,
+.notice,
+.surface,
+.byline,
+.title,
+.entry,
+.unlock,
+.badge,
+.person,
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head,
+.notice,
+.surface,
+.entry {
+  justify-content: space-between;
+}
+.shell .head {
+  min-height: 34px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.shell .head .link,
+.shell .link,
+.shell .notice a,
+.shell .hint a {
+  text-decoration: none;
+  color: var(--orange);
+  font-size: 14px;
+  font-weight: 520;
+}
+.shell .link {
+  min-height: 44px;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+}
+.shell .link svg {
+  width: 15px;
+}
+.shell .notice {
+  gap: 12px;
+  font-size: 14px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  color: var(--ink);
+}
+.shell .section h1,
+.shell .form h1 {
+  font: 620 clamp(22px, 3vw, 27px) / 1.16 var(--display);
+  letter-spacing: -0.043em;
+  margin: 0;
+}
+.shell .hint,
+.shell .empty,
+.shell .entry small,
+.shell .unlock small,
+.shell .badge small {
+  display: block;
+  font: 430 13px/1.45 var(--display);
+  color: var(--ink);
+  margin: 5px 0;
+}
+.shell .empty {
+  padding-block: 20px;
+  border-top: 1px solid var(--rule);
+  margin-top: 18px;
+}
+.shell .meta,
+.shell .level,
+.shell .place,
+.shell .mine,
+.shell .crown,
+.shell .badge .meta {
+  font: 480 11px/1.35 var(--numbers);
+  letter-spacing: 0.055em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+.shell .meta svg {
+  width: 15px;
+  color: var(--orange);
+}
+.shell .meta {
+  flex-wrap: wrap;
+}
+.shell .progress.progress {
+  min-height: 0;
+}
+.shell .progress :global(.scene) {
+  inset: 0 0 72px;
+}
+.shell .progress :global(.scene)::after {
+  opacity: 0.78;
+  inset: 4% -12% 10% 20%;
+  mask-image: linear-gradient(100deg, transparent 10%, #0004 36%, #000 75%);
+}
+.readout {
+  padding: var(--pad);
+}
+.shell .readout .head {
+  min-height: 24px;
+}
+.shell .level {
+  color: var(--trace);
+}
+.shell .big {
+  font: 540 clamp(35px, 7.5vw, 56px) / 1.2 var(--numbers);
+  letter-spacing: -0.067em;
+  display: block;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.gauge {
+  height: 5px;
+  background: var(--edge);
+  position: relative;
+  margin: 18px 0 9px;
+}
+.gauge span {
+  display: block;
+  height: 100%;
+  background-color: var(--trace);
+}
+.shell .remaining {
+  font: 500 13px/1.4 var(--numbers);
+  color: var(--light);
+}
+.totals {
+  background-color: var(--plate);
+}
+.shell .totals > div {
+  padding-inline: clamp(9px, 2vw, 18px);
+}
+.shell .totals b {
+  font: 510 clamp(14px, 3.8vw, 18px) var(--numbers);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.shell .progress .recordLabel {
+  padding: 0 var(--pad) 12px;
+  font-size: 16px;
+  color: var(--light);
+  margin: 0;
+}
+.shell .records > div:nth-child(-n + 2) b {
+  color: var(--orange);
+}
+.shell .stakes {
+  padding: 12px var(--pad) 16px;
+}
+.shell .stakes .head {
+  margin-bottom: 0;
+}
+.stakes p,
+.note,
+.who,
+.unlock span,
+.versus {
+  overflow-wrap: anywhere;
+}
+.headlines,
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.headlines {
+  margin: 12px 0;
+}
+.shell .headlines a {
+  display: grid;
+  gap: 4px;
+  padding: 14px 9px;
+  border-top: 1px solid var(--rule);
+  text-decoration: none;
+  align-content: start;
+}
+.shell .headlines b {
+  color: var(--trace);
+  font: 510 clamp(16px, 3.5vw, 20px) var(--numbers);
+  letter-spacing: -0.04em;
+}
+.headlines small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ink);
+}
+.shell .row.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding-block: 10px;
+  width: 100%;
+  text-decoration: none;
+}
+.person {
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+}
+.portrait {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ice-text);
+  background: var(--graphite);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+  font: 500 13px var(--numbers);
+}
+.portrait canvas {
+  width: 100%;
+  height: 100%;
+}
+.who {
+  min-width: 0;
+}
+.byline {
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  font-weight: 560;
+}
+.shell .mine {
+  font-size: 10px;
+}
+.shell .crown {
+  color: var(--orange);
+  white-space: nowrap;
+}
+.shell .title {
+  color: var(--trace);
+  font-size: 12px;
+  margin-top: 5px;
+  gap: 5px;
+}
+.shell .mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  color: var(--trace);
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  position: relative;
+}
+.mark::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  background: var(--plate);
+  clip-path: inherit;
+}
+.shell .mark svg {
+  position: relative;
+  width: 20px;
+  height: 20px;
+}
+.shell .mark[data-earned="true"][data-elite="true"] {
+  color: var(--ice-text);
+}
+.shell .mark[data-earned="false"] {
+  color: var(--dim);
+}
+.shell .title .mark {
+  width: 16px;
+  height: 18px;
+}
+.shell .title .mark svg {
+  width: 11px;
+  height: 11px;
+}
+.unlock,
+.badge,
+.entry {
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--rule);
+}
+.unlock b,
+.badge b {
+  font-size: 14px;
+  font-weight: 540;
+}
+.shell .unlock small,
+.shell .badge small,
+.shell .entry small {
+  margin: 2px 0 0;
+}
+.shell .family h3 {
+  margin: 25px 0 10px;
+  font-size: 16px;
+}
+.grid {
+  gap: 0 20px;
+}
+.badge {
+  min-width: 0;
+}
+.badge[data-unlocked="false"] b {
+  color: var(--ink);
+}
+.shell .badge[data-unlocked="true"] .meta {
+  color: var(--orange);
+}
+.shell .check.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+.shell .check.check input[type="checkbox"] {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.shell .sports.sports {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.shell .sportTabs {
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.shell .sportTabs button {
+  color: var(--ink);
+  gap: 6px;
+  min-height: 61px;
+  font-size: 14px;
+}
+.shell .sportTabs button[aria-pressed="true"] {
+  color: var(--orange);
+}
+.shell .sportTabs span {
+  font: 510 14px var(--display);
+  letter-spacing: -0.015em;
+  text-transform: none;
+  color: inherit;
+}
+.shell .events {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-block: 0 10px;
+}
+.shell .events button {
+  color: var(--ink);
+  min-height: 44px;
+  font: 500 14px var(--display);
+}
+.shell .events button[aria-pressed="true"] {
+  color: var(--orange);
+}
+.shell .period span {
+  font: 500 12px var(--numbers);
+  letter-spacing: 0;
+  text-transform: none;
+  color: inherit;
+}
+.heading {
+  margin: 24px 0 8px;
+}
+.heading h1 {
+  padding-top: 6px;
+}
+.shell .ranking {
+  padding: 10px 0 18px;
+}
+.shell .ranking .place {
+  flex: none;
+  font-size: 14px;
+}
+.shell .score {
+  flex: none;
+  font: 520 clamp(13px, 2.2vw, 16px) var(--numbers);
+  letter-spacing: -0.04em;
+}
+.shell [data-first="true"] {
+  color: var(--orange);
+}
+.shell .drawer {
+  max-height: 88dvh;
+}
+.comparison {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.comparison :is(td, th) {
+  padding: 10px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  font-weight: 460;
+}
+.comparison th {
+  color: var(--ink);
+}
+.comparison th:first-child {
+  text-align: left;
+}
+.comparison td {
+  color: var(--light);
+  font-family: var(--numbers);
+}
+.comparison [data-best="true"] {
+  color: var(--orange);
+}
+.versus {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  margin-top: 12px;
+}
+.versus b {
+  color: var(--light);
+}
+
+.shell :global(.ne-members) label:has(> select) {
+  position: relative;
+}
+.shell :global(.ne-members) label:has(> select)::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  bottom: 21px;
+  height: 7px;
+  width: 7px;
+  border: solid var(--ink);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.shell.shell :global(.ne-members) label > select {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 46px;
+  padding-right: 30px;
+}
+.shell .head button:global(.link) {
+  min-height: 44px;
+}
+.shell .form.form {
+  padding: var(--pad);
+  margin: 0;
+  border-radius: 10px;
+  background: var(--plate);
+}
+.form fieldset {
+  padding: 0;
+  border: 0;
+  margin: 12px 0 0;
+  min-width: 0;
+}
+.shell .form fieldset,
+.importer form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.shell :is(.form, .importer, .stakes) label {
+  min-width: 0;
+}
+.shell :is(.form, .importer, .stakes) :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  min-height: 46px;
+  margin-top: 6px;
+  max-width: 100%;
+  font: 430 16px/1.4 var(--display);
+  letter-spacing: -0.012em;
+  background: var(--graphite);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  color: var(--light);
+  text-overflow: ellipsis;
+}
+.shell .form textarea {
+  resize: vertical;
+}
+.shell .form :is(textarea, select):focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+.shell .form fieldset > .row {
+  min-height: 54px;
+  border-bottom: 1px solid var(--rule);
+}
+.shell .form small {
+  font-size: 11px;
+}
+.shell .importer summary {
+  cursor: pointer;
+  color: var(--orange);
+  padding-block: 14px;
+  min-height: 48px;
+  font-size: 14px;
+}
+.shell .importer :global(.ne-members) {
+  padding: 12px;
+}
+.shell .importer input[type="file"] {
+  font-size: 13px;
+  padding-inline: 8px;
+}
+.importer input::file-selector-button {
+  background: var(--plate);
+  border: 1px solid var(--edge);
+  padding: 5px;
+  border-radius: 4px;
+  color: var(--light);
+}
+.entry b {
+  font-weight: 550;
+}
+.shell .toggle {
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 0 10px;
+  font: 510 13px var(--display);
+  min-height: 44px;
+  flex: none;
+}
+.shell .toggle[aria-pressed="true"] {
+  color: var(--orange);
+}
+.report {
+  display: grid;
+  gap: 4px;
+  padding: 20px 0;
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+}
+.shell .report h3 {
+  font-size: 19px;
+  margin-top: 6px;
+}
+.shell .report .hint {
+  margin: 0;
+}
+.surface {
+  margin-top: 8px;
+  color: var(--trace);
+  flex-wrap: wrap;
+  font-weight: 560;
+}
+.surface b {
+  font: 510 14px var(--numbers);
+}
+.shell .note {
+  font-size: 14px;
+  color: var(--ink);
+  margin-top: 9px;
+  white-space: pre-wrap;
+}
+.report .person {
+  margin-top: 10px;
+  font-size: 14px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .shell .nav a:hover,
+  .shell .headlines a:hover,
+  .shell .toggle:enabled:hover {
+    background-color: var(--edge);
+  }
+  .shell .link:hover,
+  .shell .hint a:hover {
+    color: var(--light);
+  }
+}
+@media (max-width: 880px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .headlines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .shell {
+    --gap: 14px;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .nav a {
+    font-size: 13px;
+  }
+  .shell .drawer {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .shell .drawer::backdrop {
+    background: #030608b8;
+  }
+  .shell .sportTabs button {
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 4px;
+  }
+  .shell .sportTabs span {
+    font-size: 13px;
+  }
+  .shell .events {
+    gap: 2px 16px;
+  }
+  .shell .events button {
+    font-size: 13px;
+  }
+  .shell .form.form {
+    border-radius: 8px;
+  }
+}
+@media (max-width: 520px) {
+  .badge {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .shell .ranking .row {
+    gap: 7px;
+  }
+  .ranking .person {
+    gap: 7px;
+  }
+  .ranking .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .shell .form select {
+    padding-left: 7px;
+  }
+}
+@media (max-width: 365px) {
+  .shell .nav a,
+  .shell .events button,
+  .shell .sportTabs span {
+    font-size: 12px;
+  }
+  .shell .sports button {
+    padding-inline: 3px;
+    gap: 4px;
+  }
+  .shell .ranking .portrait,
+  .shell .ranking .row > svg {
+    display: none;
+  }
+  .shell .events {
+    gap: 2px 12px;
+  }
+  .shell .period span {
+    font-size: 11px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .totals span {
+    font-size: 10px;
+    letter-spacing: 0.01em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .nav a,
+  .shell .period button {
+    transition: none;
+  }
+}

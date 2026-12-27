@@ -33,14 +33,13 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--c) 15%, transparent) 0%, color-mix(in srgb, var(--c) 6%, transparent) 50%, rgba(255,255,255,.02) 100%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 55%, rgba(255,255,255,.12)), 0 1px 0 rgba(0,0,0,.35), 0 12px 28px -18px color-mix(in srgb, var(--c) 60%, transparent);
   transition: transform 180ms var(--dc-ease), filter 160ms ease, border-color 160ms ease, box-shadow 220ms ease }
-.dc-card:hover { filter: brightness(1.12); transform: translateY(-1px) }
+@media (hover:hover) and (pointer:fine) { .dc-card:hover { filter: brightness(1.12) } }
 /* a poor day stays dark glass and steps back */
 .dc-card[data-tier=poor] { border-color: rgba(255,255,255,.09);
   background: linear-gradient(180deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.025) 46%, rgba(255,255,255,.01) 100%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 1px 0 rgba(0,0,0,.35) }
 .dc-card[data-tier=poor] .dc-size b { color: rgba(255,255,255,.55); text-shadow: none }
 .dc-card[data-tier=poor] .dc-head, .dc-card[data-tier=poor] .dc-meta { color: #93a3ad }
-.dc-card:active { transform: translateY(0) }
 .dc-card:focus-visible { outline: 2px solid #91edff; outline-offset: 2px }
 .dc-card[aria-pressed=true] { border-color: rgba(145,237,255,.5);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 0 0 1px rgba(145,237,255,.14), 0 10px 26px -14px rgba(127,211,239,.55) }

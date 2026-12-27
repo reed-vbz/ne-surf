@@ -1,5 +1,5 @@
 "use client";
-import { timeoutSignal } from "./abort";
+import { platform, type AuthAction, type Member } from "./platform";
 import { useSyncExternalStore } from "react";
 
 // Anonymous favorites stay on this device. A member's feed only lives in
@@ -10,12 +10,8 @@ const KEY = "ne-surf-stars",
 const EMPTY: string[] = [];
 let cache: { raw: string | null; ids: string[] } = { raw: null, ids: EMPTY };
 export function guestStars(): string[] {
-  let raw = null;
-  try {
-    raw = localStorage.getItem(KEY);
-  } catch {
-    return EMPTY;
-  }
+  const raw = platform.preferences.get(KEY);
+  if (raw === undefined) return EMPTY;
   if (raw === cache.raw) return cache.ids;
   let ids: string[] = [];
   try {
@@ -27,7 +23,6 @@ export function guestStars(): string[] {
   cache = { raw, ids };
   return ids;
 }
-type Member = { name: string; stars: string[]; revision: number };
 type Account = { user: Member | null; status: "checking" | "idle" | "saving" | "error"; error?: string };
 const initial: Account = { user: null, status: "checking" };
 let state = initial;
@@ -39,15 +34,15 @@ const change = (next: Account) => {
 };
 const notifyTabs = () => {
   try {
-    localStorage.setItem(CHANGED, crypto.randomUUID());
+    platform.preferences.set(CHANGED, crypto.randomUUID());
   } catch {}
 };
 const subscribe = (cb: () => void) => {
   window.addEventListener(EVENT, cb);
-  window.addEventListener("storage", cb);
+  const stop = platform.preferences.onExternalChange(KEY, cb);
   return () => {
     window.removeEventListener(EVENT, cb);
-    window.removeEventListener("storage", cb);
+    stop();
   };
 };
 export const useAccount = () =>
@@ -60,28 +55,14 @@ export function readStars() {
   return state.user?.stars ?? guestStars();
 }
 export const useStars = () => useSyncExternalStore(subscribe, readStars, () => EMPTY);
-export async function accountRequest(body?: object) {
-  const r = await fetch("/api/account", {
-    method: body ? "POST" : "GET",
-    cache: "no-store",
-    credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-    signal: timeoutSignal(25000),
-    keepalive: true,
-  });
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || "Sync failed. Please try again.");
-  return data as Member | { name: null };
-}
 const message = (e: unknown) =>
   e instanceof Error && e.name === "Error" ? e.message : "Couldn’t reach Nor’easter. Try again.";
 export async function refreshAccount(force = false) {
   if (!force && (writing || (state.status === "error" && state.user))) return;
   const id = ++requestId;
   try {
-    const data = await accountRequest();
-    if (id === requestId) change({ user: data.name ? (data as Member) : null, status: "idle" });
+    const data = await platform.account();
+    if (id === requestId) change({ user: data.name !== null ? data : null, status: "idle" });
   } catch (e) {
     if (id === requestId) change({ ...state, status: "error", error: message(e) });
   }
@@ -91,22 +72,19 @@ export function followAccount() {
   const focus = () => {
     if (!document.hidden) void refreshAccount();
   };
-  const storage = (e: StorageEvent) => {
-    if (e.key === CHANGED) void refreshAccount();
-  };
+  const stop = platform.preferences.onExternalChange(CHANGED, () => void refreshAccount());
   document.addEventListener("visibilitychange", focus);
-  window.addEventListener("storage", storage);
   return () => {
     requestId++;
     document.removeEventListener("visibilitychange", focus);
-    window.removeEventListener("storage", storage);
+    stop();
   };
 }
-export async function authenticate(body: object) {
+export async function authenticate(body: AuthAction) {
   ++requestId;
-  const data = await accountRequest(body);
+  const data = await platform.account(body);
   ++requestId;
-  change({ user: data.name ? (data as Member) : null, status: "idle" });
+  change({ user: data.name !== null ? data : null, status: "idle" });
   notifyTabs();
 }
 async function flush() {
@@ -116,7 +94,7 @@ async function flush() {
   try {
     while (state.user && id === requestId) {
       const { stars, revision, name } = state.user;
-      const data = await accountRequest({ action: "save", user: name, revision, stars });
+      const data = await platform.account({ action: "save", user: name, revision, stars });
       if (id !== requestId || !state.user || !data.name) break;
       const latest = state.user.stars;
       const done = latest === stars;
@@ -143,9 +121,7 @@ function writeStars(next: string[]) {
     change({ user: { ...state.user, stars: next }, status: "saving" });
     void flush();
   } else {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
+    if (!platform.preferences.set(KEY, JSON.stringify(next))) {
       change({ ...state, status: "error", error: "This browser blocked saving." });
       return;
     }

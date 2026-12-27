@@ -6,7 +6,8 @@
  * The numbers are lib/report.ts's, the same ones the phone's break report reads.
  */
 import { useMemo, type ReactNode } from "react";
-import { roundHeight } from "@/lib/display";
+import { compass } from "@/lib/fmt";
+import { faceRangeLabel, roundHeight } from "@/lib/display";
 import { buildReport, dayWord, hourWord, type Report } from "@/lib/report";
 import type { ForecastPoint } from "@/lib/forecast";
 import type { Spot } from "@/lib/quality/types";
@@ -14,14 +15,13 @@ import type { TideStation } from "@/lib/cache";
 import type { SecondOpinions } from "@/lib/secondOpinions";
 import type { Unit } from "@/lib/units";
 import ForecastStack from "./ForecastStack";
+import { MapSwell } from "../surf/SwellExplorer";
 import "./split.css";
 
 const M_FT = 3.28084;
 const h1 = (ft: number, unit: Unit) => (unit === "m" ? ft / M_FT : ft).toFixed(1).replace(/^-(0\.0)$/, "$1");
 const big = (ft: number, unit: Unit) => (ft < 0.5 ? "Flat" : String(roundHeight(ft, unit)));
 const tierKey = (s: number) => (s >= 60 ? "good" : s >= 30 ? "fair" : "poor");
-const tierWord = (s: number) => (s >= 60 ? "Good" : s >= 30 ? "Fair" : "Poor");
-const dot = (s: number) => (s >= 60 ? "#3FE08A" : s >= 30 ? "#FFC247" : "#7C8A94");
 const clock = (t: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(t));
 const Chev = ({ d }: { d: string }) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
@@ -38,7 +38,7 @@ export default function SplitPanel({ name, spot, points, tide, second, t, from, 
   const u = unit === "m" ? "m" : "ft";
   if (!r || !spot) return <section className="sv sv-panel" aria-label="Forecast"><p className="sv-empty">{loading ? "Loading the forecast…" : "No surf forecast right now."}</p></section>;
   const prev = points[r.idx - 1], next = points[r.idx + 1];
-  const sw = r.trains[0] ?? null;
+  const sw = points[r.idx]?.result.dominant;
   const bestToday = r.days.find((d) => dayWord(d.t) === dayWord(r.t)) ?? null;
   const waterBits = water ? water.replace(/^Water\s*/, "").split(" · ") : null;
 
@@ -61,11 +61,11 @@ export default function SplitPanel({ name, spot, points, tide, second, t, from, 
         <div>
           <div className="sv-lab">Surf face height</div>
           <div className="sv-big sv-hero">{big(r.ft, unit)}{r.ft >= 0.5 && <small>{u}</small>}<span className="sv-chip" data-tier={tierKey(r.score)}>{r.tierWord}</span></div>
-          <div className="sv-sub">{r.spreadFt != null ? <>±{h1(r.spreadFt, unit)} {u} between models{r.confidence ? ` · confidence ${r.confidence}` : ""}</> : "Model spread not available for this hour"}</div>
+          <div className="sv-sub">{faceRangeLabel(r.faceRange, unit) ?? (r.faceRange ? "Models agree after rounding" : "Single estimate")}</div>
         </div>
         <div>
           <div className="sv-lab">Swell</div>
-          {sw ? <><div className="sv-big">{h1(sw.ft, unit)}<small>{u}</small></div><div className="sv-sub">{Math.round(sw.tp)} s from {sw.dir}</div></> : <div className="sv-sub">No swell data</div>}
+          {sw ? <><div className="sv-big">{h1(sw.hs * M_FT, unit)}<small>{u}</small></div><div className="sv-sub">{Math.round(sw.tp)} s from {compass(sw.dp)}</div></> : <div className="sv-sub">No swell data</div>}
         </div>
         <div>
           <div className="sv-lab">Wind</div>
@@ -86,34 +86,15 @@ export default function SplitPanel({ name, spot, points, tide, second, t, from, 
       {r.reasons.length > 0 && <p className="sv-say">{r.reasons.join(". ")}.{bestToday && Math.abs(bestToday.t - r.t) > 1800_000 ? <span style={{ color: "var(--dim)" }}> Best daylight hour that day is {hourWord(bestToday.t)}.</span> : null}</p>}
       <div className="sv-why"><span className="sv-lab">Score {r.score}/100</span>{r.why.map((y) => <span key={y.label}><i style={{ background: y.bar }} />{y.label} <b>{y.word.toLowerCase()}</b></span>)}</div>
 
+      <MapSwell spot={spot} points={points} time={r.t} weekFrom={from ?? r.t} unit={unit} onPickTime={onPickTime} />
       <div className="sv-sec"><ForecastStack hours={r.hours} idx={r.idx} unit={unit} onPickTime={onPickTime} /></div>
 
-      {r.days.length > 0 && <>
-        <div className="sv-lab sv-h">This week · best daylight hour</div>
-        <div className="sv-wk">
-          {r.days.map((d) => (
-            <button key={d.key} type="button" aria-pressed={Math.abs(d.t - r.t) < 1800_000} onClick={() => onPickTime(d.t)} aria-label={`${d.label}, best at ${hourWord(d.t)}: ${big(d.ft, unit)} ${u}, ${tierWord(d.score)}`}>
-              <span className="sv-lab" style={{ fontSize: 10 }}>{d.label}</span>
-              <span className="sv-wk-n"><b>{big(d.ft, unit)}</b>{d.ft >= 0.5 && <span>{u}</span>}<i style={{ background: dot(d.score) }} /></span>
-              <small>{tierWord(d.score)} · {hourWord(d.t)}</small>
-            </button>
-          ))}
-        </div>
-      </>}
-
-      <div className="sv-two">
-        {r.trains.length > 0 && <div>
-          <div className="sv-lab sv-h">Swell at the break</div>
-          <div className="sv-tr sv-th"><span>Train</span><span>Height</span><span>Period</span><span>From</span></div>
-          {r.trains.map((s, i) => <div key={i} className="sv-tr"><span>{s.kind === "swell" ? "Swell" : "Wind sea"}{s.primary ? " · primary" : ""} <span style={{ color: "var(--faint)", fontFamily: "inherit" }}>{Math.round(s.share * 100)}% of energy</span></span><span>{h1(s.ft, unit)} {u}</span><span>{Math.round(s.tp)} s</span><span>{s.dir}</span></div>)}
-        </div>}
-        {(r.rip || r.breaker || r.nearshore) && <div>
+      {(r.rip || r.breaker || r.nearshore) && <div>
           <div className="sv-lab sv-h">In the water</div>
           {r.rip && <div className="sv-kv"><span>Rip current</span><b style={{ color: r.rip.color }}>{r.rip.word} · {r.rip.pct}%</b></div>}
           {r.breaker && <div className="sv-kv"><span>Breaker</span><b>{r.breaker}</b></div>}
           {r.nearshore && <div className="sv-kv"><span>NWS nearshore model, {r.nearshore.contour}</span><b>{h1(r.nearshore.ft, unit)} {u}{r.nearshore.tp ? ` · ${Math.round(r.nearshore.tp)} s` : ""}</b></div>}
         </div>}
-      </div>
 
       {charts && <><div className="sv-lab sv-h">Charts</div><div className="sv-charts">{charts}</div></>}
       <p className="sv-src">{r.sources.join(" · ")}</p>

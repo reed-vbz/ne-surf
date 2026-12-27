@@ -1,9 +1,4 @@
-/**
- * The app's three faces ("C · Three faces, one map", Reed's pick 2026-10-14): Surf, Snow and Weather share one map, one camera,
- * one set of places and one clock; a face only decides which layers start on, what the bar's key shows and what a place sheet
- * leads with. The rail's switches stay independent afterwards (Swell, Snow, Radar and Depth can all be on together, Reed
- * 2026-10-13), so a face is a starting set, never a lock. Pure; app/page.tsx owns the state, MarineMap applies the layers.
- */
+/** Surf and Snow switch the report, timeline and map together. Weather overlays can be added to either. */
 export type Face = "surf" | "snow" | "weather";
 export const FACES: readonly Face[] = ["surf", "snow", "weather"];
 export const FACE_WORD: Record<Face, string> = { surf: "Surf", snow: "Snow", weather: "Weather" };

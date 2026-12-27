@@ -2,7 +2,9 @@
 /** Regional chrome follows ui-reference.html. One surface at a time (2026-10-12 critique): the top card, then either the
  * forecast drawer (24-Hour · 7-Day · Charts) or, on phones, the week sheet; the old row of bottom panels survives only for
  * the reference fixture page. */
+import { platform } from "@/lib/platform";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { mountainStyle } from "@/lib/forecastArt";
 import TopWidget from "./chrome/VariantD";
 import WeekSheet from "./WeekSheet";
 import { OPEN_MOUNTAIN_EVENT } from "./SpotList";
@@ -81,7 +83,7 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
   /** the Snow face's card headline (SnowCardBody.tsx), when the snow run is in */ snowCard?: SnowCard | null;
   /** the spot list (SpotList): a panel at the left of the map on wide screens, a bottom sheet on phones */ spotList?: ReactNode;
   feedHref?: string;
-  localPlace?: { name: string; value: string };
+  localPlace?: { name: string; value: string; mountainId?: string };
   /** the selected time + data details (page.tsx), shown in the widget bar */ status?: ReactNode; loading?: boolean; forecastOpen?: boolean; chartsOpen?: boolean;
   /** swell chart colour option, shared by the map and the widget */ palette?: string; onPalette?: (id: string) => void;
   /** the split view (page.tsx): the page draws its own top bar and forecast panel, so the card and the pills are not shown here;
@@ -97,18 +99,21 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
   // would otherwise cover most of the map); on a phone the cards live in a bottom sheet instead of the card. Under 1100 px
   // the cards wrap under the summary and the card is 502 px tall (65 % of a 1024 x 768 window), so there they start open only
   // on a tall screen
-  const [graphOpen, setGraphOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-graph"); if (v) return v !== "closed"; } catch { /* per-viewer convenience only */ } return false; });
+  const [graphOpen, setGraphOpen] = useState(() => platform.preferences.get("ne-surf-graph") === "open");
   const [weekOpen, setWeekOpen] = useState(false);
   // the spot list: open by default on a wide, tall screen (the coast is the hero); remembered per viewer on wide screens, a sheet on phones
-  const [spotsOpen, setSpotsOpen] = useState(() => { try { const v = localStorage.getItem("ne-surf-spots"); if (v) return v === "open"; } catch { /* per-viewer convenience only */ } return false; });
-  const toggleGraph = () => setGraphOpen((v) => { try { localStorage.setItem("ne-surf-graph", v ? "closed" : "open"); } catch { /* per-viewer convenience only */ } return !v; });
+  const [spotsOpen, setSpotsOpen] = useState(() => platform.preferences.get("ne-surf-spots") === "open");
+  const toggleGraph = () => {
+    platform.preferences.set("ne-surf-graph", graphOpen ? "closed" : "open");
+    setGraphOpen(!graphOpen);
+  };
   const toggleWeek = () => { if (!weekOpen) { h.onWeek?.(); if (phone) setSpotsOpen(false); } setWeekOpen(!weekOpen); };   // the page's drawer closes first; never from inside an updater
   const toggleSpots = () => {
     // the Places pill: the breaks on Surf and Weather; on the Snow face the map's mountains list (MarineMap listens)
     if (face === "snow") { window.dispatchEvent(new Event("nesurf-open-mountains")); return; }
     const next = !spotsOpen;
     if (next && phone) { h.onWeek?.(); setWeekOpen(false); }
-    if (!phone) { try { localStorage.setItem("ne-surf-spots", next ? "open" : "closed"); } catch { /* per-viewer convenience only */ } }
+    if (!phone) platform.preferences.set("ne-surf-spots", next ? "open" : "closed");
     setSpotsOpen(next);
   };
   // a mountain picked from the Places search opens its peek on the map (not a sheet): on a phone the Places sheet steps aside
@@ -159,7 +164,7 @@ export default function OverviewScreen({ m, h, feedHref, localPlace, map, dockEx
     document.documentElement.style.setProperty("--nesurf-dock-h", `calc(${dockVisible ? 216 : 16}px + env(safe-area-inset-bottom))`);
   }, [dockVisible]);
   return (
-    <div className="nesurf-overview" data-places={!phone && face === "surf" && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
+    <div className="nesurf-overview" data-places={!phone && face === "surf" && spotList && (split ? splitPlaces : spotsOpen) ? "" : undefined} data-split={split ? "" : undefined} style={{ ...(face === "snow" && localPlace?.mountainId ? {"--local-terrain": mountainStyle(localPlace.mountainId, null)["--art-image"]} : {}), width: "100%", height: "100%", position: "relative", overflow: "clip", background: "#0e2029", boxSizing: "border-box", fontFamily: "'Barlow', system-ui, sans-serif" }}>
 
       {/* MAP LAYER */}
       {map}
