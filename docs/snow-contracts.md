@@ -98,7 +98,9 @@ time blend: S(t) = (1 - m) * S_A + m * S_B,  m = (t - tA) / (tB - tA), A = last 
   "built_at": "2026-10-02T13:52:11Z",
   "source": "NOAA NBM v5.0, adjusted by ne-surf for terrain",
   "inputs": {
-    "nbm":    {"version": "blendv5.0", "cycle": "2026-10-02T12:00:00Z"},
+    "nbm":    {"version": "blendv5.0", "cycle": "2026-10-02T12:00:00Z", "hourly_end": 36,
+               "percentiles": {"qpf24": {"valid": "2026-10-03T18:00:00Z", "start": "2026-10-02T18:00:00Z",
+                                         "cycle": "2026-10-02T12:00:00Z", "lead": 30}}},
     "gfs":    {"cycle": "2026-10-02T06:00:00Z", "via": "nomads"},
     "fill":   {"source": "ecmwf", "cycle": "2026-10-02T00:00:00Z", "tail_from": null},
     "ground": {"snodas": "2026-10-01", "caldas": "2026-10-02T09:00:00Z"}
@@ -109,20 +111,65 @@ time blend: S(t) = (1 - m) * S_A + m * S_B,  m = (t - tA) / (tB - tA), A = last 
   "levels": {"kind": "per-node", "n": 9, "geometry": "../../static/geometry-<dem_hash>.png", "dem_hash": "<64 hex>", "zUnitM": 10},
   "code":   {"maxIn": 150, "snowLevelStepM": 20, "rateMaxMmH": 25},
   "lift":   {"grid": {"west": -78, "south": 35, "east": -55, "north": 50, "nx": 1841, "ny": 1876}, "sMaxMmH": 20, "shown": true},
-  "steps":  [{"h": 0, "valid_time": "2026-10-02T14:00:00Z", "file": "step_000.png", "lift": "lift_000.png", "max_in": 0.0}],
+  "steps":  [{"h": 0, "valid_time": "2026-10-02T14:00:00Z", "file": "step_000.png", "lift": "lift_000.png", "max_in": 0.0,
+              "field": "field_000.bin", "line": "line_000.bin"}],
   "ground": {"valid_time": "2026-10-02T09:00:00Z", "file": "ground.png", "sources": ["SNODAS", "CaLDAS"]},
   "points": "points.json",
+  "atmosphere": {"version": 1, "cycle": "2026-10-02T06:00:00Z",
+                 "grid": {"west": -88, "north": 55, "step": 0.25, "nx": 153, "ny": 97},
+                 "frames": [{"h": 6, "file": "met_006.bin", "valid_time": "2026-10-02T12:00:00Z"}],
+                 "tracks": [[{"h": 6, "lon": -74.5, "lat": 38.25, "pressure": 1004.2}]]},
   "credits": ["NOAA NBM", "NOAA GFS", "ECMWF IFS open data (CC BY 4.0)", "ECCC CaLDAS", "NOAA NOHRSC SNODAS"]
 }
 ```
 Rules: `run` matches `^\d{10}-[0-9a-f]{8}$` (same shape as the wave runs, `refresh_forecast.py:25` [V backend §1]); all times ISO 8601
 UTC with `Z`; file paths relative to the folder holding `index.json`; `steps` sorted by `h`, `steps[0].h = 0`; **clients read `h` and never
 assume spacing** (engine rule, = DESIGN O9: output hours are cycle-aligned internal step boundaries expressed as hours since origin:
-hourly to 36, 3-hourly to the first internal boundary >= 48, then every NBM 6-hourly boundary to the run end; replays: origin = the NBM
-cycle time); `inputs.fill.tail_from` = ISO time from which GFS `APCP` replaced a short fill run (12 h time feather), else null;
+hourly to 36, or to NBM lead `inputs.nbm.hourly_end` when that is later, then 3-hourly to the first internal boundary >= 48,
+then every NBM 6-hourly boundary to the run end; replays: origin = the NBM cycle time); `inputs.fill.tail_from` = ISO time from which GFS `APCP` replaced a short fill run (12 h time feather), else null;
 `method.unscored = true` only with `--allow-unscored`, and then `backtest` is absent; `lift.shown = false` hides the lift switch (gate
 failed); `lift = null` if lift was not produced; `ground = null` if no snowpack source was available; `credits` lists only sources used,
 using exactly the short names above (the long strings are in C14). Optional fields absent rather than null except `lift` and `ground`.
+`steps[].field`, `steps[].line` and `atmosphere` are optional: replays and runs built before they existed have none of them.
+
+**NBM inputs.** Live builds use `blendv5.1` for NBM cycles from 2026-11-09 12Z, the first CONUS cycle in its archive.
+`inputs.nbm.hourly_end` is the last NBM lead, in hours from the NBM cycle, with hourly snowfall. The GRIB2 core has hourly
+`qpf01` and `snowamt01` to f036. A `blendv5.1` cycle extends both to f048 when every hourly pair from f037 to f048 is posted
+and reads cleanly. Otherwise the build keeps the core schedule, with six-hour windows after f036, and `hourly_end` is 36.
+`inputs.nbm.percentiles` holds, for each percentile product the build read (`qpf24`, `qpf72`), the window it used: `valid`,
+`start`, and the source `cycle` and `lead`. A product with no complete, ordered p10/p50/p90 set is absent. A `method.json` built
+on another NBM version does not serve a `blendv5.1` run: the build refuses it and serves `nbm_raw` until `method.json` records
+`"nbm_version": "blendv5.1"`.
+
+**Snow frames.** Live builds write two compact frames for every step, next to its PNG. Each is a gzip file. Its decoded bytes
+start with a 16-byte little-endian header: a 4-byte magic, then the origin and the step's valid time as uint32 epoch seconds,
+then uint16 `nx` and `ny` of `grid`. Row-major values for the whole grid follow:
+- `field_HHH.bin` (magic `NES1`): uint16 cumulative new snow since origin on the central per-node level (level 4 of 9).
+  Units are 0.02 in (code x 0.02 = inches), and `65535` marks a node with no estimate. Mountain labels read `points.json`,
+  not this field.
+- `line_HHH.bin` (magic `NSL1`): uint8 snow-level code from the step PNG (C2, `snowLevelStepM` units), `255` where the node is
+  dry (aux rate < 0.02 mm/h), has no snow level, or is off scale. `0` is a valid level.
+
+Publication rejects a run that advertises either key when any step's frame has the wrong name, valid time, decoded length or
+header.
+
+**Storm charts (`atmosphere`).** Live builds add GFS display frames for the paired GFS cycle when at least one frame reads. They
+are display data, independent of the snow physics, and never copied from another cycle. `cycle` equals `inputs.gfs.cycle`.
+`frames[].h` are GFS leads, strictly increasing: 3-hourly from 3 to 6 h before origin to f084, then 6-hourly from f090, about
+198 h in all. A lead that fails to read is absent. Each `met_HHH.bin` has magic `NEA1`, and its header times are the GFS cycle
+and the valid time. It holds these int16 planes on `grid`, in order, each north to south and row-major:
+- mean sea-level pressure, tenths of hPa
+- 10 m U wind and 10 m V wind, tenths of m/s
+- 0 C isotherm height, gpm
+- phase code: 0 none, 1 snow, 2 ice pellets or mixed rain and snow, 3 freezing rain, 4 rain
+
+The grid reaches west to the Great Lakes so an approaching storm is tracked before it reaches the snow extent.
+`tracks` lists sea-level pressure lows that move consistently from frame to frame. A low is a closed interior minimum below
+1015 hPa, and a track has at least three points and a minimum below 1012 hPa. GEFS member positions are added at up to six
+6-hourly leads to f168 near New England, and only when all 31 members read. There a point adds `checked` (31) and `members`:
+`[member, lon, lat, pressure]` for each GEFS member with a low within 400 km. Pressure minima are model features, not warnings
+or tropical cyclone forecasts. Publication rejects a run whose `atmosphere` has another cycle, version or grid, non-increasing
+leads, or a frame that fails the frame checks above.
 
 For a six-hour `nbm_raw` step with a high final snow level, `steps[].sl_check` may record the number of snowing
 nodes (`nodes`) and median snow-level heights above their upper terrain bounds in metres at the midpoint and end
@@ -150,28 +197,38 @@ int16, C order) concatenated.
 {
   "version": 1, "run": "2026100213-1a2b3c4d", "origin": "2026-10-02T14:00:00Z",
   "hours": [0, 1, 2, 3],
-  "scale": 0.1,
-  "windows": {"24h": {"start": "2026-10-02T18:00:00Z", "end": "2026-10-03T18:00:00Z"},
-              "72h": {"start": "2026-10-02T18:00:00Z", "end": "2026-10-05T18:00:00Z"}},
+  "scale": 0.01,
+  "windows": {"24h": {"start": "2026-10-02T18:00:00Z", "end": "2026-10-03T18:00:00Z",
+                      "source": {"product": "qpf24", "cycle": "2026-10-02T12:00:00Z"}},
+              "72h": {"start": "2026-10-02T18:00:00Z", "end": "2026-10-05T18:00:00Z", "source": null}},
   "points": {
     "mt-washington-nh": {
       "z":    [1917, 1290, 663],
-      "cum":  [[0, 1, 3, 6], [0, 0, 2, 4], [0, 0, 1, 1]],
+      "cum":  [[0, 12, 31, 58], [0, 4, 19, 41], [0, 0, 7, 12]],
       "sl":   [52, 50, 48, -1],
-      "pct":  {"24h": [[20, 45, 80], [10, 30, 55], [0, 10, 25]], "72h": [[40, 90, 160], [20, 60, 110], [5, 20, 50]]},
+      "pct":  {"24h": [[204, 451, 803], [97, 302, 548], [0, 98, 251]], "72h": [[58, 58, 58], [41, 41, 41], [12, 12, 12]]},
+      "pctMask": {"24h": 7, "72h": 0},
       "flag": 170
     }
   }
 }
 ```
 - `hours` = `index.steps[].h` in the same order; `cum[e][s]` = cumulative new snow since origin at elevation e (0 summit, 1 mid, 2 base)
-  and step s, integer tenths of an inch, **float path** (C3), evaluated at the catalogue's own `summit`/`mid`/`base` coordinates (C8).
+  and step s, integer hundredths of an inch (`scale` 0.01), **float path** (C3), evaluated at the catalogue's own
+  `summit`/`mid`/`base` coordinates (C8).
 - `sl[s]` = snow level at the summit point, integer decametres (m / 10), `-1` where the aux rate < 0.02 mm/h (no precipitation).
-- `pct.<window>[e]` = [p10, p50, p90] in tenths of an inch for that window, after widening, written from
+- `scale` converts every integer amount to inches. Runs published before hundredths carry `scale` 0.1 (tenths) and still
+  validate, so clients multiply by `scale` and never assume it.
+- `pct.<window>[e]` = [p10, p50, p90] in hundredths of an inch for that window, after widening, written from
   `compose.window_percentiles` (C12; DESIGN 1.6). Windows are NBM accumulation windows: `end` = the first NBM percentile valid time V
   (6-hourly from the NBM cycle) with `V - span >= origin`, `start = end - span` (span 24 h or 72 h). In the example (cycle 12Z, origin
   14Z) that is 18Z to 18Z. Clients label the span ("Fri 2 PM to Sat 2 PM" in local time), never "next 24 h". Test: `end - start` is
   exactly 24 h / 72 h and `start >= origin`.
+- `windows.<window>.source` = the NBM percentile product and cycle behind that window (`cycle` no later than `start`), or null
+  when the run has no distribution for it.
+- `pctMask.<window>` = bit e set (1 summit, 2 mid, 4 base) where `pct` is an estimate from the NBM distribution. A clear bit means
+  the triple repeats the deterministic window total: every point still has integer triples, but clients must not show them as
+  quantiles. A nonzero mask requires a window `source`.
 - `flag` = source flag at the summit point (C2).
 - Every catalogue mountain is present. Budget <= 3 MB raw.
 
@@ -312,7 +369,7 @@ DESIGN 1.3 rule, or null when within 3 pp.) If nothing passes:
 ```python
 @dataclass(frozen=True)
 class RunId:
-    nbm_version: str                 # "blendv4.3" | "blendv5.0"
+    nbm_version: str                 # "blendv4.3" | "blendv5.0" | "blendv5.1"
     nbm_cycle: datetime              # UTC
     gfs_cycle: datetime
     fill_source: str                 # "ecmwf" | "gfs" | "hrdps" | "none"
