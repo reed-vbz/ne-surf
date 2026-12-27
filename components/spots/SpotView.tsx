@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import SpotPanel, { EcmwfCredit } from "@/components/spots/SpotPanel";
 import ExplorerLink from "../field/ExplorerLink";
-import { fieldUrl } from "@/lib/fieldClock";
+import { fieldUrl, readFieldLink, reportUrl, restoreAnchor } from "@/lib/fieldClock";
+import { useReportSelection } from "../field/useReportSelection";
 import TopBar from "@/components/spots/TopBar";
 import SurfOutlook from "../surf/SurfOutlook";
 import SwellExplorer, { useSwellPanel } from "../surf/SwellExplorer";
@@ -43,10 +44,8 @@ export default function SpotView({ id }: { id: string }) {
   const swell = useSwellPanel(id, true);
   const data = useForecastData();
   const unit = useUnit();
-  const [picked, setPicked] = useState<number | null>(() => {
-    const t = typeof window !== "undefined" && Number(new URLSearchParams(window.location.search).get("at"));
-    return t && Number.isFinite(t) && t > 0 ? t : null;
-  });
+  const [link] = useState(() => readFieldLink(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)));
+  const [picked, setPicked] = useState<number | null>(null);
   const [now, setNow] = useState(0); // 0 on the server: nothing is "now" until the page is on a clock
   // `data` is a new object on every poll (checkedAt), so this recomputes each minute: a buoy going quiet can never stay applied here
   const points = useMemo(() => (spot ? forecastFor(spot, data) : []), [spot, data]);
@@ -66,7 +65,7 @@ export default function SpotView({ id }: { id: string }) {
   const choose = (i: number) => {
     if (points[i]) setPicked(Date.parse(points[i].valid_time));
   };
-  const target = picked ?? Math.floor(now / 3600000) * 3600000;
+  const target = picked ?? link.at ?? Math.floor(now / 3600000) * 3600000;
   const sel = points.reduce(
     (best, p, i) =>
       Math.abs(Date.parse(p.valid_time) - target) < Math.abs(Date.parse(points[best].valid_time) - target)
@@ -77,6 +76,9 @@ export default function SpotView({ id }: { id: string }) {
   const cutoff = Math.floor(now / 3600000) * 3600000;
   const cur: ForecastPoint | undefined = points[sel];
   const selectedDay = cur && dayKeyOf(cur.valid_time);
+  const anchor = restoreAnchor(cutoff, link.anchor, Date.parse(points[0]?.valid_time ?? ""), link.revision, data.revision);
+  useReportSelection(picked && cur && now && spot
+    ? reportUrl(id, true, Date.parse(cur.valid_time), "day", 0, anchor, data.revision) : null);
   const days = useMemo(() => byDay(points, spot?.location, cutoff).filter(
     d => d.day === selectedDay || d.points.some(p => Date.parse(p.valid_time) >= cutoff),
   ), [points, spot, cutoff, selectedDay]);
@@ -120,7 +122,7 @@ export default function SpotView({ id }: { id: string }) {
   return (
     <main className="sp ne-report">
       <TopBar spotId={spot.id} place={spot.name} cams={camCount}
-        mapLink={cur?fieldUrl(spot.id,true,"map",Date.parse(cur.valid_time),"day",0,cutoff,data.revision):undefined} />
+        mapLink={cur?fieldUrl(spot.id,true,"map",Date.parse(cur.valid_time),"day",0,anchor,data.revision):undefined} />
       <header className="sp-card ne-hero">
         <div className="ne-landscape forecast-art" style={surfStyle(cur, spot)}>
           <h1>{spot.name}</h1>
@@ -154,8 +156,11 @@ export default function SpotView({ id }: { id: string }) {
             <p role="status">{loading ? "Loading forecast…" : "No forecast hours available"}</p>
           )}
         </div>
+        {cur && picked == null && link.revision && data.revision && link.revision !== data.revision && (
+          <p className="sp-alert">Forecast updated since this link was opened.</p>
+        )}
         {cur && <NowReadout spot={spot} p={cur} unit={unit} panel={swell} />}
-        {cur && <ExplorerLink id={spot.id} surf at={Date.parse(cur.valid_time)} anchor={cutoff} revision={data.revision}/>}
+        {cur && <ExplorerLink id={spot.id} surf at={Date.parse(cur.valid_time)} anchor={anchor} revision={data.revision}/>}
       </header>
       {days.length > 0 && cur && (
         <section className="sp-card" aria-label={`The week at ${spot.name}`}>

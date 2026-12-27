@@ -12,6 +12,7 @@ import {
   intervalSnow,
   readFieldLink,
   reportTotals,
+  reportUrl,
   restoreAnchor,
   sourceIntervals,
   ZONE,
@@ -47,6 +48,21 @@ const pts: SnowPoints = {
   },
 };
 describe("one clock, independent forecast periods", () => {
+  it("preserves report selections on share and drops unrelated account and snow settings", () => {
+    const snow = new URL(reportUrl("cannon", false, at, "rolling", 2, anchor, pts.run), "https://example.org");
+    snow.searchParams.set("account", "1");
+    snow.hash = "#join=private";
+    const shared = new URL(forecastDestination(snow)!, snow);
+    expect(shared.pathname).toBe("/mountains/cannon");
+    expect(readFieldLink(shared.searchParams)).toMatchObject({ at, span: "rolling", anchor, level: 2, revision: pts.run });
+    expect(shared.searchParams.has("account")).toBe(false);
+    expect(shared.hash).toBe("");
+    const coast = new URL(reportUrl("rye-rocks-nh", true, at, "elapsed", 1, anchor, "waves"), snow);
+    expect(coast.pathname).toBe("/spots/rye-rocks-nh");
+    expect(coast.searchParams.has("window")).toBe(false);
+    expect(coast.searchParams.has("level")).toBe(false);
+    expect(readFieldLink(coast.searchParams)).toMatchObject({ at, anchor, revision: "waves" });
+  });
   it("carries the unrounded 4 PM hour and daily total through app links, all three views and the installation gate", () => {
     for (const v of ["map", "terrain", "storm"] as const) {
       const url = new URL(fieldUrl("cannon", false, v, at, "day", 2, anchor, pts.run), "https://example.org");

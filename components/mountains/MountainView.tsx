@@ -2,7 +2,8 @@
 import ExplorerLink from "../field/ExplorerLink";
 import { clock as fieldClock, metric, snowQty, elevationText } from "../field/series";
 import { modes } from "../field/layers";
-import { clockStart, fieldPeriod, fieldUrl, readFieldLink, reportTotals, restoreAnchor, type Level } from "@/lib/fieldClock";
+import { clockStart, fieldPeriod, fieldUrl, readFieldLink, reportTotals, reportUrl, restoreAnchor, type Level } from "@/lib/fieldClock";
+import { useReportSelection } from "../field/useReportSelection";
 import { useUnit } from "@/lib/units";
 /** A single elevation drives the headline and daily chart. Keep source timestamps and all three series available. */
 import resortMaps from "@/data/ski-maps.json";
@@ -119,6 +120,8 @@ export default function MountainView({
   const selected = index && series && at ?
     fieldPeriod(span,at,anchor,tz,{origin:index.origin,hours:series.hours}) : null;
   const total = reportTotals(series,selected);
+  useReportSelection((terrainTime || elevation != null) && index && at && selected
+    ? reportUrl(id, false, at, span, level, anchor, index.run) : null);
   const amount = (v:number) => snowQty(v,unit);
   const snowUnit = metric(unit);
   const ground = depth?.depth_in?.[level];

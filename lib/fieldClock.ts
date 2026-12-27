@@ -80,6 +80,20 @@ export function readFieldLink(query: Pick<URLSearchParams, "get">) {
   };
 }
 
+/** The report link, the address bar after an explicit pick and the map
+ * must describe the same reading. Bare reports keep following the clock. */
+export function reportUrl(
+  id: string, surf: boolean, at: number, span: Span, level: Level, anchor: number, run?: string,
+) {
+  const query = new URLSearchParams({ at: String(at), anchor: String(anchor) });
+  if (!surf) {
+    query.set("level", String(level));
+    query.set("window", span);
+  }
+  if (run) query.set("run", run);
+  return (surf ? "/spots/" : "/mountains/") + encodeURIComponent(id) + "?" + query;
+}
+
 export function fieldUrl(
   id: string,
   surf: boolean,

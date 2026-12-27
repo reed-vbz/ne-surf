@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import type { ForecastPoint } from "@/lib/forecast";
-import type { Level, Period, Span } from "@/lib/fieldClock";
+import { reportUrl, type Level, type Period, type Span } from "@/lib/fieldClock";
 import type { SnowIndex, SnowPoints } from "@/lib/snow";
 import { snowPointSeries, snowRange } from "@/lib/snow";
 import type { StationOut } from "@/lib/liveBuoys/types";
@@ -232,10 +232,8 @@ export function Details(p: TelemetryProps) {
   const { value, label, suffix } = reading(p);
   const saved = useStars().includes(place.id);
   const canOpen = !!place.spot || !!place.mountain?.page;
-  const path = new URLSearchParams({ at: String(at), level: String(level), window: p.span, anchor: String(p.start) });
   const run = place.spot ? p.data.revision : p.snow?.run;
-  if (run) path.set("run", run);
-  const url = (place.spot ? "/spots/" : "/mountains/") + place.id + "?" + path;
+  const url = reportUrl(place.id, !!place.spot, at, p.span, level, p.start, run);
   return (
     <article className="f-readings">
       <div className="f-place">

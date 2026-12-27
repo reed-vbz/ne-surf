@@ -102,7 +102,10 @@ export function daysAndBars(
         : null;
       const best = window?.valid.length ? window.pick : null;
       const jump = best ? Date.parse(best.valid_time) : mid;
-      return { ...p, name, jump, value: best?.result.face_ft ?? null, detail: surfQty(best, unit) };
+      return {
+        ...p, name, jump, partial: mid !== p.start || limit !== p.end,
+        value: best?.result.face_ft ?? null, detail: surfQty(best, unit),
+      };
     }
     const from = snow ? Math.max(p.start, Date.parse(snow.origin)) : p.start;
     const to = snow ? Math.min(p.end, Date.parse(snow.origin) + snow.hours.at(-1)! * H) : p.end;
