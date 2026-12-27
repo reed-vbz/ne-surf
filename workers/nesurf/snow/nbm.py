@@ -70,7 +70,10 @@ from .grid import EARTH_R_M, SOLVE
 
 NBM_BUCKET = "https://noaa-nbm-pds.s3.amazonaws.com"
 CORE_BUCKET = "https://noaa-nbm-grib2-pds.s3.amazonaws.com"
-VERSIONS = ("blendv4.3", "blendv5.0")
+VERSIONS = ("blendv4.3", "blendv5.0", "blendv5.1")
+LIVE_VERSION = VERSIONS[-1]
+# Earliest CONUS folder in noaa-nbm-pds/blendv5.1, not a model training cutoff.
+V51_ARCHIVE = datetime(2026, 11, 9, 12, tzinfo=timezone.utc)
 V50_LIVE = datetime(2026, 4, 30, tzinfo=timezone.utc)  # "On or about Thursday, April 30, 2026" [V refs/scn26-24_Updated...:22-24]
 MAX_LEAD_H = 264
 
@@ -221,6 +224,8 @@ def read_tif_band(path: str | Path) -> tuple[np.ndarray, object]:
 # ---------------------------------------------------------------- keys, listings, completeness
 
 def version_for(cycle: datetime) -> str:
+    if utc(cycle) >= V51_ARCHIVE:
+        return "blendv5.1"
     return "blendv5.0" if utc(cycle) >= V50_LIVE else "blendv4.3"
 
 
@@ -268,7 +273,10 @@ def list_product(version: str, cycle: datetime, product: str, sess=None) -> dict
     for k in _s3_list(f"{cycle_prefix(version, c)}{product}/", sess):
         if not k.endswith(".tif"):
             continue
-        h = hours_between(c, _parse_valid(k))
+        valid = _parse_valid(k)
+        if version == "blendv5.1" and k != cog_key(version, c, product, valid):
+            continue  # a misplaced file must never change a cycle's time axis
+        h = hours_between(c, valid)
         if abs(h - round(h)) < 1e-9:
             out[int(round(h))] = k
     return dict(sorted(out.items()))
@@ -328,7 +336,7 @@ def check_complete(lst: dict, max_lead: int = MAX_LEAD_H, prev: dict | None = No
     return probs
 
 
-def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max_back_h: int = 48, need_pct: bool = False,
+def latest_complete(version: str = LIVE_VERSION, now: datetime | None = None, max_back_h: int = 48, need_pct: bool = False,
                     log=print) -> tuple[datetime, dict]:
     """Newest complete synoptic cycle (00/06/12/18z) not later than ``now``. Returns (cycle, listing).
 
@@ -340,6 +348,14 @@ def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max
     tried = []
     for k in range(max_back_h // 6 + 1):
         cyc = c - timedelta(hours=6 * k)
+        if version == "blendv5.1" and not need_pct:
+            # The reference gate needs unrounded, parameter-checked GRIB
+            # snow levels. Do not wait for optional, later COG publications.
+            core = core_problems(cyc)
+            if not core:
+                return cyc, operational_listing(cyc, log)
+            tried.append(f"{iso(cyc)}: {core[0]}")
+            continue
         lst = list_cycle(version, cyc)
         probs = check_complete(lst, need_pct=need_pct)
         if not probs:
@@ -348,7 +364,7 @@ def latest_complete(version: str = "blendv5.0", now: datetime | None = None, max
                                    need_pct=need_pct)
         if not probs:
             return cyc, lst
-        if not any(lst.get(p) for p in REQUIRED):
+        if not need_pct and not any(lst.get(p) for p in REQUIRED):
             # a whole cycle missing from the COG bucket (none at all after 2026-10-13 11Z while the GRIB2 core kept posting
             # [V listings 2026-10-15]): `fetch` reads every window from the GRIB2 core instead (`with_core_schedule`), so the
             # cycle is usable once the core has posted its last lead
@@ -510,6 +526,26 @@ def with_core_schedule(lst: dict) -> tuple[dict, list[str]]:
             out[p] = {h: None for h in core_leads(p)}
             swapped.append(p)
     return out, swapped
+
+
+def operational_listing(cycle: datetime, log=print) -> dict:
+    """Retain core precision and add the verified hourly accumulation extension.
+
+    5.1 COG temperature, probability and snow level are rounded. Core supplies
+    these and all common leads. Use full hourly QPF + ASNOW pairs through f048
+    where posted, never a mix of hourly snowfall and a uniform six-hour QPF.
+    """
+    listing, _ = with_core_schedule({})
+    try:
+        hourly = list_cycle("blendv5.1", cycle, ("qpf01", "snowamt01"))
+        extra = range(37, 49)
+        if all(hourly[p].get(h) for p in ("qpf01", "snowamt01") for h in extra):
+            for p in ("qpf01", "snowamt01"):
+                listing[p].update({h: hourly[p][h] for h in extra})
+    except (OSError, ValueError, ET.ParseError) as exc:
+        if log:
+            log(f"NBM hourly extension unavailable: {exc}")
+    return listing
 
 
 def core_to_file_units(product: str, si: np.ndarray) -> np.ndarray:
@@ -986,7 +1022,20 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
     if c.hour % 6:
         raise ValueError(f"{iso(c)}: only synoptic cycles (00/06/12/18z) are supported (see module docstring)")
     version = version or version_for(c)
-    lst = listing or list_cycle(version, c)
+    live = version == "blendv5.1"
+    lst = listing or (operational_listing(c, log) if live else list_cycle(version, c))
+    reads = {"cog": 0, "core": 0, "cached": 0}
+    if live and lst.get("snowamt01", {}).get(48):
+        # Probe the WHOLE extension before selecting the accumulation schedule.
+        # A late or interrupted upload must not cost a fresh deterministic run.
+        extra = [(p, h, lst[p][h]) for p in ("qpf01", "snowamt01") for h in range(37, 49)]
+        try:
+            with ThreadPoolExecutor(min(8, workers)) as ex:
+                for r in ex.map(lambda j: _fetch_one(version, c, *j, root), extra):
+                    reads["cached" if r["cached"] else "cog"] += 1
+        except (OSError, ValueError, RuntimeError) as exc:
+            log(f"NBM hourly extension unavailable, retaining the complete core schedule: {exc}")
+            lst, _ = with_core_schedule({})
     probs = check_complete(lst, need_pct=False)
     lst, swapped = with_core_schedule(lst)
     if swapped:
@@ -995,19 +1044,30 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
     need = needed_reads(plans, with_snowamt=with_snowamt)
     origin = utc(origin) if origin else c
     pct: dict = {}
-    pct_jobs = []
     for s in ("24", "72"):
         key = f"qpf{s}"
+        products = tuple(f"{key}p{q}" for q in ("10", "50", "90"))
         for k in range(pct_back_h // 6 + 1):
             pc = c - timedelta(hours=6 * k)
-            plst = lst if k == 0 else list_cycle(version, pc, tuple(f"{key}p{q}" for q in ("10", "50", "90")))
-            leads = sorted(set.intersection(*[set(plst.get(f"{key}p{q}", {})) for q in ("10", "50", "90")]))
-            end = pct_window_end(leads, pc, origin, int(s)) if leads else None
-            if end is None:
+            try:
+                plst = lst if k == 0 and all(p in lst for p in products) else list_cycle(version, pc, products)
+                leads = set.intersection(*(set(plst.get(p, {})) for p in products))
+                end = pct_window_end(sorted(leads), pc, origin, int(s))
+                if end is None:
+                    continue
+                lead = int(round(hours_between(pc, end)))
+                # The three members must be a complete, co-issued set. Keep
+                # archive failures separate from deterministic availability.
+                for p in products:
+                    r = _fetch_one(version, pc, p, lead, plst[p][lead], root)
+                    reads["cached" if r["cached"] else "cog"] += 1
+                low, mid, high = (load_native(native_path(version, pc, p, lead, root)) for p in products)
+                if not np.any(np.isfinite(low + mid + high)) or np.any((low > mid) | (mid > high)):
+                    raise UnitError(f"{key} invalid percentile order or coverage")
+            except (OSError, ValueError, RuntimeError, ET.ParseError) as exc:
+                log(f"NBM {iso(pc)} {key} range unavailable: {exc}")
                 continue
-            lead = int(round(hours_between(pc, end)))
             pct[key] = {"valid": end, "lead": lead, "cycle": pc}
-            pct_jobs += [(pc, f"{key}p{q}", lead, plst[f"{key}p{q}"][lead]) for q in ("10", "50", "90")]
             if k:
                 log(f"nbm {version} {iso(c)}: {key} percentiles from the {iso(pc)} cycle (not yet published for this one)")
             break
@@ -1015,8 +1075,9 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
             log(f"nbm {version} {iso(c)}: no {key} percentile window after origin {iso(origin)} within {pct_back_h} h")
     missing = sorted((p, h) for p, h in need
                      if lst.get(p, {}).get(h) is None and not native_path(version, c, p, h, root).exists())
-    cog = sorted((p, h) for p, h in need if (p, h) not in set(missing))
-    reads = {"cog": 0, "core": 0, "cached": 0}
+    cog = sorted(need.difference(missing))
+    if live:
+        cog = [(p, h) for p, h in cog if not (p in ("qpf01", "snowamt01") and 37 <= h <= 48)]
 
     def job(item):
         p, h = item
@@ -1024,8 +1085,6 @@ def fetch(cycle: datetime, version: str | None = None, origin: datetime | None =
 
     with ThreadPoolExecutor(workers) as ex:
         for r in ex.map(job, cog):
-            reads["cached" if r["cached"] else "cog"] += 1
-        for r in ex.map(lambda j: _fetch_one(version, j[0], j[1], j[2], j[3], root), pct_jobs):
             reads["cached" if r["cached"] else "cog"] += 1
     if missing:
         log(f"nbm {version} {iso(c)}: {len(missing)} windows not on the COG bucket -> GRIB2 core ({missing[:4]}...)")
@@ -1155,7 +1214,7 @@ def build_bundle(nbm_cycle: datetime | None = None, version: str | None = None, 
     t_all = time.time()
     timings: dict = {}
     meta: dict = {}
-    version = version or (version_for(nbm_cycle) if nbm_cycle else "blendv5.0")
+    version = version or (version_for(nbm_cycle) if nbm_cycle else LIVE_VERSION)
     listing = None
     if nbm_cycle is None:
         t = time.time()
@@ -1177,6 +1236,7 @@ def build_bundle(nbm_cycle: datetime | None = None, version: str | None = None, 
     timings["nbm"] = nf.seconds
     meta["nbm_reads"] = nf.reads
     meta["nbm_reads_total"] = sum(nf.reads.values())
+    meta["snow_hourly_end"] = max(nf.listing.get("snowamt01", {}), default=0)
     # Preserve the worker's actual interpolation schedule. This stays in the
     # input bundle and never adds source grids to the public payload.
     meta["snowlvl_brackets"] = {
@@ -1299,7 +1359,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     cyc = datetime.strptime(a.cycle, "%Y%m%d%H").replace(tzinfo=timezone.utc) if a.cycle else None
     if a.list:
-        cyc = cyc or latest_complete(a.version or "blendv5.0")[0]
+        cyc = cyc or latest_complete(a.version or LIVE_VERSION)[0]
         v = a.version or version_for(cyc)
         lst = list_cycle(v, cyc)
         print(json.dumps({"cycle": iso(cyc), "version": v, "counts": {p: len(x) for p, x in lst.items()},

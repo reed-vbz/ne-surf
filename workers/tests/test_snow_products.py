@@ -133,7 +133,7 @@ class PointsTest(unittest.TestCase):
 
     def test_document_shape_and_validator(self):
         d = self.doc
-        self.assertEqual((d["version"], d["scale"], d["origin"]), (1, 0.1, "2026-01-24T12:00:00Z"))
+        self.assertEqual((d["version"], d["scale"], d["origin"]), (1, 0.01, "2026-01-24T12:00:00Z"))
         self.assertEqual(d["hours"], self.hours)
         self.assertEqual(set(d["points"]), {m["id"] for m in MOUNTAINS})
         for key, span in (("24h", 24), ("72h", 72)):
@@ -149,12 +149,12 @@ class PointsTest(unittest.TestCase):
         publish._check_points(tmp, idx, self.hours, errs, [m["id"] for m in MOUNTAINS])
         self.assertEqual(errs, [])
 
-    def test_cum_is_the_float_path_in_tenths(self):
+    def test_cum_is_the_float_path_in_hundredths(self):
         for s, h in enumerate(self.hours):
             for n, (mid, e, *_rest) in enumerate(self.pb.cat):
-                want = int(np.rint(max(self.float_in[s][n], 0.0) / 0.1))
+                want = int(np.rint(max(self.float_in[s][n], 0.0) / 0.01))
                 got = self.doc["points"][mid]["cum"][e][s]
-                self.assertLessEqual(abs(got - want), 1, (mid, e, h))     # only the monotone guard may lift by one tenth
+                self.assertLessEqual(abs(got - want), 1, (mid, e, h))     # only the monotone guard may lift by one hundredth
         mw = self.doc["points"]["hill-nh"]["cum"]
         self.assertGreater(mw[0][-1], 0)
         self.assertEqual(self.doc["points"]["dry-pa"]["cum"], [[0] * len(self.hours)] * 3)
@@ -163,9 +163,9 @@ class PointsTest(unittest.TestCase):
         """C3: every points.json value within max(0.5 in, 10%) of the paint path at that point."""
         for s in range(len(self.hours)):
             for n, (mid, e, *_rest) in enumerate(self.pb.cat):
-                v = self.doc["points"][mid]["cum"][e][s] * 0.1
+                v = self.doc["points"][mid]["cum"][e][s] * self.doc["scale"]
                 p = float(self.paint_in[s][n])
-                self.assertLessEqual(abs(v - p), max(0.5, 0.1 * max(v, p)) + 0.05, (mid, e, self.hours[s], v, p))
+                self.assertLessEqual(abs(v - p), max(0.5, 0.1 * max(v, p)) + 0.005, (mid, e, self.hours[s], v, p))
         self.assertEqual(self.pb.stats["paint_violations"], 0)
         self.assertGreater(self.pb.stats["paint_checked"], 0)
 
@@ -194,6 +194,9 @@ class PointsTest(unittest.TestCase):
             for e, trip in enumerate(out[key]):
                 self.assertEqual(trip[0], trip[2])
         self.assertEqual(self.pb.stats["pct_fallback"]["24h"]["points"], 3)
+        self.assertEqual(self.doc["points"]["outside-nl"]["pctMask"], {"24h": 0, "72h": 0})
+        self.assertEqual(self.doc["points"]["flat-ny"]["pctMask"], {"24h": 7, "72h": 7})
+        self.assertEqual(self.doc["windows"]["24h"]["source"]["product"], "qpf24")
 
     def test_percentiles_match_window_percentiles(self):
         """Builder values equal compose.window_percentiles at the same points (tenths, after widening)."""
@@ -202,8 +205,8 @@ class PointsTest(unittest.TestCase):
         sf = sfs[-1]
         pts = [("hill", HX, HY, 1500.0), ("flat", -74.5, 43.0, 30.0)]
         res = compose.window_percentiles(self.b, sf, self.st, self.cfg, pts)
-        self.assertEqual(self.doc["points"]["hill-nh"]["pct"]["24h"][0], [int(np.rint(x / 0.1)) for x in res["hill"]["24h"]])
-        self.assertEqual(self.doc["points"]["flat-ny"]["pct"]["24h"][0], [int(np.rint(x / 0.1)) for x in res["flat"]["24h"]])
+        self.assertEqual(self.doc["points"]["hill-nh"]["pct"]["24h"][0], [int(np.rint(x / 0.01)) for x in res["hill"]["24h"]])
+        self.assertEqual(self.doc["points"]["flat-ny"]["pct"]["24h"][0], [int(np.rint(x / 0.01)) for x in res["flat"]["24h"]])
 
     def test_snow_level_and_flag(self):
         v = self.doc["points"]["hill-nh"]

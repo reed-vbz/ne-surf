@@ -17,12 +17,15 @@ Rules enforced here:
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
 import re
 import shutil
+import struct
 import uuid
+import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -212,6 +215,61 @@ def _check_index_shape(idx: dict, errs: list[str], replay: bool) -> None:
             errs.append(f"credits {cr} != sources used {need}")
 
 
+def _check_fields(run_dir: Path, idx: dict, errs: list[str]) -> None:
+    """Verify each advertised regional field, including its gzip checksum.
+
+    A missing optional feed is OK. An advertised chart for the wrong run
+    or a partial set of snow fields must never pass the release gate.
+    Previous archives without the new chart keys still validate.
+    """
+    def check(item, key, prefix, magic, stride, cycle, grid):
+        try:
+            h = item["h"]
+            name = f"{prefix}_{h:03d}.bin"
+            if h < 0 or item.get(key) != name or (run_dir / name).is_symlink():
+                raise ValueError(f"expected {name}")
+            t0 = parse_iso(cycle)
+            valid = t0 + timedelta(hours=h)
+            if parse_iso(item["valid_time"]) != valid:
+                raise ValueError("valid time does not match lead")
+            nx, ny = grid["nx"], grid["ny"]
+            if not (0 < nx <= NODES.nx and 0 < ny <= NODES.ny):
+                raise ValueError("invalid grid size")
+            length = 16 + nx * ny * stride
+            with gzip.open(run_dir / name, "rb") as fp:
+                raw = fp.read(length + 1)
+            if len(raw) != length:
+                raise ValueError(f"decoded {len(raw)} bytes, expected {length}")
+            header = (magic, int(t0.timestamp()), int(valid.timestamp()), nx, ny)
+            if struct.unpack_from("<4sIIHH", raw) != header:
+                raise ValueError("wrong field, cycle, time or grid")
+        except (OSError, EOFError, zlib.error, ValueError, TypeError, KeyError, OverflowError) as exc:
+            errs.append(f"{prefix} at h={item.get('h')}: {exc}")
+
+    steps = idx.get("steps") or []
+    if any("field" in s or "line" in s for s in steps):
+        for s in steps:
+            check(s, "field", "field", b"NES1", 2, idx.get("origin"), idx.get("grid"))
+            check(s, "line", "line", b"NSL1", 1, idx.get("origin"), idx.get("grid"))
+    atm = idx.get("atmosphere")
+    if atm is None:
+        return
+    cycle = (idx.get("inputs", {}).get("gfs") or {}).get("cycle")
+    if atm.get("cycle") != cycle or not cycle or atm.get("version") != 1:
+        errs.append("atmosphere: invalid GFS cycle or version")
+        return
+    if atm.get("grid") != dict(west=-88, north=55, step=.25, nx=153, ny=97):
+        errs.append("atmosphere: unexpected GFS grid")
+        return
+    frames = atm.get("frames") or []
+    leads = [f.get("h") for f in frames]
+    if not leads or any(type(h) is not int for h in leads) or sorted(set(leads)) != leads:
+        errs.append("atmosphere: expected increasing GFS leads")
+        return
+    for f in frames:
+        check(f, "file", "met", b"NEA1", 10, cycle, atm["grid"])
+
+
 def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], expect_ids) -> int:
     p = run_dir / "points.json"
     if not p.is_file():
@@ -227,8 +285,8 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
         errs.append("points.json version/run/origin do not match index.json")
     if pts.get("hours") != hours:
         errs.append("points.json hours != index steps h")
-    if pts.get("scale") != 0.1:
-        errs.append("points.json scale != 0.1")
+    if pts.get("scale") not in (0.1, 0.01):
+        errs.append("points.json scale must be 0.1 (legacy) or 0.01")
     origin = parse_iso(idx.get("origin")) if _iso_ok(idx.get("origin")) else None
     wins = pts.get("windows") or {}
     for key, span in WINDOW_SPANS_H.items():
@@ -243,6 +301,12 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
             errs.append(f"window {key} spans {b - a}, not {span} h")
         if origin is not None and a < origin:
             errs.append(f"window {key} starts {w['start']} before origin {idx['origin']}")
+        if w.get("source") is not None:
+            src = w["source"]
+            if (not isinstance(src, dict) or src.get("product") != f"qpf{span}"
+                    or not _iso_ok(src.get("cycle")) or parse_iso(src["cycle"]) > a
+                    or (origin and b > origin + timedelta(hours=hours[-1]))):
+                errs.append(f"window {key} has inconsistent source times or product")
     nh = len(hours)
     allp = pts.get("points") or {}
     if expect_ids is not None:
@@ -266,6 +330,12 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
         if not (isinstance(sl, list) and len(sl) == nh and all(isinstance(x, int) and x >= -1 for x in sl)):
             e.append("sl")
         pct = v.get("pct") or {}
+        if "pctMask" in v:
+            for key in WINDOW_SPANS_H:
+                mask = v["pctMask"].get(key) if isinstance(v["pctMask"], dict) else None
+                if (type(mask) is not int or not 0 <= mask <= 7
+                        or (mask and not (wins.get(key) or {}).get("source")) or key not in pct):
+                    e.append(f"pct {key} invalid coverage")
         for key in pct:
             if key not in wins:
                 e.append(f"pct {key} without a window")
@@ -411,6 +481,7 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
     except ValueError as e:
         raise ValidationError([f"index.json unreadable: {e}"])
     _check_index_shape(idx, errs, replay)
+    _check_fields(run_dir, idx, errs)
     steps = idx.get("steps") or []
     hours = [s.get("h") for s in steps]
     if not steps:
