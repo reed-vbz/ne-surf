@@ -22,6 +22,8 @@ ne-surf/
 │   ├── spots/[id]/page.tsx        # 7-day chart + day tables for one spot
 │   └── about/page.tsx             # methodology + sources
 ├── components/
+│   ├── field/FieldConsole.tsx     # seven-day surf/snow map, 3D seafloor/terrain and Storm Mode (WebGL 2, canvas fallback)
+│   ├── surf/                      # daily surf cards, swell energy, swell sources and hourly charts
 │   ├── map/SurfMap.tsx            # MapLibre GL: satellite (Esri) / light (OpenFreeMap) basemap, markers, buoys, callouts, rasters
 │   ├── map/SwellParticles.tsx     # canvas overlay: time-based streamlines coloured by swell quality + pulsing hotspot rings
 │   ├── spots/SpotPanel.tsx        # score breakdown, trains, wind, tide, bottom profile, live buoys
@@ -37,6 +39,8 @@ ne-surf/
 │   ├── cache.ts                   # typed readers for public/cache/* (all optional layers null-safe)
 │   ├── conditions.ts              # cache records → Conditions (trains, wind, tide state/phase, calibration)
 │   ├── forecast.ts                # whole-horizon series per spot, best window, by-day grouping
+│   ├── fieldClock.ts              # shared seven-day clock, forecast steps and snow periods
+│   ├── swellEnergy.ts             # per-break swell energy estimate (kJ)
 │   ├── useForecastData.ts         # one hook that loads every cache layer
 │   ├── grid.ts                    # flat-grid sampling, wind colour ramp, raster → data URL
 │   └── overlays.ts                # per-step rasters: swell-quality ocean shading (cut on the land mask), coastal wind band
@@ -45,6 +49,7 @@ ne-surf/
 │   ├── spots.schema.json          # JSON Schema (draft 2020-12) for a surf spot  ← step 1
 │   └── spots.json                 # the New England spot catalogue               ← step 1
 │
+├── public/atlas/field/            # committed elevation scenes: regional overview, each break's seafloor, each mountain's terrain
 ├── public/cache/                  # SMALL JSON written by the workers, served statically by Next
 │   ├── ww3/index.json             #   run metadata + list of steps
 │   ├── ww3/steps/f000.json …      #   one gridded step per file (lazy-loaded by the slider)
@@ -63,7 +68,9 @@ ne-surf/
         ├── fetch_ww3.py           # GFS-Wave (WaveWatch III) deep-water swell            ← step 1
         ├── fetch_hrrr.py          # step 2
         ├── fetch_ndbc.py          # step 2
-        └── fetch_tides.py         # step 2
+        ├── fetch_tides.py         # step 2
+        ├── fetch_relief.py        # NOAA CRM 2023 source blocks for the coastal atlas
+        └── field_atlas.py         # builds public/atlas/field
 ```
 
 ## How it is hosted
@@ -88,6 +95,11 @@ npm test               # score-engine unit tests (vitest)
 ```
 
 ## Map engine
+
+Map links open the forecast console in `components/field/FieldConsole.tsx`: the surf and snow maps, 3D seafloor and
+terrain, and Storm Mode on one seven-day clock (`lib/fieldClock.ts`). It draws with WebGL 2, decodes forecast grids in a
+web worker (`components/field/field.worker.ts`), and falls back to a canvas basic map or wireframe when WebGL fails.
+The engine below opens for the weather map, cameras, ocean charts and other specialty links (`app/page.tsx`).
 
 MapLibre satellite imagery with a standalone deck.gl overlay. The detailed coastal domain remains
 42.80–43.60 N, −70.85–−70.20 W. The default offshore view and solver extend east to −69.45 W
@@ -133,3 +145,31 @@ Data sources (verified reachable 2026-09-21):
 | Bathymetry | NOAA CRM vol. 1 (Northeast), 3″, `https://www.ngdc.noaa.gov/thredds/dodsC/crm/crm_vol1.nc` OPeNDAP | per-spot 3 km transects → slope, profile, sandbar flag |
 | Land mask | `global-land-mask` (GLOBE 1 km) | shoreline normal, shadow ray-casting, wind-raster paint mask |
 | Geocoding | OSM Nominatim (1 req/s) | spot coordinate check only |
+
+## Field atlas and checks
+
+The console's elevation scenes in `public/atlas/field/` are committed geometry, not forecast data. Rebuild them from
+`workers/` only when breaks, mountains or relief sources change. `PATH` is a local cache directory.
+
+```sh
+.venv/bin/python -m nesurf.fetch_relief --cache PATH                  # byte ranges of NOAA CRM 2023 around each break
+.venv/bin/python -m nesurf.field_atlas --cache PATH --coast --regional --lifts lifts.geojson --peaks
+```
+
+`--coast` builds each break's seafloor from `PATH/crm_2023.tif`, `--regional` the overview, `--lifts` mountains with
+report pages (lift lines from the OpenSkiMap `lifts.geojson` export) and `--peaks` the other mountains. A mountain uses
+`PATH/<mountain-id>.tif` (NH GRANIT 2022 bare earth, EPSG:3857) when present, otherwise AWS Terrain Tiles. No script
+fetches the GRANIT files.
+
+Run the checks from the repository root. The browser checks need a running dev server or preview:
+
+```sh
+npx tsx scripts/check-field-atlas.ts                                  # decode and validate every atlas scene
+npx tsx scripts/check-field-runs.ts <snow root> <ww3 root>            # or one base URL of the data site
+node scripts/check-field-ui.mjs http://127.0.0.1:3000 [--sweep] [--layers]   # console journeys, screen sizes, layers
+node scripts/check-surf-forecast.mjs http://127.0.0.1:3000            # surf cards, energy and hour controls on a phone
+```
+
+The browser checks use Chrome, or the browser in `CHROME_PATH` or `WEBKIT_PATH`. `check-surf-forecast.mjs` accepts only a
+local preview. `check-field-ui.mjs` also accepts `https://ne-surf.vercel.app`, and `SNOW_DIR` and `WW3_DIR` serve local
+forecast files to it before publication.
