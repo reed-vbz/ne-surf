@@ -38,10 +38,20 @@ const HOUR_MS = 3_600_000;
 // ---------------------------------------------------------------------------------------------------------------- C12 types (frozen)
 
 export interface SnowGrid { west: number; south: number; east: number; north: number; nx: number; ny: number }
-export interface SnowStep { h: number; valid_time: string; file: string; lift?: string; max_in: number }
+export interface LowFix {
+  h: number; lon: number; lat: number; pressure: number;
+  checked?: number; members?: [number, number, number, number][];
+}
+export interface Atmosphere {
+  version: 1; cycle: string;
+  grid: { west: number; north: number; step: number; nx: number; ny: number };
+  frames: { h: number; file: string; valid_time: string }[];
+  tracks: LowFix[][];
+}
+export interface SnowStep { field?: string; line?: string; h: number; valid_time: string; file: string; lift?: string; max_in: number }
 export interface SnowIndex {
   version: 1; run: string; origin: string; end: string; built_at: string; source: string;
-  inputs: { nbm: { version: string; cycle: string }; gfs: { cycle: string; via: "nomads" | "s3" };
+  inputs: { nbm: { version: string; cycle: string; hourly_end?: number | null }; gfs: { cycle: string; via: "nomads" | "s3" };
             fill: { source: "ecmwf" | "gfs" | "hrdps" | "none"; cycle?: string; tail_from?: string | null }; ground: { snodas: string | null; caldas: string | null } };
   method: { id: string; config_sha256: string; unscored: boolean;
             backtest?: { report_sha256: string; passed: boolean; skill_band_balanced: number } };
@@ -50,13 +60,16 @@ export interface SnowIndex {
   code: { maxIn: number; snowLevelStepM: number; rateMaxMmH: number };
   lift: { grid: SnowGrid; sMaxMmH: number; shown: boolean } | null;
   steps: SnowStep[];
+  atmosphere?: Atmosphere | null;
   ground: { valid_time: string; file: string; sources: string[] } | null;
   points: string; credits: string[];
 }
 export interface SnowPoint { z: [number, number, number]; cum: [number[], number[], number[]]; sl: number[];
+  pctMask?: Record<"24h" | "72h", number>;
   pct: { "24h": [number, number, number][]; "72h": [number, number, number][] }; flag: 0 | 85 | 170 | 255 }
 export interface SnowPoints { version: 1; run: string; origin: string; hours: number[]; scale: number;
-  windows: { "24h": { start: string; end: string }; "72h": { start: string; end: string } }; points: Record<string, SnowPoint> }
+  windows: Record<"24h" | "72h", { start: string; end: string; source?: { product: string; cycle: string } | null }>;
+  points: Record<string, SnowPoint> }
 /**
  * One texture's worth of decoded bitmaps. Steps and ground: 4 per-layer bitmaps (Worker-cropped, rows L*1001..L*1001+1000 of
  * the PNG); geometry and lift: 1. `id` is the file's resolved URL, stable for the same content.
@@ -94,6 +107,7 @@ export interface SnowPointSeries {
   snowLevelM: (number | null)[];                          // at the summit point, null where no precipitation
   pctIn: { "24h": [number, number, number][]; "72h": [number, number, number][] };   // [p10, p50, p90] inches per elevation
   windows: SnowPoints["windows"];
+  pctMask?: SnowPoint["pctMask"];
   flag: SnowPoint["flag"];
 }
 
@@ -196,8 +210,45 @@ export function parseSnowIndex(x: unknown, manifest?: SnowManifest): SnowIndex {
     need(isIso(s.valid_time) && Date.parse(s.valid_time) === origin + (s.h as number) * HOUR_MS, `step ${n} valid_time`);
     need(isStr(s.file) && STEP_FILE_RE.test(s.file), `step ${n} file`);
     need(s.lift === undefined || (isStr(s.lift) && LIFT_FILE_RE.test(s.lift)), `step ${n} lift`);
+    for (const field of ["field", "line"]) {
+      need(s[field] === undefined || s[field] === field + "_" + String(s.h).padStart(3, "0") + ".bin", "display frame");
+    }
     need(isNum(s.max_in) && s.max_in >= 0, `step ${n} max_in`);
   });
+  if (x.atmosphere != null) {
+    const a = x.atmosphere;
+    need(isRec(a) && a.version === 1 && isIso(a.cycle) && a.cycle === inp.gfs.cycle, "weather cycle");
+    const grid = a.grid;
+    need(isRec(grid) && grid.west === -88 && grid.north === 55 && grid.step === .25 &&
+      grid.nx === 153 && grid.ny === 97, "weather footprint");
+    need(Array.isArray(a.frames) && a.frames.length > 0 && a.frames.length <= 128, "weather frames");
+    const hours = new Set<number>();
+    let last = -1;
+    for (const f of a.frames) {
+      need(isRec(f) && isInt(f.h) && Number(f.h) > last && Number(f.h) <= 384 &&
+        f.file === "met_" + String(f.h).padStart(3, "0") + ".bin" &&
+        isIso(f.valid_time) && Date.parse(f.valid_time) === Date.parse(a.cycle) + Number(f.h) * HOUR_MS, "weather time");
+      last = Number(f.h);
+      hours.add(last);
+    }
+    const good = (x: unknown, y: unknown, p: unknown) => isNum(x) && x >= -88 && x <= -50 &&
+      isNum(y) && y >= 31 && y <= 55 && isNum(p) && p >= 850 && p < 1080;
+    need(Array.isArray(a.tracks), "weather tracks");
+    for (const line of a.tracks) {
+      last = -1;
+      need(Array.isArray(line), "low track");
+      for (const p of line) {
+        need(isRec(p) && isNum(p.h) && hours.has(p.h) && p.h > last && good(p.lon, p.lat, p.pressure), "low fix");
+        last = p.h;
+        if (p.members !== undefined) {
+          need(p.checked === 31 && Array.isArray(p.members) && p.members.length <= 31 &&
+            p.members.every(m => Array.isArray(m) && m.length === 4 && Number.isInteger(m[0]) &&
+              m[0] >= 0 && m[0] < 31 && good(m[1],m[2],m[3])) &&
+            new Set(p.members.map(m => m[0])).size === p.members.length, "ensemble fixes");
+        }
+      }
+    }
+  }
   const g = x.ground;
   need(g === null || (isRec(g) && isIso(g.valid_time) && isRelFile(g.file) && !g.file.includes("..")
     && Array.isArray(g.sources) && g.sources.every(isStr)), "ground");
@@ -224,6 +275,10 @@ export function parseSnowPoints(x: unknown, index: SnowIndex): SnowPoints {
     need(isRec(win) && isIso(win.start) && isIso(win.end), `points window ${w}`);
     const s = Date.parse(win.start), e = Date.parse(win.end);
     need(e - s === WINDOW_SPAN_H[w] * HOUR_MS && s >= origin, `points window ${w} must span ${WINDOW_SPAN_H[w]} h from at or after the origin`);
+    if (win.source != null) {
+      need(isRec(win.source) && win.source.product === `qpf${WINDOW_SPAN_H[w]}` && isIso(win.source.cycle)
+        && Date.parse(win.source.cycle) <= s && e <= Date.parse(index.end), `invalid source for ${w}`);
+    }
   }
   need(isRec(x.points), "points map");
   const n = hours.length;
@@ -236,6 +291,10 @@ export function parseSnowPoints(x: unknown, index: SnowIndex): SnowPoints {
     need(isRec(p.pct), `point ${id} pct`);
     for (const w of ["24h", "72h"] as const) {
       const q = p.pct[w];
+      if (p.pctMask != null) {
+        const mask = isRec(p.pctMask) && p.pctMask[w];
+        need(isInt(mask) && mask >= 0 && mask <= 7 && (!mask || isRec((x.windows[w] as Rec).source)), `point ${id} range status ${w}`);
+      }
       need(Array.isArray(q) && q.length === 3 && q.every(t => Array.isArray(t) && t.length === 3 && t.every(v => isInt(v) && v >= 0)
         && t[0] <= t[1] && t[1] <= t[2]), `point ${id} pct ${w}`);
     }
@@ -307,7 +366,7 @@ export function pickSnowSteps(hours: readonly number[], originMs: number, t: num
 }
 
 /** (1 - m) * a + m * b. */
-export function blendSnow(a: number, b: number, m: number): number { return (1 - m) * a + m * b; }
+export function blendSnow(a: number, b: number, m: number): number { return a + (b - a) * m; }
 
 /** A mountain's point forecast in inches/metres, or null if the id is not in the file. */
 export function snowPointSeries(points: SnowPoints, id: string): SnowPointSeries | null {
@@ -320,8 +379,15 @@ export function snowPointSeries(points: SnowPoints, id: string): SnowPointSeries
     cumIn: p.cum.map(row => row.map(inch)) as SnowPointSeries["cumIn"],
     snowLevelM: p.sl.map(v => (v < 0 ? null : v * 10)),
     pctIn: { "24h": p.pct["24h"].map(t => t.map(inch)) as [number, number, number][], "72h": p.pct["72h"].map(t => t.map(inch)) as [number, number, number][] },
-    windows: points.windows, flag: p.flag,
+    windows: points.windows, pctMask: p.pctMask, flag: p.flag,
   };
+}
+
+/** Legacy C6 payloads also use deterministic triples when a product is absent.
+ * Only publish a range when the upstream window AND this elevation have evidence. */
+export function snowRange(series: SnowPointSeries, span: "24h" | "72h", level: number) {
+  if (!series.windows[span].source || !((series.pctMask?.[span] ?? 0) & (1 << level))) return null;
+  return series.pctIn[span][level] ?? null;
 }
 
 /**

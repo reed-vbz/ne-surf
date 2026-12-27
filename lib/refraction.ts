@@ -8,7 +8,7 @@
  *
  * Input: a small CRM depth tile around the break (metres, positive down; ≤ 0 = land) from data/bathy-tiles.json.
  */
-export interface DepthTile { lat0: number; lon0: number; res: number; nlat: number; nlon: number; depth: number[] }   // row-major, lat ascending
+export interface DepthTile { lat0: number; lon0: number; res: number; nlat: number; nlon: number; depth: number[] | Float32Array }   // row-major, lat ascending
 export interface Crest { points: Array<[number, number]>; t: number }   // lon/lat polyline, travel time (s)
 export interface RayField { rays: Array<Array<[number, number]>>; times: number[][]; depths: number[][]; tMax: number; breakingHeightM: number | null }
 export interface Refraction extends RayField { crests: Crest[] }

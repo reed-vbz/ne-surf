@@ -64,6 +64,8 @@ export interface SwellTrain {
 /** Everything the engine needs for one spot at one instant. */
 export interface Conditions {
   wave_status?: "available" | "missing";
+  /** True when the model supplied a combined reading without separate partitions. */
+  combinedSea?: boolean;
   trains: SwellTrain[];
   /** `source`: HRRR (hourly, 3 km, gusts) inside its 48 h horizon, else the GFS wind carried in the wave file */
   wind: { speed_kts: number; dir_from_deg: number; gust_kts?: number; source?: "hrrr" | "gfs" } | null;

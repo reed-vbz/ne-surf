@@ -9,14 +9,14 @@ import CamMark from "@/components/screen/CamMark";
 import "./spot-page.css";
 import "./toolbar.css";
 
-type Props = { spotId?: string; mountainId?: string; place?: string; cams?: number };
-export default function TopBar({ spotId, mountainId, place, cams = 0 }: Props) {
+type Props = { spotId?: string; mountainId?: string; place?: string; mapLink?: string; cams?: number };
+export default function TopBar({ spotId, mountainId, place, mapLink, cams = 0 }: Props) {
   const id = mountainId || spotId;
-  const mapHref = mountainId
+  const mapHref = mapLink ?? (mountainId
     ? `/?snow=1&m=${encodeURIComponent(mountainId)}`
     : spotId
       ? `/?spot=${encodeURIComponent(spotId)}`
-      : "/?map=1";
+      : "/?map=1");
   const more = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const dismiss = (event: Event) => {
