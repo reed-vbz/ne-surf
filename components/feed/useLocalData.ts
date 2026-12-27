@@ -1,26 +1,17 @@
-import { useSnowExpiry, watchLiveSnow } from "@/lib/useSnowExpiry";
 import { useRef, useState, useEffect, useMemo } from "react";
 import { timeoutSignal } from "@/lib/abort";
 import { loadMountains } from "@/lib/mountains";
-import {
-  parseSnowManifest,
-  parseSnowIndex,
-  parseSnowPoints,
-  resolveSnowUrl,
-  SNOW_ROOT,
-  type SnowPoints,
-} from "@/lib/snow";
 import { useWeather } from "@/lib/useWeather";
 import { weatherFrameAt, type WeatherPlanes } from "@/lib/weatherGrid";
 import { coast, mountainPlaces, type Place } from "./model";
 
-export function usePlaces() {
+export function usePlaces(all = false) {
   const [mountains, set] = useState<Place[] | null>(null);
   useEffect(() => {
     let live = true;
     loadMountains()
       .then((m) => {
-        if (live) set(mountainPlaces(m));
+        if (live) set(mountainPlaces(m, all));
       })
       .catch(() => {
         if (live) set([]);
@@ -28,49 +19,11 @@ export function usePlaces() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [all]);
   return useMemo(() => ({ places: coast.concat(mountains ?? []), mountains }), [mountains]);
 }
-async function json(url: string, signal: AbortSignal) {
-  const r = await fetch(url, { signal: timeoutSignal(15000, signal), cache: "no-cache" });
-  if (!r.ok) throw Error("Missing forecast");
-  return r.json();
-}
-export function useSnowPoints(on: boolean) {
-  const [snapshot, set] = useState<{ points: SnowPoints; cycle: string } | null>(null),
-    [failed, fail] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    const c = new AbortController();
-    let run = "";
-    const load = async () => {
-      try {
-        const path = SNOW_ROOT + "/manifest.json",
-          m = parseSnowManifest(await json(path, c.signal));
-        if (run !== m.revision) {
-          const url = resolveSnowUrl(path, m.index),
-            idx = parseSnowIndex(await json(url, c.signal), m);
-          const data = parseSnowPoints(await json(resolveSnowUrl(url, idx.points), c.signal), idx);
-          if (!c.signal.aborted) {
-            set(prev => prev && Date.parse(prev.cycle) > Date.parse(m.nbm_cycle) ? prev :
-              { points: data, cycle: m.nbm_cycle });
-            run = m.revision;
-          }
-        }
-        if (!c.signal.aborted) fail(false);
-      } catch {
-        if (!c.signal.aborted) fail(true);
-      }
-    };
-    const unwatch = watchLiveSnow(load, 300000);
-    return () => {
-      unwatch();
-      c.abort();
-    };
-  }, [on]);
-  const expired = useSnowExpiry(snapshot?.cycle);
-  return { snow: expired ? null : snapshot?.points ?? null, failed: expired || failed, expired };
-}
+
+export { useSnowPoints } from "@/lib/useSnowPoints";
 
 // Weather is a regional grid, so one request per time covers every saved place.
 // Load just the selected hour outside Weather. Never download colour tiles in the feed.

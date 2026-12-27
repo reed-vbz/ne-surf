@@ -31,18 +31,18 @@ export default function About() {
         <h1>How Nor’easter works</h1>
         <p>Nor’easter is a free, open-source forecast for New England: the surf at every break from Rhode Island to Maine, snow for the mountains, and radar, wind and temperature on the map. For the surf it takes the public wave, wind and tide models that NOAA publishes, adds ECMWF&apos;s wave model through Open-Meteo, and works out what each break should be doing hour by hour for the week ahead.</p>
         <p>Every break gets one of three words, Good, Fair or Poor, from how the swell, the wind and the tide line up with what that spot likes. The face heights and the ratings are estimates from physics and hand-entered local knowledge; no human forecaster checks or corrects them, so treat them as a starting point rather than a report from the beach.</p>
-        <p>The buoys and the tides are live: observations refresh every few minutes, and where a buoy shows the model running high or low, the forecast is nudged towards it for the next day or two. Nothing is sold or tracked, and the code and every spot definition are open. <Link href="/">Back to the map</Link>.</p>
+        <p>Buoys report conditions offshore. We only apply a correction if it improved earlier forecasts for that buoy in a separate test. The time on an observation tells you when it was measured. Nothing is sold or tracked, and the code and every spot definition are open. <Link href="/">Back to the feed</Link>.</p>
       </section>
 
       <Fold title="Data" open>
         <ul>
-          <li><strong>Swell</strong>: NOAA GFS-Wave (WAVEWATCH III), North Atlantic 1/6° grid, three swell partitions plus wind sea, hourly to 120 h then every 3 h to 168 h, four runs a day.</li>
+          <li><strong>Swell.</strong> We use up to three swell components and wind sea from NOAA GFS-Wave (WAVEWATCH III). The grid is hourly through hour 120, then every three hours through hour 186. Those extra hours keep the full seven-day view covered as a run ages.</li>
           <li><strong>Spot wave height</strong>: the 50/50 average of the GFS-Wave and ECMWF WAM 9 km total wave height at each spot&apos;s offshore point, ECMWF via <a href="https://open-meteo.com/">Open-Meteo</a>. Periods, directions and the swell split stay GFS-Wave, and so does the map. An hour without an ECMWF value is GFS-Wave only.</li>
           <li><strong>Wind</strong>: NOAA HRRR 10 m wind and gusts, 3 km, hourly to 48 h. Beyond 48 h the coarser GFS wind carried in the wave files is used.</li>
           <li><strong>Buoys</strong>: live observations from 36 stations, re-read every 5 minutes: NOAA NDBC realtime, Scripps CDIP and NERACOOS, including the swell / wind-sea split where the buoy reports it.</li>
           <li><strong>Tides</strong>: NOAA CO-OPS predictions and observed water level for 15 stations.</li>
-          <li><strong>Bathymetry</strong>: NOAA Coastal Relief Model (Northeast, 3 arc-second) transects at each spot.</li>
-          <li><strong>Snow</strong>: {SNOW_CREDITS.nbm} {SNOW_CREDITS.gfs} Snow on the ground and the past 7 days of snowfall on the mountain pages come from the NOAA and ECCC analyses credited under <Link href="#sources">All sources</Link>.</li>
+          <li><strong>Bathymetry.</strong> The 3D seafloor uses the 2023 Northeast <a href="https://www.ncei.noaa.gov/products/coastal-relief-model">NOAA Coastal Relief Model</a> at one arc second. Break calculations use separate depth profiles.</li>
+          <li><strong>Snow.</strong> {SNOW_CREDITS.nbm} {SNOW_CREDITS.gfs} Snow on the ground and the past 7 days of snowfall on the mountain pages come from the NOAA and ECCC analyses credited under <Link href="#sources">All sources</Link>.</li>
         </ul>
       </Fold>
 
@@ -67,7 +67,7 @@ export default function About() {
 
       <Fold title="Forecast map and Storm Mode" id="forecast-map">
         <p>The surf and snow maps, the 3D views and Storm Mode share one seven-day clock, so the feed, the map and a break or mountain report show the same model run, hour, elevation and snow period. Open the map from the feed, from <strong>Map</strong> on a break or mountain page, or with <strong>Explore seafloor in 3D</strong> or <strong>Explore mountain in 3D</strong>. Switch between <strong>Surf map</strong> or <strong>Snow map</strong>, <strong>3D seafloor</strong> or <strong>3D terrain</strong>, and <strong>Storm Mode</strong> at the top. Weather and radar, ocean charts and cameras open the separate map described under Map and time.</p>
-        <p>The clock starts at the current hour, or at the first hour of the snow run when that is later. It steps every hour to 72 hours, every 3 hours to 120 hours and every 6 hours to 168 hours. A step is a time to read the forecast, not a model output time: wave maps show the nearest wave model step within 90 minutes, and snow totals between model steps are shared out in proportion. Play the forecast, step forward or back, or drag the timeline.</p>
+        <p>The clock starts at the current hour, or at the first hour of the snow run when that is later. It steps every hour to 72 hours, every 3 hours to 120 hours and every 6 hours to 168 hours. A step is a time to read the forecast, not a model output time: wave maps show the nearest wave model step within 90 minutes, and snow totals between model steps are shared out in proportion. Play the forecast, step forward or back, or drag the timeline. The source panel identifies the model run.</p>
         <p>For a mountain, choose <strong>Summit</strong>, <strong>Mid</strong> or <strong>Base</strong>, then the period the snowfall covers:</p>
         <ul>
           <li><strong>Day</strong>: the local calendar day, marked Partial when the forecast covers only part of it.</li>
@@ -102,7 +102,7 @@ export default function About() {
           <li><strong>Temperature and wind</strong>: NOAA HRRR (3 km) for the next two days, blended into NOAA GFS (0.25°) beyond HRRR&apos;s grid and out to five days; 2 m temperature and 10 m wind.</li>
           <li><strong>Ocean depth</strong>: NOAA ETOPO1 offshore and NOAA NCEI ETOPO 2022 under the Depth layer; NOAA NCEI Coastal Relief Model near shore. The 3D seafloor at each break uses the NOAA NCEI Coastal Relief Model, Northeast (2023), 1 arc-second, EGM2008 heights.</li>
           <li><strong>Ski area illustrations</strong> use mapped runs and lifts from <a href="https://openskimap.org/">OpenSkiMap</a> and <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL). Resort maps and trail lists inform selected highlights. The sketches exaggerate relief and do not show current trail openings.</li>
-          <li><strong>Land relief</strong>: Terrain Tiles on AWS Open Data (Mapzen): United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration; Canada terrain data contains information licensed under the Open Government Licence – Canada. Natural Earth. The 3D terrain at selected New Hampshire mountains uses the NH GRANIT 2022 bare-earth elevation model.</li>
+          <li><strong>Land relief</strong>: Local 3D terrain at selected New Hampshire mountains uses the NH GRANIT 2022 bare-earth elevation model where available. Other terrain uses Terrain Tiles on AWS Open Data (Mapzen): United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration; Canada terrain data contains information licensed under the Open Government Licence – Canada. Natural Earth.</li>
           <li><strong>Lakes, rivers and names</strong>: OpenFreeMap vector tiles, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>State and national borders</strong>: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>Snow</strong>:

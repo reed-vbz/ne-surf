@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import type { LiveBuoys } from "./liveBuoys/types";
 import { platform } from "./platform";
 
-export function useLiveBuoys(): LiveBuoys | null {
+export function useLiveBuoys(enabled = true): LiveBuoys | null {
   const [value, setValue] = useState<LiveBuoys | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     const load = async () => {
       if (document.hidden) return;
@@ -21,8 +22,8 @@ export function useLiveBuoys(): LiveBuoys | null {
     const id = setInterval(load, 5 * 60_000);
     document.addEventListener("visibilitychange", load);
     return () => { live = false; clearInterval(id); document.removeEventListener("visibilitychange", load); };
-  }, []);
-  return value;
+  }, [enabled]);
+  return enabled ? value : null;
 }
 
 /** Great-circle distance in km. */

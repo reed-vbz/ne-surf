@@ -50,7 +50,7 @@ function MapGrip({layout, set}: {layout: MapLayout; set: (value: MapLayout) => v
     drag.current = null;
     button.closest<HTMLElement>(".ex-panel")?.style.removeProperty("--pull");
   };
-  return <button type="button" className="ex-grip" aria-label={layout === "focus" ? "Expand details" : "Focus map"}
+  return <button type="button" className="ex-grip" aria-label={layout === "focus" ? "Show readings" : "More map"}
     aria-expanded={layout !== "focus"}
     onPointerDown={e => {
       if (!e.isPrimary || e.button !== 0) return;
@@ -82,7 +82,7 @@ function MapGrip({layout, set}: {layout: MapLayout; set: (value: MapLayout) => v
       }
     }}
     onClick={e => { if (!suppress.current || e.detail === 0) toggle(); suppress.current = false; }}>
-    <i/><span>{layout === "focus" ? "Expand" : "Focus"}</span>
+    <i/><span>{layout === "focus" ? "Readings" : "More map"}</span>
   </button>;
 }
 
@@ -192,7 +192,7 @@ export default function MapExplorer(p: Props) {
           {wx && <>{button("Wind",!latest && s.wind,p.onForecast)}{button("Radar",s.radar && t.side === "radar",p.onRadar)}</>}
         </div>
         <div className="ex-right">
-          <button type="button" className="ex-profile-button" aria-pressed={profile} aria-label="Profile" onClick={() => set(profile ? "expand" : "profile")}><Glyph name="charts" size={17}/><span>Profile</span></button>
+          <button type="button" className="ex-profile-button" aria-pressed={profile} aria-label="Cross section" onClick={() => set(profile ? "expand" : "profile")}><Glyph name="charts" size={17}/><span>Section</span></button>
           <button type="button" aria-label="3D terrain" className="ex-tilt" disabled={c.flatOnly} title={c.flatOnly ? "2D at the regional boundary" : "3D terrain"} aria-pressed={view.tilted} onClick={a.tilt}><Glyph name="cube" size={17}/>3D</button>
           <button type="button" aria-label="Map layers" aria-haspopup="dialog" onClick={() => setMenu("layers")}><Glyph name="layers" size={19}/></button>
         </div>
@@ -224,7 +224,7 @@ export default function MapExplorer(p: Props) {
       <MapGrip layout={active} set={set}/>
       <div className="ex-layout">
         {(["expand","focus","profile"] as const).map(mode =>
-          <button key={mode} aria-pressed={active===mode} onClick={() => set(mode)}>{mode.slice(0,1).toUpperCase()+mode.slice(1)}</button>)}
+          <button key={mode} aria-pressed={active===mode} onClick={() => set(mode)}>{mode==="expand"?"Readings":mode==="focus"?"Map only":"Cross section"}</button>)}
       </div>
       <div className="ex-place">
         <button className="ex-title" onClick={() => setMenu("search")} aria-label={"Change location, " + report}>
@@ -263,7 +263,7 @@ export default function MapExplorer(p: Props) {
         </details>
       </div>
       <ExplorerTime control={t} face={face} origin={p.origin} ground={short ? p.ground : undefined}/>
-      {focus && <button className="ex-expand" onClick={() => set("expand")}>Expand</button>}
+      {focus && <button className="ex-expand" onClick={() => set("expand")}>Readings</button>}
     </aside>
     {menu && <ExplorerMenu runs={p.runs} current={place} data={p.discovery} at={at} choose={choose} browse={p.onMountains} menu={menu} close={() => setMenu(null)} nav={nav} face={face} controls={c} unit={unit} source={source}/>}
   </div>;

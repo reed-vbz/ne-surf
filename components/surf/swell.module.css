@@ -1,0 +1,195 @@
+/* Shared by the feed, spot report and both map widths. Measure the actual
+   panel rather than the screen — desktop map drawers can be narrower than phones. */
+.root {
+  --sea: #90d2ff;
+  --muted: #aabac8;
+  container: swell / inline-size;
+  color: var(--light);
+  font: 450 14px/1.35 var(--display);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.root button {
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.root .toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 18px;
+  align-items: center;
+  column-gap: clamp(8px, 3cqi, 16px);
+  width: 100%;
+  min-height: 76px;
+  padding-block: 12px;
+  scroll-margin-top: calc(env(safe-area-inset-top) + 18px);
+}
+.root .toggle > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--sea);
+}
+.root .toggle[aria-expanded="true"] > svg { rotate: 180deg }
+.label strong {
+  display: block;
+  font: 560 17px/1.25 var(--display);
+  letter-spacing: -.035em;
+}
+.label > span, .reading > span, .columnLabels {
+  color: var(--muted);
+  letter-spacing: .055em;
+  text-transform: uppercase;
+  font: 480 11px/1.4 var(--numbers);
+}
+.label > span {
+  display: block;
+  margin-top: 4px;
+  white-space: nowrap;
+  letter-spacing: .01em;
+}
+.total {
+  color: var(--sea);
+  letter-spacing: -.045em;
+  font: 560 clamp(19px, 5.8cqi, 27px)/1.1 var(--display);
+  white-space: nowrap;
+}
+.preview { display: flex; justify-content: end }
+.preview .spark {
+  width: min(100%, 210px);
+  height: 32px;
+  color: var(--sea);
+}
+.sources {
+  display: grid;
+  grid-template-columns: minmax(124px, .8fr) minmax(0, 2fr);
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  gap: 16px;
+  padding: 14px 0;
+}
+.bearing {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.bearing svg.rose {
+  width: 128px;
+  height: 128px;
+  font: 500 13px var(--numbers);
+}
+.reading strong {
+  display: block;
+  font: 550 24px/1.25 var(--display);
+  letter-spacing: -.035em;
+}
+.reading strong small { color: var(--muted); font-size: .76em }
+.reading p, .body p.empty, .info p {
+  margin: 3px 0 0;
+  color: #bccbd6;
+  font: 430 13px/1.4 var(--display);
+  letter-spacing: -.01em;
+}
+.body p.empty, .info p { padding-bottom: 12px }
+.info p { max-width: 68ch }
+.columnLabels, .root button.source {
+  display: grid;
+  grid-template-columns: minmax(75px, 1.5fr) repeat(3, minmax(0, .85fr)) minmax(0, 1fr);
+  align-items: center;
+  text-align: right;
+  gap: 3px;
+  width: 100%;
+  padding: 0 8px;
+}
+.columnLabels {
+  height: 28px;
+  font-size: 10px;
+  letter-spacing: .02em;
+}
+.columnLabels span:first-child { text-align: left }
+.root button.source {
+  position: relative;
+  border-top: 1px solid var(--rule);
+  font: 450 13px var(--numbers);
+}
+.root button.source[aria-pressed=true] { background: color-mix(in srgb, var(--source) 9%, transparent) }
+.source span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  color: var(--light);
+  font: 510 14px var(--display);
+  letter-spacing: -.015em;
+}
+.source span:first-child::before {
+  content: "";
+  height: 12px;
+  width: 3px;
+  flex: none;
+  background: var(--source);
+}
+.source b { font-weight: 560; color: var(--source) }
+.source i {
+  position: absolute;
+  height: 2px;
+  bottom: 0;
+  left: 0;
+  background: var(--source);
+  pointer-events: none;
+}
+.info { border-top: 1px solid var(--rule) }
+.root .info summary {
+  cursor: pointer;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font: 470 13px/1.4 var(--display);
+  letter-spacing: -.01em;
+  text-transform: none;
+  padding-block: 6px;
+}
+.info summary::-webkit-details-marker { display: none }
+.info summary svg { width: 15px; height: 15px }
+@container swell (width < 500px) {
+  .sources { grid-template-columns: 1fr; gap: 4px; padding: 10px 0 14px }
+  .bearing { grid-template-columns: auto 1fr; gap: 16px; justify-items: start; text-align: left }
+  .bearing svg.rose { width: 108px; height: 108px }
+  .root button.source, .columnLabels { padding-inline: 5px }
+}
+@container swell (width < 350px) {
+  .root .toggle { column-gap: 7px; min-height: 70px }
+  .label strong { font-size: 16px }
+  .label > span { font-size: 10px }
+  .root button.source { font-size: 12px }
+  .source span:first-child { font-size: 13px }
+}
+@container swell (width < 300px) {
+  .root button.source, .columnLabels { padding-inline: 2px; gap: 1px }
+  .root button.source { font-size: 11px }
+  .source span:first-child { font-size: 12px; gap: 4px }
+  .columnLabels { font-size: 9px }
+  .preview .spark { display: none }
+}
+@media (hover: hover) and (pointer: fine) {
+  .root button:hover, .info summary:hover { background-color: #ffffff07 }
+  .root .toggle:hover strong { color: var(--sea) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toggle > svg { transition: rotate 160ms var(--control-ease) }
+  .body { animation: appear 140ms var(--control-ease) }
+  @keyframes appear { from { opacity: .4; transform: translateY(-3px) } }
+}

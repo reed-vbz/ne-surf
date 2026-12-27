@@ -10,6 +10,7 @@ import { useMemo, type CSSProperties } from "react";
 import { faceRangeLabel, roundHeight } from "@/lib/display";
 import { buildReport, dayWord, hourWord, type Report, type ReportHour } from "@/lib/report";
 import ForecastStack from "./ForecastStack";
+import { MapSwell } from "../surf/SwellExplorer";
 import type { ForecastPoint } from "@/lib/forecast";
 import type { Spot } from "@/lib/quality/types";
 import type { TideStation } from "@/lib/cache";
@@ -67,6 +68,7 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
           <span className="rp-tier" style={{ "--c": r.tierColor } as CSSProperties}><i />{r.tierWord}</span>
         </div>
       </div>
+      <MapSwell spot={spot} points={points} time={r.t} weekFrom={from ?? r.t} unit={unit} onPickTime={onPickTime} />
       <details className="rp-more">
         <summary>Conditions &amp; model agreement</summary>
         <div className="rp-chips">
@@ -96,26 +98,6 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
         </div>
       </section>
 
-      {r.trains.length > 0 && <details className="rp-more"><summary>Swell breakdown</summary><section className="rp-sec" aria-label="Swell at the break">
-        <h3>SWELL AT THE BREAK</h3>
-        <div className="rp-table">
-          <div className="rp-tr rp-th rp-mono"><span /><span>TRAIN</span><span>HEIGHT</span><span>PERIOD</span><span>FROM</span></div>
-          {r.trains.map((s, i) => {
-            const col = s.kind === "swell" ? "#5CC8E6" : "#A99BF2";
-            return (
-              <div key={i} className="rp-tr">
-                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `rotate(${(s.dp + 180) % 360}deg)` }}><path d="M12 2v18M6 14l6 6 6-6" fill="none" stroke={col} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                <div><b>{s.kind === "swell" ? "Swell" : "Wind sea"}{s.primary ? " · primary" : ""}</b><span className="rp-share"><i style={{ width: `${Math.round(s.share * 100)}%`, background: col }} /></span></div>
-                <span className="rp-num">{h1(s.ft, unit)}<small> {u}</small></span>
-                <span className="rp-num">{Math.round(s.tp)}<small> s</small></span>
-                <span className="rp-dir">{s.dir}</span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="rp-foot rp-mono">BAR = SHARE OF WAVE ENERGY (H²·T)</p>
-      </section></details>}
-
       <div className="rp-pair">
         <div className="rp-card">
           <span className="rp-k">WIND</span>
@@ -144,21 +126,6 @@ export default function BreakReport({ spot, points, tide, second, t, from, onPic
           </div>
         ))}
       </details>
-
-      {r.days.length > 0 && <section className="rp-sec" aria-label="This week">
-        <h3>THIS WEEK · BEST DAYLIGHT HOUR</h3>
-        {r.days.map((d) => {
-          const c = d.score >= 60 ? BAR_GOOD : d.score >= 30 ? BAR_FAIR : "#7C8A94";
-          return (
-            <button key={d.key} type="button" className="rp-day" aria-pressed={Math.abs(d.t - r.t) < 1800_000} onClick={() => onPickTime(d.t)}
-              aria-label={`${d.label} best at ${hourWord(d.t)}: ${big(d.ft, unit)} ${u}, ${d.score >= 60 ? "Good" : d.score >= 30 ? "Fair" : "Poor"}`}>
-              <span><b>{d.label}</b><span className="rp-mono">{hourWord(d.t)}</span></span>
-              <span className="rp-day-mid"><span style={{ color: c }}><i style={{ background: c }} />{d.score >= 60 ? "Good" : d.score >= 30 ? "Fair" : "Poor"}</span><span className="rp-mono">{d.detail}</span></span>
-              <span className="rp-num rp-day-ft">{big(d.ft, unit)}{d.ft >= 0.5 && <small> {u}</small>}</span>
-            </button>
-          );
-        })}
-      </section>}
 
       {(r.rip || r.breaker || water) && <section className="rp-sec" aria-label="In the water">
         <h3>IN THE WATER</h3>

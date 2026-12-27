@@ -249,10 +249,10 @@
   .ne-explorer .ex-header .ex-right button {border:1px solid var(--edge);background:var(--plate)}
   .ex-panel {border:0;border-left:1px solid var(--edge);box-shadow:none;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;
     padding:18px var(--gutter) env(safe-area-inset-bottom)}
-  .ex-panel::after,.ne-explorer .ex-panel .ex-grip {display:none}
+  .ex-panel::after,.ne-explorer .ex-panel .ex-grip,.ne-explorer .ex-toolbar button.ex-profile-button {display:none}
   .ex-panel>* {flex:none}
   .ex-layout {display:flex;align-items:center;background:#0c1015;border-radius:7px;border:1px solid var(--edge);margin-bottom:23px}
-  .ne-explorer .ex-panel .ex-layout button {flex:1;color:var(--soft);font-size:14px}
+  .ne-explorer .ex-panel .ex-layout button {flex:1 0 auto;color:var(--soft);font-size:13px;padding-inline:4px}
   .ne-explorer .ex-panel .ex-layout button[aria-pressed=true] {color:var(--light);border-color:#405568}
   .ex-place {display:block;padding-bottom:17px}
   .ne-explorer .ex-panel .ex-title {max-width:100%;gap:6px}

@@ -1,0 +1,41 @@
+.forecast-home a.relief-open,
+.ne-report a.relief-open {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 16px;
+  min-height: 47px;
+  text-decoration: none;
+  color: var(--light);
+  background: linear-gradient(115deg, #182530, #111922);
+  border: 1px solid #394958;
+  border-radius: 6px;
+  font: 520 14px var(--display);
+}
+.forecast-home .hero + a.relief-open {
+  margin: 10px 0;
+}
+.ne-report a.relief-open {
+  border: none;
+  border-top: 1px solid #32404b;
+  border-radius: 0;
+}
+a.relief-open svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+a.relief-open svg:first-child {
+  color: var(--orange);
+}
+a.relief-open svg:last-child {
+  margin-left: auto;
+  color: #a1b9cc;
+}
+@media (hover: hover) {
+  :is(.forecast-home, .ne-report) a.relief-open:hover {
+    background: #1b2a37;
+  }
+}
