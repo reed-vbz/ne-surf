@@ -17,7 +17,15 @@ import { forecastDays } from "../components/mountains/mountainData";
 import { parseMountains } from "../lib/mountains";
 import { SPOTS } from "../lib/spots";
 import { forecastFor, type ForecastData } from "../lib/forecast";
-import { validGrid } from "../lib/forecastInputs";
+import { validGrid, fresh, acceptEcmwf, type Ww3Index, type Ww3Spots } from "../lib/forecastInputs";
+import {
+  loadEcmwfSpots,
+  loadTidesIndex,
+  loadTideStation,
+  loadHrrrIndex,
+  loadHrrrSpots,
+  loadCalibration,
+} from "../lib/cache";
 import { currentWaves } from "../lib/surfValidity";
 import { snowExpired } from "../lib/useSnowExpiry";
 import { swellEnergy } from "../lib/swellEnergy";
@@ -34,7 +42,8 @@ async function main() {
   const [root, waves] = process.argv.slice(2);
   const now = Date.now();
   const snow = waves ? root : root + "/snow";
-  const waveRoot = waves ?? root + "/runs/" + (await read(root + "/manifest.json")).revision + "/ww3";
+  const run = waves ? null : root + "/runs/" + (await read(root + "/manifest.json")).revision;
+  const waveRoot = waves ?? run + "/ww3";
   const m = parseSnowManifest(await read(snow + "/manifest.json"));
   const idx = parseSnowIndex(await read(snow + "/" + m.index), m);
   const p = parseSnowPoints(await read(snow + "/runs/" + m.revision + "/" + idx.points), idx);
@@ -94,13 +103,47 @@ async function main() {
     ranges,
     "ranges",
   );
-  const index = await read(waveRoot + "/index.json"),
-    spots = await read(waveRoot + "/spots.json");
+  const index: Ww3Index = await read(waveRoot + "/index.json"),
+    spots: Ww3Spots = await read(waveRoot + "/spots.json");
+  assert(
+    typeof index.model === "string" && typeof index.grid === "string" && Array.isArray(spots.spots),
+    "Missing wave metadata",
+  );
   assert(validGrid(index) && currentWaves(index, now) && spots.cycle === index.cycle, "Wave run dates");
   const bathy = await read(join("data", "bathymetry.json"));
-  const data = { ww3: { index, spots }, hrrr: null, tides: {}, cal: null, bathy } as ForecastData;
+  const data: ForecastData = { ww3: { index, spots }, hrrr: null, tides: {}, cal: null, bathy, checkedAt: now };
+  if (run) {
+    const [es, hi, hs, cal, stations] = await Promise.all([
+      loadEcmwfSpots(run),
+      loadHrrrIndex(run),
+      loadHrrrSpots(run),
+      loadCalibration(root),
+      loadTidesIndex(root),
+    ]);
+    data.ecmwf = acceptEcmwf(es, index.cycle);
+    if (validGrid(hi) && fresh(hi.cycle, 8, now) && hs?.cycle === hi.cycle && Array.isArray(hs.spots))
+      data.hrrr = { index: hi, spots: hs };
+    if (cal?.cycle === index.cycle && fresh(cal.generated_at, 12, now)) data.cal = cal;
+    await Promise.all(
+      (stations?.stations ?? []).map(async (st) => {
+        const entry = await loadTideStation(st.id, root);
+        if (entry && Array.isArray(entry.hilo) && Array.isArray(entry.series)) data.tides[st.id] = entry;
+      }),
+    );
+    console.log(
+      "Auxiliary inputs",
+      data.ecmwf?.cycle ?? "no ECMWF",
+      data.hrrr?.index.cycle ?? "no HRRR",
+      Object.keys(data.tides).length,
+      "tides",
+    );
+  }
   const stops = fieldStops(clockStart(now));
   let checked = 0,
+    blended = 0,
+    wind = 0,
+    tides = 0,
+    calibrated = 0,
     energy = 0;
   for (const spot of SPOTS) {
     const points = forecastFor(spot, data);
@@ -110,6 +153,12 @@ async function main() {
         v && v.result.available !== false && Number.isFinite(v.result.face_ft),
         spot.id + " " + new Date(t).toISOString(),
       );
+      // Compare the fast nearby-pin query to the full report at every stop.
+      assert.deepEqual(forecastFor(spot, data, t)[0], v, spot.id + " at " + v.valid_time);
+      if (v.cond.blend) blended++;
+      if (v.cond.tide) tides++;
+      if (v.cond.wind) wind++;
+      if (v.cond.calibration) calibrated++;
       if (swellEnergy(spot, v)) energy++;
       checked++;
     }
@@ -125,6 +174,7 @@ async function main() {
     "points",
     energy,
     "energy estimates",
+    { blended, wind, tides, calibrated },
   );
 }
 main().catch((e) => {

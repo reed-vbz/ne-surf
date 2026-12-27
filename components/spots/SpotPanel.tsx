@@ -13,27 +13,16 @@ import { faceLabel, heightLabel } from "@/lib/display";
 import { compass, M_TO_FT } from "@/lib/fmt";
 import { assessWind, type ScoreBreakdown, type Spot, type Conditions } from "@/lib/quality";
 import { useUnit, type Unit } from "@/lib/units";
+import { EcmwfCredit } from "../surf/EcmwfCredit";
 import "./spot-page.css";
+
+export { EcmwfCredit };
 
 const vars = (o: Record<string, string | number>) => o as CSSProperties;
 /** metres → a height in the viewer's unit ("3.3 ft" / "1.0 m") */
 const hm = (m: number, unit: Unit) => heightLabel(m * M_TO_FT, unit);
 type WindLabel = ReturnType<typeof assessWind>["label"];
 const windColor = (l: WindLabel) => (l === "offshore" || l === "cross-off" || l === "glassy" ? WIND_ALIGN.offshore : l === "cross" ? WIND_ALIGN.cross : l === "cross-on" || l === "onshore" ? WIND_ALIGN.onshore : WIND_ALIGN.light);
-
-/**
- * Open-Meteo's CC BY 4.0 terms for its ECMWF data: a link next to wherever the data are shown, a link to the licence and what was
- * changed. Render it wherever blended heights appear (usesEcmwf / cond.blend).
- */
-export function EcmwfCredit({ className, style, linkStyle }: { className?: string; style?: CSSProperties; linkStyle?: CSSProperties }) {
-  const a = { target: "_blank", rel: "noopener noreferrer", className: "underline", style: linkStyle };
-  return (
-    <span className={className} style={style} data-credit="open-meteo">
-      <a href="https://open-meteo.com/" {...a}>Weather data by Open-Meteo.com</a> · <a href="https://creativecommons.org/licenses/by/4.0/" {...a}>CC BY 4.0</a> ·
-      ECMWF WAM, blended 50/50 with NOAA GFS-Wave
-    </span>
-  );
-}
 
 function Bar({ label, v }: { label: string; v: number }) {
   const pct = Math.round(Math.max(0, Math.min(1, v)) * 100);

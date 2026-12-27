@@ -422,6 +422,16 @@ body:has(.f-console) {
   min-height: 30px;
   text-align: left;
 }
+.f-console .f-credit a {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  margin-right: auto;
+}
 .f-credit span {
   text-align: right;
   font: 500 10px var(--numbers);

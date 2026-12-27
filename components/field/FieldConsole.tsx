@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import type { LoadedData } from "@/lib/useForecastData";
-import { forecastFor } from "@/lib/forecast";
+import { forecastFor, usesEcmwf } from "@/lib/forecast";
 import { swellEnergy } from "@/lib/swellEnergy";
 import { heightLabel } from "@/lib/display";
 import { useUnit } from "@/lib/units";
@@ -331,11 +331,14 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         .sort((a, b) => b.priority - a.priority || a.distance - b.distance),
     [places, place, id, surf, saved],
   );
-  const values = useMemo(() => {
+  const { values, blended } = useMemo(() => {
     const result = new Map<string, string>();
+    // The visible forecast includes the timeline as well as nearby pin values.
+    let credit = usesEcmwf(waves);
     for (const { place: p } of ranked) {
       if (p.spot) {
         const row = forecastFor(p.spot, data, at)[0];
+        if (row?.cond.blend) credit = true;
         const text = surfQty(row, unit);
         result.set(p.id, text + (text === "Flat" || text === "—" ? "" : " " + unit));
       } else {
@@ -344,8 +347,8 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         result.set(p.id, amount == null ? "—" : snowQty(amount, unit) + (unit === "m" ? " cm" : "″"));
       }
     }
-    return result;
-  }, [ranked, data, at, unit, snow, level, period]);
+    return { values: result, blended: credit };
+  }, [ranked, data, at, unit, snow, level, period, waves]);
   const tags = useMemo(() => {
     const lineIdx = layer === "line" ? lineFrame(index, at) : -1;
     const out: Tag[] = ranked.map(({ place: p, priority }) => {
@@ -558,6 +561,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   };
   const info: TelemetryProps = {
     place,
+    blended,
     unit,
     at,
     start,
@@ -723,6 +727,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         onDetail={requestDetail}
         time={local.stamp(frame.info.at)}
         fieldStamp={frame.stamp}
+        blended={frame.info.blended}
         sources={() => open("receipt")}
         layers={() => open("layers")}
         selectTrail={(selectedTrail) => change({ selectedTrail })}

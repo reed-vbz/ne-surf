@@ -16,6 +16,7 @@ type Props = Omit<ChartProps, "onBackup"> & {
   fieldStamp: string;
   isBusy: boolean;
   held: boolean;
+  blended: boolean;
   error: string;
   changeSpan: (span: Span) => void;
   layers: () => void;
@@ -199,6 +200,18 @@ export default function Stage(props: Props) {
             {local && !surf ? " · © OSM" : ""}
             {local && terrain?.source.includes("NOAA") ? "" : " · NOAA"}
           </button>
+          {props.blended && (
+            <a
+              data-avoid
+              data-credit="open-meteo"
+              href="https://open-meteo.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Weather data by Open-Meteo.com"
+            >
+              Open-Meteo
+            </a>
+          )}
           <span data-avoid>{local ? (surf ? "EGM2008" : paint.lift + "× · Est. snow") : fieldStamp || time}</span>
         </div>
       </div>

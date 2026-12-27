@@ -20,6 +20,7 @@ import { latestDepth, type MountainPast } from "../mountains/mountainData";
 import type { Place } from "../feed/model";
 import Icon from "../feed/Icon";
 import Webcam from "../feed/Webcam";
+import { EcmwfCredit } from "../surf/EcmwfCredit";
 import ResortReportBlock, { useResortStatus } from "../mountains/ResortReportBlock";
 import type { Panel } from "./Controls";
 import type { Weather } from "./grids";
@@ -29,6 +30,7 @@ import { names, modes, FT, direction, clamp } from "./layers";
 
 export type TelemetryProps = {
   place: Place;
+  blended: boolean;
   unit: Unit;
   at: number;
   start: number;
@@ -418,6 +420,11 @@ export function Receipt(p: TelemetryProps) {
         </>
       )}
       <div className="f-kicker">Attribution</div>
+      {p.blended && (
+        <p>
+          <EcmwfCredit />
+        </p>
+      )}
       <p>
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · OpenSkiMap · Natural Earth
         · Terrain Tiles on AWS · NH GRANIT · NOAA / NCEP ·{" "}
