@@ -374,7 +374,12 @@ describe.skipIf(!HAVE_REAL_RUN)("the chart, windows and credits rendered from th
     const { createElement } = await import("react");
     const { Windows } = await import("@/components/mountains/MountainView");
     const m = pages.find(x => x.tz === NL) ?? pages[0];
-    const s = snowPointSeries(points, m.id)!;
+    const s = structuredClone(snowPointSeries(points, m.id)!);
+    const legacy = await render(createElement(Windows, { series: s, tz: m.tz }));
+    expect(count(legacy, /Range unavailable/g)).toBe(6);
+    s.pctMask = { "24h": 7, "72h": 7 };
+    s.windows["24h"].source = { product: "qpf24", cycle: index.inputs.nbm.cycle };
+    s.windows["72h"].source = { product: "qpf72", cycle: index.inputs.nbm.cycle };
     const html = await render(createElement(Windows, { series: s, tz: m.tz }));
     expect(html).toContain(windowLabel(s.windows["24h"].start, s.windows["24h"].end, m.tz));
     expect(html).toContain(windowLabel(s.windows["72h"].start, s.windows["72h"].end, m.tz));

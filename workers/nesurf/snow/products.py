@@ -12,7 +12,8 @@
   widening. Where NBM has no percentile grid (outside NBM: Cape Breton / western Newfoundland; window_percentiles returns NaN)
   or the bundle holds no percentile for a window, the three values are the deterministic window total at that point
   (`encode.eval_levels` on `window_sums.ds_in`), i.e. no spread [I; recorded in `stats["pct_fallback"]`]. F-B's parser requires
-  both windows with integer triples for every point, so a missing value is never written as null.
+  both windows with integer triples for every point. Only the elevation bits set in pctMask are estimates from a
+  distribution. A zero bit means deterministic-only and clients must not display those compatibility values as quantiles.
 
 `write_past` writes C7 files for `page: true` mountains: NOHRSC sfav2 24-h snowfall (US; Canada masked -> null) and SNODAS
 (US) / CaLDAS (Canada) snow depth at the three points for the 7 days through the latest completed 12Z window.
@@ -22,6 +23,7 @@ from __future__ import annotations
 import json
 import time
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -71,6 +73,8 @@ class PointsBuilder:
         self.sl: list[np.ndarray] = []         # per step (nmount,) dam / -1
         self.flags: list[np.ndarray] = []      # per step (nmount,) uint8
         self.pct: dict[str, np.ndarray] = {}   # window -> (nmount, 3 elevations, 3 quantiles) tenths
+        self.pct_mask: dict[str, np.ndarray] = {}
+        self.pct_source: dict[str, dict] = {}
         self.windows: dict[str, tuple[datetime, datetime]] = {}
         self.stats = {"paint_checked": 0, "paint_violations": 0, "paint_max_excess_in": 0.0, "paint_max_abs_in": 0.0,
                       "pct_fallback": {}, "pct_seconds": 0.0, "sample_seconds": 0.0}
@@ -109,25 +113,38 @@ class PointsBuilder:
         from . import compose
         t = time.perf_counter()
         pts = [(f"{mid}|{e}", lon, lat, z) for (mid, e, lon, lat, z) in self.cat]
-        try:
-            res = compose.window_percentiles(bundle, sf, statics, cfg, pts)
-            err = None
-        except ValueError as ex:      # no NBM percentile for this window (bundle/origin mismatch): deterministic values
-            res, err = {p[0]: {} for p in pts}, str(ex)
         for key, sums in sf.window_sums.items():
             if key not in WINDOW_KEYS:
                 continue
+            # Fail closed on mismatched dates. A missing product affects this
+            # interval only, including when two windows share their end.
+            pkey = f"qpf{key[:-1]}"
+            src = bundle.pct.get(pkey)
+            res, err = {}, None
+            if src is not None:
+                end = sums.get("end", sf.valid)
+                start = sums.get("start") or end - timedelta(hours=int(key[:-1]))
+                if end - start != timedelta(hours=int(key[:-1])):
+                    raise ValueError(f"wrong denominator for {key}")
+                res = compose.window_percentiles(bundle, replace(sf, window_sums={key: sums}), statics, cfg, pts)
+                self.pct_source[key] = {"product": pkey, "cycle": iso(src.get("cycle") or bundle.run.nbm_cycle)}
+            else:
+                err = f"no {pkey} distribution"
             ds, _ = encode.eval_levels(self.pts[:, 0], self.pts[:, 1], self.pts[:, 2], sums["ds_in"], sf.flag,
                                        np.asarray(self.zlo, np.float64), np.asarray(self.zhi, np.float64))
             arr = np.zeros((len(self.cat), 3), dtype=np.float64)
             nfb = 0
+            mask = np.zeros(len(self.ids), dtype=np.uint8)
             for n, p in enumerate(pts):
                 trip = res.get(p[0], {}).get(key)
                 if trip is None or not np.all(np.isfinite(trip)):
                     d = float(ds[n]) if np.isfinite(ds[n]) else 0.0
                     trip = [d, d, d]
                     nfb += 1
+                else:
+                    mask[n // 3] |= 1 << (n % 3)
                 arr[n] = trip
+            self.pct_mask[key] = mask
             q = _tenths(arr)
             q.sort(axis=1)          # p10 <= p50 <= p90 already (widening keeps the order); sort only guards float noise
             self.pct[key] = q.reshape(len(self.ids), 3, 3)
@@ -165,10 +182,12 @@ class PointsBuilder:
                 "cum": [cum[3 * n + e].tolist() for e in range(3)],
                 "sl": sl[n].tolist(),
                 "pct": {k: self.pct[k][n].tolist() for k in WINDOW_KEYS},
+                "pctMask": {k: int(self.pct_mask[k][n]) for k in WINDOW_KEYS},
                 "flag": int(flags[n]),
             }
         return {"version": 1, "run": run, "origin": iso(origin), "hours": list(self.hours), "scale": SCALE,
-                "windows": {k: {"start": iso(self.windows[k][0]), "end": iso(self.windows[k][1])} for k in WINDOW_KEYS},
+                "windows": {k: {"start": iso(self.windows[k][0]), "end": iso(self.windows[k][1]),
+                                "source": self.pct_source.get(k)} for k in WINDOW_KEYS},
                 "points": pts}
 
     def write(self, path: str | Path, run: str, origin: datetime) -> int:

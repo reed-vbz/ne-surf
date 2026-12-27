@@ -243,6 +243,12 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
             errs.append(f"window {key} spans {b - a}, not {span} h")
         if origin is not None and a < origin:
             errs.append(f"window {key} starts {w['start']} before origin {idx['origin']}")
+        if w.get("source") is not None:
+            src = w["source"]
+            if (not isinstance(src, dict) or src.get("product") != f"qpf{span}"
+                    or not _iso_ok(src.get("cycle")) or parse_iso(src["cycle"]) > a
+                    or (origin and b > origin + timedelta(hours=hours[-1]))):
+                errs.append(f"window {key} has inconsistent source times or product")
     nh = len(hours)
     allp = pts.get("points") or {}
     if expect_ids is not None:
@@ -266,6 +272,12 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
         if not (isinstance(sl, list) and len(sl) == nh and all(isinstance(x, int) and x >= -1 for x in sl)):
             e.append("sl")
         pct = v.get("pct") or {}
+        if "pctMask" in v:
+            for key in WINDOW_SPANS_H:
+                mask = v["pctMask"].get(key) if isinstance(v["pctMask"], dict) else None
+                if (type(mask) is not int or not 0 <= mask <= 7
+                        or (mask and not (wins.get(key) or {}).get("source")) or key not in pct):
+                    e.append(f"pct {key} invalid coverage")
         for key in pct:
             if key not in wins:
                 e.append(f"pct {key} without a window")

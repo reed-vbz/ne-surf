@@ -194,6 +194,9 @@ class PointsTest(unittest.TestCase):
             for e, trip in enumerate(out[key]):
                 self.assertEqual(trip[0], trip[2])
         self.assertEqual(self.pb.stats["pct_fallback"]["24h"]["points"], 3)
+        self.assertEqual(self.doc["points"]["outside-nl"]["pctMask"], {"24h": 0, "72h": 0})
+        self.assertEqual(self.doc["points"]["flat-ny"]["pctMask"], {"24h": 7, "72h": 7})
+        self.assertEqual(self.doc["windows"]["24h"]["source"]["product"], "qpf24")
 
     def test_percentiles_match_window_percentiles(self):
         """Builder values equal compose.window_percentiles at the same points (tenths, after widening)."""

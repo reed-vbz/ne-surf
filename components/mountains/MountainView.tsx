@@ -11,7 +11,7 @@ import TopBar from "@/components/spots/TopBar";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { loadMountains, type Mountain } from "@/lib/mountains";
-import { type SnowIndex, type SnowPointSeries } from "@/lib/snow";
+import { snowRange, type SnowIndex, type SnowPointSeries } from "@/lib/snow";
 import {
   ELEV_WORD,
   LOWER_CONFIDENCE,
@@ -247,7 +247,8 @@ export default function MountainView({
           <summary>24 &amp; 72 hour snowfall</summary>
           <Windows series={series} tz={tz} />
           <p className="mp-src">
-            Median snowfall in inches. Ranges show the 10th to 90th percentiles where they differ.
+            These estimates convert NOAA liquid precipitation percentiles into snow using the forecast snow fraction.
+            Each row shows the middle estimate and the low and high cases for its exact window. They are not calibrated snowfall odds.
           </p>
         </details>
       )}
@@ -420,7 +421,7 @@ export function DayTable({ rows, tz }: { rows: ChartDay[]; tz: string }) {
 
 /** The two C6 windows: p10 to p90 range with the p50 tick, per elevation, titled by the span in local time. */
 export function Windows({ series, tz }: { series: SnowPointSeries; tz: string }) {
-  const max = Math.max(1, ...WINDOWS.flatMap((w) => series.pctIn[w].map((t) => t[2])));
+  const max = Math.max(1, ...WINDOWS.flatMap((w) => series.pctIn[w].map((_, e) => snowRange(series, w, e)?.[2] ?? 0)));
   return (
     <div className="mp-wins">
       {WINDOWS.map((w) => {
@@ -431,7 +432,11 @@ export function Windows({ series, tz }: { series: SnowPointSeries; tz: string })
               <b>{windowLabel(win.start, win.end, tz)}</b>
               <span>{spanLabel(win.start, win.end)}</span>
             </div>
-            {series.pctIn[w].map(([p10, p50, p90], e) => (
+            {series.pctIn[w].map(([p10, p50, p90], e) => !snowRange(series, w, e) ? (
+              <div key={e} className="mp-range-row">
+                <span>{ELEV_WORD[e]}</span><span /><span>Range unavailable</span>
+              </div>
+            ) : (
               <div key={e} className="mp-range-row" style={vars({ "--c": ELEV_VAR[e] })}>
                 <span>{ELEV_WORD[e]}</span>
                 <div className="mp-track" aria-hidden="true">
