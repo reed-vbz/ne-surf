@@ -8,6 +8,8 @@ import {
   snowDecode, snowEncode, snowImageSpec, snowLayerRect, snowPointSeries, snowPointValue, snowReplayUrl, snowSourceBase,
   type CreateImageBitmapFn, type SnowImageSpec, type SnowIndex, type SnowPoints,
 } from "../snow";
+import { loadRun } from "../../components/mountains/mountainLoad";
+import { readSnowPublication } from "../snowPublication";
 import { SnowBlobStore, SnowFieldClient, type SnowClientDeps } from "../useSnowField";
 import { SNOW_DELAYED, snowExpired, watchLiveSnow } from "../useSnowExpiry";
 
@@ -631,6 +633,26 @@ describe("snow field client (useSnowField core)", () => {
     client.dispose();
   });
 
+  it("does not queue a second retry budget on initial page show but refreshes a restored page", async () => {
+    const win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    let done!: () => void;
+    const load = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+    const stop = watchLiveSnow(load, 60_000);
+    try {
+      win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+      done(); await Promise.resolve();
+      expect(load).toHaveBeenCalledTimes(1);
+      win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      expect(load).toHaveBeenCalledTimes(2);
+      done(); await Promise.resolve();
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("queues a single wake-up if a phone reconnects during a pending poll", async () => {
     const win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false });
     vi.stubGlobal("window", win);
@@ -765,5 +787,157 @@ describe.skipIf(!existsSync(FIXTURE))("client fixture public/snow-fixture (C13)"
     check(idx.levels.geometry, "geometry");
     for (const s of idx.steps) { check(s.file, "step"); if (idx.lift && s.lift) check(s.lift, "lift"); }
     if (idx.ground) check(idx.ground.file, "ground");
+  });
+});
+
+describe("live snow publication handoff", () => {
+  const next = "2026012412-fedcba98";
+  const manifest = (revision: string) => ({
+    version: 1, revision, index: `runs/${revision}/index.json`, generated_at: ORIGIN, nbm_cycle: ORIGIN,
+  });
+  const calls: { path: string; cache?: RequestCache }[] = [];
+  function serve(response: (url: URL) => unknown) {
+    calls.length = 0;
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      const url = new URL(path, "https://cache.test");
+      calls.push({ path, cache: init.cache });
+      const value = response(url);
+      return typeof value === "number"
+        ? { ok: false, status: value }
+        : { ok: true, status: 200, json: async () => value };
+    });
+  }
+  const body = (url: URL, id: string) => {
+    const idx = makeIndex(undefined, { run: id });
+    if (url.pathname.endsWith("/manifest.json")) return manifest(id);
+    return url.pathname.endsWith("/index.json") ? idx : makePoints(idx);
+  };
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("keeps the fast path and reuses a verified snapshot on an unchanged manifest", async () => {
+    serve(url => body(url, RUN));
+    const signal = new AbortController().signal;
+    const snap = await readSnowPublication(signal);
+    expect(await readSnowPublication(signal, snap)).toBe(snap);
+    expect(calls.map(c => c.cache)).toEqual(["no-cache", "default", "default", "no-cache"]);
+    expect(calls.every(c => !c.path.includes("?"))).toBe(true);
+  });
+  it("recovers both a retired index and a not-yet-available new point file without mixing runs", async () => {
+    let pass = 0;
+    serve(url => {
+      if (url.pathname.endsWith("/manifest.json")) pass++;
+      if (pass === 1 && url.pathname.endsWith("/index.json")) return 404;
+      if (pass === 2 && url.pathname.endsWith("/points.json")) return 404;
+      return body(url, pass === 1 ? RUN : next);
+    });
+    const task = readSnowPublication(new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(4000);
+    const snapshot = await task;
+    expect(pass).toBe(3);
+    expect(snapshot.index.run).toBe(next);
+    expect(snapshot.points.run).toBe(next);
+    expect(snapshot.url).toMatch(new RegExp(next + "/index.json$"));
+    expect(calls.slice(3).every(c => c.path.includes("?") && c.cache === "no-store")).toBe(true);
+    expect(new Set(calls.filter(c => c.path.includes("manifest.json")).map(c => c.path)).size).toBe(3);
+  });
+  it("rechecks the publication when a cross-origin missing file is reported as a network error", async () => {
+    serve(url => {
+      if (!url.search && url.pathname.endsWith("/points.json")) throw new TypeError("Load failed");
+      return body(url, RUN);
+    });
+    const task = readSnowPublication(new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await task).points.run).toBe(RUN);
+    expect(calls).toHaveLength(6);
+  });
+  it("forces a fresh manifest after a missing overlay but keeps unchanged points", async () => {
+    serve(url => body(url, RUN));
+    const signal = new AbortController().signal;
+    const first = await readSnowPublication(signal);
+    expect(await readSnowPublication(signal, first, true)).toBe(first);
+    expect(calls).toHaveLength(4);
+    expect(calls.at(-1)).toMatchObject({ cache: "no-store", path: expect.stringContaining("manifest.json?") });
+  });
+  it("does not publish mismatched points or retry an invalid contract", async () => {
+    serve(url => body(url, url.pathname.endsWith("/points.json") ? next : RUN));
+    await expect(readSnowPublication(new AbortController().signal)).rejects.toThrow(/points run/);
+    expect(calls).toHaveLength(3);
+  });
+  it("stops immediately when a reader leaves during backoff", async () => {
+    serve(() => 404);
+    const controller = new AbortController();
+    const result = expect(readSnowPublication(controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(30000);
+    await result;
+    expect(calls).toHaveLength(1);
+  });
+  it("bounds retries and exposes a persistent outage", async () => {
+    serve(() => 404);
+    const result = expect(readSnowPublication(new AbortController().signal)).rejects.toThrow("404");
+    await vi.advanceTimersByTimeAsync(30000);
+    await result;
+    expect(calls).toHaveLength(5);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("never retries a permissions error", async () => {
+    serve(() => 403);
+    await expect(readSnowPublication(new AbortController().signal)).rejects.toThrow("403");
+    expect(calls).toHaveLength(1);
+  });
+  it("returns the requested mountain's series after a retired report disappears", async () => {
+    serve(url => {
+      if (url.pathname.endsWith("/manifest.json")) return manifest(url.search ? next : RUN);
+      if (url.pathname.includes(RUN)) return 410;
+      return body(url, next);
+    });
+    const task = loadRun("mt-washington-nh", new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    const result = await task;
+    expect(result.index.run).toBe(next);
+    expect(result.series).toEqual(snowPointSeries(makePoints(result.index), "mt-washington-nh"));
+    expect(result.series).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("does not keep retrying when the phone goes offline", async () => {
+    serve(() => { throw new TypeError("Offline"); });
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(readSnowPublication(new AbortController().signal)).rejects.toThrow("Network unavailable");
+    expect(calls).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("cancels a stalled sibling when a run is retired", async () => {
+    vi.useFakeTimers();
+    let aborted = 0;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      const url = new URL(path, "https://cache.test");
+      if (!url.search && path.endsWith("/index.json")) return { ok: false, status: 503 };
+      if (!url.search && path.endsWith("/points.json")) {
+        return new Promise((_resolve, reject) => init.signal!.addEventListener("abort", () => {
+          aborted++;
+          reject(init.signal!.reason);
+        }, { once: true }));
+      }
+      return { ok: true, json: async () => body(url, url.search ? next : RUN) };
+    });
+    const task = readSnowPublication(new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await task).points.run).toBe(next);
+    expect(aborted).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("shares one timeout budget across attempts, including a stalled recovery", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (!path.includes("?")) return { ok: false, status: 502 };
+      return new Promise((_resolve, reject) =>
+        init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
+    });
+    const result = expect(readSnowPublication(new AbortController().signal)).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(15000);
+    await result;
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
