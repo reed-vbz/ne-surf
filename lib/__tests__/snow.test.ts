@@ -633,6 +633,26 @@ describe("snow field client (useSnowField core)", () => {
     client.dispose();
   });
 
+  it("does not queue a second retry budget on initial page show but refreshes a restored page", async () => {
+    const win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    let done!: () => void;
+    const load = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+    const stop = watchLiveSnow(load, 60_000);
+    try {
+      win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+      done(); await Promise.resolve();
+      expect(load).toHaveBeenCalledTimes(1);
+      win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      expect(load).toHaveBeenCalledTimes(2);
+      done(); await Promise.resolve();
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("queues a single wake-up if a phone reconnects during a pending poll", async () => {
     const win = new EventTarget(), doc = Object.assign(new EventTarget(), { hidden: false });
     vi.stubGlobal("window", win);
