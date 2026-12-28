@@ -9,7 +9,7 @@ export function isForecastLink(path: string): boolean {
 export function forecastDestination(url: URL) {
   if (!isForecastLink(url.pathname) || url.pathname.startsWith("//")) return null;
   const q = new URLSearchParams();
-  for (const key of ["place","mode","at","map","face","spot","m","day","t","cams","snow","storm","palette","radar3d","replay","ocean","chart"]) {
+  for (const key of ["place","mode","at","map","face","spot","m","day","t","cams","snow","storm","palette","radar3d","replay","ocean","chart","window","anchor","run","level","view","layer"]) {
     const value = url.searchParams.get(key);
     if (value && value.length < 160 && /^[a-zA-Z0-9.,_:+-]+$/.test(value)) q.set(key, value);
   }

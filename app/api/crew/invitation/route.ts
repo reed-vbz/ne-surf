@@ -18,9 +18,9 @@ function limited(req: NextRequest) {
   return false;
 }
 
-// Translate only the pre-existing personal invitation. No signup, passwords,
-// cookies or member access here. /api/account still owns availability,
-// single-use registration and the existing friend alias.
+// Translate only designated pre-existing invitations. /api/account still
+// owns availability, single-use registration and the original slot 10 alias.
+const bridgeSlots = ["0", "9"] as const;
 export async function POST(req: NextRequest) {
   const reply = (status: number, invite?: string) => Response.json(invite ? { invite } : {},
     { status, headers: { "Cache-Control": "private, no-store", Vary: "Origin" } });
@@ -53,7 +53,14 @@ export async function POST(req: NextRequest) {
   if (!code) return reply(400);
   const key = process.env.NOREAST_ACCOUNT_SECRET;
   if (!key || key.length < 43) return reply(503);
-  const invite = "0." + createHmac("sha256", key).update("invite:0").digest("base64url");
-  if (!timingSafeEqual(Buffer.from(code), Buffer.from(shortInvite(invite)))) return reply(404);
-  return reply(200, invite);
+  const candidate = Buffer.from(code);
+  let match: string | undefined;
+  for (const slot of bridgeSlots) {
+    const invite = slot + "." + createHmac("sha256", key).update("invite:" + slot).digest("base64url");
+    if (timingSafeEqual(candidate, Buffer.from(shortInvite(invite)))) {
+      if (match) return reply(404);
+      match = invite;
+    }
+  }
+  return match ? reply(200, match) : reply(404);
 }

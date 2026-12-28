@@ -222,6 +222,88 @@ class ValidateRunTest(_Tmp):
         src.mid_snowlevel_m[BLOCK] = np.nan
         self.assertIsNone(sample())  # missing data cannot be treated as sea-level snow
 
+    def test_raw_accumulation_with_high_instantaneous_snow_level(self):
+        # Dec 22 12Z, f054-060: snow fell in the six-hour interval, yet
+        # even the midpoint and endpoint were 1747 and 1910 m above terrain.
+        before, after = step_q(0, 60), step_q(1, 121)
+        metres = np.zeros(NODES.shape, np.float32)
+        metres[BLOCK] = ZHI_M + 1910.16
+        src = SimpleNamespace(valid=ORIGIN + timedelta(hours=6), snowlevel_m=metres.copy(),
+                              mid_snowlevel_m=np.full(NODES.shape, ZHI_M + 1747.28, np.float32))
+
+        def compare(original, q=after):
+            return publish.snow_level_sample(src, q, q[2, ..., 2], before[2, ..., 2],
+                                             np.full(NODES.shape, ZHI_M), reference=lambda: original)
+
+        def build(name, evidence, q=after, hours=6, method="nbm_raw"):
+            def edit(idx, _stage):
+                idx["method"]["id"] = method
+                idx["steps"][1]["sl_check"] = evidence
+            return make_run(self.root, name=name, hours=(0, hours), lift=False, ground=False,
+                            step_fn=lambda n: q if n else before, edit=edit)
+
+        ref = compare(metres)
+        self.assertEqual(ref["grib_nodes"], 1600)
+        publish.validate_run(build("verified", ref))
+        previous = {"nodes": 1600, "grib_nodes": 1600, "end_m": ref["end_m"],
+                    "frame_sha256": publish._level_digest(after, iso(src.valid))}
+        publish.validate_run(build("previous", previous))
+        missing = metres.copy()
+        missing[400:430, 500:540] = np.nan
+        changed = after.copy()
+        changed[3, 400, 500, 0] += 1  # unchanged median
+        for name, evidence, args in [
+            ("no_source", compare(None), {}),
+            ("too_few", compare(missing), {}),
+            ("changed", ref, {"q": changed}),
+            ("other_time", ref, {"hours": 3}),
+            ("other_method", ref, {"method": "adjusted"}),
+            ("bad_count", dict(ref, grib_nodes=1601), {}),
+        ]:
+            with self.subTest(name=name):
+                self.assertRejected(build(name, evidence, **args), "snow level looks like feet")
+        with self.assertRaisesRegex(publish.ValidationError, "encoded snow level"):
+            compare(metres, changed)
+        src.snowlevel_m[BLOCK] /= 0.3048
+        with self.assertRaisesRegex(publish.ValidationError, "differs from NOAA"):
+            compare(metres)
+
+    def test_small_storm_on_fill_boundary_verifies_wet_cells_and_snowing_majority(self):
+        before, after = step_q(0), step_q(1, 108)
+        # Dec 23 00Z f048 had fewer than 1,000 direct snowing matches.
+        # 960 direct, 640 fill and 40 additional wet NBM nodes in this case.
+        after[3, 424:440, 500:540, 2] = encode.FLAG_FILL
+        after[3, 399, 500:540, 1] = 40
+        metres = encode.sl_decode(after[3, ..., 0])
+        src = SimpleNamespace(valid=ORIGIN + timedelta(hours=3), snowlevel_m=metres.copy(), mid_snowlevel_m=None)
+        z = np.full(NODES.shape, ZHI_M)
+
+        def sample(q):
+            return publish.snow_level_sample(src, q, q[2, ..., 2], before[2, ..., 2], z, reference=lambda: metres)
+
+        def build(name, evidence):
+            def edit(idx, _stage):
+                idx["method"]["id"] = "nbm_raw"
+                idx["steps"][1]["sl_check"] = evidence
+            return make_run(self.root, name=name, hours=(0, 3), lift=False, ground=False,
+                            step_fn=lambda n: after if n else before, edit=edit)
+
+        ref = sample(after)
+        self.assertEqual((ref["nodes"], ref["grib_nodes"], ref["grib_wet_nodes"]), (1600, 960, 1000))
+        publish.validate_run(build("wet", ref))
+        for key, value in (("grib_wet_nodes", 999), ("grib_wet_nodes", 1001), ("grib_nodes", 959)):
+            self.assertRejected(build(f"bad-{key}-{value}", dict(ref, **{key: value})), "snow level looks like feet")
+        dry = after.copy()
+        dry[3, 399, 500, 1] = 0
+        self.assertIsNone(sample(dry))
+        minority = after.copy()
+        minority[3, 420:424, 500:540, 2] = encode.FLAG_FILL
+        minority[3, 390:399, 500:540, 1] = 40
+        self.assertIsNone(sample(minority))  # even plenty of rain cannot replace a snowing majority
+        src.snowlevel_m[399, 500] += 25
+        with self.assertRaisesRegex(publish.ValidationError, "differs from NOAA"):
+            sample(after)
+
     def test_rejects_missing_or_wrong_credits(self):
         def drop(idx, _stage):
             idx["credits"] = [c for c in idx["credits"] if c != publish.CREDIT_SNODAS]
@@ -287,6 +369,20 @@ class ValidateRunTest(_Tmp):
 
 
 class PublishTest(_Tmp):
+    def test_live_cycle_age_and_no_rollback(self):
+        publish.write_json_atomic(self.root / "manifest.json", {
+            "nbm_cycle": iso(ORIGIN), "generated_at": iso(ORIGIN + timedelta(hours=4)),
+        })
+        now = ORIGIN + timedelta(hours=8)
+        publish.check_live_cycle(ORIGIN + timedelta(hours=6), self.root, now)
+        publish.check_live_cycle(ORIGIN, self.root, ORIGIN + timedelta(hours=18, seconds=-1))
+        with self.assertRaisesRegex(publish.ValidationError, "older than"):
+            publish.check_live_cycle(ORIGIN - timedelta(hours=6), self.root, now)
+        with self.assertRaisesRegex(publish.ValidationError, "18-hour"):
+            publish.check_live_cycle(ORIGIN, self.root, ORIGIN + timedelta(hours=18))
+        with self.assertRaisesRegex(publish.ValidationError, "18-hour"):
+            publish.check_live_cycle(ORIGIN + timedelta(hours=12), self.root, now)
+
     def test_manifest_written_only_after_validation(self):
         bad = make_run(self.root, name="bad", step_fn=lambda n: step_q(3 - n))
         with self.assertRaises(publish.ValidationError):

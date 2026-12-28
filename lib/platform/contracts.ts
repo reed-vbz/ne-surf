@@ -6,7 +6,8 @@ export type PreferenceKey =
   | "ne-map-views-v1" | "ne-surf-stars" | "ne-account-change" | "ne-surf-units"
   | "ne-surf-theme" | "ne-surf-palette" | "ne-surf-bathy" | "ne-surf-swell"
   | "ne-surf-graph" | "ne-surf-spots" | "ne-surf-top" | "ne-surf-onboarded"
-  | "ne-surf-install" | "noreaster-install-seen-v1" | "noreaster-pending-forecast";
+  | "ne-surf-install" | "noreaster-install-seen-v1" | "noreaster-pending-forecast"
+  | "ne-surf-hourly-layers-v1";
 
 export interface Store<Key extends string> {
   /** null means absent, undefined means inaccessible. */

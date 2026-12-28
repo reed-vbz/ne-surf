@@ -17,11 +17,15 @@ Rules enforced here:
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import os
 import re
 import shutil
+import struct
 import uuid
+import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -58,12 +62,13 @@ CREDIT_CALDAS = "ECCC CaLDAS"
 CREDIT_SNODAS = "NOAA NOHRSC SNODAS"
 CREDIT_NAMES = (CREDIT_NBM, CREDIT_GFS, CREDIT_ECMWF, CREDIT_CALDAS, CREDIT_SNODAS)
 # Snow-level-in-feet guard: test the median height above snowing summits.
-# A high instantaneous endpoint alone cannot describe a six-hour warming
-# interval. See _warming_interval for the additional evidence required.
+# Raw ASNOW is an interval total. A suspect endpoint must agree with the
+# original GRIB metres or pass the legacy six-hour warming check.
 SL_ABOVE_SUMMIT_MAX_M = 1500.0
 SL_CLAMP_FRAC_MAX = 0.5        # share of precipitating land nodes at the code clamp (>= 5100 m) [G]
 SL_MIN_NODES = 1000            # apply the median rule only with at least this many snowing nodes [G]
 WINDOW_SPANS_H = {"24h": 24, "72h": 72}
+MAX_LIVE_AGE = timedelta(hours=18)  # same cutoff as lib/useSnowExpiry.ts
 
 
 class ValidationError(ValueError):
@@ -112,6 +117,18 @@ def read_manifest(root: str | Path | None = None) -> dict | None:
         return json.loads(p.read_text())
     except (OSError, ValueError):
         return None
+
+
+def check_live_cycle(cycle: datetime, served: Path, now: datetime) -> None:
+    """Reject stale or regressing model cycles, regardless of the new publication time."""
+    age = utc(now) - utc(cycle)
+    if age < timedelta(0) or age >= MAX_LIVE_AGE:
+        raise ValidationError([f"NBM {iso(cycle)} outside the live 18-hour window at {iso(now)}"])
+    prior = read_manifest(served)
+    if prior and _iso_ok(prior.get("nbm_cycle")):
+        previous = parse_iso(prior["nbm_cycle"])
+        if utc(cycle) < previous <= utc(now):
+            raise ValidationError([f"NBM {iso(cycle)} is older than the served {iso(previous)}"])
 
 
 def served_run(root: str | Path | None = None) -> Path | None:
@@ -198,6 +215,61 @@ def _check_index_shape(idx: dict, errs: list[str], replay: bool) -> None:
             errs.append(f"credits {cr} != sources used {need}")
 
 
+def _check_fields(run_dir: Path, idx: dict, errs: list[str]) -> None:
+    """Verify each advertised regional field, including its gzip checksum.
+
+    A missing optional feed is OK. An advertised chart for the wrong run
+    or a partial set of snow fields must never pass the release gate.
+    Previous archives without the new chart keys still validate.
+    """
+    def check(item, key, prefix, magic, stride, cycle, grid):
+        try:
+            h = item["h"]
+            name = f"{prefix}_{h:03d}.bin"
+            if h < 0 or item.get(key) != name or (run_dir / name).is_symlink():
+                raise ValueError(f"expected {name}")
+            t0 = parse_iso(cycle)
+            valid = t0 + timedelta(hours=h)
+            if parse_iso(item["valid_time"]) != valid:
+                raise ValueError("valid time does not match lead")
+            nx, ny = grid["nx"], grid["ny"]
+            if not (0 < nx <= NODES.nx and 0 < ny <= NODES.ny):
+                raise ValueError("invalid grid size")
+            length = 16 + nx * ny * stride
+            with gzip.open(run_dir / name, "rb") as fp:
+                raw = fp.read(length + 1)
+            if len(raw) != length:
+                raise ValueError(f"decoded {len(raw)} bytes, expected {length}")
+            header = (magic, int(t0.timestamp()), int(valid.timestamp()), nx, ny)
+            if struct.unpack_from("<4sIIHH", raw) != header:
+                raise ValueError("wrong field, cycle, time or grid")
+        except (OSError, EOFError, zlib.error, ValueError, TypeError, KeyError, OverflowError) as exc:
+            errs.append(f"{prefix} at h={item.get('h')}: {exc}")
+
+    steps = idx.get("steps") or []
+    if any("field" in s or "line" in s for s in steps):
+        for s in steps:
+            check(s, "field", "field", b"NES1", 2, idx.get("origin"), idx.get("grid"))
+            check(s, "line", "line", b"NSL1", 1, idx.get("origin"), idx.get("grid"))
+    atm = idx.get("atmosphere")
+    if atm is None:
+        return
+    cycle = (idx.get("inputs", {}).get("gfs") or {}).get("cycle")
+    if atm.get("cycle") != cycle or not cycle or atm.get("version") != 1:
+        errs.append("atmosphere: invalid GFS cycle or version")
+        return
+    if atm.get("grid") != dict(west=-88, north=55, step=.25, nx=153, ny=97):
+        errs.append("atmosphere: unexpected GFS grid")
+        return
+    frames = atm.get("frames") or []
+    leads = [f.get("h") for f in frames]
+    if not leads or any(type(h) is not int for h in leads) or sorted(set(leads)) != leads:
+        errs.append("atmosphere: expected increasing GFS leads")
+        return
+    for f in frames:
+        check(f, "file", "met", b"NEA1", 10, cycle, atm["grid"])
+
+
 def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], expect_ids) -> int:
     p = run_dir / "points.json"
     if not p.is_file():
@@ -213,8 +285,8 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
         errs.append("points.json version/run/origin do not match index.json")
     if pts.get("hours") != hours:
         errs.append("points.json hours != index steps h")
-    if pts.get("scale") != 0.1:
-        errs.append("points.json scale != 0.1")
+    if pts.get("scale") not in (0.1, 0.01):
+        errs.append("points.json scale must be 0.1 (legacy) or 0.01")
     origin = parse_iso(idx.get("origin")) if _iso_ok(idx.get("origin")) else None
     wins = pts.get("windows") or {}
     for key, span in WINDOW_SPANS_H.items():
@@ -229,6 +301,12 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
             errs.append(f"window {key} spans {b - a}, not {span} h")
         if origin is not None and a < origin:
             errs.append(f"window {key} starts {w['start']} before origin {idx['origin']}")
+        if w.get("source") is not None:
+            src = w["source"]
+            if (not isinstance(src, dict) or src.get("product") != f"qpf{span}"
+                    or not _iso_ok(src.get("cycle")) or parse_iso(src["cycle"]) > a
+                    or (origin and b > origin + timedelta(hours=hours[-1]))):
+                errs.append(f"window {key} has inconsistent source times or product")
     nh = len(hours)
     allp = pts.get("points") or {}
     if expect_ids is not None:
@@ -252,6 +330,12 @@ def _check_points(run_dir: Path, idx: dict, hours: list[int], errs: list[str], e
         if not (isinstance(sl, list) and len(sl) == nh and all(isinstance(x, int) and x >= -1 for x in sl)):
             e.append("sl")
         pct = v.get("pct") or {}
+        if "pctMask" in v:
+            for key in WINDOW_SPANS_H:
+                mask = v["pctMask"].get(key) if isinstance(v["pctMask"], dict) else None
+                if (type(mask) is not int or not 0 <= mask <= 7
+                        or (mask and not (wins.get(key) or {}).get("source")) or key not in pct):
+                    e.append(f"pct {key} invalid coverage")
         for key in pct:
             if key not in wins:
                 e.append(f"pct {key} without a window")
@@ -279,9 +363,19 @@ def _snowing(summit, prev_summit, q):
     return (summit > prev_summit) & (q[3, ..., 1] > 0)
 
 
-def snow_level_sample(sf, q, summit, prev_summit, zhi) -> dict | None:
-    """Save median gaps in metres above snowing summits for revalidation of a six-hour NBM interval."""
-    if sf.mid_snowlevel_m is None or prev_summit is None:
+def _level_digest(q, valid_time: str, *, counts: tuple[int, int] | None = None) -> str:
+    # Bind a worker-only reference check to this exact time and encoded frame
+    # so both passes of validate_run can verify it with no network or cache.
+    digest = hashlib.sha256(valid_time.encode("ascii"))
+    if counts is not None:
+        digest.update(f":{counts[0]}:{counts[1]}:".encode("ascii"))
+    digest.update(np.ascontiguousarray(q))
+    return digest.hexdigest()
+
+
+def snow_level_sample(sf, q, summit, prev_summit, zhi, *, reference=None) -> dict | None:
+    """Collect evidence only for frames at risk of tripping the feet guard."""
+    if prev_summit is None or (sf.mid_snowlevel_m is None and reference is None):
         return None
     snowed = _snowing(summit, prev_summit, q)
     count = int(snowed.sum())
@@ -290,30 +384,70 @@ def snow_level_sample(sf, q, summit, prev_summit, zhi) -> dict | None:
     z = zhi[snowed]
     end = sf.snowlevel_m[snowed]
     end_gap = float(np.median(end - z))
-    if end_gap <= SL_ABOVE_SUMMIT_MAX_M - encode.SL_STEP_M / 2:
+    if end_gap <= SL_ABOVE_SUMMIT_MAX_M - encode.SL_STEP_M / 2 or not np.isfinite(end).all():
+        return None
+    # A broad region can get a little accumulated snow even when the NBM's
+    # instantaneous snow level is high throughout. Check the units directly,
+    # without making a second guess about precipitation type or timing.
+    original = reference() if reference is not None else None
+    if original is not None:
+        direct = np.isfinite(original) & (q[3, ..., 2] == encode.FLAG_NBM)
+        matched = int((direct & snowed).sum())
+        # A small storm can cross the 1,000-node trigger partly in the fill
+        # region. Require a strict majority of the snowing nodes AND at least
+        # 1,000 independent comparisons over active precipitation. Rain cells
+        # carry the same SNOWLVL field, but never count toward the majority.
+        wet = int((direct & (q[3, ..., 1] > 0)).sum())
+        if wet >= SL_MIN_NODES and matched > count / 2:
+            # Compare every unblended NBM node, not just a regional median.
+            # Encoded snow levels have 20 m resolution and saturate at 5100 m.
+            src = original[direct]
+            if not np.allclose(sf.snowlevel_m[direct], src, rtol=0, atol=0.01):
+                raise ValidationError(["snow level differs from NOAA GRIB2 metres"])
+            decoded = encode.sl_decode(q[3, ..., 0][direct])
+            if not np.allclose(decoded, np.clip(src, 0, encode.SL_MAX_M), rtol=0, atol=encode.SL_STEP_M / 2 + 0.01):
+                raise ValidationError(["encoded snow level differs from NOAA GRIB2 metres"])
+            return {"nodes": count, "end_m": end_gap, "grib_nodes": matched, "grib_wet_nodes": wet,
+                    "frame_sha256": _level_digest(q, iso(sf.valid), counts=(matched, wet))}
+    if sf.mid_snowlevel_m is None:
         return None
     mid = sf.mid_snowlevel_m[snowed]
     # Do not turn missing/fill data into a low snow level or drop those nodes
     # from the denominator. Only an NBM majority can corroborate warming.
     supported = np.isfinite(mid) & (q[3, ..., 2][snowed] == encode.FLAG_NBM)
     n_supported = int(supported.sum())
-    if n_supported < SL_MIN_NODES or n_supported <= count / 2 or not np.isfinite(end).all():
+    if n_supported < SL_MIN_NODES or n_supported <= count / 2:
         return None
     return {"nodes": count, "mid_m": float(np.median(np.where(supported, mid - z, np.inf))),
             "end_m": end_gap}
 
 
-def _warming_interval(step, prev_h, method, prev_aux, snowed, zhi, end_gap) -> bool:
-    """ASNOW spans six hours, SNOWLVL is instantaneous. Require evidence on the same snowing nodes."""
+def _confirmed_level(step, prev_h, method, prev_aux, snowed, zhi, end_gap, q) -> bool:
+    """Check the saved NOAA comparison, or a six-hour interval's earlier readings."""
     sample = step.get("sl_check")
-    if (method != "nbm_raw" or not isinstance(sample, dict) or not isinstance(prev_h, int)
-            or step.get("h") != prev_h + 6 or sample.get("nodes") != int(snowed.sum())):
+    if method != "nbm_raw" or not isinstance(sample, dict) or sample.get("nodes") != int(snowed.sum()):
         return False
     mid, end = sample.get("mid_m"), sample.get("end_m")
-    if not all(type(v) in (float, int) and abs(v) <= encode.SL_MAX_M for v in (mid, end)):
+    if type(end) not in (float, int) or not abs(end) <= encode.SL_MAX_M:
         return False
     # The pre-encoding end measurement must agree to half a PNG code.
     if abs(end_gap - end) > encode.SL_STEP_M / 2 + 1e-3:
+        return False
+    if "frame_sha256" in sample or "grib_nodes" in sample or "grib_wet_nodes" in sample:
+        n = sample.get("grib_nodes")
+        nbm = q[3, ..., 2] == encode.FLAG_NBM
+        if (type(n) is not int or not sample["nodes"] / 2 < n <= int((snowed & nbm).sum())
+                or not _iso_ok(step.get("valid_time"))):
+            return False
+        if "grib_wet_nodes" not in sample:
+            # Older runs recorded only matches at snowing nodes.
+            return n >= SL_MIN_NODES and sample.get("frame_sha256") == _level_digest(q, step["valid_time"])
+        wet = sample["grib_wet_nodes"]
+        other = int((nbm & ~snowed & (q[3, ..., 1] > 0)).sum())
+        return (type(wet) is int and max(n, SL_MIN_NODES) <= wet <= n + other
+                and sample.get("frame_sha256") == _level_digest(q, step["valid_time"], counts=(n, wet)))
+    if (not isinstance(prev_h, int) or step.get("h") != prev_h + 6
+            or type(mid) not in (float, int) or not abs(mid) <= encode.SL_MAX_M):
         return False
     valid = prev_aux[..., 2][snowed] == encode.FLAG_NBM
     if valid.sum() < SL_MIN_NODES:
@@ -331,7 +465,7 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
     Rejects: missing/unreadable index or files, wrong version/run/grid/levels/code, steps not sorted or not starting at 0 or
     valid_time != origin + h, PNG dims or mode wrong, A != 255, unknown flags, cumulative bytes decreasing at any node/level,
     snow level apparently in feet (median of decoded snow level - zhi above SL_ABOVE_SUMMIT_MAX_M where the summit level
-    snowed without corroborating six-hour warming, or most precipitating land nodes at the 5100 m clamp), lift files missing
+    snowed without verified source metres or corroborating six-hour warming, or most precipitating land nodes at the 5100 m clamp), lift files missing
     or wrong shape/mode, ground wrong, points.json invalid (C6 rules incl. 24/72 h windows starting at/after origin and
     p10 <= p50 <= p90), credits not exactly the sources used (C4 short names), a size over the DESIGN 3.3 budget, and
     (replay) a missing or malformed replay.json/obs.json.
@@ -347,6 +481,7 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
     except ValueError as e:
         raise ValidationError([f"index.json unreadable: {e}"])
     _check_index_shape(idx, errs, replay)
+    _check_fields(run_dir, idx, errs)
     steps = idx.get("steps") or []
     hours = [s.get("h") for s in steps]
     if not steps:
@@ -430,7 +565,7 @@ def validate_run(run_dir: str | Path, *, replay: bool = False, expect_ids=None, 
             snowed = _snowing(lev[LEVELS - 1], prev[LEVELS - 1], q)
             if snowed.sum() >= SL_MIN_NODES:
                 d = float(np.median(encode.sl_decode(q[3, ..., 0][snowed]) - zhi[snowed]))
-                if d > SL_ABOVE_SUMMIT_MAX_M and not _warming_interval(s, prev_h, method, prev_aux, snowed, zhi, d):
+                if d > SL_ABOVE_SUMMIT_MAX_M and not _confirmed_level(s, prev_h, method, prev_aux, snowed, zhi, d, q):
                     sl_bad.append((s.get("h"), d))
         prev, prev_aux, prev_h = lev, q[3].copy(), s.get("h")
         if lift is not None:

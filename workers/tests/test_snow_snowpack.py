@@ -61,6 +61,14 @@ class SnodasTarTest(unittest.TestCase):
 class GroundOutageTest(unittest.TestCase):
     day = datetime(2026, 12, 21, tzinfo=timezone.utc)
 
+    def test_optional_downloads_have_a_separate_retry_budget(self):
+        session = snowpack.atmos.analysis_session()
+        self.assertIsNot(session, snowpack.atmos._sess())
+        self.assertEqual(session.get_adapter("https://").max_retries.total, 1)
+        with patch.object(session, "get", side_effect=ConnectTimeout()) as get:
+            self.assertEqual(snowpack._ground_inputs(self.day, True, lambda _: None), (None, None))
+        self.assertEqual([c.kwargs["timeout"] for c in get.call_args_list], [(6, 90), (6, 60)])
+
     def test_independent_downloads(self):
         for sn, cal in ((True, False), (False, True), (False, False)):
             log = []

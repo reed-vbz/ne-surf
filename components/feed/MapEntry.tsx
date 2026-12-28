@@ -15,11 +15,10 @@ export interface Launch {
   scroll: number;
 }
 
-// Start the two imports in parallel. Do not start a GL context or fetch the
+// Only warm the shared map controls. Do not start a GL context or fetch the
 // regional grids on a normal feed visit. Failed speculation can be retried.
 export function warmMap() {
-  void import("@/app/MapExperience").catch(() => {});
-  void import("@/components/map/MarineMap").catch(() => {});
+  void import("@/components/field/FieldConsole").catch(() => {});
 }
 
 export function MapEntry({ launch, close }: { launch: Launch; close: () => void }) {

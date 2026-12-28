@@ -48,6 +48,7 @@ import { useMedia, usePhone } from "@/lib/useMedia";
 import SplitPanel from "@/components/report/SplitPanel";
 import SplitTopBar from "@/components/report/SplitTopBar";
 import BreakReport from "@/components/report/BreakReport";
+import { MapSwell } from "@/components/surf/SwellExplorer";
 import { useSecondOpinions } from "@/components/report/useSecondOpinions";
 import { coastWindWords, NE_RANGES, snowWords, surfNow, surfWeek, TIER_RANK, weekdayWord, whereShort, whereWords, windWords, type BreakForecast, type BreakHour } from "@/lib/answers";
 import { stripBar, type DBreak, type DModel, type DSnow, type DStripDay, type DSurf } from "@/components/d/DPhone";
@@ -333,6 +334,18 @@ function PageInner({ data }: { data: LoadedData }) {
   const lastMountain = useRef(mountainId);
   const pickFace = (f: Face) => {
     if (f === face) return;
+    if (unified && f !== "weather" && !params.has("extra")) {
+      // Exit the specialised radar or camera workspace without carrying its
+      // controls (or an unrelated location) into the linked forecast.
+      const key = f === "snow" ? "m" : "spot";
+      const id = f === "snow"
+        ? mountainId ?? lastMountain.current ?? stars.find(id => places.some(p => !p.spot && p.id === id)) ?? "cannon-mountain-nh"
+        : selected ?? stars.find(id => REGION_SPOTS.some(s => s.id === id)) ?? focus?.spot.id ?? "rye-rocks-nh";
+      const next = new URLSearchParams({map:"1",face:f,[key]:id,window:"day"});
+      if (activeTime != null) next.set("t",new Date(activeTime).toISOString());
+      window.history.replaceState(null,"","/?"+next);
+      return;
+    }
     setPlacesOpen(false); setHover(null); setRadarLabel(null);
     if (phoneRef.current && face === "surf") surfClock.current = activeTime;
     setDrawerPref(false); setPlaceStage(null); setPlaceCam(null);
@@ -452,7 +465,11 @@ function PageInner({ data }: { data: LoadedData }) {
       water: water ? `${tempLabel(water.tempF, unit)} · buoy ${water.buoyId}` : null,
       buoy: buoyId ? buoys.find((b) => b.id === buoyId)?.label ?? null : null,
       days: days.map((d, i) => { const b = focusDays[i]; return { key: d.key, tag: d.name, ft: b ? b.result.face_ft : null, size: b ? (b.result.face_ft < 0.5 ? "flat" : heightNumber(b.result.face_ft, unit)) : "–", tier: b ? tierFor(b.result.score) : null, label: d.label, today: d.key === todayKey, active: i === dayIdx }; }),
-      page: `/spots/${s.id}`,
+      swellChart: placeStage === "panel" && curHour ? (
+        <MapSwell spot={s} points={focus.points} time={curHour.t} unit={unit} onPickTime={pickTime}
+          weekFrom={currentHour} groups={focus.grouped.filter(g => days.some(d => d.key === g.day))} />
+      ) : null,
+      page: `/spots/${s.id}` + (curHour ? "?at=" + curHour.t : ""),
       run: data.ww3 ? `GFS-Wave run ${forecastTime(data.ww3.index.cycle)}` : null,
     };
   }, [unified, placeStage, placeCam, selected, focus, days, dayIdx, activeTime, mapTime, curHour, tide, buoys, water, focusDays, unit, todayKey, data.ww3]);   // eslint-disable-line react-hooks/exhaustive-deps -- windAt and hourWord are stable helpers of this render
@@ -702,6 +719,7 @@ function PageInner({ data }: { data: LoadedData }) {
           tab={drawerTab} onTab={onTab} unit={unit} starred={starred} onStar={onStar} onShare={share} cams={focusCams} onCams={openCams}
           report={!phone && focus ? <BreakReport spot={focus.spot} points={focus.points} tide={data.tides[focus.spot.tide.station_id] ?? null} second={second}
             t={activeTime ?? (mapTime ? Date.parse(mapTime) : null)} from={data.checkedAt || openedAt} onPickTime={pickTime} unit={unit} water={water ? tempLabel(water.tempF, unit) : null} /> : null}
+          swellChart={phone && curHour && focus ? <MapSwell spot={focus.spot} points={focus.points} time={curHour.t} unit={unit} onPickTime={setActiveTime} /> : null}
           charts={chartsNode} />;
   if (unified) return <main className="map-viewport map-explorer" data-theme={theme}>
     {liveMap}

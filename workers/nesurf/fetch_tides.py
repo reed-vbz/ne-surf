@@ -9,12 +9,12 @@ water level for every tide station referenced by the spot catalogue.
 Source: https://api.tidesandcurrents.noaa.gov/api/prod/datagetter  (free, public, verified 2026-09-21)
 
   predictions, hi/lo events (works for reference AND subordinate stations):
-    ?product=predictions&application=ne-surf&begin_date=YYYYMMDD&range=192&datum=MLLW
+    ?product=predictions&application=ne-surf&begin_date=YYYYMMDD&range=240&datum=MLLW
      &station=<ID>&time_zone=gmt&units=metric&interval=hilo&format=json
     -> {"predictions":[{"t":"2026-09-21 02:27","v":"0.31","type":"L"}, ...]}
 
   predictions, hourly curve (reference stations only):
-    same with interval=h  -> {"predictions":[{"t":"2026-09-21 00:00","v":"0.453"}, ...]}  (193 points for range=192)
+    unpadded window, interval=h  -> {"predictions":[{"t":"2026-09-21 00:00","v":"0.453"}, ...]}  (193 points for range=192)
     Subordinate stations (e.g. 8458694 Watch Hill) answer interval=h / 30 / 6 with
       {"error": {"message":"No Predictions data was found. Please make sure the Datum input is valid."}}
     so for them the hourly series is synthesised from the hi/lo events with a cosine
@@ -34,6 +34,7 @@ Output (public/cache/tides/):
   index.json     {generated_at, datum:"MLLW", units:"m", stations:[{id, kind, file}]}
   <ID>.json      {id, kind, generated_at, begin, days, hilo:[{t, v, type}], series:[{t, v}] hourly,
                   series_source, latest_obs:{t, v}|null, range_m}
+  hilo includes one turn on each side of the output window to bracket the first and last hour.
   All times ISO UTC. range_m = median |H - L| over consecutive hi/lo pairs in the window.
 """
 from __future__ import annotations
@@ -102,6 +103,36 @@ def fetch_hilo(session, station: str, begin: datetime, hours: int) -> list[dict[
     for p in doc.get("predictions", []):
         out.append({"t": iso(parse_t(p["t"])), "v": float(p["v"]), "type": p["type"]})
     return out
+
+
+def bracketed_turns(session, station: str, begin: datetime, hours: int) -> list[dict[str, Any]]:
+    """Keep the preceding and following turns even when a day starts or ends on a turn.
+
+    The first evening in New England overlaps midnight UTC. tideAt needs a pair
+    even at reference stations with an hourly height, to infer phase and range.
+    CO-OPS takes a start date and an hour count, so widen the same request.
+    """
+    events = fetch_hilo(session, station, begin - timedelta(days=1), hours + 48)
+    start, stop = iso(begin), iso(begin + timedelta(hours=hours))
+    left = right = None
+    for i, event in enumerate(events):
+        t = event["t"]
+        if (i and t <= events[i - 1]["t"]) or not math.isfinite(event["v"]) or event["type"] not in ("H", "L"):
+            raise ValueError(f"{station}: invalid tide turn at {t}")
+        if t < start:
+            left = i
+        if t > stop and right is None:
+            right = i
+    if left is None or right is None:
+        raise ValueError(f"{station}: incomplete tide turns around {start} to {stop}")
+    kept = events[left:right + 1]
+    # A missing turn can otherwise look like hours of slack water or a
+    # multi-day rise. Do not interpolate across a missing high/low cycle.
+    for a, b in zip(kept, kept[1:]):
+        gap = parse_t(b["t"].replace("T", " ")[:16]) - parse_t(a["t"].replace("T", " ")[:16])
+        if a["type"] == b["type"] or gap >= timedelta(days=1):
+            raise ValueError(f"{station}: missing tide turn after {a['t']}")
+    return kept
 
 
 def fetch_hourly(session, station: str, begin: datetime, hours: int) -> list[dict[str, Any]] | str:
@@ -183,9 +214,9 @@ def run(stations: dict[str, str], out_dir: Path, days: int, pause: float) -> Pat
     begin = now.replace(hour=0, minute=0, second=0, microsecond=0)
     hours = days * 24
     generated = now.isoformat(timespec="seconds")
-    index = []
+    documents = []
     for k, (sid, kind) in enumerate(stations.items()):
-        hilo = fetch_hilo(session, sid, begin, hours)
+        hilo = bracketed_turns(session, sid, begin, hours)
         polite_sleep(pause)
         series = fetch_hourly(session, sid, begin, hours)
         polite_sleep(pause)
@@ -195,19 +226,26 @@ def run(stations: dict[str, str], out_dir: Path, days: int, pause: float) -> Pat
         else:
             source = "noaa_interval_h"
         latest = fetch_latest_obs(session, sid)
-        rng = typical_range(hilo)
+        rng = typical_range(hilo[1:-1])
         doc = {
             "id": sid, "kind": kind, "generated_at": generated, "datum": "MLLW", "units": "m",
             "begin": iso(begin), "days": days,
             "hilo": hilo, "series": series, "series_source": source,
             "latest_obs": latest, "range_m": rng,
         }
-        n = write_json(out_dir / f"{sid}.json", doc, ndigits=3)
-        index.append({"id": sid, "kind": kind, "file": f"{sid}.json"})
-        log.info("%s %s  hilo=%d  series=%d (%s)  latest=%s  range=%s  %d B", sid, kind, len(hilo), len(series), source,
-                 latest, None if rng is None else round(rng, 2), n)
+        documents.append(doc)
         if k < len(stations) - 1:
             polite_sleep(pause)
+
+    # A late CO-OPS error must not leave a mixed batch for the publisher.
+    index = []
+    for doc in documents:
+        sid = doc["id"]
+        n = write_json(out_dir / f"{sid}.json", doc, ndigits=3)
+        index.append({"id": sid, "kind": doc["kind"], "file": f"{sid}.json"})
+        log.info("%s %s  hilo=%d  series=%d (%s)  latest=%s  range=%s  %d B",
+                 sid, doc["kind"], len(doc["hilo"]), len(doc["series"]), doc["series_source"],
+                 doc["latest_obs"], doc["range_m"], n)
 
     write_json(out_dir / "index.json", {
         "generated_at": generated, "datum": "MLLW", "units": "m", "source": API,

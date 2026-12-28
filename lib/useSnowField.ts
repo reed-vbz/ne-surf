@@ -20,9 +20,9 @@ import {
   BlobLru, DEFAULT_SNOW_VIEW, SnowDataError, isDirectSnowIndex, parseSnowIndex, parseSnowManifest, parseSnowPoints,
   pickSnowSteps, resolveSnowUrl, snowImageSpec, snowStepTimes,
   type SnowDecodeRequest, type SnowDecodeResponse, type SnowFrame, type SnowImageKind, type SnowImageSpec, type SnowIndex,
-  type SnowPoints, type SnowTex, type SnowView,
+  type SnowManifest, type SnowPoints, type SnowTex, type SnowView,
 } from "./snow";
-import { useSnowExpiry } from "./useSnowExpiry";
+import { SNOW_DELAYED, snowExpired, useSnowExpiry, watchLiveSnow } from "./useSnowExpiry";
 import { timeoutSignal } from "./abort";
 
 /** What `useSnowField` returns (C12). */
@@ -32,6 +32,7 @@ const EMPTY: SnowFieldResult = Object.freeze({ index: null, frame: null, points:
 interface FetchLike { ok: boolean; status: number; json(): Promise<unknown>; blob(): Promise<Blob> }
 /** Injected I/O (tests pass fakes; the browser uses `fetch` and the decode Worker). */
 export interface SnowClientDeps {
+  now?(): number;
   fetch(url: string, init: { signal: AbortSignal; cache?: RequestCache }): Promise<FetchLike>;
   decode(blob: Blob, spec: SnowImageSpec): Promise<ImageBitmap[]>;
   /** Stops the decoder; called once from `dispose()`. */
@@ -86,6 +87,7 @@ export class SnowFieldClient {
   private failed = new Map<string, string>();
   private wanted = new Set<string>();
   private polling: Promise<void> | null = null;
+  private loadingPoints: SnowIndex | null = null;
 
   constructor(readonly base: string, private readonly deps: SnowClientDeps) {}
 
@@ -111,6 +113,17 @@ export class SnowFieldClient {
     return this.polling;
   }
 
+  /** Once the map clears its GPU resources, its handed-off bitmaps are
+   * closed. Reopening the same URL must decode again, even from cache. */
+  retire(idx: SnowIndex | null): void {
+    if (this.disposed || this.index !== idx) return;
+    this.index = null; this.indexUrl = null; this.urls = null;
+    this.wanted.clear(); this.handed.clear();
+    for (const t of this.ready.values()) closeTex(t);
+    this.ready.clear();
+    this.emit({ ...EMPTY, error: SNOW_DELAYED });
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -128,13 +141,23 @@ export class SnowFieldClient {
     this.failed.clear();
     try {
       let indexUrl = this.base;
+      let manifest: SnowManifest | undefined;
       if (!isDirectSnowIndex(this.base)) {
         const manifestUrl = `${this.base.replace(/\/+$/, "")}/manifest.json`;
-        const manifest = parseSnowManifest(await this.json(manifestUrl, true));
+        manifest = parseSnowManifest(await this.json(manifestUrl, true));
         indexUrl = resolveSnowUrl(manifestUrl, manifest.index);
-        if (this.index && indexUrl === this.indexUrl) { this.update(); return; }   // same revision: nothing to re-read
+        if (this.index && Date.parse(manifest.nbm_cycle) < Date.parse(this.index.inputs.nbm.cycle)) return;
+        if (snowExpired(manifest.nbm_cycle, this.deps.now?.() ?? Date.now())) {
+          this.retire(this.index);
+          return;
+        }
+        if (this.index && indexUrl === this.indexUrl) {
+          this.update();
+          if (!this.snap.points && this.urls) void this.loadPoints(this.index, this.urls.points);
+          return;
+        }
       }
-      const idx = parseSnowIndex(await this.json(indexUrl, true));
+      const idx = parseSnowIndex(await this.json(indexUrl, true), manifest);
       if (this.disposed) return;
       const cur = this.index;
       if (cur && indexUrl === this.indexUrl && idx.run === cur.run && idx.built_at === cur.built_at) { this.update(); return; }
@@ -159,13 +182,17 @@ export class SnowFieldClient {
       geometry: rel(idx.levels.geometry),                  // shared across runs; the name carries dem_hash
       points: rel(idx.points) + q,
     };
-    // the old frame and points stay until the new run's textures and points are ready (no flash at the hourly switch)
-    this.emit({ index: idx, error: null });
+    // Never put the previous run under a new expiry clock. Clearing the frame
+    // releases the GPU's bitmaps, so re-decode geometry from the shared blob.
+    this.handed.clear();
+    this.emit({ index: idx, frame: null, points: null, error: null });
     this.update();
     void this.loadPoints(idx, this.urls.points);
   }
 
   private async loadPoints(idx: SnowIndex, url: string): Promise<void> {
+    if (this.loadingPoints === idx || this.disposed) return;
+    this.loadingPoints = idx;
     try {
       const points = parseSnowPoints(await this.json(url, false), idx);
       if (!this.disposed && this.index === idx) this.emit({ points });
@@ -173,6 +200,8 @@ export class SnowFieldClient {
       if (this.disposed || this.index !== idx) return;
       this.deps.warn?.(`Snow point forecasts unavailable: ${errMsg(e)}`);
       this.emit({ points: null });                        // never keep an older run's points next to this run
+    } finally {
+      if (this.loadingPoints === idx) this.loadingPoints = null;
     }
   }
 
@@ -323,6 +352,7 @@ class SnowStore {
   }
   setTime(t: number | null): void { this.time = t; this.client?.setTime(t); }
   setView(v: Partial<SnowView>): void { this.view = v; this.client?.setView(v); }
+  retire(idx: SnowIndex): void { this.client?.retire(idx); }
   private notify = (): void => { for (const cb of [...this.listeners]) cb(); };
 }
 
@@ -343,21 +373,16 @@ export function useSnowField(on: boolean, base: string, time: number | null, vie
     if (!on || !base) return;
     const client = new SnowFieldClient(base, browserDeps());
     store.attach(client);
-    void client.poll();
-    const refresh = () => { if (!document.hidden) void client.poll(); };
-    const id = setInterval(refresh, 60_000);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", refresh);
+    const unwatch = watchLiveSnow(() => client.poll(), 60_000);
     return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", refresh);
+      unwatch();
       store.detach(client);
       client.dispose();
     };
   }, [on, base, store, retry]);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, serverSnapshot);
-  const expired = useSnowExpiry(on && !isDirectSnowIndex(base) ? snap.index?.origin : undefined);
-  if (expired) return { ...EMPTY, error: "Snow update delayed. Waiting for a fresh forecast." };
+  const expired = useSnowExpiry(on && !isDirectSnowIndex(base) ? snap.index?.inputs.nbm.cycle : undefined);
+  useEffect(() => { if (expired && snap.index) store.retire(snap.index); }, [expired, snap.index, store]);
+  if (expired) return { ...EMPTY, error: SNOW_DELAYED };
   return on ? snap : EMPTY;
 }

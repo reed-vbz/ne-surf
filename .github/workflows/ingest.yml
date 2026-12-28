@@ -4,12 +4,10 @@ name: forecast-refresh
 # single commit of the `forecast-data` branch. Vercel deploys every branch of this repository, and that branch's
 # vercel.json says "plain files, no build", so its stable address serves the data:
 #   NEXT_PUBLIC_CACHE_BASE=https://ne-surf-git-forecast-data-vbz-s-projects.vercel.app
-# It covers the surf forecast only. Radar, weather frames and snow update every few minutes and need the always-on data
-# host (deploy/README.md); without it the app shows them as paused.
+# Surf, snow and weather share one static deployment. Stage each forecast independently.
 #
 # The schedule runs only from the repository's default branch. GitHub starts scheduled jobs late (a median of hours at
-# busy times, docs/forecast-accuracy-plan.md), so four slots are spread across each 6-hourly NOAA cycle's arrival window;
-# a slot that finds the newest cycle already published does nothing.
+# busy times, docs/forecast-accuracy-plan.md), so two slots cover each 6-hourly NOAA cycle.
 #
 # The data commit is authored as the repository owner: on Vercel's free plan a private repository's deployment is blocked
 # unless the commit author is the account owner (bot-authored commits to the old `data` branch were all blocked).
@@ -35,7 +33,7 @@ permissions: { contents: write }
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 140
     env:
       DATA_BRANCH: forecast-data
       # the last deployment built on the Mac, which bundled the seafloor tiles; read once, to seed the data branch
@@ -66,9 +64,21 @@ jobs:
           restore-keys: |
             forecast-history-v1-
       - name: build one forecast run (waves, wind, ECMWF, buoys, tides)
+        id: surf
         if: ${{ !inputs.snow_only }}
+        continue-on-error: true
+        timeout-minutes: 35
         run: cd workers && .venv/bin/python -u -m nesurf.refresh_forecast
-      # The map's other layers. Each is best-effort: a failure leaves that layer as the branch last had it, never blocks the surf.
+      - name: Isolate any incomplete surf files
+        if: steps.surf.outcome == 'failure'
+        run: |
+          if [[ -d public/cache ]]; then mv public/cache "$RUNNER_TEMP/unfinished-surf"; fi
+      - name: Read the currently served forecasts
+        run: |
+          mkdir -p site public/cache
+          git fetch --depth=1 origin "$DATA_BRANCH"
+          git archive FETCH_HEAD | tar -x -C site
+      # A provider outage on one layer must not block independent forecasts.
       - name: weather frames (HRRR + GFS temperature and wind)
         if: ${{ !inputs.snow_only }}
         continue-on-error: true
@@ -83,28 +93,38 @@ jobs:
       - name: snow forecast (NBM)
         id: snow
         continue-on-error: ${{ !inputs.snow_only }}
-        # Allow for slower NOAA downloads and the optional history update after validation.
         timeout-minutes: 60
         run: |
           cd workers
           test -f .scratch/snow/dem/statics.json || .venv/bin/python -u -m nesurf.snow.dem --build
-          .venv/bin/python -u -m nesurf.snow.run
+          .venv/bin/python -u -m nesurf.snow.run --no-past --served ../site/public/snow --root ../snow-candidate
+          test -s ../snow-candidate/manifest.json
+          mv ../snow-candidate ../public/cache/snow
+      - name: Optional snow history (once per 12Z window)
+        if: ${{ !inputs.snow_only }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          cd workers
+          .venv/bin/python -u -m nesurf.snow.run --past-only --served ../site/public/snow --root ../snow-history
+          if [[ -d ../snow-history/past ]]; then
+            mkdir -p ../public/cache/snow
+            mv ../snow-history/past ../public/cache/snow/
+            if [[ -s ../snow-history/recent.json ]]; then mv ../snow-history/recent.json ../public/cache/snow/; fi
+          fi
       - name: resort snow reports
         if: ${{ !inputs.snow_only }}
         continue-on-error: true
         timeout-minutes: 10
         run: cd workers && .venv/bin/python -u -m nesurf.snow.reports
       - name: what was built
-        if: ${{ !inputs.snow_only }}
+        if: steps.surf.outcome == 'success'
         run: |
           cat public/cache/manifest.json; echo
           du -sh public/cache public/cache/* public/cache/runs/* 2>/dev/null || true
       - name: lay it out as a static site on top of what the data branch already serves
         run: |
-          mkdir site
-          git fetch --depth=1 origin "$DATA_BRANCH"
-          git archive FETCH_HEAD | tar -x -C site
-          if [[ "${{ inputs.snow_only }}" == "true" ]]; then
+          if [[ "${{ steps.surf.outcome }}" != "success" ]]; then
             # Require both a validated snow run and the existing surf baseline.
             test -s public/cache/snow/manifest.json
             test -s site/public/manifest.json
@@ -135,4 +155,9 @@ jobs:
         if: steps.snow.outcome == 'failure'
         run: |
           echo "::error::Snow build failed. Verify the last published snow cycle."
+          exit 1
+      - name: Report a failed surf update
+        if: steps.surf.outcome == 'failure'
+        run: |
+          echo "::error::Surf build failed. Preserved the previously published surf run."
           exit 1

@@ -110,6 +110,25 @@ export default function SnowOverlay({
     [attempt],
   );
   const valid = frame?.key === key;
+  // A transient fetch failure can otherwise leave a fresh forecast without
+  // its overlay until the user changes the time or manually taps Retry.
+  const retryKey = useRef<string | null>(null);
+  const failedFrame = valid && frame.failed;
+  useEffect(() => {
+    if (!run || !failedFrame) return;
+    const selection = [run, start, time, contours].join(":");
+    const refresh = () => {
+      if (document.hidden || navigator.onLine === false) return;
+      retryKey.current = selection;
+      retry(i => i + 1);
+    };
+    const timer = retryKey.current === selection ? undefined : setTimeout(refresh, 1500);
+    window.addEventListener("online", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", refresh);
+    };
+  }, [failedFrame, run, start, time, contours]);
   const bounds = frame?.view ?? view;
   const width = (bounds.w * scale) / bounds.scale,
     height = (bounds.h * scale) / bounds.scale;

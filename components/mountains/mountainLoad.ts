@@ -8,13 +8,14 @@ import {
   type SnowIndex, type SnowPointSeries,
 } from "@/lib/snow";
 import { parseMountainPast, type MountainPast } from "./mountainData";
+import { timeoutSignal } from "@/lib/abort";
 
 export type Load<T> = { state: "loading" } | { state: "ok"; data: T } | { state: "missing" } | { state: "error"; message: string };
 export const LOADING: Load<never> = { state: "loading" };
 export interface Run { index: SnowIndex; series: SnowPointSeries | null }
 
 export async function getJson(url: string, signal: AbortSignal, noCache: boolean): Promise<unknown> {
-  const r = await fetch(url, { signal, cache: noCache ? "no-cache" : "default" });
+  const r = await fetch(url, { signal: timeoutSignal(15000, signal), cache: noCache ? "no-cache" : "default" });
   if (r.status === 404) throw new SnowDataError("404");
   if (!r.ok) throw new SnowDataError(`unavailable (${r.status})`);
   return r.json();
@@ -24,7 +25,7 @@ export async function loadRun(id: string, signal: AbortSignal): Promise<Run> {
   const manifestUrl = `${SNOW_ROOT}/manifest.json`;
   const manifest = parseSnowManifest(await getJson(manifestUrl, signal, true));
   const indexUrl = resolveSnowUrl(manifestUrl, manifest.index);
-  const index = parseSnowIndex(await getJson(indexUrl, signal, true));
+  const index = parseSnowIndex(await getJson(indexUrl, signal, true), manifest);
   const pointsUrl = `${resolveSnowUrl(indexUrl, index.points)}?b=${encodeURIComponent(index.built_at)}`;
   const points = parseSnowPoints(await getJson(pointsUrl, signal, false), index);
   return { index, series: snowPointSeries(points, id) };

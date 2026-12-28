@@ -18,7 +18,7 @@ export interface ForecastData {
   checkedAt?: number;
 }
 
-export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
+export function forecastFor(spot: Spot, d: ForecastData, onlyAt?: number): ForecastPoint[] {
   if (!d.ww3) return [];
   const w = d.ww3.spots.spots.find((s) => s.id === spot.id)?.series;
   const h = d.hrrr?.spots.spots.find((s) => s.id === spot.id)?.series;
@@ -36,7 +36,9 @@ export function forecastFor(spot: Spot, d: ForecastData): ForecastPoint[] {
   const out: ForecastPoint[] = [];
   const start = Date.parse(steps[0].valid_time), end = Date.parse(steps.at(-1)!.valid_time);
   const cycleMs = Date.parse(d.ww3.index.cycle);
-  for (let t = start; t <= end; t += 3_600_000) {
+  // Nearby markers need only one sample, never 29 complete week-long histories per gesture.
+  if (onlyAt != null && (onlyAt < start || onlyAt > end || (onlyAt - start) % 3_600_000 !== 0)) return [];
+  for (let t = onlyAt ?? start; t <= (onlyAt ?? end); t += 3_600_000) {
     const valid_time = new Date(t).toISOString(), hour = (t - cycleMs) / 3_600_000;
     const cond = conditionsFor(spot, valid_time, w, h, tide, cal, bathy, { ecmwf: eRows, leadH: hour, now });
     if (cond.wave_status === "missing") continue;
