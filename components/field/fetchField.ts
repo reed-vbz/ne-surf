@@ -10,10 +10,24 @@ export type Query =
   | { kind: "atlas"; preview?: boolean }
   | { kind: "terrain"; position: Position };
 
+// A short-lived edge 404 can be cached. Only bypass it for the exact
+// failed grid on its next request. Normal playback keeps its HTTP cache.
+const missed = new Set<string>();
 async function receive(url: string, signal: AbortSignal) {
-  const res = await fetch(url, { signal: timeoutSignal(16000, signal) });
-  if (!res.ok) throw Error("No coverage");
-  return res;
+  const retry = missed.delete(url);
+  try {
+    const res = await fetch(retry ? url + "?sync=" + Date.now() : url, {
+      signal: timeoutSignal(16000, signal), cache: retry ? "no-store" : "default",
+    });
+    if (!res.ok) throw Error("No coverage");
+    return res;
+  } catch (error) {
+    if (!signal.aborted && url.includes("/snow/runs/")) {
+      missed.add(url);
+      if (missed.size > 8) missed.delete(missed.values().next().value!);
+    }
+    throw error;
+  }
 }
 async function bytes(url: string, signal: AbortSignal) {
   const res = await receive(url, signal);
