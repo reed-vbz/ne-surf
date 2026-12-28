@@ -30,17 +30,20 @@ export function watchLiveSnow(load: () => Promise<void>, intervalMs: number) {
   // reconnection to fetch. Never gate the initial load or periodic retries on
   // navigator.onLine, which can be unreliable on some networks.
   const wake = () => { if (globalThis.navigator?.onLine !== false) void refresh(); };
+  // The initial pageshow can arrive while the first read is still retrying.
+  // Only a page restored from the back/forward cache needs another read.
+  const restored = (event: PageTransitionEvent) => { if (event.persisted) wake(); };
   void refresh();
   const timer = setInterval(refresh, intervalMs);
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("online", refresh);
-  window.addEventListener("pageshow", wake);
+  window.addEventListener("pageshow", restored);
   return () => {
     active = false;
     clearInterval(timer);
     document.removeEventListener("visibilitychange", wake);
     window.removeEventListener("online", refresh);
-    window.removeEventListener("pageshow", wake);
+    window.removeEventListener("pageshow", restored);
   };
 }
 

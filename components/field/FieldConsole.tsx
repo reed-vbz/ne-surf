@@ -154,6 +154,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   const [speed, setSpeed] = useState(1);
   const [playing, play] = useState(false);
   const [retry, attempt] = useState(0);
+  const [checkRun, checkPublication] = useState("");
   const [panel, show] = useState<Panel | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [detailReq, requestDetail] = useState<Detail | null>(null);
@@ -166,8 +167,10 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     layer = paint.layer;
   const coastWeather = ["type", "ice", "wind", "pressure"].includes(layer);
   const needsGfs = storm || coastWeather || !surf;
-  const { snow, index, indexUrl, expired, failed } = useSnowPoints(
+  const { snow, index, indexUrl, expired, failed, checked } = useSnowPoints(
     needsGfs || panel === "layers" || panel === "receipt",
+    checkRun,
+    retry,
   );
   const liveBuoys = useLiveBuoys(surf);
   const zone = mountain?.tz ?? ZONE;
@@ -236,9 +239,12 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   const detail = useField<Relief>(three ? null : detailReq, retry);
   const met = singleRequest(index, indexUrl ?? "", at, true);
   const ahead = playing ? adjacentStop(times, at, 1) : null;
+  // A map left open can outlive its grid files. Recheck the publication
+  // once per affected revision, then give an unchanged grid one more try.
+  const fieldRetry = retry * 2 + Number(checked === index?.run);
   const atmospheric = useField<Weather>(
     needsGfs ? met : null,
-    retry,
+    fieldRetry,
     needsGfs && ahead ? singleRequest(index, indexUrl ?? "", ahead, true) : null,
   );
   const weather = atmospheric.value;
@@ -255,14 +261,17 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     return seaRequest(data.ww3?.index, data.base, t, layer);
   }
   const grid = requestAt(at);
-  const overlay = useField<Raster>(grid, retry, ahead ? requestAt(ahead) : null);
+  const overlay = useField<Raster>(grid, grid?.kind === "sea" ? retry : fieldRetry, ahead ? requestAt(ahead) : null);
+  const lostGrid = (grid?.kind !== "sea" && overlay.failed) || atmospheric.failed;
+  const recovering = !!index && lostGrid && checked !== index.run;
+  if (recovering && checkRun !== index.run) checkPublication(index.run);
   const weatherField = useMemo(() => weatherRaster(weather, layer), [weather, layer]);
   const raster = overlay.value ?? weatherField;
   const tracks = index?.atmosphere?.tracks ?? [];
   // Keep the detailed atlas off the critical path. It can be several
   // times larger than the preview. Once enabled it stays through scrubs.
   const [refine, setRefine] = useState(false);
-  const waiting = overlay.loading || atmospheric.loading || (surf ? preparing : !index && !failed);
+  const waiting = recovering || overlay.loading || atmospheric.loading || (surf ? preparing : !index && !failed);
   useEffect(() => {
     if (refine || three || quick.loading || waiting) return;
     const t = window.setTimeout(() => setRefine(true), 120);
@@ -279,7 +288,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   const unavailable =
     atlas.failed || terrain.failed
       ? "Relief unavailable"
-      : overlay.failed || (atmospheric.failed && coastWeather)
+      : !recovering && (overlay.failed || (atmospheric.failed && coastWeather))
         ? "Field unavailable"
         : !surf && !snow && expired
           ? "Snow update delayed"
@@ -744,7 +753,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         sources={() => open("receipt")}
         layers={() => open("layers")}
         selectTrail={(selectedTrail) => change({ selectedTrail })}
-        retry={() => (!index && !surf ? window.location.reload() : attempt(retry + 1))}
+        retry={() => attempt(retry + 1)}
       />
       <aside className="f-side" aria-label="Selected location">
         <Details {...frame.info} />
