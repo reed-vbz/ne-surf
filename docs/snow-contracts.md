@@ -156,6 +156,16 @@ Clients check that the index `run` equals `revision`, and that `inputs.nbm.cycle
 than `origin`. They ignore a manifest older than the run on screen. Once `nbm_cycle` is 18 h old, the feed, the
 mountain views and the map clear the run and say the snow update is delayed. The map polls the manifest every minute and
 the feed and mountain views every 5 minutes. Each also polls when the page becomes visible again or the device reconnects.
+
+During a run handoff, edge caches can briefly serve a manifest whose run is already removed. They can also point at a
+new run whose files are not yet served. The feed, the maps, Storm Mode and the mountain pages share one reader
+(`lib/snowPublication.ts`). It fetches `index.json` and its sibling `points.json` together. It uses them only when both
+parse and `points.json` has the index's `run` and `origin`. HTTP 404, 410, 502, 503 or 504, or a network error, restarts
+the read at the manifest. Restarts wait 0.25, 1, 2.8 and then 6 s, and each one bypasses the HTTP cache. The read gives
+up after five attempts or 15 s in total. It stops at once when the device is offline or the reader leaves the view.
+Any other status, such as 403, and invalid data fail at once. When an open map cannot load a snow or weather frame, it
+rereads the manifest once for that run. It then retries the frame at the selected time. The map's retry action tries
+again without reloading the page.
 ```json
 {"version": 1, "state": "ok", "checked_at": "…Z", "last_success": "…Z", "nbm_cycle": "…Z", "gfs_cycle": "…Z",
  "timings": {"nbm": 41.2, "gfs": 16.0, "fill": 0.0, "snowpack": 35.3, "warp": 70.1, "lt": 58.4, "encode": 27.9, "points": 6.1, "total": 255.0},
