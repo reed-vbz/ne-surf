@@ -18,8 +18,17 @@ export const titles = {
   detail: "Local readings",
   compare: "Compare nearby",
   sensors: "Sensors & cameras",
+  explore: "Explore mountain",
 };
-export function Sheet({ name, close, children }: { name: Panel; close: () => void; children: ReactNode }) {
+export function Sheet({
+  name,
+  close,
+  children,
+}: {
+  name: Panel | "explore";
+  close: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -216,7 +225,12 @@ export function Layers({
       </div>
       <div className="f-layer-list">
         {choices(surf, view).map((key) => (
-          <button key={key} aria-pressed={paint.layer === key} disabled={!supported(key)} onClick={() => choose(key)}>
+          <button
+            key={key}
+            aria-pressed={paint.layer === key}
+            disabled={!supported(key)}
+            onClick={() => choose(key)}
+          >
             <span>{layers[key].name}</span>
             {!supported(key) ? (
               <small>Unavailable</small>
@@ -230,6 +244,20 @@ export function Layers({
           </button>
         ))}
       </div>
+      {three && !surf && paint.layer === "snow" && (
+        <button
+          className="f-row"
+          role="switch"
+          aria-checked={!!paint.tint}
+          onClick={() => change({ tint: !paint.tint })}
+        >
+          <span>Snow shading</span>
+          <small>
+            By elevation
+            <i className="f-track" />
+          </small>
+        </button>
+      )}
       {l.id !== 6 && l.id !== 2 && (
         <label className="f-adjust">
           Minimum displayed{" "}
@@ -242,7 +270,12 @@ export function Layers({
             max={l.stops.at(-1)}
             step="any"
             value={paint.threshold}
-            onChange={(e) => change({ threshold: Number(e.target.value) })}
+            onChange={(e) =>
+              change({
+                threshold: Number(e.target.value),
+                ...(three && !surf && paint.layer === "snow" && { tint: true }),
+              })
+            }
           />
         </label>
       )}
@@ -254,7 +287,12 @@ export function Layers({
           max={1}
           step={0.05}
           value={paint.alpha}
-          onChange={(e) => change({ alpha: Number(e.target.value) })}
+          onChange={(e) =>
+            change({
+              alpha: Number(e.target.value),
+              ...(three && !surf && paint.layer === "snow" && { tint: true }),
+            })
+          }
         />
       </label>
       <div className="f-kicker">Overlays</div>
@@ -272,6 +310,10 @@ export function Layers({
       {three && surf && toggle("waves", "Refracted swell trains", "Model", !sea)}
       {three && !surf && (
         <>
+          <p>
+            Alpine simulates winter. Aerial uses archive imagery. Snow shading interpolates the selected period’s
+            forecast at summit, mid and base.
+          </p>
           {!!terrain?.runs.length && toggle("trails", "Ski trails", terrain.runs.length + " segments")}
           {!!terrain?.lifts.length && toggle("lifts", "Lift lines", String(terrain.lifts.length))}
           {(!!terrain?.lifts.length || !!terrain?.runs.length) && (

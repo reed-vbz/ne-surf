@@ -82,6 +82,25 @@ export default function About() {
           <li><strong>Ocean depth</strong>: NOAA ETOPO1 offshore and NOAA NCEI ETOPO 2022 under the Depth layer; NOAA NCEI Coastal Relief Model near shore.</li>
           <li><strong>Ski area illustrations</strong> use mapped runs and lifts from <a href="https://openskimap.org/">OpenSkiMap</a> and <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL). Resort maps and trail lists inform selected highlights. The sketches exaggerate relief and do not show current trail openings.</li>
           <li><strong>Land relief.</strong> Local 3D terrain uses NH GRANIT bare-earth elevation data where available. Other terrain uses Terrain Tiles on AWS Open Data (Mapzen): United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey; global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration; Canada terrain data contains information licensed under the Open Government Licence – Canada. Natural Earth.</li>
+          <li id="alpine">
+            <strong>Alpine, Aerial and Contour.</strong> Terrain is sampled from{" "}
+            <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">USGS 3DEP</a>,{" "}
+            <a href="https://datacube.services.geo.ca/en/viewer/elevation/index.html">Natural Resources Canada, HRDEM Mosaic</a>{" "}
+            and <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>.
+            Contains information licensed under the{" "}
+            <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>.
+            Aerial imagery
+            is clipped, resampled and color adjusted from the{" "}
+            <a href="https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer">USDA NAIP archive via USGS</a>,{" "}
+            <a href="https://www.donneesquebec.ca/recherche/fr/dataset/imagerie-orthorectifiee-du-quebec">Gouvernement du Québec, MRNF</a>{" "}
+            and the <a href="https://registry.opendata.aws/esa-worldcover-vito-composites/">ESA WorldCover project 2021</a>.
+            Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.
+            Québec and WorldCover imagery are used under{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+            Winter coloring and sunlight are simulated. The daylight control approximates{" "}
+            <a href="https://gml.noaa.gov/grad/solcalc/solareqns.PDF">solar position</a>.
+            Snowfall numbers come from the selected forecast period, independently of the archived imagery.
+          </li>
           <li><strong>Lakes, rivers and names</strong>: OpenFreeMap vector tiles, © OpenMapTiles, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>State and national borders</strong>: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
           <li><strong>Snow</strong>:

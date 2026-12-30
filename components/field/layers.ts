@@ -139,6 +139,7 @@ export type Paint = Toggles & {
   threshold: number;
   plane: "off" | "line" | "ice";
   selectedTrail: string;
+  tint?: boolean;
   lift: number;
 };
 export const direction = (degrees: number) =>

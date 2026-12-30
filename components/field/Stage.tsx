@@ -1,6 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { mountSurface, type Surfaces } from "./alpine/surface";
+import type { Place } from "../feed/model";
 import Icon from "../feed/Icon";
 import { type Span } from "@/lib/fieldClock";
 import type { Unit } from "@/lib/units";
@@ -25,7 +27,35 @@ type Props = Omit<ChartProps, "onBackup"> & {
   sources: () => void;
   retry: () => void;
 };
-export default function Stage(props: Props) {
+type FieldProps = Props & { places: Place[]; at: number; paused: boolean };
+export type StageProps = FieldProps & { pool: React.RefObject<Surfaces> };
+const AlpineStage = lazy(() => import("./alpine/AlpineStage").catch(() => ({ default: ClassicStage })));
+
+export default function Stage(props: FieldProps) {
+  const pool = useRef<Surfaces>({});
+  if (props.view === "terrain" && props.place.mountain) return <MountainStage key={props.place.id} {...props} pool={pool} />;
+  return <ClassicStage {...props} pool={pool} />;
+}
+
+function MountainStage(props: StageProps) {
+  const [reduced, fallback] = useState(false);
+  if (reduced || (!props.terrain && props.error)) return <ClassicStage {...props} />;
+  const wait = (
+    <div className="f-stage" data-local="true" aria-busy="true">
+      <span role="status" className="f-status">
+        Loading terrain…
+      </span>
+    </div>
+  );
+  return (
+    <Suspense fallback={wait}>
+      <AlpineStage {...props} pending={wait} failed={() => fallback(true)} />
+    </Suspense>
+  );
+}
+
+function ClassicStage(props: StageProps) {
+  const pool = props.pool;
   const ref = useRef<HTMLDivElement>(null);
   const chart = useRef<ReturnType<typeof createChart> | null>(null);
   const [backup, onBackup] = useState(false);
@@ -45,20 +75,21 @@ export default function Stage(props: Props) {
   );
   useLayoutEffect(() => {
     const host = ref.current!;
-    const [a, b, c] = host.querySelectorAll("canvas");
-    chart.current = createChart(host, a, b, c);
+    const [symbols, motion] = host.querySelectorAll("canvas");
+    const surface = mountSurface(host, pool, "map");
+    chart.current = createChart(host, surface.canvas, symbols, motion);
     return () => {
       chart.current?.destroy();
       chart.current = null;
+      surface.detach();
     };
-  }, []);
+  }, [pool]);
   useLayoutEffect(() => {
     chart.current?.update({ ...props, onBackup });
   }, [props]);
   const reset = () => chart.current?.reset();
   return (
     <div className="f-stage" ref={ref} data-local={local} data-held={props.held} aria-busy={props.isBusy}>
-      <canvas aria-hidden="true" />
       <canvas
         className="f-ink"
         role="application"
