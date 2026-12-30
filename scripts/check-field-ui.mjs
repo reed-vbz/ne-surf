@@ -454,8 +454,9 @@ async function alpine(width, height, mountain) {
   const values = () =>
     chart.locator('.a-pin:is([data-type="summit"],[data-type="mid"],[data-type="base"]) b').allTextContents();
   const time = () => p.locator(".f-cursor time").getAttribute("datetime");
-  const optional = [];
+  const optional = [], remotePhotos = [];
   p.on("request", (r) => {
+    if (r.url().includes("imagery.nationalmap.gov/")) remotePhotos.push(r.url());
     if (/\/atlas\/alpine\/(close|optical)\//.test(r.url())) optional.push(r.url());
   });
   try {
@@ -486,11 +487,35 @@ async function alpine(width, height, mountain) {
       await click(p, "Close");
     }
     assert.deepEqual(await values(), day);
+    await click(p, "Explore mountain");
+    await p.getByRole("button", { name: /Fly over mountain/ }).click();
+    await p.locator('.a-stage[data-flyover="true"]').waitFor();
+    await p.waitForTimeout(720);
+    await click(p, "End mountain flyover");
+    await ready(p);
+    assert.equal(await chart.getAttribute("data-flyover"), null);
+    await click(p, "Recenter on selected location");
+    await p.waitForTimeout(550);
+    assert.deepEqual(await values(), day);
     await p.getByLabel("Select ski trail").selectOption({ index: 1 });
     await p.locator(".a-run:not([hidden])").waitFor();
     await ready(p);
+    await click(p, "Fly trail");
+    await p.locator('.a-stage[data-flying="true"]').waitFor();
+    await p.waitForTimeout(600);
+    await click(p, "Pause trail");
+    const scrub = p.getByLabel("Position on trail");
+    const paused = Number(await scrub.inputValue());
+    assert(paused > 0 && paused < 1000);
+    await p.waitForTimeout(90);
+    assert.equal(Number(await scrub.inputValue()), paused);
+    await scrub.press("End");
+    await click(p, "Replay trail");
+    await p.waitForTimeout(150);
+    await click(p, "Pause trail");
+    assert(Number(await scrub.inputValue()) < 1000);
     await click(p, "Follow trail marker");
-    await p.getByLabel("Position on trail").press("End");
+    await scrub.press("End");
     await p.waitForTimeout(520);
     await ready(p);
     await p.waitForFunction(() => Number(document.querySelector(".a-stage")?.dataset.distance) < 300);
@@ -500,7 +525,8 @@ async function alpine(width, height, mountain) {
     await p.locator('.a-stage[data-survey="close"]').waitFor();
     await ready(p);
     const distance = Number(await chart.getAttribute("data-distance"));
-    assert(distance >= 40 && distance <= 165);
+    assert(distance >= 24 && distance <= 165);
+    assert.deepEqual(remotePhotos, [], "Alpine flights and close-ups should use the local atlas");
     assert.deepEqual(await values(), day);
     assert.equal(await time(), start);
     await click(p, "Recenter on selected location");

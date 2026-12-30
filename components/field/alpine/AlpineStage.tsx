@@ -72,6 +72,16 @@ function RunProfile() {
           <button type="button" data-role="playRun" aria-label="Play trail">
             <Mark name="play" />
           </button>
+          <button
+            type="button"
+            data-role="fly"
+            aria-label="Fly trail"
+            aria-pressed="false"
+            title="Fly down this trail"
+          >
+            <Mark name="fly" />
+            <span>Fly</span>
+          </button>
           <div className="a-chart">
             <svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
               <path data-role="sectionFill" />
@@ -113,6 +123,7 @@ function Landscape(props: Props) {
   const [style, setStyle] = useState(0);
   const [pose, setPose] = useState("resort");
   const [orbit, setOrbit] = useState(false);
+  const [flying, setFlying] = useState(false);
   const [locked, lock] = useState(true);
   const [pan, setPan] = useState(false);
   const [peaks, setPeaks] = useState(true);
@@ -191,6 +202,7 @@ function Landscape(props: Props) {
         initial.current.failed();
       },
       orbit: setOrbit,
+      flyover: setFlying,
       pose: setPose,
       inspection: inspect,
     });
@@ -245,6 +257,7 @@ function Landscape(props: Props) {
         data-held={props.held}
         data-surface={surfaces[style]}
         data-trail={selected}
+        data-flyover={flying || undefined}
         data-panel={!!inspection || dayOpen}
         data-moving={pan}
         aria-busy={!survey || props.isBusy}
@@ -284,9 +297,9 @@ function Landscape(props: Props) {
           <button
             type="button"
             className="a-block a-explore"
-            onClick={control}
+            onClick={flying ? () => command("flyover") : control}
             data-block
-            aria-label="Explore mountain"
+            aria-label={flying ? "End mountain flyover" : "Explore mountain"}
             disabled={!survey}
           >
             <span className="a-dial" data-role="north">
@@ -295,8 +308,8 @@ function Landscape(props: Props) {
                 <path d="M9 1v13L1 18Z" fill="var(--orange)" />
               </svg>
             </span>
-            Explore
-            <Icon name="down" />
+            {flying ? "End flight" : "Explore"}
+            {flying ? <Mark name="pause" /> : <Icon name="down" />}
           </button>
           {options.length > 0 && paint.trails && (
             <label className="a-block a-menu a-trails" data-block>
@@ -332,7 +345,14 @@ function Landscape(props: Props) {
             >
               {spans.map((s) => (
                 <option key={s} value={s}>
-                  {{ day: "Local day", rolling: "Next 24 hr", week: "Full 7 days", elapsed: "Start to cursor" }[s]}
+                  {
+                    {
+                      day: "Local day",
+                      rolling: "Next 24 hr",
+                      week: "Full 7 days",
+                      elapsed: "Start to cursor",
+                    }[s]
+                  }
                 </option>
               ))}
             </select>
@@ -359,7 +379,11 @@ function Landscape(props: Props) {
           <button type="button" aria-label="Pan map" aria-pressed={pan} onClick={() => setPan(!pan)}>
             <Mark name="move" />
           </button>
-          <button type="button" aria-label="Recenter on selected location" onClick={() => choosePose("Resort")}>
+          <button
+            type="button"
+            aria-label="Recenter on selected location"
+            onClick={() => choosePose("Resort")}
+          >
             <Mark name="focus" />
           </button>
         </div>
@@ -382,7 +406,12 @@ function Landscape(props: Props) {
               ) : (
                 <div className="a-group a-light" data-block role="group" aria-label="Mountain lighting">
                   {lights.map((name, i) => (
-                    <button type="button" key={name} onClick={() => lamp(i)} aria-pressed={!sun && light === i}>
+                    <button
+                      type="button"
+                      key={name}
+                      onClick={() => lamp(i)}
+                      aria-pressed={!sun && light === i}
+                    >
                       {i === 0 && <Mark name="sun" />}
                       {name}
                     </button>
@@ -493,7 +522,12 @@ function Landscape(props: Props) {
             © OSM · {survey?.source ?? "Terrain"} · NOAA
           </button>
           {props.blended && (
-            <a data-credit="open-meteo" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">
+            <a
+              data-credit="open-meteo"
+              href="https://open-meteo.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Open-Meteo
             </a>
           )}
@@ -510,7 +544,12 @@ function Landscape(props: Props) {
               <button onClick={props.retry}>{props.error} · Retry</button>
             ) : (
               <span>
-                {!survey ? "Loading mountain" : props.held ? "Updating · showing " + props.time : "Updating snow"}…
+                {!survey
+                  ? "Loading mountain"
+                  : props.held
+                    ? "Updating · showing " + props.time
+                    : "Updating snow"}
+                …
               </span>
             )}
           </div>
@@ -548,10 +587,26 @@ function Landscape(props: Props) {
             ))}
           </div>
           <p>
-            Tap a level to trace its elevation. Forecast locations can differ from the highest point on the ground.
+            Tap a level to trace its elevation. Forecast locations can differ from the highest point on the
+            ground.
           </p>
           <div className="f-kicker">Camera · {paint.lift}× relief</div>
           <div className="f-segment">{viewButtons}</div>
+          {!selected && (
+            <button
+              className="f-row"
+              type="button"
+              onClick={() => {
+                show(false);
+                finishDay();
+                command("flyover");
+              }}
+            >
+              <span>Fly over mountain</span>
+              <small>Uphill to the ridgeline</small>
+              <Mark name="fly" />
+            </button>
+          )}
           <div className="f-segment a-move">
             {orbitButton}
             <button onClick={() => setPan(!pan)} aria-pressed={pan}>
@@ -644,9 +699,10 @@ function Landscape(props: Props) {
               <div className="f-kicker">Terrain & imagery</div>
               <p>
                 {survey.source} · {Math.round((survey.span / survey.resolution) * 10) / 10} m grid spacing
-                {survey.closeSpacing ? " · " + survey.closeSpacing + " m close grid" : ""} · {survey.photo}. The
-                winter view illustrates light and terrain. Imagery is archival. Trail lines show mapped paths, not
-                operating status.
+                {survey.closeSpacing ? " · " + survey.closeSpacing + " m close grid" : ""} · {survey.photo}.
+                The winter scene combines archived aerial photos, land cover and estimated canopy heights with
+                mapped trails and buildings where available. Individual trees, trail widths, building details,
+                light, shadows and lift motion are simulated. Check the resort for current operations.
               </p>
               <p>
                 <a href="/about#alpine" target="_blank" rel="noopener noreferrer">

@@ -18,6 +18,7 @@ const strokes = {
   minus: "M4 12h16",
   close: "M5 5l14 14M5 19 19 5",
   check: "m4 12 5 5 11-11",
+  fly: "M3 11 21 3l-8 18-2-8-8-2Zm8 2L21 3",
   move: "M2 12h20M12 2v20M5 9l-3 3 3 3M9 5l3-3 3 3m4 4 3 3-3 3m-4 4-3 3-3-3",
   focus: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 2v5m0 10v5M2 12h5m10 0h5",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3",

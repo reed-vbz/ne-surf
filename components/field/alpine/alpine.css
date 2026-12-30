@@ -254,6 +254,12 @@
   bottom: auto;
   z-index: 3;
 }
+.a-stage[data-flyover] .a-pins {
+  visibility: hidden;
+}
+.a-stage[data-flyover] .a-explore {
+  color: var(--orange);
+}
 .a-stage .a-pins {
   inset: 0;
   position: absolute;
@@ -433,6 +439,14 @@
   stroke: var(--orange);
   stroke-width: 3px;
 }
+.a-stage[data-flying] .a-path path {
+  stroke-width: 4px;
+  opacity: .88;
+}
+.a-stage[data-flying] .a-path path:nth-child(n+2) {
+  stroke-width: 2px;
+  opacity: 1;
+}
 .a-stage .a-pointer {
   position: absolute;
   top: -7px;
@@ -497,6 +511,31 @@
 .a-stage .a-day button:first-of-type {
   background: #263743;
   color: var(--orange);
+}
+.f-console .a-stage .a-run [data-role="fly"] {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  font: 560 13px var(--display);
+  color: var(--ice-text);
+  background: #192936;
+  min-width: 64px;
+}
+.f-console .a-stage .a-run [data-role="fly"] svg {
+  width: 16px;
+  height: 16px;
+}
+.f-console .a-stage .a-run [data-role="fly"][aria-pressed="true"] {
+  color: var(--orange);
+  background: #ff965219;
+}
+@container (max-width: 359px) {
+  .f-console .a-stage .a-run [data-role="fly"] {
+    min-width: 40px;
+    padding: 0 5px;
+  }
+  .f-console .a-stage .a-run [data-role="fly"] i { display: none; }
 }
 .f-console .a-stage .a-run [data-role="follow"] {
   color: var(--ice-text);

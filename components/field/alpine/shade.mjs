@@ -30,7 +30,7 @@ function palette(key) {
 }
 
 // All surveys share east, north, up metres. The default vertical scale is 1:1.
-const common = `#version 300 es
+export const common = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -102,6 +102,7 @@ void main(){
 export const sky =
   common +
   `
+uniform sampler2D winterMaterial;
 in vec2 uv;
 out vec4 color;
 void main(){
@@ -111,6 +112,21 @@ void main(){
  vec3 skyColor=style==2?vec3(.031,.084,.126):mix(vec3(.177,.393,.598),vec3(.182,.337,.528),warmth);
  vec3 result=mix(horizon(v),skyColor,smoothstep(-.038,.29,v.z));
  if(style!=2) result+=mix(vec3(.19,.16,.10),vec3(.32,.20,.13),warmth)*scatter;
+ if(style==0 && v.z>.003){
+   // A high, sparse cirrus veil registered to the view direction. It
+   // never represents real-time cloud cover or masks the skyline.
+   vec2 skyUv=mat2(.931,-.365,.365,.931)*v.xy/(v.z+.085)*vec2(.028,.107);
+   float high=texture(winterMaterial,skyUv).r;
+   float feathery=texture(winterMaterial,skyUv*2.05+high*.021).r;
+   float skyOpacity=smoothstep(.35,.8,high*.72+feathery*.28);
+   skyOpacity*=smoothstep(.003,.176,v.z)*(.125+.16*scatter);
+   result=mix(result,mix(vec3(.977,.989,1.),vec3(1.,.895,.81),warmth),skyOpacity);
+   float radiansFromSun=length(v-sun);
+   float radius=.00467;
+   float corona=.29*exp(-16.*radiansFromSun)+.15*exp(-110.*radiansFromSun);
+   result+=vec3(1.,.916,.751)*corona;
+   result=mix(result,vec3(1.,1.,.979),1.-smoothstep(radius-.00062,radius+.00062,radiansFromSun));
+ }
  color=vec4(result+(noise(gl_FragCoord.xy)-.5)*.009,1.);
 }`;
 // Traced only on scene and light changes. Sample uphill towards the light
@@ -137,6 +153,41 @@ void main(){
  }
  color=vec4(smoothstep(angle-.04,angle+.064,block),0.,0.,1.);
 }`;
+// Local scene shadows follow both the selected light and the underlying
+// DEM. A second, short correction handles a bank or dip below a support.
+export const objectLight =
+  common +
+  `
+uniform sampler2D shadeNear;
+uniform bool casting;
+out vec4 pigment;
+void projectModel(vec3 p,vec3 material){
+ float beam=1.-textureLod(shadeNear,chart(p.xy,spans.x),0.).r;
+ if (casting){
+   float h=p.z-ground(p.xy);
+   float slope=(ground(p.xy-sun.xy*8.)-p.z+h)/8.;
+   float angle=sun.z+slope;
+   float len=clamp(h/max(angle,.11),0.,65.);
+   vec2 foot=p.xy-sun.xy*len;
+   // One more terrain sample corrects for grade changes along the ray.
+   float correction=(p.z-ground(foot)-len*sun.z)/max(.18,angle);
+   foot=p.xy-sun.xy*clamp(len+clamp(correction,-11.,11.),0.,65.);
+   p=vec3(foot,ground(foot)+.126);
+   pigment=vec4(.038,.134,.242,.185*beam*smoothstep(.037,.18,angle));
+ }else{
+   pigment=vec4(material,1.);
+ }
+ vec3 delta=p-eye;
+ float d=dot(delta,dir);
+ gl_Position=vec4(dot(delta,rightV)*fit.x,dot(delta,upV)*fit.y+principal*d,1.00012*d-14.,d);
+}
+`;
+export const modelColor = `#version 300 es
+precision highp float;
+in vec4 pigment;
+out vec4 color;
+void main(){color=pigment;}`;
+
 export const relief =
   common +
   `
@@ -144,18 +195,51 @@ uniform float cells;
 uniform vec3 gridOrigin;
 out vec3 world;
 out float distanceZ;
-// One continuous grid concentrated around the resort. Its outer rings
-// widen smoothly to the neighbouring mountains, with no edge skirts.
+uniform sampler2D outerGrid;
+uniform float outerSpan;
+out vec4 farData;
+float distant(vec2 uv){
+ return textureLod(outerGrid,uv,0.).r*2040.;
+}
+// When the horizon is visible, tessellate the ground in front of the
+// viewer. For forward distance y the whole visible strip is bounded by
+// |x| <= y / (fit.x * nearRay). Logarithmic depth keeps the pixel spacing
+// comparable on both sides of a valley, right out to the skyline.
 vec2 warp(vec2 p){
- float split=.655;
+ float nearRay=length(dir.xy)-length(upV.xy)*(1.+abs(principal))/fit.y;
+ if(nearRay>.22){
+  float depth=exp2(mix(.0,log2(max(1.12*spans.y,.703*outerSpan)),.5+.5*p.y));
+  float width=depth*1.025/(fit.x*nearRay);
+  return eye.xy+normalize(dir.xy)*depth+rightV.xy*p.x*width;
+ }
+ // A bird's-eye view can see behind its footprint. Keep a continuous
+ // square grid here with a smooth progression to the atlas boundary.
+ float split=.52;
  vec2 t=max(vec2(0.),(abs(p)-split)/(1.-split));
  float edge=.5*gridOrigin.z/split;
- return gridOrigin.xy+p*edge+(sign(p)*(.5*spans.y-edge)-gridOrigin.xy)*t*t;
+ return gridOrigin.xy+p*edge+(sign(p)*(.5*spans.y-edge)-gridOrigin.xy)*t*t*t;
 }
 void main(){
  vec2 uv=vec2(float(gl_VertexID >> 1),float(gl_InstanceID+(gl_VertexID&1)))/cells;
  vec2 xy=warp(uv*2.-1.);
- world=vec3(xy,ground(xy));
+ float bound=rangeOf(xy)/spans.y;
+ float horizonMix=outerSpan>0.?smoothstep(.397,.485,bound):0.;
+ float elevation=horizonMix>=1.?0.:ground(xy);
+ farData=vec4(0.);
+ if(horizonMix>0.){
+    vec2 chartUV=chart(xy,outerSpan);
+    float z=distant(chartUV);
+    vec2 stepQ=vec2(1./float(textureSize(outerGrid,0).x),0.);
+    vec2 grad=vec2(distant(chartUV+stepQ)-distant(chartUV-stepQ),
+      distant(chartUV-stepQ.yx)-distant(chartUV+stepQ.yx))/(2.*outerSpan*stepQ.x);
+    // Additional relief is visual only. Account for the drop of the
+    // globe relative to the camera at long range. Preserve local Z.
+    vec2 delta=xy-eye.xy;
+    float drop=dot(delta,delta)/12742000.;
+    elevation=mix(elevation,z-drop,horizonMix);
+    farData=vec4(grad,horizonMix,z);
+ }
+ world=vec3(xy,elevation);
  vec3 v=world-eye;
  float z=dot(v,dir);
  distanceZ=z;
@@ -166,6 +250,8 @@ export const paint =
   `
 in vec3 world;
 in float distanceZ;
+in vec4 farData;
+uniform float outerSpan;
 out vec4 color;
 uniform sampler2D tree;
 uniform sampler2D woods;
@@ -185,7 +271,11 @@ ${palette("snow")}
 ${palette("aspect")}
 float fractionAt(float a,float b,float v){return clamp((v-a)/max(1.,b-a),0.,1.);}
 uniform sampler2D ridgeShade;
-uniform sampler2D prevRidge;
+uniform sampler2D canopy;
+uniform float canopySize;
+uniform float groveRadius;
+uniform vec2 woodNear;
+uniform vec2 woodFar;
 uniform sampler2D lanes;
 uniform sampler2D shadeNear;
 uniform sampler2D shadeFar;
@@ -228,6 +318,25 @@ vec2 gradient(vec2 a,vec2 b,float stepM,float k,float weight,vec2 patchUv){
 }
 void main(){
  vec2 pos=world.xy;
+ vec3 v=normalize(world-eye);
+ vec3 distantColor=vec3(0.);
+ if(farData.z>.0){
+  float d=length(pos-eye.xy);
+  vec3 n=normalize(vec3(-farData.xy,1.));
+  float key=clamp(dot(sun,n)-.54*sun.z,-.49,.65);
+  float high=smoothstep(840.,1550.,farData.w);
+  vec3 base=style==2?vec3(.095,.178,.25):vec3(.101,.204,.296);
+  base+=key*vec3(.38,.396,.391)+high*vec3(.102,.122,.155);
+  base=mix(base,vec3(.146,.293,.493),.35);
+  float air=1.-exp(-d/63500.);
+  float fade=max(air,smoothstep(.383,.498,rangeOf(pos)/max(outerSpan,1.)));
+  distantColor=mix(base,horizon(v),fade);
+  distantColor+=(noise(gl_FragCoord.xy)-.5)*.006;
+  if(farData.z>=.9999){
+   color=vec4(distantColor,1.);
+   return;
+  }
+ }
  vec2 local=chart(pos,spans.x),farUv=chart(pos,spans.y);
  float k=blend(pos);
  float patchMix=tileWeight(pos);
@@ -256,7 +365,7 @@ void main(){
  float outer=mix(texture(shadeFar,farUv).r,texture(ridgeShade,patchUv).r,patchMix);
  float shade=mix(texture(shadeNear,local).r,outer,k);
  if(shadowMix<1.){
-  float old=mix(texture(wasFar,farUv).r,texture(prevRidge,patchUv).r,patchMix);
+  float old=mix(texture(wasFar,farUv).r,texture(ridgeShade,patchUv).r,patchMix);
   shade=mix(mix(texture(wasNear,local).r,old,k),shade,shadowMix);
  }
  float sunlit=(1.-shade)*smoothstep(-.055,.13,exposure);
@@ -292,63 +401,136 @@ void main(){
  float micro=clamp(lum-avgLum,-.25,.25);
  float water=(1.-smoothstep(.104,.21,avgLum))*(1.-smoothstep(.015,.09,length(terrain)))*smoothstep(-.014,.028,tex.b-tex.r);
  vec3 tint=mix(vec3(1.,.982,.933),vec3(1.,.70,.437),warmth);
- vec3 v=normalize(world-eye);
+ vec2 pisteUV=chart(pos-pathBox.xy,pathBox.z);
+ vec4 skiMap=texture(lanes,pisteUV);
+ vec3 glyph=skiMap.rgb*(1.-step(.5,rangeOf(pisteUV-.5)));
  vec3 c;
  if(style==0){
-  // A lighting study, not a snow-depth product. Bright clearings, exposed
-  // ridge faces and reflective lakes retain the aerial image's position.
-  // Average a few real texels even at maximum magnification, where
-  // a mip bias alone samples the same source pixel as the foreground.
-  float closeView=(1.-smoothstep(190.,710.,terrainDistance))*(1.-k);
-  if(terrainDistance<710.&&!transient){
-    vec3 canopy=textureLod(tree,local,1.72).rgb;
-    if(photoBox.z>0.){
-      vec2 rel=(pos-photoBox.xy)/photoBox.z;
-      canopy=mix(canopy,textureLod(photoDetail,rel*vec2(1.,-1.)+.5,2.1).rgb,
-        1.-smoothstep(.379,.498,rangeOf(rel)));
-    }
-    avgLum=mix(avgLum,dot(canopy,vec3(.26,.62,.12)),closeView);
-    micro=clamp(lum-avgLum,-.25,.25);
-  }
+  // The winter materials are an illustration. The registered vegetation
+  // field, archive imagery and trail geometry determine where they occur.
   float correction=mix(forestShift,.024,k);
-  float open=smoothstep(.342,.533,mix(lum,avgLum,.17+.27*detail)-correction);
-  // The winter print uses light-reactive stippling anchored in metres.
-  // Vary the material with the archived image and keep it off open water.
-  float brush=0.,frostEdge=0.,grain=0.;
-  if(terrainDistance<710.){
-    mat2 spin=mat2(.864,.503,-.503,.864);
-    vec4 coarser=texture(winterMaterial,pos/46.)-.5;
-    vec4 finer=texture(winterMaterial,spin*pos/14.7)-.5;
-    float strength=closeView*(1.-water)*(1.-smoothstep(230.,1180.,distanceZ));
-    float lightSide=-dot(coarser.gb,toward)-dot(finer.gb,spin*toward)*.78;
-    brush=(coarser.r+finer.r*.69)*strength;
-    frostEdge=lightSide*strength;
-    grain=(finer.a+.49*coarser.a)*strength;
-    float salt=.118*brush+.023*grain;
-    open=mix(open,smoothstep(.354,.538,mix(lum,avgLum,.58)-correction+salt),strength*.86);
+  float opticalOpen=smoothstep(.327,.55,mix(lum,avgLum,.46)-correction);
+  float measured=canopySize>0.?1.-k:0.;
+  vec2 standUv=local*woodNear;
+  float heightM=texture(canopy,standUv).r*51.-6.;
+  // The high ridges support very short, patchy woodland. Keep its
+  // measured extent instead of imposing a uniform elevation cut-off.
+  float dwarf=smoothstep(780.,1240.,h);
+  float crown=smoothstep(mix(1.42,.58,dwarf),mix(4.42,2.99,dwarf),heightM);
+  vec2 outerUv=vec2(0.,woodNear.y)+farUv*woodFar;
+  float regional=texture(canopy,outerUv).r*51.-6.;
+  float spread=min(7.,max(2.5,spans.x/max(1.,canopySize)));
+  vec2 ray=toward*vec2(1.,-1.)*spread/spans.x*woodNear;
+  float source=texture(canopy,standUv+ray).r*51.-6.;
+  float below=texture(canopy,standUv-ray).r*51.-6.;
+  float relief=clamp((below-source)/(spread*1.65),-1.,1.)*measured;
+  float occlusion=measured*smoothstep(1.4,7.6,source-heightM-spread*sun.z);
+  float peak=smoothstep(1160.,1520.,h);
+  float wild=mix(1.-opticalOpen,0.,peak);
+  if(woodFar.y>0.){
+    float distanceCover=smoothstep(mix(1.3,.5,dwarf),mix(5.1,3.,dwarf),regional);
+    wild=mix(wild,distanceCover,.94);
   }
-  float rock=1.-smoothstep(.022,.139,tex.g-tex.b);
-  float alpine=smoothstep(1080.,1390.,h);
-  float snow=clamp(max(open,.12+.76*alpine)+rock*.113,.0,1.);
-  float frost=level*.27+smoothstep(650.,1320.,h)*.45;
-  // Shadowed evergreens are deeper and cooler than the wind-exposed crests.
-  float trees=clamp(.26+micro*2.2+(avgLum-.218-correction)*1.49,.0,1.);
-  vec3 bark=mix(vec3(.03,.104,.159),vec3(.242,.376,.454),trees);
-  bark+=frost*vec3(.368,.386,.396)*(.46+.91*trees);
-  vec3 ice=mix(vec3(.697,.812,.88),vec3(.857,.919,.963),level);
-  ice+=vec3(.14,.119,.08)*micro;
-  vec3 surface=mix(bark,ice,snow);
-  float hemis=clamp(.69+.36*exposure+.24*crests,.34,.99);
-  vec3 cool=surface*vec3(.47,.71,.932)*hemis+vec3(.008,.031,.06);
-  vec3 direct=mix(vec3(.405,.51,.578)+trees*.15,vec3(1.025,1.031,1.04)+micro*.44,snow);
-  vec3 sunlight=mix(vec3(1.,.977,.946),vec3(1.03,.879,.75),warmth);
-  vec3 lit=surface*vec3(.626,.69,.74)+direct*sunlight*(.081+.39*facingLight);
-  c=mix(cool,lit,sunlit);
-  c+=vec3(.236,.253,.257)*crests+vec3(.107,.137,.114)*micro;
-  c+=vec3(.176,.067,.017)*warmth*sunlit*level*level;
-  float cover=1.-snow;
-  float etching=brush*(.032+.178*cover)+frostEdge*(.052+.204*cover)+grain*(.047+.065*cover);
-  c+=vec3(.94,.986,1.)*etching*(.79+.21*sunlit);
+  // Apparent crown displacement as the individual branches recede.
+  // Sample the sight line instead of raising the bare-earth survey.
+  float stand=smoothstep(112.,340.,distanceZ)*measured;
+  vec2 offset=vec2(-v.x,v.y)/spans.x/max(.47,-v.z);
+  vec2 sampleAt=local+offset*clamp(heightM*.81,4.,16.);
+  float crownM=texture(canopy,sampleAt*woodNear).r*51.-6.;
+  // Restore small clearings where the low-contrast canopy edge and
+  // fine aerial photograph agree. Never cut through measured tall trees.
+  float edgeTrees=smoothstep(.58,4.1,heightM)*(1.-smoothstep(6.,10.,heightM));
+  crown=clamp(crown-edgeTrees*clamp(micro*1.39+.18*opticalOpen,-.19,.37),0.,1.);
+  float forest=mix(wild,crown,measured);
+  forest=mix(forest,max(crown*.91,smoothstep(2.7,7.,crownM)),stand*.79);
+  // A footprint can contain a tree island. The interior rings are
+  // preserved in the mask. A mapped glade never receives the cut tint.
+  float clearing=smoothstep(.69,.91,glyph.b);
+  float guidance=smoothstep(.14,.35,glyph.b)*smoothstep(.11,.74,glyph.r);
+  forest*=1.-max(clearing*.86,guidance*.53*(1.-smoothstep(6.,14.,heightM)));
+  float pond=1.-smoothstep(-4.6,-1.39,heightM);
+  float lake=woodFar.y>0.?1.-smoothstep(-4.6,-1.39,regional):water;
+  water=mix(lake,pond,measured)*(1.-clamp(glyph.b*3.,0.,1.));
+  mat2 spin=mat2(.864,.503,-.503,.864);
+  vec4 brush=texture(winterMaterial,pos/112.)-.5;
+  vec4 fringe=texture(winterMaterial,spin*pos/37.)-.5;
+  float small=1.-smoothstep(1360.,9800.,distanceZ);
+  float face=-dot(brush.gb,toward)-.76*dot(fringe.gb,spin*toward);
+  float needles=(brush.r*.75+fringe.r*.52+face*.67)*small;
+  float grain=(brush.r*.26+fringe.r*.58+fringe.a*.21)*small;
+  float tint=clamp(.52+micro*1.89+(avgLum-correction-.32)*.64+.33*needles,.07,1.);
+  float ice=smoothstep(540.,1400.,h)*.62+level*.076;
+  // Larger stands stay dark while the upper forest catches rime.
+  float mature=woodFar.y>0.?smoothstep(4.,19.,regional):.5;
+  if(woodFar.y>0. && !transient) {
+    // Compare neighboring measured crowns in the direction of the sun.
+    // A broad cast picks out timbered spurs at middle distance. Leave the
+    // silhouettes and all slope/height data on the elevation grid alone.
+    vec2 offset=vec2(toward.x,-toward.y)*woodFar*54./spans.y;
+    float first=texture(canopy,outerUv+offset).r;
+    float last=texture(canopy,outerUv-offset).r;
+    float variation=clamp((last-first)*3.5+(.5*(first+last)*51.-6.-regional)*.031,-.68,.68);
+    relief+=k*variation;
+  }
+  tint=clamp(tint+(.5-mature)*.40*k,.03,1.);
+  // Keep sunlit ridges cool on their lee flank. Lower elevations catch
+  // reflected sky light while the crest receives warm direct light.
+  vec3 blue=vec3(.486,.628,.779)*(.79+.34*exposure+.11*crests);
+  vec3 snowSun=mix(vec3(.858,.921,.972),vec3(.97,.875,.791),warmth);
+  snowSun+=vec3(.141,.166,.182)*(facingLight-.52);
+  vec3 piste=mix(blue,snowSun,sunlit);
+  piste+=crests*.20+.069*micro+(.019*grain+.023*needles);
+  // Catch grazing light on the snow. World-space grain stays in place
+  // as the viewer turns. Keep photographed edges visible in the shade.
+  float closeSnow=1.-smoothstep(58.,330.,distanceZ);
+  vec2 drift=pos*vec2(.017,.061)+.003*brush.r;
+  vec4 driftMap=texture(winterMaterial,drift);
+  vec3 flake=normalize(n+vec3((driftMap.gb-.5)*vec2(.028,.081),0.));
+  float gleam=pow(max(0.,dot(normalize(sun-v),flake)),78.);
+  piste+=closeSnow*((driftMap.r-.5)*.034+sunlit*(.083*gleam+.046*(driftMap.a-.35)-.042*dot(driftMap.gb-.5,toward)));
+  vec3 shadeWood=mix(vec3(.026,.071,.101),vec3(.154,.253,.336),tint);
+  shadeWood+=vec3(.095,.124,.146)*ice;
+  vec3 sunWood=mix(vec3(.129,.222,.25),vec3(.355,.45,.469),tint);
+  sunWood+=ice*vec3(.163,.159,.177);
+  sunWood*=mix(vec3(1.),vec3(1.16,.98,.837),warmth);
+  vec3 timber=mix(shadeWood*(.94+.43*exposure),sunWood*(.73+.53*facingLight),sunlit);
+  float groveShade=clamp((crownM-heightM)/4.,-1.,1.);
+  float shape=(.12+.16*stand)*needles+.034*grain+.047*stand*groveShade;
+  timber+=vec3(.88,.964,1.)*(.24*micro+.19*crests+.083*relief+shape);
+  // Beyond the last individually modelled branches the ground should
+  // still read as lit canopy. Texture gradients suppress subpixel shimmer.
+  vec2 topUv=pos/212.+spin*pos/1857.;
+  vec2 rayUv=toward*.0118;
+  float trees=texture(winterMaterial,topUv).a;
+  float obscured=texture(winterMaterial,topUv+rayUv).a;
+  float microShade=trees-obscured;
+  float sunTip=trees-.303;
+  float clarity=(1.-smoothstep(2.8,12.,lod))*smoothstep(126.,450.,distanceZ);
+  timber+=clarity*vec3(.94,.995,1.)*((.11+.112*sunlit)*sunTip+(.089+.064*sunlit)*microShade);
+  timber*=1.-.18*stand;
+  timber+=vec3(.041,.056,.07)*dwarf*(1.-smoothstep(2.,9.,heightM))*measured;
+  float crag=smoothstep(.44,1.08,length(fineSlope)+micro*.89+.25*brush.r);
+  float exposed=clamp(crag+.63*peak*(1.-opticalOpen),0.,1.)*(1.-max(guidance,clearing));
+  vec3 stone=mix(vec3(.148,.237,.323),vec3(.546,.57,.598)+warmth*vec3(.115,.032,-.06),sunlit);
+  stone+=vec3(.134*exposure+.195*crests+.73*micro+needles*.152+grain*.063);
+  // In the volume occupied by actual tree geometry, render shaded snow
+  // on the ground between trunks. At larger scale the crown material takes
+  // over again. Glades retain their canopy and are never widened into pistes.
+  if(groveRadius>0.) {
+    float under=(1.-smoothstep(groveRadius*.48,groveRadius*1.39,distanceZ))*measured;
+    under*=1.-smoothstep(.39,.481,rangeOf(pos)/spans.x);
+    vec3 groundSnow=piste*vec3(.58,.68,.794)+vec3(.048,.085,.108);
+    groundSnow*=.84+.113*brush.r+.069*needles-.113*occlusion;
+    timber=mix(timber,groundSnow,under*.92);
+  }
+  c=mix(mix(piste,stone,exposed),timber,forest);
+  c*=1.-(.055+.146*sunlit)*occlusion;
+  // Restrict roads to mapped sections, yielding to ski paths. The
+  // weather forecast cannot tell us whether a road is currently plowed.
+  float road=(1.-skiMap.a)*(1.-smoothstep(.446,.498,rangeOf(pisteUV-.5)));
+  road*=1.-smoothstep(.08,.45,max(glyph.r,glyph.b));
+  vec3 roadbed=mix(vec3(.179,.269,.36),vec3(.449,.482,.493),sunlit)+.073*micro+.024*grain;
+  c=mix(c,roadbed,.923*smoothstep(.11,.83,road));
   c=mix(c,vec3(.039,.174,.255)+vec3(.09,.11,.128)*sunlit,water);
  }else if(style==1){
   vec3 land=clamp((tex-.32)*1.24+.29,0.,1.);
@@ -404,8 +586,6 @@ void main(){
   c=mix(c,vec3(1.,.63,.274),1.-smoothstep(.2,2.,strip));
   c+=vec3(.26,.103,.04)*(1.-smoothstep(.2,10.,strip));
  }
- vec2 pisteUV=chart(pos-pathBox.xy,pathBox.z);
- vec3 glyph=texture(lanes,pisteUV).rgb*(1.-step(.5,rangeOf(pisteUV-.5)));
  float widthFade=1.-smoothstep(spans.x*.67,spans.x*1.85,distanceZ);
  // At run level show the photographed clearing under a fine route line.
  widthFade*=(.32+.68*smoothstep(.012,.17,distanceZ/spans.x))*(1.-.83*detail);
@@ -418,7 +598,8 @@ void main(){
   // highlighted path is drawn as a high-contrast line.
   vec3 piste=mix(vec3(.536,.713,.852),vec3(.968,.968,.965),sunlit);
   piste+=.115*exposure+crests*.18;
-  c=mix(c,piste,alpha*(edge*.34+run*.54));
+  c=mix(c,piste,alpha*(edge*.13+run*.44));
+  cable*=.21+.79*smoothstep(270.,870.,distanceZ);
   c=mix(c,vec3(.015,.069,.111),cable*.45);
   c=mix(c,vec3(1.,.679,.294),cable*.82);
  }else{
@@ -426,21 +607,26 @@ void main(){
   c=mix(c,style==2?vec3(.885,.974,1.):vec3(.944,.977,.934),run*alpha*(style==2?.88:.76));
   c=mix(c,vec3(1.,.662,.292),cable*.96);
  }
- // Valley haze follows measured distance and height. Fade to sky well
- // before the edge of the regional survey, in every camera orientation.
+ // Preserve the far survey's structure. Only the outermost edge of the
+ // regional chart fades all the way into the sky.
  float farDist=max(0.,distanceZ-terrainDistance*.84);
  float fog=1.-exp(-farDist/spans.y*(2.48+2.2*(1.-alt)));
  if(style==0){
-  float valley=1.-smoothstep(240.,850.,h);
-  float lowAir=smoothstep(spans.y*.049,spans.y*.262,farDist);
-  c=mix(c,vec3(.425,.612,.745),valley*.39*lowAir);
-  c=mix(c,c*vec3(.684,.82,.936),smoothstep(.037,.146,farDist/spans.y)*.55);
+  float q=farDist/spans.y;
+  float valley=1.-smoothstep(170.,940.,h);
+  float air=1.-exp(-q*(1.68+.74*valley));
+  c=mix(c,vec3(.187,.368,.638),.54*air);
+  c*=mix(vec3(1.),vec3(.712,.865,1.05),smoothstep(.011,.27,q)*.72);
+  fog=air*.55;
+  // A soft shoulder avoids clipping the snow on a sun-facing ridge.
+  vec3 hot=max(c-.835,vec3(0.));
+  c=min(c,vec3(.835))+.165*(1.-exp(-hot/.165));
  }
- fog=max(fog,smoothstep(.405,.495,rangeOf(pos)/spans.y));
+ if(outerSpan<=0.)fog=max(fog,smoothstep(.405,.495,rangeOf(pos)/spans.y));
  vec3 fogColor=horizon(v);
  c=mix(c,fogColor,min(1.,fog));
  c+=vec3(noise(gl_FragCoord.xy)-.5)*.008;
- color=vec4(c,1.);
+ color=vec4(mix(c,distantColor,farData.z),1.);
 }`;
 // At close range the resort-wide trail texture would turn into wide, soft
 // brush strokes. Drape mapped centerlines over the same mesh in screen pixels.
@@ -449,7 +635,7 @@ export const pathVertex =
   common +
   `
 layout(location=0) in vec4 ends;
-layout(location=1) in float lift;
+layout(location=1) in float kind;
 uniform vec2 viewport;
 uniform vec3 showPath;
 uniform float terrainDistance;
@@ -462,6 +648,7 @@ vec3 projectPoint(vec2 at) {
  return vec3(vec2(dot(v,rightV)*fit.x,dot(v,upV)*fit.y)/max(7.,z)+vec2(0.,principal),z);
 }
 void main(){
+ float lift=min(kind,1.);
  float enabled=mix(showPath.x*(1.-showPath.z*.86),showPath.y,lift);
  float fade=1.-smoothstep(240.,990.,terrainDistance);
  gl_Position=vec4(-2.,-2.,0.,1.);
@@ -469,6 +656,11 @@ void main(){
  vec3 a=projectPoint(ends.xy),b=projectPoint(ends.zw);
  float depth=min(a.z,b.z);
  if(depth<7.||depth>terrainDistance*3.5+35.)return;
+ // Replace only verified aerial lines with hardware at inspection scale.
+ if(kind>1.5&&style==0){
+   enabled*=smoothstep(560.,940.,max(depth,terrainDistance));
+   if(enabled<.01)return;
+ }
  vec2 delta=(b.xy-a.xy)*.5*viewport;
  lengthPx=length(delta);
  if(lengthPx<.015)return;
@@ -490,13 +682,15 @@ precision highp float;
 in vec2 coord;
 flat in float lengthPx;
 flat in vec3 pen;
+uniform int stroke;
 out vec4 color;
 void main(){
  vec2 p=coord*gl_FragCoord.w;
  float r=length(vec2(p.x-clamp(p.x,0.,lengthPx),p.y));
  vec3 tint=mix(vec3(.945,.979,1.),vec3(1.,.658,.293),pen.x);
- // Keep the bright centerline through the overlapping caps of adjacent segments.
- float center=1.-smoothstep(.32,1.02,abs(p.y));
- float opacity=(1.-smoothstep(pen.z-.89,pen.z,r))*(.52+.33*center)*pen.y;
- color=vec4(mix(vec3(.035,.097,.139),tint,center),opacity);
+ // Draw casings before the cores of every segment. At bends a rounded
+ // end-cap can no longer punch a black tick through the next segment.
+ float mask=stroke==0 ? 1.-smoothstep(pen.z-1.12,pen.z,r) : 1.-smoothstep(.29,1.02,r);
+ vec3 ink=stroke==0?vec3(.019,.085,.143):tint;
+ color=vec4(ink,mask*pen.y*(stroke==0?.55:.92));
 }`;

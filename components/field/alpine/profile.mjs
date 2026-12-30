@@ -1,7 +1,7 @@
-import { sections, followCam, trailCamera } from "./lines.mjs";
+import { sections, traceRun, followCam, trailCamera, flightCamera } from "./lines.mjs";
 import { clamp, visible } from "./geo.mjs";
 import { icon } from "./icons.mjs";
-export function inspector({ frame, clear, stop, root, format, metric, track }) {
+export function inspector({ frame, clear, stop, root, format, metric, track, travel }) {
   const $ = (id) => root.querySelector('[data-role="' + id + '"]');
   const ft = format;
   const fmtDist = (metres) =>
@@ -15,7 +15,28 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     lines = [...overlay.querySelectorAll("path")];
   let distances = [],
     following = false;
-  const follow = $("follow");
+  const follow = $("follow"),
+    fly = $("fly");
+  let flying = false,
+    flight = null,
+    lastFrame = 0;
+  function setFly(next) {
+    flying = next;
+    flight = null;
+    lastFrame = 0;
+    fly.setAttribute("aria-pressed", String(next));
+    fly.title = next ? "Show the whole trail" : "Fly down this trail";
+    fly.setAttribute("aria-label", next ? "Exit flight" : "Fly trail");
+    fly.querySelector("span").textContent = next ? "Exit" : "Fly";
+    if (next) root.dataset.flying = "true";
+    else delete root.dataset.flying;
+  }
+  function chase(at, now = 0) {
+    const dt = (now - lastFrame) / 1000;
+    lastFrame = now;
+    flight = flightCamera(part, at, m, dt > 0 && dt < 0.2 ? flight : null, dt);
+    return flight;
+  }
   function setFollow(next) {
     if (following === next) return;
     following = next;
@@ -25,6 +46,7 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
   }
   follow.onclick = () => {
     stopPlay();
+    setFly(false);
     setFollow(!following);
     fit();
   };
@@ -35,6 +57,7 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     play = $("playRun");
   let parts = [],
     part = null,
+    trace = null,
     m = null,
     run = null,
     view = null,
@@ -51,7 +74,7 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     play.querySelector("i").innerHTML = icon("play");
     play.setAttribute("aria-label", u === 1 ? "Replay trail" : "Play trail");
   }
-  function setPosition(f, moveCamera = false) {
+  function setPosition(f, moveCamera = false, now = 0) {
     u = clamp(f, 0, 1);
     if (!part) return;
     const d = part.distance * u;
@@ -69,8 +92,12 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     needle.style.left = u * 100 + "%";
     needle.style.setProperty("--y", (clamp((base - position[2]) * dy + 4, 1, 43) / 44) * 100 + "%");
     handle.value = Math.round(u * 1000);
-    handle.setAttribute("aria-valuetext", fmtDist(d) + " along the trail · " + height + " elevation · " + pitch);
+    handle.setAttribute(
+      "aria-valuetext",
+      fmtDist(d) + " along the trail · " + height + " elevation · " + pitch,
+    );
     if (following && moveCamera) track(position);
+    if (flying && moveCamera) travel(chase(u, now));
     locate();
   }
   // Project the traced line at screen width, using the same eye, pitch,
@@ -80,7 +107,7 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     distances = [];
     let prior = null,
       total = 0;
-    const points = part.samples,
+    const points = trace.samples,
       step = Math.max(1, Math.ceil(points.length / (motion ? 32 : 140)));
     let unblocked = true;
     for (let i = 0; i < points.length; i++) {
@@ -114,16 +141,17 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
         distances[a] + (distances[b] - distances[a]) * (at - a) + " " + (distances.at(-1) + 10),
       );
     }
-    const p = part.at(part.distance * u),
+    const p = trace.at(part.distance * u),
       [x, y, d] = view.project(p);
     above = x > 0 && y > 0 && d > 12 && x < view.w && y < view.h && visible(view, p, m);
     marker.hidden = !above;
     if (above) marker.style.transform = "translate3d(" + x + "px," + y + "px,0)";
   }
+  const duration = () =>
+    flying ? clamp(part.distance * 32, 8800, 110000) : clamp(part.distance * 6, 8500, 19000);
   function move(now) {
     if (!part) return;
-    const duration = clamp(part.distance * 6, 8500, 19000);
-    setPosition((now - start) / duration, true);
+    setPosition((now - start) / duration(), true, now);
     if (u >= 1) {
       stopPlay();
       return;
@@ -137,13 +165,17 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     }
     stop();
     if (u >= 1) setPosition(0, true);
-    start = performance.now() - u * clamp(part.distance * 6, 8500, 19000);
+    start = performance.now() - u * duration();
     play.querySelector("i").innerHTML = icon("pause");
     play.setAttribute("aria-label", "Pause trail");
     anim = requestAnimationFrame(move);
   }
   function fit() {
     if (!part || !root.clientWidth || !root.clientHeight) return;
+    if (flying) {
+      frame(chase(u));
+      return;
+    }
     if (following) {
       frame(trailCamera(part, u));
       return;
@@ -154,9 +186,12 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
     if (refit) {
       stopPlay();
       setFollow(false);
+      setFly(false);
     }
     index = i % parts.length;
     part = parts[index];
+    trace = traceRun(part, m);
+    if (view) drawLine(false);
     box.hidden = false;
     $("runName").textContent = run.label;
     $("segment").hidden = parts.length <= 1;
@@ -203,7 +238,8 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
   function hide() {
     stopPlay();
     setFollow(false);
-    part = run = view = m = null;
+    setFly(false);
+    trace = part = run = view = m = null;
     parts = [];
     distances = [];
     overlay.setAttribute("hidden", "");
@@ -212,10 +248,31 @@ export function inspector({ frame, clear, stop, root, format, metric, track }) {
   }
   $("clearRun").onclick = clear;
   play.onclick = toggle;
+  fly.onclick = () => {
+    if (!part) return;
+    stopPlay();
+    setFollow(false);
+    setFly(!flying);
+    if (flying && u >= 1) setPosition(0);
+    fit();
+    if (flying) toggle();
+  };
   $("segment").onclick = () => switchSection(index + 1);
   handle.oninput = () => {
-    stopPlay();
     setPosition(handle.valueAsNumber / 1000, true);
+    stopPlay();
   };
-  return { show, hide, locate, fit, refine, stop: stopPlay, release: () => setFollow(false), describe };
+  return {
+    show,
+    hide,
+    locate,
+    fit,
+    refine,
+    stop: stopPlay,
+    release: () => {
+      setFollow(false);
+      setFly(false);
+    },
+    describe,
+  };
 }

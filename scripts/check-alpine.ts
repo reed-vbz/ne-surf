@@ -13,13 +13,40 @@ import { unpack, tileBounds, type Region, type Tile } from "../components/field/
 import { model } from "../components/field/alpine/load";
 import { defaults, camera, sampler } from "../components/field/alpine/geo.mjs";
 import { limits, keepClear } from "../components/field/alpine/control.mjs";
-import { sections } from "../components/field/alpine/lines.mjs";
+import { sections, flightCamera, drawnPath, traceRun } from "../components/field/alpine/lines.mjs";
+import settlements from "../components/field/alpine/village.json";
+import { structures } from "../components/field/alpine/village.mjs";
+import clearings from "../components/field/alpine/clearings.json";
 import supplementary from "../components/field/alpine/pistes.json";
+import { flyover } from "../components/field/alpine/flight.mjs";
+import { ropeway } from "../components/field/alpine/ropeway.mjs";
 import { addPatch } from "../components/field/alpine/ridges.mjs";
 
 const dir = "public/atlas/alpine/";
 const sizes = new Map<string, number>();
-const totals = { mountains: 0, ski: 0, withLifts: 0, withTrails: 0, paths: 0, named: 0, surveys: 0, optical: 0 };
+const upgrades: number[] = [];
+const totals = {
+  skylineTiles: 0,
+  roadPaths: 0,
+  flyovers: 0,
+  overLifts: 0,
+  buildings: 0,
+  withBuildings: 0,
+  cables: 0,
+  canopies: 0,
+  ridges: 0,
+  polygons: 0,
+  glades: 0,
+  flights: 0,
+  mountains: 0,
+  ski: 0,
+  withLifts: 0,
+  withTrails: 0,
+  paths: 0,
+  named: 0,
+  surveys: 0,
+  optical: 0,
+};
 const used = new Set<string>();
 const catalog = mountainPlaces(
   parseMountains(JSON.parse(readFileSync("public/data/mountains.json", "utf8"))),
@@ -28,7 +55,8 @@ const catalog = mountainPlaces(
 const read = (name: string) => Uint8Array.from(readFileSync(name)).buffer;
 const args = process.argv.slice(2);
 const sources: Record<string, number> = {};
-const path = (folder: string, key: string) => dir + folder + "/" + key + (folder === "optical" ? ".webp" : ".bin");
+const path = (folder: string, key: string) =>
+  dir + folder + "/" + key + (["optical", "canopy"].includes(folder) ? ".webp" : ".bin");
 async function validatePhoto(bytes: ArrayBuffer, width: number, k: string) {
   const pic = sharp(bytes, { failOn: "error" });
   const m = await pic.metadata();
@@ -41,7 +69,7 @@ async function decode(folder: string, key: string): Promise<Tile> {
   used.add(filename);
   const bytes = read(filename);
   sizes.set(filename, bytes.byteLength);
-  const t = await unpack(bytes, key, folder === "close");
+  const t = await unpack(bytes, key, folder === "ridge" ? "ridge" : folder === "close");
   assert.equal(t.size * t.size * 2, t.bytes.length, key);
   let lo = Infinity,
     hi = -Infinity;
@@ -50,7 +78,10 @@ async function decode(folder: string, key: string): Promise<Tile> {
     if (z < lo) lo = z;
     if (z > hi) hi = z;
   }
-  assert(Math.abs(t.hi - hi) <= t.step / 2 + 0.01 && Math.abs(t.lo - lo) <= t.step / 2 + 0.01, key + " range");
+  assert(
+    Math.abs(t.hi - hi) <= t.step / 2 + 0.01 && Math.abs(t.lo - lo) <= t.step / 2 + 0.01,
+    key + " range",
+  );
   if (folder !== "close") await validatePhoto(await t.picture.arrayBuffer(), t.pixels, key);
   return t;
 }
@@ -72,12 +103,128 @@ async function one(p: (typeof catalog)[number]) {
         id + " registered positions",
       );
   }
-  const trail = head.trails ? JSON.parse(readFileSync("public/atlas/trails/" + id + ".json", "utf8")) : undefined;
+  const trail = head.trails
+    ? JSON.parse(readFileSync("public/atlas/trails/" + id + ".json", "utf8"))
+    : undefined;
   const t = mountain(head, values, trail);
   const data = await decode("local", id);
   assert.deepEqual(data.frame, t.frame, id + " frame");
   assert(data.photo && data.source, id + " sources");
   for (const key of [data.source, data.photo]) sources[key] = (sources[key] || 0) + 1;
+  const extraBounds = tileBounds(t.frame, t.span, true);
+  const footprint = path("canopy", id);
+  const chm = read(footprint);
+  const n = data.core ? Math.min(2048, Math.max(768, Math.ceil(t.span / 2.8 / 64) * 64)) : 512;
+  assert(chm.byteLength < 900000, id + " canopy budget");
+  await validatePhoto(chm, n, id);
+  used.add(footprint);
+  totals.canopies++;
+  let afterFirst = chm.byteLength;
+  let matches: number[][] = [];
+  if (clearings.includes(id)) {
+    const file = dir + "clearings/" + id + ".json";
+    const extra = JSON.parse(readFileSync(file, "utf8"));
+    used.add(file);
+    assert.equal(extra.id, id);
+    assert.deepEqual(extra.frame, t.frame);
+    const names = new Set(t.runs.map(([label]) => label.toLowerCase()));
+    for (const name of extra.glades) assert(names.has(name), id + " glade " + name);
+    for (const rings of extra.polygons) {
+      assert(rings.length > 0);
+      for (const pts of rings) {
+        assert(
+          pts.length >= 8 &&
+            !(pts.length % 2) &&
+            pts.every((q: number) => Number.isInteger(q) && q >= 0 && q <= 65535),
+          id,
+        );
+        assert.deepEqual(pts.slice(-2), pts.slice(0, 2));
+      }
+    }
+    matches = extra.lifts;
+    assert.equal(new Set(matches.map((line) => line[0])).size, matches.length);
+    totals.polygons += extra.polygons.length;
+    totals.glades += extra.glades.length;
+    afterFirst += statSync(file).size;
+  }
+  for (let j = 0; j < extraBounds.rows; j++)
+    for (let i = 0; i < extraBounds.cols; i++) {
+      const key = extraBounds.x0 + i + "-" + (extraBounds.y0 + j);
+      if (!used.has(path("ridge", key))) {
+        const part = await decode("ridge", key);
+        assert(
+          part.size === 768 && part.pixels === 640 && part.cover === "CHMv2+WC21" && part.step === 2,
+          key,
+        );
+        totals.ridges++;
+      }
+      afterFirst += sizes.get(path("ridge", key))!;
+    }
+  let buildings: [number, number[], number[], number[]][] = [];
+  if (settlements.includes(id)) {
+    const file = dir + "village/" + id + ".json";
+    const village = JSON.parse(readFileSync(file, "utf8"));
+    used.add(file);
+    assert.equal(village.id, id);
+    assert.deepEqual(village.frame, t.frame);
+    assert(village.roads.length <= 104, id + " road count");
+    for (const [w, line] of village.roads) {
+      assert(
+        w >= 4 &&
+          w <= 9 &&
+          line.length >= 4 &&
+          line.length % 2 === 0 &&
+          line.every((q: number) => Number.isInteger(q) && q >= 0 && q <= 65535),
+        id + " road registration",
+      );
+    }
+    totals.roadPaths += village.roads.length;
+    buildings = village.structures;
+    assert(buildings.length > 0 && buildings.length <= 180, id + " building count");
+    for (const [height, positions, holes, indices] of buildings) {
+      assert(height >= 2 && height <= 94, id + " roof");
+      assert(
+        positions.length >= 6 &&
+          positions.length % 2 === 0 &&
+          positions.every((q) => Number.isInteger(q) && q >= 0 && q <= 65535),
+        id + " walls",
+      );
+      const end = positions.length / 2;
+      const stops = [0, ...holes, end];
+      assert(
+        stops.every((n, i) => Number.isInteger(n) && (i === 0 || n - stops[i - 1] >= 3)),
+        id + " wall rings",
+      );
+      assert(
+        indices.length >= 3 &&
+          indices.length % 3 === 0 &&
+          indices.every((n) => Number.isInteger(n) && n >= 0 && n < end),
+        id + " roof faces",
+      );
+    }
+    afterFirst += statSync(file).size;
+    totals.buildings += buildings.length;
+    totals.withBuildings++;
+  }
+  const backdrop = tileBounds(t.frame, t.span, "sky");
+  assert(backdrop.side * 512 <= 1024 && backdrop.width === 160000, id + " distant skyline budget");
+  for (let y = 0; y < backdrop.rows; y++)
+    for (let x = 0; x < backdrop.cols; x++) {
+      const fn = dir + "sky/" + (backdrop.x0 + x) + "-" + (backdrop.y0 + y) + ".png";
+      if (!used.has(fn)) {
+        const picture = sharp(readFileSync(fn), { failOn: "error" });
+        const info = await picture.metadata();
+        assert(
+          info.width === 512 && info.height === 512 && info.format === "png" && info.channels === 1,
+          "skyline " + fn,
+        );
+        await picture.raw().toBuffer();
+        used.add(fn);
+        totals.skylineTiles++;
+      }
+      afterFirst += statSync(fn).size;
+    }
+  upgrades.push(afterFirst);
   const tiles = tileBounds(t.frame, t.span);
   let transfer = sizes.get(path("local", id))!;
   for (let j = 0; j < tiles.rows; j++)
@@ -125,6 +272,42 @@ async function one(p: (typeof catalog)[number]) {
     assert(Number.isFinite(center) && Math.abs(center - shape.height(x, y)) < 0.1, id + " high terrain");
     totals.surveys++;
   }
+  if (buildings.length) {
+    const mesh = structures(shape, buildings);
+    assert(
+      mesh.length % 24 === 0 && mesh.byteLength < 2_000_000 && mesh.every(Number.isFinite),
+      id + " structure mesh",
+    );
+  }
+  const aerial = [];
+  for (const info of matches) {
+    const route = ropeway(shape, info);
+    assert(route, id + " invalid aerial cable " + info[0]);
+    for (const leg of route.legs) {
+      assert(leg.d > 0 && leg.d <= 128.01 && leg.a.s < leg.b.s, id);
+      for (let step = 0; step <= 24; step++) {
+        for (const side of [-1, 0, 1]) {
+          const [x, y, z] = leg.at(step / 24, side * leg.gap);
+          assert(z > shape.height(x, y) + (route.cabin ? 3.25 : 2.8), id + " cable clearance");
+        }
+      }
+    }
+    aerial.push(route);
+    totals.cables++;
+  }
+  const trip = flyover(shape, aerial);
+  assert(trip.seconds >= 24 && trip.seconds <= 67, id + " flyover duration");
+  if (trip.lift !== undefined) totals.overLifts++;
+  for (let i = 0; i <= 48; i++) {
+    const cam = trip.at(i / 48);
+    const eye = camera(keepClear(cam, shape), 390, 624).eye;
+    assert(eye.every(Number.isFinite) && eye[2] > shape.height(eye[0], eye[1]), id + " flyover above ground");
+    assert(
+      Math.max(Math.abs(eye[0]), Math.abs(eye[1])) < shape.range.span * 0.48,
+      id + " flyover outside atlas",
+    );
+  }
+  totals.flyovers++;
   if (data.optical) {
     const fn = path("optical", id);
     used.add(fn);
@@ -140,9 +323,16 @@ async function one(p: (typeof catalog)[number]) {
   ]) {
     const cam = defaults(shape, w, h);
     const [min, max] = limits(cam, shape);
-    assert(cam.distance <= max && cam.distance > min && min < Math.min(270, t.span * 0.059), id + " close range");
+    assert(
+      cam.distance <= max && cam.distance > min && min < Math.min(270, t.span * 0.059),
+      id + " close range",
+    );
     const view = camera(keepClear(cam, shape), w, h);
     for (const pos of shape.network) assert(view.project(pos).every(Number.isFinite), id);
+  }
+  for (const [, , line] of shape.runs) {
+    const drawn = drawnPath(line);
+    assert(drawn.every(Number.isFinite) && drawn[0] === line[0] && drawn.at(-1) === line.at(-1), id);
   }
   for (const run of shape.tracks.values()) {
     const items = sections(run, shape);
@@ -152,6 +342,21 @@ async function one(p: (typeof catalog)[number]) {
         part.distance != null && part.distance > 0 && Number.isFinite(part.drop) && part.drop >= -0.01,
         id + " profile",
       );
+      const trace = traceRun(part, shape);
+      for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+        const d = u * part.distance;
+        const c = trace.at(d),
+          measured = part.at(d);
+        assert(
+          c.every(Number.isFinite) &&
+            Math.hypot(c[0] - measured[0], c[1] - measured[1]) <= (u === 0 || u === 1 ? 1e-5 : 2.07),
+          id + " trace registration " + run.label,
+        );
+        const flight = flightCamera(part, u, shape, null, 0);
+        const v = camera(keepClear(flight, shape), 390, 450);
+        assert(v.eye.every(Number.isFinite) && v.eye[2] > shape.height(v.eye[0], v.eye[1]), id + " flight");
+      }
+      totals.flights++;
       assert(part.samples[0].every(Number.isFinite) && part.samples.at(-1)?.every(Number.isFinite), id);
     }
     totals.named++;
@@ -176,6 +381,19 @@ async function main() {
       console.error(p.id, String(e));
     }
   }
+  const boughs = dir + "boughs.webp";
+  const map = sharp(readFileSync(boughs), { failOn: "error" }),
+    meta = await map.metadata();
+  assert(meta.width === 1152 && meta.height === 768 && meta.hasAlpha);
+  await map.raw().toBuffer();
+  used.add(boughs);
+  upgrades.sort((a, b) => a - b);
+  console.log(
+    "Optional vegetation + ridge + resort bytes (median, p95, max)",
+    [0.5, 0.95, 1].map((q) => upgrades[Math.ceil(q * upgrades.length) - 1]),
+    "and once per browser",
+    statSync(boughs).size,
+  );
   sizes.sort((x, y) => x - y);
   console.log(
     totals,
@@ -185,7 +403,18 @@ async function main() {
   );
   assert.equal(failures.length, 0, failures.length + " incomplete mountains");
   if (!args.length) {
-    for (const f of ["local", "range", "close", "optical", "pistes"])
+    for (const f of [
+      "local",
+      "range",
+      "close",
+      "optical",
+      "pistes",
+      "ridge",
+      "canopy",
+      "clearings",
+      "village",
+      "sky",
+    ])
       for (const k of readdirSync(dir + f))
         assert(used.has(dir + f + "/" + k), "Unreferenced asset " + f + "/" + k);
     console.log("Verified", used.size, "assets");

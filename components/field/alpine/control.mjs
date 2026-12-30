@@ -2,6 +2,38 @@ import { clamp, rad, hit, camera, keepClear } from "./geo.mjs";
 
 export { keepClear };
 
+// Begin with the conservative drag resolution, raise it on sustained fast
+// frames, and back off promptly when cadence drops. Never sample the gap
+// between gestures. A cooldown prevents allocations bouncing between tiers.
+export function motionBudget() {
+  const levels = [0.35, 0.52, 0.72, 1, 1.45, 2.05];
+  let index = 3,
+    late = 0,
+    smooth = 0,
+    cooldown = 0;
+  return (dt) => {
+    if (!(dt > 0)) {
+      late = smooth = 0;
+    } else if (dt > (index > 3 ? 25 : 34)) {
+      smooth = 0;
+      if (++late >= 3) {
+        index = Math.max(0, index - 1);
+        late = 0;
+        cooldown = 2600;
+      }
+    } else {
+      late = Math.max(0, late - 1);
+      cooldown = Math.max(0, cooldown - dt);
+      smooth = dt < 20 && !cooldown ? smooth + dt : 0;
+      if (smooth >= 620) {
+        index = Math.min(levels.length - 1, index + 1);
+        smooth = 0;
+      }
+    }
+    return levels[index];
+  };
+}
+
 // Optical distance is in real metres. A coarse regional grid never zooms
 // to trail scale unless a finer survey is present under the target.
 export function limits(cam, m) {
@@ -17,7 +49,9 @@ export function limits(cam, m) {
         ? patch
         : null;
   return [
-    fine ? clamp((10 * fine.span) / fine.size, inside ? 40 : 48, 165) : Math.min(720, m.range.span * 0.016),
+    fine
+      ? clamp(((inside ? 8 : 9) * fine.span) / fine.size, inside ? 24 : 36, 165)
+      : Math.min(720, m.range.span * 0.016),
     m.range.span * 0.387,
   ];
 }

@@ -1,20 +1,25 @@
-import type { Parcel, Request, Tile, Region } from "./decode";
+import type { Parcel, Request, RidgeRequest, Tile, Region } from "./decode";
 import type { Terrain } from "../assets";
 import type { Place } from "../../feed/model";
 import { ground, indexTerrain } from "./geo.mjs";
 
-export async function parcel(request: Request, signal: AbortSignal): Promise<Parcel> {
+export function parcel(request: Request, signal: AbortSignal): Promise<Parcel>;
+export function parcel(request: RidgeRequest, signal: AbortSignal): Promise<Region>;
+export async function parcel(request: Request | RidgeRequest, signal: AbortSignal): Promise<Parcel | Region> {
   if (signal.aborted) throw signal.reason;
-  // One short-lived decoder at a time. Termination also frees the gzip buffers
+  // Use short-lived decoders. Termination also frees their gzip buffers
   // and cancels pending tile requests when someone switches mountains quickly.
   let worker: Worker;
   try {
     worker = new Worker(new URL("./alpine.worker.ts", import.meta.url));
   } catch {
+    // Keep the base chart usable without Workers. The higher resolution
+    // horizon is optional and must never block the main thread.
+    if ("ridge" in request) throw Error("Regional decoder not available");
     const { load } = await import("./decode");
     return load(request, signal);
   }
-  return new Promise<Parcel>((resolve, reject) => {
+  return new Promise<Parcel | Region>((resolve, reject) => {
     const cleanup = () => {
       signal.removeEventListener("abort", abort);
       worker.terminate();
@@ -24,7 +29,7 @@ export async function parcel(request: Request, signal: AbortSignal): Promise<Par
       reject(signal.reason);
     };
     signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = ({ data }: MessageEvent<Parcel | null>) => {
+    worker.onmessage = ({ data }: MessageEvent<Parcel | Region | null>) => {
       cleanup();
       if (data) resolve(data);
       else reject(Error("Mountain data unavailable"));
@@ -37,13 +42,13 @@ export async function parcel(request: Request, signal: AbortSignal): Promise<Par
   });
 }
 
-export async function photo(picture: Blob, expected: number, signal: AbortSignal) {
+export async function photo(picture: Blob, expected: number, signal: AbortSignal, height = expected) {
   const img = new Image();
   const src = URL.createObjectURL(picture);
   try {
     img.src = src;
     await img.decode();
-    if (img.naturalWidth !== expected || img.naturalHeight !== expected) throw Error("Mismatched photograph");
+    if (img.naturalWidth !== expected || img.naturalHeight !== height) throw Error("Mismatched photograph");
     if (signal.aborted) throw signal.reason;
     return img;
   } finally {
@@ -51,20 +56,66 @@ export async function photo(picture: Blob, expected: number, signal: AbortSignal
   }
 }
 
-async function landscape(region: Region, signal: AbortSignal) {
+export async function landscape(region: Region, signal: AbortSignal, coverSide = 0) {
   const { size, images } = region;
   const el = document.createElement("canvas");
-  el.width = el.height = size;
+  el.width = el.height = coverSide || size;
   const ctx = el.getContext("2d", { alpha: false });
   if (!ctx) throw Error("No image surface");
-  // Aligned origins and identical integer boundaries prevent hairline cracks.
-  const parts = await Promise.all(images.map((t) => photo(t.picture, 512, signal)));
-  images.forEach(({ x, y, size: s }, i) => {
-    const dx = Math.round(x),
-      dy = Math.round(y);
-    ctx.drawImage(parts[i], dx, dy, Math.round(x + s) - dx, Math.round(y + s) - dy);
-  });
+  // Decode at most two optional canopy images concurrently. Identical
+  // integer boundaries prevent hairline cracks at stitched tile edges.
+  const scale = el.width / size;
+  let cursor = 0;
+  async function consume() {
+    while (cursor < images.length) {
+      if (signal.aborted) throw signal.reason;
+      const { x, y, picture, size: s } = images[cursor++];
+      const img = await photo(picture, coverSide ? 640 : 512, signal);
+      const dx = Math.round(x * scale),
+        dy = Math.round(y * scale);
+      ctx!.drawImage(img, dx, dy, Math.round((x + s) * scale) - dx, Math.round((y + s) * scale) - dy);
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: coverSide ? 2 : images.length }, consume));
+  } catch (error) {
+    cursor = images.length;
+    el.width = el.height = 1;
+    throw error;
+  }
   return el;
+}
+
+// Keep a broader display-only survey separate from the interactive DEM.
+// Bound both transfers and browser decodes to two shared tiles at a time.
+export async function skyline(frame: Terrain["frame"], span: number, signal: AbortSignal) {
+  const { tileBounds } = await import("./decode");
+  const { x0, y0, cols, rows, left, top, side, width } = tileBounds(frame, span, "sky");
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = Math.round(side * 512);
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw Error("No skyline surface");
+  let i = 0;
+  async function consume() {
+    while (i < cols * rows) {
+      if (signal.aborted) throw signal.reason;
+      const index = i++;
+      const a = x0 + (index % cols),
+        b = y0 + Math.floor(index / cols);
+      const res = await fetch("/atlas/alpine/sky/" + a + "-" + b + ".png", { credentials: "omit", signal });
+      if (!res.ok) throw Error("No outer terrain");
+      const tile = await photo(await res.blob(), 512, signal);
+      ctx!.drawImage(tile, Math.round((a - left) * 512), Math.round((b - top) * 512));
+    }
+  }
+  try {
+    await Promise.all([consume(), consume()]);
+  } catch (error) {
+    i = cols * rows;
+    canvas.width = canvas.height = 1;
+    throw error;
+  }
+  return { canvas, width };
 }
 
 const cameras: Record<string, string> = {
@@ -119,6 +170,7 @@ export function model(t: Terrain, place: Place, places: Place[], tile: Tile, reg
     tz: p.tz,
     name: p.name,
     detail,
+    localBytes: tile.bytes,
     range,
     optical: tile.optical,
     coreBox: tile.core,
@@ -136,6 +188,9 @@ export async function loadScene(t: Terrain, place: Place, places: Place[], signa
   if (place.id !== t.id || !place.mountain) throw Error("Wrong mountain");
   const { tile, region } = await parcel({ id: t.id, frame: t.frame, span: t.span }, signal);
   if (!region) throw Error("No horizon");
-  const [tree, woods] = await Promise.all([photo(tile.picture, tile.pixels, signal), landscape(region, signal)]);
+  const [tree, woods] = await Promise.all([
+    photo(tile.picture, tile.pixels, signal),
+    landscape(region, signal),
+  ]);
   return { m: model(t, place, places, tile, region), a: tile.bytes, b: region.bytes, tree, woods };
 }

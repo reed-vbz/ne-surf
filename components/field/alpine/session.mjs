@@ -1,6 +1,7 @@
 import { camera, clamp, defaults, blendCam, hit, rad } from "./geo.mjs";
-import { keepClear, gestures, limits } from "./control.mjs";
+import { keepClear, gestures, limits, motionBudget } from "./control.mjs";
 import { lighting, renderer } from "./view.mjs";
+import { flyover } from "./flight.mjs";
 import { inspector } from "./profile.mjs";
 import { contourInterval } from "./lines.mjs";
 import { markers } from "./pins.mjs";
@@ -29,13 +30,14 @@ export function start(root, init, events) {
   let width = 0,
     height = 0,
     previous = 0,
-    slow = 0,
-    fast = 0,
     untouched = true,
     lastReading = "",
     lastLight = "",
-    orbit = false;
+    orbit = false,
+    tour = null,
+    tourSeconds = 0;
   let preview = null;
+  const adapt = motionBudget();
   const state = {
     ...props.settings,
     pose: "resort",
@@ -56,6 +58,13 @@ export function start(root, init, events) {
     clear: () => props.selectTrail(""),
     stop: pause,
     frame: (cam) => animate(cam),
+    travel: (cam) => {
+      if (tween) tween.to = cam;
+      else {
+        state.cam = cam;
+        move();
+      }
+    },
     track: (position) => {
       // Continue the close fly-in even if the scrubber or play button is
       // used immediately. Canceling here stranded the camera at resort scale.
@@ -96,16 +105,24 @@ export function start(root, init, events) {
       profile.stop();
       previous = 0;
     } else {
+      tiles?.resume();
       pins.refresh();
       request();
     }
   }
   function interrupted() {
-    orbit = false;
-    events.orbit(false);
+    if (orbit) {
+      orbit = false;
+      events.orbit(false);
+    }
+    if (tour) {
+      tour = null;
+      events.flyover(false);
+      pins.refresh(true);
+    }
   }
   function pause() {
-    if (orbit) interrupted();
+    if (orbit || tour) interrupted();
     untouched = false;
     props.onPause();
   }
@@ -181,7 +198,12 @@ export function start(root, init, events) {
       events.pose("range");
       events.inspection({ kind: "peak", id: p.id, name: p.name, m: p.m });
       state.probe = null;
-      animate({ ...state.cam, target: p.at.slice(), tilt: 16, distance: Math.min(3400, model.range.span * 0.18) });
+      animate({
+        ...state.cam,
+        target: p.at.slice(),
+        tilt: 16,
+        distance: Math.min(3400, model.range.span * 0.18),
+      });
     } else {
       const level = model.stations.indexOf(p);
       props.onPick({ level, id: model.id, x: 0, y: 0, w: 0, h: 0 });
@@ -211,6 +233,7 @@ export function start(root, init, events) {
     props = next;
     Object.assign(state, next.settings, { paint: next.paint, slice: next.slice });
     if (!model || dead) return;
+    if (old.settings.style !== state.style) tiles.schedule(state.cam);
     if (old.unit !== props.unit) profile.describe();
     if (old.level !== props.level) {
       state.selected = model.stations[props.level];
@@ -234,7 +257,7 @@ export function start(root, init, events) {
     if (trail !== (state.trail || "")) showTrail(trail);
     if (props.paused && !old.paused) {
       profile.stop();
-      if (orbit) interrupted();
+      if (orbit || tour) interrupted();
     }
     pins.refresh();
     request();
@@ -245,6 +268,21 @@ export function start(root, init, events) {
     else if (key === "zoom") {
       profile.stop();
       input.adjust(value);
+    } else if (key === "flyover") {
+      if (tour) {
+        interrupt();
+        settle();
+      } else if (!state.trail) {
+        const next = flyover(model, gpu.routes());
+        events.inspection(null);
+        preview = null;
+        state.probe = null;
+        animate(next.at(0));
+        tour = next;
+        tourSeconds = 0;
+        events.flyover(true);
+        tiles.schedule(next.at(0.22));
+      }
     } else if (key === "orbit") {
       if (orbit) {
         interrupted();
@@ -292,11 +330,12 @@ export function start(root, init, events) {
     if (!wind.hidden) {
       const bearing = Math.atan2(flow.u, flow.v) / rad - state.cam.yaw;
       wind.firstElementChild.style.transform = "rotate(" + bearing + "deg)";
-      const speed = props.unit === "m" ? Math.round(flow.speed * 1.852) + " km/h" : Math.round(flow.speed) + " kt";
+      const speed =
+        props.unit === "m" ? Math.round(flow.speed * 1.852) + " km/h" : Math.round(flow.speed) + " kt";
       if (wind.lastElementChild.textContent !== speed) wind.lastElementChild.textContent = speed;
     }
     $("north").style.transform = "rotate(" + -state.cam.yaw + "deg)";
-    pins.render(v, state, motion);
+    if (!tour) pins.render(v, state, motion);
     profile.locate(v, motion);
   }
   function draw(now) {
@@ -313,23 +352,19 @@ export function start(root, init, events) {
       }
       const delta = previous ? Math.min(65, now - previous) : 0;
       if (orbit) state.cam.yaw += delta * 0.0075;
-      const motion = !!tween || orbit || now < movingUntil;
-      if (motion && previous && delta > 34) {
-        fast = 0;
-        if (++slow >= 3) {
-          state.budget = Math.max(0.35, state.budget * 0.72);
-          slow = 0;
+      if (tour && !tween) {
+        const before = tourSeconds;
+        tourSeconds += delta / 1000;
+        const fraction = Math.min(1, tourSeconds / tour.seconds);
+        state.cam = tour.at(fraction);
+        if (before < tour.seconds * 0.48 && fraction >= 0.48) tiles.schedule(state.cam);
+        if (fraction === 1) {
+          interrupted();
+          tiles.schedule(state.cam);
         }
-      } else if (motion && previous && delta < 20) {
-        // Never resize the WebGL backing store on every frame as load falls.
-        slow = 0;
-        if (++fast >= 36) {
-          state.budget = Math.min(1, state.budget / 0.72);
-          fast = 0;
-        }
-      } else {
-        fast = slow = 0;
       }
+      const motion = !!tween || orbit || !!tour || now < movingUntil;
+      state.budget = adapt(motion ? delta : 0);
       previous = motion ? now : 0;
       state.cam.scale = props.paint.lift;
       const fixed = keepClear(state.cam, model);
@@ -346,7 +381,9 @@ export function start(root, init, events) {
           ground: model.stations.map((p) => p.at[2]),
           span: model.detail.span,
           resolution: model.detail.size,
-          closeSpacing: model.coreBox ? Math.round((10 * model.coreBox[2]) / model.coreBox[3]) / 10 : undefined,
+          closeSpacing: model.coreBox
+            ? Math.round((10 * model.coreBox[2]) / model.coreBox[3]) / 10
+            : undefined,
         });
         window.dispatchEvent(new Event("noreast-chart-ready"));
       }
@@ -355,7 +392,7 @@ export function start(root, init, events) {
         root.dataset.angle = String(Math.round(state.cam.tilt));
         if (state.style === 2) $("interval").textContent = contourInterval(state.cam, model) + " m contours";
       }
-      if (tween || orbit || changing) request();
+      if (tween || orbit || tour || changing) request();
     } catch {
       fail();
     }
@@ -390,16 +427,31 @@ export function start(root, init, events) {
     height = root.clientHeight;
     state.cam = defaults(model, width || 390, height || 485);
     state.selected = model.stations[props.level];
-    tiles = stream(model, gpu, light, (kind) => {
-      if (dead) return;
-      if (kind !== "survey") root.dataset.detail = kind;
-      if (state.selected?.id && kind === "ridge") state.cam.target = state.selected.at.slice();
-      if (kind === "survey") {
-        root.dataset.survey = "close";
-        profile.refine();
-      }
-      request();
-    });
+    tiles = stream(
+      model,
+      gpu,
+      light,
+      (kind) => {
+        if (dead) return;
+        if (kind === "skyline") root.dataset.skyline = "outer";
+        else if (kind === "forest") root.dataset.forest = "canopy";
+        else if (kind === "surroundings") root.dataset.surroundings = "canopy";
+        else if (kind === "branches") root.dataset.trees = "modeled";
+        else if (kind === "clearings") root.dataset.cuts = "mapped";
+        else if (kind === "structures") root.dataset.structures = "mapped";
+        else if (kind === "horizon") {
+          root.dataset.horizon = "ridge";
+          pins.refresh(true);
+        } else if (kind !== "survey") root.dataset.detail = kind;
+        if (state.selected?.id && kind === "ridge") state.cam.target = state.selected.at.slice();
+        if (kind === "survey") {
+          root.dataset.survey = "close";
+          profile.refine();
+        }
+        request();
+      },
+      () => state.style === 1,
+    );
     pins.build(model, report());
     update(props);
     request();
@@ -419,6 +471,15 @@ export function start(root, init, events) {
     gpu?.dispose();
     $("markers").replaceChildren();
     delete root.dataset.chartReady;
+    delete root.dataset.horizon;
+    delete root.dataset.surroundings;
+    delete root.dataset.structures;
+    delete root.dataset.skyline;
+    delete root.dataset.forest;
+    delete root.dataset.cuts;
+    delete root.dataset.trees;
+    delete root.dataset.detail;
+    delete root.dataset.survey;
     model = null;
   }
   begin().catch(() => {

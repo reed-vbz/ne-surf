@@ -1,5 +1,8 @@
 import * as shader from "./shade.mjs";
-import { trailSegments, contourInterval } from "./lines.mjs";
+import { lifts, ropeway } from "./ropeway.mjs";
+import { lodges } from "./village.mjs";
+import { treeVertex, treeFragment, forestLayout } from "./grove.mjs";
+import { trailSegments, contourInterval, drawnPath } from "./lines.mjs";
 import { clamp, mix, rad } from "./geo.mjs";
 import { winterBrush } from "./material.mjs";
 
@@ -20,10 +23,12 @@ function forestTone(image) {
 }
 // Spend the full mask on the resort itself, so very small hills have the
 // same line precision as a mountain with a five-kilometre trail footprint.
-function lineArt(m, width, box) {
+function lineArt(m, width, box, cuts) {
   const el = document.createElement("canvas");
   el.width = el.height = width;
-  const ctx = el.getContext("2d", { alpha: false });
+  const ctx = el.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, width, width);
   ctx.lineJoin = ctx.lineCap = "round";
   ctx.globalCompositeOperation = "lighter";
   const point = width / box[2];
@@ -49,12 +54,57 @@ function lineArt(m, width, box) {
       }
   }
   const weight = width / 644;
-  {
-    const runs = m.runs.map((a) => a[2]);
-    const lifts = m.lifts.map((a) => a[1]);
-    path(runs, "#00f", 4.1 * weight);
-    path(runs, "#f00", 1.72 * weight);
-    path(lifts, "#0f0", 1.32 * weight, 2.49 * weight);
+  const glades = new Set(cuts?.glades);
+  const wooded = [],
+    open = [];
+  for (const [name, , path] of m.runs) {
+    const isWooded = glades.has(name.toLowerCase()) || /\b(glades?|woods|sous[- ]bois)\b/i.test(name);
+    (isWooded ? wooded : open).push(drawnPath(path));
+  }
+
+  // B distinguishes a mapped polygon from a centerline. Preserve any
+  // interior rings (e.g. islands of trees between adjoining pistes).
+  const footprints = (cuts?.structures ?? []).map(([, coords, holes]) =>
+    [0, ...holes].map((first, i) => coords.slice(first * 2, (holes[i] ?? coords.length / 2) * 2)),
+  );
+  for (const rings of [...(cuts?.polygons || []), ...footprints]) {
+    ctx.fillStyle = "#0000ff";
+    ctx.beginPath();
+    for (const ring of rings) {
+      for (let j = 0; j < ring.length; j += 2) {
+        const x = width * 0.5 + ((ring[j] / 65535 - 0.5) * m.detail.span - box[0]) * point;
+        const y = width * 0.5 + ((ring[j + 1] / 65535 - 0.5) * m.detail.span + box[1]) * point;
+        if (j) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+    }
+    ctx.fill("evenodd");
+  }
+  // Narrow highlights, in ground metres. The canopy supplies real cut
+  // edges. Glade routes deliberately never clear a swath through the woods.
+  path(open, "#000077", Math.max(weight * 1.9, point * 8));
+  path(wooded, "#000018", Math.max(weight, point * 2));
+  path([...open, ...wooded], "#f00", Math.max(weight * 1.58, point * 1.9));
+  path(
+    m.lifts.map((a) => a[1]),
+    "#0f0",
+    1.32 * weight,
+    2.49 * weight,
+  );
+  if (cuts?.roads?.length) {
+    // Pack snow-dusted access road shoulders and roadbeds into the
+    // unused alpha channel. No extra texture or frame-time geometry.
+    ctx.globalCompositeOperation = "destination-out";
+    const roads = new Map();
+    for (const [span, uv] of cuts.roads) {
+      if (!roads.has(span)) roads.set(span, []);
+      roads.get(span).push(uv.map((v, i) => (i % 2 ? -1 : 1) * (v / 65535 - 0.5) * m.detail.span));
+    }
+    for (const [span, lines] of roads) {
+      path(lines, "rgba(0,0,0,.18)", point * (span + 2));
+      path(lines, "rgba(0,0,0,.7)", point * span);
+    }
   }
   return el;
 }
@@ -83,19 +133,27 @@ export function renderer(canvas) {
   const programs = [];
   function link(v, f) {
     const p = g.createProgram();
-    for (const [kind, source] of [
-      [g.VERTEX_SHADER, v],
-      [g.FRAGMENT_SHADER, f],
-    ]) {
-      const obj = g.createShader(kind);
-      g.shaderSource(obj, source);
-      g.compileShader(obj);
-      if (!g.getShaderParameter(obj, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(obj));
-      g.attachShader(p, obj);
-      g.deleteShader(obj);
+    try {
+      for (const [kind, source] of [
+        [g.VERTEX_SHADER, v],
+        [g.FRAGMENT_SHADER, f],
+      ]) {
+        const obj = g.createShader(kind);
+        try {
+          g.shaderSource(obj, source);
+          g.compileShader(obj);
+          if (!g.getShaderParameter(obj, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(obj));
+          g.attachShader(p, obj);
+        } finally {
+          g.deleteShader(obj);
+        }
+      }
+      g.linkProgram(p);
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
+    } catch (error) {
+      g.deleteProgram(p);
+      throw error;
     }
-    g.linkProgram(p);
-    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
     programs.push(p);
     const loc = {};
     for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) {
@@ -127,7 +185,8 @@ export function renderer(canvas) {
     g.bindTexture(g.TEXTURE_2D, textures[i]);
   }
   // Avoid interpolation errors where the low byte of a survey height rolls over.
-  // Spend the extra two bytes per sample only on the close-up survey.
+  // Use the same precision for the far hills. A rollover in a filtered
+  // two-channel height shows up as regular stripes on a long, shallow slope.
   const fineSampling = g.getExtension("OES_texture_float_linear");
   const aniso = g.getExtension("EXT_texture_filter_anisotropic");
   function texture(i, src, size = 0) {
@@ -139,13 +198,23 @@ export function renderer(canvas) {
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, size ? g.LINEAR : g.LINEAR_MIPMAP_LINEAR);
-    if (size && i === 14 && src && fineSampling) {
+    if (size && src && fineSampling) {
       const metres = new Float32Array(size * size);
       // Match val() with the high channel alone. The RED texture's green is zero.
       for (let j = 0; j < metres.length; j++) metres[j] = (src[2 * j] * 256 + src[2 * j + 1]) / 65280;
       g.texImage2D(g.TEXTURE_2D, 0, g.R32F, size, size, 0, g.RED, g.FLOAT, metres);
     } else if (size) {
-      g.texImage2D(g.TEXTURE_2D, 0, src ? g.RG8 : g.R8, size, size, 0, src ? g.RG : g.RED, g.UNSIGNED_BYTE, src);
+      g.texImage2D(
+        g.TEXTURE_2D,
+        0,
+        src ? g.RG8 : g.R8,
+        size,
+        size,
+        0,
+        src ? g.RG : g.RED,
+        g.UNSIGNED_BYTE,
+        src,
+      );
     } else {
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src);
       g.generateMipmap(g.TEXTURE_2D);
@@ -171,6 +240,8 @@ export function renderer(canvas) {
   }
   const params = {
     winterMaterial: 15,
+    outerGrid: 0,
+    outerSpan: 0,
     coreGrid: 14,
     coreBox: [0, 0, 0],
     coreSize: 2,
@@ -188,7 +259,10 @@ export function renderer(canvas) {
     ridgeGrid: 9,
     ridgeImage: 10,
     ridgeShade: 11,
-    prevRidge: 12,
+    canopy: 12,
+    canopySize: 0,
+    woodNear: [1, 1],
+    woodFar: [0, 0],
     ridgeBox: [0, 0, 0],
     ridgeSize: 2,
   };
@@ -199,8 +273,7 @@ export function renderer(canvas) {
     params.wasFar = params.wasNear + 1;
     params.shadeNear = 5 + active;
     params.shadeFar = params.shadeNear + 1;
-    params.ridgeShade = active ? 12 : 11;
-    params.prevRidge = active ? 11 : 12;
+    params.ridgeShade = 11;
     g.disable(g.DEPTH_TEST);
     g.bindFramebuffer(g.FRAMEBUFFER, fbo);
     for (let k = 0; k < (params.ridgeBox[2] > 0 ? 3 : 2); k++) {
@@ -225,10 +298,37 @@ export function renderer(canvas) {
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     transition = immediate ? 0 : performance.now();
   }
+  let mapped = [],
+    ropes = [],
+    towers = null,
+    buildings = [],
+    village = null;
+  function cables() {
+    ropes = mapped.map((info) => ropeway(scene, info)).filter(Boolean);
+    if (ropes.length && !towers) {
+      // Optional geometry. A driver failure must not disable map overlays.
+      try {
+        towers = lifts(g, link);
+      } catch {
+        ropes = [];
+      }
+    }
+  }
+  function build() {
+    if (!buildings.length) return;
+    try {
+      village ??= lodges(g, link);
+      village.place(scene, buildings);
+    } catch {
+      buildings = [];
+    }
+  }
   function sharpen(tile, sun) {
     texture(14, tile.bytes, tile.size);
     params.coreBox = [tile.x, tile.y, tile.span];
     params.coreSize = tile.size;
+    cables();
+    build();
     setSun(sun, true);
   }
   function attach(tile, sun) {
@@ -239,8 +339,119 @@ export function renderer(canvas) {
     else texture(10, null, 2);
     const side = tile ? dims[2] : 2;
     texture(11, null, side);
-    texture(12, null, side);
+
     setSun(sun, true);
+  }
+  let atlas = null;
+  const coverSide = () => forestLayout(scene, max).region;
+  function woodland(image, outer = false) {
+    bindTexture(12);
+    if (!atlas) {
+      atlas = forestLayout(scene, max);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+      g.texImage2D(g.TEXTURE_2D, 0, g.R8, atlas.width, atlas.height, 0, g.RED, g.UNSIGNED_BYTE, null);
+      params.woodNear = atlas.near;
+    }
+    // Layout fits the driver's texture limit. The near field stays
+    // available even on a minimum-size (2048) WebGL 2 implementation.
+    g.texSubImage2D(g.TEXTURE_2D, 0, 0, outer ? atlas.local : 0, g.RED, g.UNSIGNED_BYTE, image);
+    g.generateMipmap(g.TEXTURE_2D);
+    if (outer) params.woodFar = atlas.far;
+    else params.canopySize = atlas.local;
+  }
+  let forest = null,
+    bough = null;
+  function branches(image) {
+    // The tree program is optional. Keep the base renderer usable on
+    // devices that cannot link another program. Share a texture unit,
+    // leaving the rest of the scene bound between passes.
+    forest ??= link(treeVertex, treeFragment);
+    bough ??= g.createTexture();
+    g.activeTexture(g.TEXTURE15);
+    g.bindTexture(g.TEXTURE_2D, bough);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, image);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    g.generateMipmap(g.TEXTURE_2D);
+    bindTexture(15);
+  }
+  function grow(motion, budget) {
+    if (!forest || !bough || params.style || !params.canopySize || params.terrainDistance >= 2400) return;
+    const { eye, dir, terrainDistance, spans } = params;
+    const limited = motion && budget < 0.67;
+    const side = limited ? (compact ? 110 : 152) : compact ? 172 : 238;
+    const groups = limited ? (compact ? 118 : 150) : compact ? 166 : 232;
+    const center = Math.min(side * 0.59, terrainDistance * 0.72);
+    const x = eye[0] + dir[0] * center,
+      y = eye[1] + dir[1] * center;
+    const forward = Math.max(groups * 1.82, Math.min(terrainDistance, groups * 4.55));
+    const edgeX = eye[0] + dir[0] * forward,
+      edgeY = eye[1] + dir[1] * forward;
+    if (Math.max(Math.abs(edgeX), Math.abs(edgeY)) > spans[0] * 0.5 + groups * 5.6) return;
+    const fall = clamp((2400 - terrainDistance) / 910, 0, 1);
+    const density = fall * (params.field ? 1 - 0.67 * params.alpha : 1);
+    if (density <= 0.09) return;
+    g.activeTexture(g.TEXTURE15);
+    g.bindTexture(g.TEXTURE_2D, bough);
+    g.enable(g.BLEND);
+    g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+    const drawTrees = (pass, count, px = x, py = y) => {
+      forest({ ...params, pass, grove: [px, py, count], centerXY: [x, y], reach: side, boughs: 15, density });
+      g.drawArraysInstanced(
+        pass === 2 ? g.TRIANGLES : g.TRIANGLE_STRIP,
+        0,
+        pass === 2 ? 48 : pass === 0 ? 6 : 4,
+        count * count,
+      );
+    };
+    if (terrainDistance < 880) {
+      g.depthMask(false);
+      drawTrees(0, side);
+      g.depthMask(true);
+    }
+    if (dir[2] > -0.94) drawTrees(3, groups, edgeX, edgeY);
+    if (terrainDistance < 1550) drawTrees(1, side);
+    if (terrainDistance < 410) drawTrees(2, 76, eye[0], eye[1]);
+    g.disable(g.BLEND);
+    bindTexture(15);
+  }
+  // Vertex stage only. Reuse the fine height sampler until a real
+  // skyline is present, then allocate one single-channel image (<1 MB).
+  function skyline(canvas, span) {
+    if (canvas.width > max || g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS) <= 16) return;
+    textures[16] ??= g.createTexture();
+    if (!textures[16]) return;
+    bindTexture(16);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+    g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, canvas);
+    params.outerGrid = 16;
+    params.outerSpan = span;
+  }
+  function landscape(region, sun) {
+    texture(1, region.bytes, region.size);
+    params.sizes[1] = region.size;
+    setSun(sun, true);
+  }
+  function openings(cuts) {
+    mapped = cuts?.lifts || [];
+    buildings = cuts?.structures || [];
+    cables();
+    build();
+    const data = trailSegments(scene, new Set(ropes.map((line) => line.index)));
+    segments = data.length / 5;
+    g.bindBuffer(g.ARRAY_BUFFER, linesBuffer);
+    g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
+    g.bindBuffer(g.ARRAY_BUFFER, null);
+    const c = lineArt(scene, lines, params.pathBox, cuts);
+    texture(4, c);
+    c.width = c.height = 1;
   }
   function populate({ m, a, b, tree, woods }, sun) {
     scene = m;
@@ -256,17 +467,18 @@ export function renderer(canvas) {
     texture(3, woods);
     optical(null);
     texture(14, null, 2);
+    atlas = null;
+    params.canopySize = 0;
+    params.woodFar = [0, 0];
+    texture(12, null, 2);
     bindTexture(15);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 256, 256, 0, g.RGBA, g.UNSIGNED_BYTE, winterBrush());
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
     g.generateMipmap(g.TEXTURE_2D);
     params.pathBox = [m.center[0], m.center[1], 1.16 * m.extent];
     params.forestShift = forestTone(tree);
-    const data = trailSegments(m);
-    segments = data.length / 5;
     g.bindVertexArray(vao);
     g.bindBuffer(g.ARRAY_BUFFER, linesBuffer);
-    g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
     for (let i = 0; i < 2; i++) {
       g.enableVertexAttribArray(i);
       g.vertexAttribPointer(i, i === 0 ? 4 : 1, g.FLOAT, false, 20, i * 16);
@@ -274,9 +486,7 @@ export function renderer(canvas) {
     }
     g.bindVertexArray(null);
     g.bindBuffer(g.ARRAY_BUFFER, null);
-    const c = lineArt(m, lines, params.pathBox);
-    texture(4, c);
-    c.width = c.height = 1;
+    openings();
     if (!loaded) for (let j = 0; j < 4; j++) texture(5 + j, null, dims[j % 2]);
     loaded = true;
     attach(null, sun);
@@ -294,7 +504,11 @@ export function renderer(canvas) {
         : compact
           ? 2950000
           : 3840 * 2160;
-    const d = Math.min(devicePixelRatio || 1, compact ? 2.6 : 2.5, Math.sqrt(limit / (w * h)), max / w, max / h);
+    const rasterScale = Math.max(
+      moving ? Math.sqrt(motionScale) : state.sunPlaying ? 1 : 1.65,
+      devicePixelRatio || 1,
+    );
+    const d = Math.min(rasterScale, compact ? 2.6 : 2.5, Math.sqrt(limit / (w * h)), max / w, max / h);
     const x = Math.max(1, Math.round(w * d)),
       y = Math.max(1, Math.round(h * d));
     if (canvas.width !== x || canvas.height !== y) {
@@ -347,7 +561,17 @@ export function renderer(canvas) {
       dir: forward,
       fit: [(2 * f) / w, (2 * f) / h],
       principal: 1 - (2 * view.off) / h,
-      transient: moving ? 1 : 0,
+      transient: moving && motionScale < 2 ? 1 : 0,
+      groveRadius:
+        forest && bough && params.canopySize > 0
+          ? motionScale < 0.67 && moving
+            ? compact
+              ? 75
+              : 110
+            : compact
+              ? 133
+              : 183
+          : 0,
       style: state.style,
       shadowMix: q,
       showPath: [+p.trails, +p.lifts, state.trail ? 1 : 0],
@@ -364,13 +588,22 @@ export function renderer(canvas) {
     g.clear(g.DEPTH_BUFFER_BIT);
     paint(params);
     g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 2 * (cells + 1), cells);
+    if (params.style === 0) {
+      const shadows = params.terrainDistance < 520 && (!moving || motionScale > 0.7);
+      if (buildings.length && params.terrainDistance < 6100) village.draw(params, shadows);
+      if (towers && p.lifts && params.terrainDistance < 1100)
+        towers.draw(ropes, params, now, moving, shadows);
+    }
+    grow(moving, motionScale);
     if (segments && state.cam.distance < 990 && (p.trails || p.lifts)) {
       g.enable(g.BLEND);
       g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
       g.depthMask(false);
       g.bindVertexArray(vao);
-      paths(params);
-      g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, segments);
+      for (const stroke of [0, 1]) {
+        paths({ ...params, stroke });
+        g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, segments);
+      }
       g.bindVertexArray(null);
       g.depthMask(true);
       g.disable(g.BLEND);
@@ -382,11 +615,29 @@ export function renderer(canvas) {
     g.bindVertexArray(null);
     g.bindBuffer(g.ARRAY_BUFFER, null);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
+    towers?.dispose();
+    village?.dispose();
+    if (bough) g.deleteTexture(bough);
     for (const it of textures) g.deleteTexture(it);
     for (const it of programs) g.deleteProgram(it);
     g.deleteFramebuffer(fbo);
     g.deleteVertexArray(vao);
     g.deleteBuffer(linesBuffer);
   }
-  return { populate, draw, setSun, attach, optical, sharpen, dispose };
+  return {
+    skyline,
+    routes: () => ropes,
+    populate,
+    draw,
+    setSun,
+    attach,
+    optical,
+    sharpen,
+    woodland,
+    coverSide,
+    branches,
+    openings,
+    landscape,
+    dispose,
+  };
 }
