@@ -520,6 +520,16 @@ async function alpine(width, height, mountain) {
     assert.equal(await chart.getAttribute("data-surface"), "Alpine");
     assert.equal((await values()).filter((value) => /\d/.test(value)).length, 3);
     assert.equal(await time(), start);
+    if (width === 390) {
+      // At this ski area the base marker is close to both Mid and the tilt lock.
+      await click(p, "Find a location");
+      await p.getByRole("searchbox").fill("Quoggy Jo");
+      await p.locator("dialog button.f-row").filter({ hasText: "Quoggy Jo Ski Center" }).first().click();
+      await chart.locator('canvas[aria-label^="3D terrain at Quoggy Jo Ski Center."]').waitFor();
+      await ready(p);
+      for (const tier of ["summit", "mid", "base"])
+        await chart.locator('.a-pin[data-type="' + tier + '"]').waitFor({ state: "visible" });
+    }
     console.log("Alpine verified", mountain, width, height, day, distance, "m");
   } finally {
     await p.close();

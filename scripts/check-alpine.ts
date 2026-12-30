@@ -133,6 +133,7 @@ async function one(p: (typeof catalog)[number]) {
     totals.optical++;
   }
   for (const [w, h] of [
+    [320, 303],
     [390, 450],
     [1020, 740],
     [812, 240],

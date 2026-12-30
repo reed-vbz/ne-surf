@@ -165,14 +165,19 @@ export function defaults(m, w, h, view = "resort") {
       distance: Math.min(m.range.span * 0.334, Math.max(m.detail.span * 0.98, (m.near[0]?.d || 0) * 1.37, 5400)),
     };
   if (view === "summit") return { ...cfg, distance: Math.max(280, m.extent * 0.49) };
+  // Small portrait phones have only a narrow band between the two tool
+  // rows and the tilt lock. Shorter landscape layouts hide some controls.
+  const compact = w >= 300 && w < 500 && h >= 290 && h < 360 && view === "resort";
   const fit = (azimuth, pitch) => {
     const pose = { ...cfg, yaw: azimuth, tilt: pitch };
     const v = camera(pose, w, h);
     let far = 220;
     // Fit the full trail and lift network without allocating an array per point.
     const ny = (fraction) => Math.max(h * 0.191, Math.min(h * fraction, h * 0.5 - (h < 330 ? 60 : 78)));
-    const top = ny(0.319),
-      bottom = ny(0.326);
+    const top = compact ? Math.max(38, v.off - 114) : ny(0.319),
+      bottom = compact ? h - v.off - 90 : ny(0.326);
+    const left = compact ? w / 2 - 48 : tall ? 0.415 * w : 0.435 * w;
+    const right = compact ? w / 2 - 80 : tall ? 0.415 * w : w / 2 - (w < 620 ? 50 : 90);
     for (const p of m.network) {
       const dx = p[0] - target[0],
         dy = p[1] - target[1],
@@ -180,7 +185,7 @@ export function defaults(m, w, h, view = "resort") {
       const x = dx * v.right[0] + dy * v.right[1];
       const y = dx * v.up[0] + dy * v.up[1] + dz * v.up[2];
       const z = dx * v.forward[0] + dy * v.forward[1] + dz * v.forward[2];
-      const nx = tall ? 0.415 * w : x < 0 ? 0.435 * w : 0.5 * w - (w < 620 ? 50 : 90);
+      const nx = x < 0 ? left : right;
       far = Math.max(far, v.f * Math.max(Math.abs(x) / nx, Math.abs(y) / (y > 0 ? top : bottom)) - z);
     }
     pose.distance = clamp(far, m.extent * (tall ? 1.12 : 1.18), m.range.span * 0.34);
@@ -207,11 +212,12 @@ export function defaults(m, w, h, view = "resort") {
         !visible(v, station.at, m)
       )
         cost++;
+      else if (compact && (x < 62 || x > w - 102 || y > h - 74)) cost += 0.1;
     }
     return cost;
   };
   let score = penalty(best);
-  if (score && chosen != null) {
+  if (score && chosen != null && !compact) {
     // Retain hand-composed bearings on short phones with a little extra space for labels.
     const wider = { ...best, distance: Math.min(m.range.span * 0.34, best.distance * 1.12) };
     return penalty(wider) < score ? wider : best;

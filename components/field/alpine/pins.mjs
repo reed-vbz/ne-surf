@@ -6,6 +6,48 @@ const overlaps = (a, b, g = 6) => a[0] < b[2] + g && a[2] + g > b[0] && a[1] < b
 const labelName = { summit: "Summit", mid: "Mid", base: "Base" };
 const round = (n) => Math.round(n * 2) / 2;
 
+// The eight preferred slots can all collide near a corner. At rest, a
+// forecast label may also tuck alongside the edge of the obstacle. Only
+// consider nearby candidates: never draw a leader across half the screen.
+export function stationSlot(x, y, width, height, w, h, blockers, stations) {
+  const gap = h < 320 ? 4 : 7;
+  const keep = blockers.slice();
+  const cols = new Set([x - width / 2, x + 16, x - width - 16]);
+  const rows = new Set([y - height / 2, y + 16, y - height - 16]);
+  for (const [u, v, d] of stations) {
+    if (d > 10) keep.push([u - 5, v - 5, u + 5, v + 5]);
+  }
+  for (const [left, top, right, bottom] of keep) {
+    cols.add(left - width - gap - 1).add(right + gap + 1);
+    rows.add(top - height - gap - 1).add(bottom + gap + 1);
+  }
+  let best,
+    cost = Infinity;
+  for (const left of cols) {
+    const l = round(left);
+    if (l < 5 || l + width > w - 5 || l > x + 78 || l + width < x - 78) continue;
+    for (const top of rows) {
+      const t = round(top);
+      if (t < 5 || t + height > h - 5 || t > y + 78 || t + height < y - 78) continue;
+      const box = [l, t, l + width, t + height];
+      const dx = clamp(x, l + 6, l + width - 6) - x;
+      const dy = clamp(y, t + 5, t + height - 5) - y;
+      const length = Math.hypot(dx, dy);
+      if (length > 78 || length >= cost || keep.some((a) => overlaps(box, a, gap))) continue;
+      // Keep the stem clear of the neighbouring labels and controls too.
+      if (
+        blockers.some((a) =>
+          [0.25, 0.5, 0.75].some((k) => overlaps([x + k * dx, y + k * dy, x + k * dx, y + k * dy], a, 1)),
+        )
+      )
+        continue;
+      cost = length;
+      best = { l, t, i: -2 };
+    }
+  }
+  return best;
+}
+
 export function markers(stage, holder, choose) {
   let items = [],
     blocked = [],
@@ -217,6 +259,13 @@ export function markers(stage, holder, choose) {
           places.push([x, y]);
           break;
         }
+        if (!pick && stations.length && !peak && !trail && !motion) {
+          pick = stationSlot(ax, ay, r, b, w, h, taken, stations);
+          if (pick) {
+            taken.push([pick.l, pick.t, pick.l + r, pick.t + b]);
+            places.push([x, y]);
+          }
+        }
       }
       if (!pick) {
         if (it.show) {
@@ -239,7 +288,7 @@ export function markers(stage, holder, choose) {
         anchor.dataset.active = String(active);
         it.active = active;
       }
-      if (it.slot !== i) {
+      if (it.slot !== i || i === -2) {
         it.slot = i;
         const endX = clamp(dx, 6, it.w - 6),
           endY = clamp(dy, 5, it.h - 5);

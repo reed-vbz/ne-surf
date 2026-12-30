@@ -9,6 +9,7 @@ import {
   contourInterval,
 } from "@/components/field/alpine/lines.mjs";
 import { keepClear, limits } from "@/components/field/alpine/control.mjs";
+import { stationSlot } from "@/components/field/alpine/pins.mjs";
 import { daylight, localDay } from "@/components/field/alpine/solar.mjs";
 import { surfaceAt } from "@/components/field/alpine/slope.mjs";
 import { placePatch, addPatch } from "@/components/field/alpine/ridges.mjs";
@@ -90,6 +91,24 @@ describe("Close exploration", () => {
     expect(limits({ ...cam, target: [7000, 0, 0] }, fine)[0]).toBeGreaterThan(500);
     expect(limits(cam, hill)[1]).toBeLessThan(hill.range.span * 0.4);
     expect(turn(359, 1)).toBe(2);
+  });
+  it("keeps a third callout visible between Mid and the lock control at Quoggy Jo", () => {
+    const labels = [
+      [10, 377, 121, 420],
+      [72, 270, 123, 310],
+      [123, 176, 190, 218],
+    ];
+    const points = [
+      [156, 239, 3000],
+      [49, 289, 2900],
+      [33, 326, 2600],
+    ];
+    const place = stationSlot(33, 326, 56, 40, 390, 450, labels, points);
+    expect(place).toBeDefined();
+    expect(place!.l).toBeGreaterThan(44);
+    expect(place!.t).toBeGreaterThan(316);
+    expect(place!.t + 40).toBeLessThan(371);
+    expect(stationSlot(33, 326, 56, 40, 390, 450, [[0, 0, 390, 450]], points)).toBeUndefined();
   });
   it("frames a narrow ski face clear of the phone controls without moving any stations", () => {
     const points = [
