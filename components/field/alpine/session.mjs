@@ -1,5 +1,7 @@
 import { camera, clamp, defaults, blendCam, hit, rad } from "./geo.mjs";
-import { keepClear, gestures, limits, motionBudget } from "./control.mjs";
+import { keepClear, gestures, limits, motionBudget, zoomDistance } from "./control.mjs";
+import { copyCamera, ground, journey } from "./navigate.mjs";
+import { locator } from "./locator.mjs";
 import { lighting, renderer } from "./view.mjs";
 import { flyover } from "./flight.mjs";
 import { inspector } from "./profile.mjs";
@@ -50,14 +52,29 @@ export function start(root, init, events) {
   const light = () => state.sun || lighting[state.light];
   const elevation = (m) => elevationText(m, props.unit);
   const report = () => ({ labels: props.labels, elevation });
-  const pins = markers(root, $("markers"), choose);
+  const markerLayer = $("markers");
+  const pins = markers(root, markerLayer, choose);
+  const compass = $("north"),
+    sample = $("sample"),
+    wind = $("wind"),
+    focus = $("focus");
+  const trailBack = $("previous");
+  const history = journey((available) => {
+    trailBack.disabled = !available;
+  });
+  trailBack.disabled = true;
+  let aimed = null,
+    manual = false;
   const profile = inspector({
     root,
     format: elevation,
     metric: () => props.unit === "m",
     clear: () => props.selectTrail(""),
     stop: pause,
-    frame: (cam) => animate(cam),
+    frame: (cam) => {
+      manual = false;
+      animate(cam);
+    },
     travel: (cam) => {
       if (tween) tween.to = cam;
       else {
@@ -80,13 +97,88 @@ export function start(root, init, events) {
     update: move,
     settle,
     select: inspect,
-    interrupt: () => {
-      profile.release();
-      profile.stop();
-      interrupt();
-    },
+    interrupt: takeControl,
+    save,
+    aim,
+    back,
+    adjust,
+    glide: animate,
+    reduced: () => reduced.matches,
     reset: () => pose("resort"),
   });
+  const overview = locator($("locator"), $("bearing"), {
+    begin() {
+      takeControl();
+      save();
+    },
+    jump: focusOn,
+    settle,
+  });
+
+  function save(kind) {
+    history.save(state.cam, kind);
+  }
+  function takeControl() {
+    const automated = orbit || tour || root.dataset.flying;
+    profile.release();
+    profile.stop();
+    interrupt();
+    aimed = null;
+    manual = true;
+    return !!automated;
+  }
+  function back() {
+    const previous = history.back();
+    if (!previous) return;
+    takeControl();
+    if (preview || state.probe != null) command("dismiss");
+    animate(previous, 300);
+  }
+  function adjust(factor) {
+    const cam = copyCamera(tween?.kind === "zoom" ? tween.to : state.cam);
+    const distance = zoomDistance(cam, model, factor);
+    if (distance === cam.distance) return;
+    save("zoom");
+    takeControl();
+    cam.distance = distance;
+    if (factor < 1) {
+      const [x, y, z] = cam.target;
+      const h = model.height(x, y);
+      cam.target[2] = h + clamp(z - h, 0, distance * 0.12);
+    }
+    animate(cam, 190, "zoom");
+  }
+  function aim(p) {
+    // The far panorama is a backdrop. Don't imply a tap on a distant ridge
+    // is reachable when it falls outside the navigable survey.
+    if (Math.max(Math.abs(p[0]), Math.abs(p[1])) > model.range.span * 0.353) return false;
+    save();
+    focusOn(p, false);
+    return true;
+  }
+  function focusOn(p, immediate, distance = state.cam.distance) {
+    const cam = { ...state.cam, target: ground(model, p[0], p[1]) };
+    cam.distance = clamp(distance, ...limits(cam, model));
+    aimed = cam.target;
+    if (immediate) {
+      tween = null;
+      state.cam = cam;
+      move();
+      return;
+    }
+    // Back off briefly when crossing an entire valley at trail scale.
+    // Short taps, drags and reduced motion keep their normal distance.
+    const [x, y] = state.cam.target;
+    const travel = Math.hypot(cam.target[0] - x, cam.target[1] - y);
+    const arc = clamp((travel - distance * 2) * 0.18, 0, 1300);
+    animate(cam, 285 + Math.min(200, arc * 0.8), "aim", arc);
+    if (!reduced.matches) {
+      focus.getAnimations().forEach((a) => a.cancel());
+      focus.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], {
+        duration: 660,
+      });
+    }
+  }
 
   function request() {
     if (!raf && !dead && model && !document.hidden) raf = requestAnimationFrame(draw);
@@ -100,6 +192,7 @@ export function start(root, init, events) {
     if (document.hidden) {
       interrupt();
       input.cancel();
+      overview.cancel();
       cancelAnimationFrame(raf);
       raf = 0;
       profile.stop();
@@ -143,7 +236,7 @@ export function start(root, init, events) {
     tiles.schedule(state.cam);
     request();
   }
-  function animate(cam) {
+  function animate(cam, duration = 420, kind = "preset", arc = 0) {
     if (!model) return;
     interrupt();
     cam.scale = props.paint.lift;
@@ -152,12 +245,14 @@ export function start(root, init, events) {
       settle();
       return;
     }
-    tween = { from: state.cam, to: cam, time: performance.now() };
+    tween = { from: state.cam, to: cam, time: performance.now(), duration, kind, arc };
     request();
   }
   function pose(name) {
     if (!model) return;
+    if (!state.trail) save();
     if (state.trail) {
+      history.clear();
       state.trail = null;
       profile.hide();
       props.selectTrail("");
@@ -194,6 +289,7 @@ export function start(root, init, events) {
       return;
     }
     if (type === "peak") {
+      save();
       state.pose = "range";
       events.pose("range");
       events.inspection({ kind: "peak", id: p.id, name: p.name, m: p.m });
@@ -216,12 +312,14 @@ export function start(root, init, events) {
   function showTrail(name) {
     const run = model.tracks.get(name);
     if (run) {
+      history.clear();
       preview = null;
       state.trail = name;
       state.probe = null;
       events.inspection(null);
       profile.show(run, model);
     } else if (state.trail) {
+      history.clear();
       state.trail = null;
       profile.hide();
       pose("resort");
@@ -255,6 +353,7 @@ export function start(root, init, events) {
     }
     const trail = props.paint.trails ? props.paint.selectedTrail : "";
     if (trail !== (state.trail || "")) showTrail(trail);
+    overview.update(model, state.overview, state.trail, state.paint.trails);
     if (props.paused && !old.paused) {
       profile.stop();
       if (orbit || tour) interrupted();
@@ -265,14 +364,14 @@ export function start(root, init, events) {
   function command(key, value) {
     if (dead || !model) return;
     if (key === "pose") pose(value);
-    else if (key === "zoom") {
-      profile.stop();
-      input.adjust(value);
-    } else if (key === "flyover") {
+    else if (key === "zoom") adjust(value);
+    else if (key === "back") back();
+    else if (key === "flyover") {
       if (tour) {
         interrupt();
         settle();
       } else if (!state.trail) {
+        save();
         const next = flyover(model, gpu.routes());
         events.inspection(null);
         preview = null;
@@ -288,6 +387,7 @@ export function start(root, init, events) {
         interrupted();
         settle();
       } else {
+        save();
         interrupt();
         profile.release();
         profile.stop();
@@ -311,20 +411,21 @@ export function start(root, init, events) {
     } else if (key === "slope") {
       const v = camera(keepClear(state.cam, model), width, height);
       inspect(hit(v, width / 2, height / 2, model) || state.cam.target);
-    } else if (key === "focus" && preview) {
-      const next = { ...state.cam, target: preview.slice() };
+    } else if (key === "focus" && (preview || model.stations[value])) {
+      save();
+      takeControl();
+      const next = { ...state.cam, target: (preview || model.stations[value].at).slice() };
       next.distance = clamp(Math.min(460, state.cam.distance * 0.58), ...limits(next, model));
       animate(next);
     }
   }
   function annotations(v, motion) {
-    const point = $("sample");
+    const point = sample;
     if (preview) {
       const [x, y, z] = v.project(preview);
       point.hidden = z < 10 || x < 0 || y < 0 || x > width || y > height;
       if (!point.hidden) point.style.transform = "translate3d(" + x + "px," + y + "px,0)";
     } else point.hidden = true;
-    const wind = $("wind");
     const flow = props.paint.winds && sampleWeather(props.forecast, props.place);
     wind.hidden = !flow || !(flow.speed > 0);
     if (!wind.hidden) {
@@ -334,8 +435,21 @@ export function start(root, init, events) {
         props.unit === "m" ? Math.round(flow.speed * 1.852) + " km/h" : Math.round(flow.speed) + " kt";
       if (wind.lastElementChild.textContent !== speed) wind.lastElementChild.textContent = speed;
     }
-    $("north").style.transform = "rotate(" + -state.cam.yaw + "deg)";
-    if (!tour) pins.render(v, state, motion);
+    compass.style.transform = "rotate(" + -state.cam.yaw + "deg)";
+    if (aimed) {
+      const [x, y] = v.project(aimed);
+      focus.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+      if (!tween) aimed = null;
+    }
+    overview.render(state.cam);
+    // A trail or inspection already has a dedicated target. Skip the
+    // projection, layout and occlusion work of labels that can't be seen.
+    const hidden = !!(tour || state.trail || state.hidePins);
+    if (markerLayer.hidden !== hidden) {
+      markerLayer.hidden = hidden;
+      if (!hidden) pins.refresh(true);
+    }
+    if (!hidden) pins.render(v, state, motion);
     profile.locate(v, motion);
   }
   function draw(now) {
@@ -343,8 +457,10 @@ export function start(root, init, events) {
     if (dead || !model || !width || !height || document.hidden) return;
     try {
       if (tween) {
-        const u = clamp((now - tween.time) / 420, 0, 1);
-        state.cam = blendCam(tween.from, tween.to, u);
+        const u = clamp((now - tween.time) / tween.duration, 0, 1);
+        const quick = tween.kind === "coast" || tween.kind === "zoom";
+        state.cam = blendCam(tween.from, tween.to, u, quick);
+        if (tween.arc) state.cam.distance += tween.arc * Math.sin(Math.PI * u) ** 2;
         if (u === 1) {
           tween = null;
           tiles.schedule(state.cam);
@@ -390,6 +506,11 @@ export function start(root, init, events) {
       if (!motion) {
         root.dataset.distance = String(Math.round(state.cam.distance));
         root.dataset.angle = String(Math.round(state.cam.tilt));
+        root.dataset.heading = String((((Math.round(state.cam.yaw * 10) % 3600) + 3600) % 3600) / 10);
+        root.dataset.aim = state.cam.target
+          .slice(0, 2)
+          .map((n) => n.toFixed(1))
+          .join(",");
         if (state.style === 2) $("interval").textContent = contourInterval(state.cam, model) + " m contours";
       }
       if (tween || orbit || tour || changing) request();
@@ -404,8 +525,10 @@ export function start(root, init, events) {
     width = w;
     height = h;
     if (!model) return;
-    if (state.trail) profile.fit();
-    else if (untouched) {
+    input.cancel();
+    overview.cancel();
+    if (state.trail && !manual) profile.fit();
+    else if (untouched && !state.trail) {
       tween = null;
       state.cam = defaults(model, width, height, state.pose);
     }
@@ -443,7 +566,13 @@ export function start(root, init, events) {
           root.dataset.horizon = "ridge";
           pins.refresh(true);
         } else if (kind !== "survey") root.dataset.detail = kind;
-        if (state.selected?.id && kind === "ridge") state.cam.target = state.selected.at.slice();
+        if (state.selected?.id && kind === "ridge") {
+          // Only refine altitude if we're still pointing at this exact peak.
+          // A late ridge response must never take the camera back from a drag.
+          const anchor = tween?.to ?? state.cam;
+          const [x, y, z] = state.selected.at;
+          if (anchor.target[0] === x && anchor.target[1] === y) anchor.target[2] = z;
+        }
         if (kind === "survey") {
           root.dataset.survey = "close";
           profile.refine();
@@ -464,6 +593,7 @@ export function start(root, init, events) {
     window.clearTimeout(settleTimer);
     cancelAnimationFrame(raf);
     input.dispose();
+    overview.dispose();
     profile.hide();
     document.removeEventListener("visibilitychange", visibility);
     canvas.removeEventListener("webglcontextlost", fail);

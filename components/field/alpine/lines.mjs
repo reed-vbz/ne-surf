@@ -280,9 +280,9 @@ export function followCam(part, m, w, h, chartHeight) {
   const first = points[0],
     last = points.at(-1);
   const bearing = Math.atan2(first[0] - last[0], first[1] - last[1]) / rad;
-  const top = h < 345 ? Math.min(86, h * 0.33) : mobile ? 121 : 86;
+  const top = h <= 250 ? Math.min(68, h * 0.33) : mobile ? Math.min(121, h * 0.37) : 86;
   const floor = h - Math.min(chartHeight + 22, h * 0.41);
-  const avail = Math.max(80, floor - top);
+  const avail = Math.max(58, floor - top);
   const off = h * (w < 620 ? 0.52 : 0.528),
     dy = off - (top + floor) / 2;
   const directions = [home.yaw, bearing - 34, bearing + 34, bearing - 58, bearing + 58, bearing];
@@ -311,7 +311,7 @@ export function followCam(part, m, w, h, chartHeight) {
           d <= 12 ||
           x < 16 ||
           x > w - 16 ||
-          y < 14 ||
+          y < (mobile ? top - 5 : 14) ||
           y > floor ||
           (x > w - 74 && y < 274) ||
           (x < 315 && y < 68) ||

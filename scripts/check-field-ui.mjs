@@ -448,6 +448,72 @@ async function surfaces(sizes, exerciseLayers, touch) {
 
 // Exercise the real app, with a valid forecast and an actual 3D scene, on
 // both sides of the mobile breakpoint. A silent fallback must fail this test.
+async function exploreTerrain(p, chart, phone) {
+  const lens = await chart.locator("canvas.f-ink").elementHandle();
+  const pose = () =>
+    chart.evaluate((el) => [el.dataset.aim, el.dataset.heading, el.dataset.angle, el.dataset.distance]);
+  const first = await pose();
+  const originalHeight = await chart.evaluate((el) => el.clientHeight);
+  const moved = (from, same) =>
+    p.waitForFunction(
+      ([origin, reset]) => {
+        const aim = document.querySelector(".a-stage")?.dataset.aim;
+        return aim && (aim === origin) === reset;
+      },
+      [from, same],
+      { timeout: 3000 },
+    );
+  assert.equal(await button(p, "Pan map").getAttribute("aria-pressed"), "true");
+  await click(p, "Rotate map");
+  assert.equal(await button(p, "Rotate map").getAttribute("aria-pressed"), "true");
+  await click(p, "Pan map");
+  await click(p, "Mountain overview");
+  if (!phone) await click(p, "Expand terrain");
+  await ready(p);
+  assert((await chart.evaluate((el) => el.clientHeight)) > originalHeight);
+  const locator = button(p, "Move viewpoint on overview");
+  // The north-up relief is one reusable 2D surface, independent of the
+  // WebGL context. A blank or unpainted canvas should fail the journey.
+  await p.waitForFunction(() => {
+    const tile = document.querySelector(".a-locator canvas");
+    if (tile?.width !== 256 || tile.height !== 256) return false;
+    const pixels = tile.getContext("2d").getImageData(0,0,256,256).data;
+    const tones = new Set();
+    for (let i = 0; i < pixels.length; i += 4) tones.add(pixels[i]);
+    return tones.size > 16;
+  }, null, {timeout: 3000});
+  const bounds = await locator.boundingBox();
+  const at = { position: { x: bounds.width * 0.32, y: bounds.height * 0.61 } };
+  if (phone) await locator.tap(at);
+  else await locator.click(at);
+  await moved(first[0], false);
+  await click(p, "Previous view");
+  await moved(first[0], true);
+  await click(p, "Mountain overview");
+  if (!phone) await click(p, "Restore forecast");
+  await ready(p);
+  assert.equal(await chart.evaluate((el) => el.clientHeight), originalHeight);
+  assert(await chart.evaluate((el, before) => el.querySelector("canvas.f-ink") === before, lens));
+  // Restoring the forecast preserves the manually chosen aim. Reset to
+  // the best fit for the original dimensions before testing a gesture.
+  await click(p, "Recenter on selected location");
+  await p.waitForTimeout(550);
+  assert.deepEqual(await pose(), first);
+  await lens.focus();
+  await p.keyboard.press("ArrowRight");
+  await moved(first[0], false);
+  await p.keyboard.press("Backspace");
+  await moved(first[0], true);
+  assert.deepEqual(await pose(), first);
+  await click(p, "Explore mountain");
+  await p.locator(".a-levels button").nth(1).click();
+  await click(p, "Focus on mid");
+  await p.waitForFunction((d) => Number(document.querySelector(".a-stage")?.dataset.distance) < Number(d), first[3]);
+  await click(p, "Previous view");
+  await p.waitForFunction((d) => document.querySelector(".a-stage")?.dataset.distance === d, first[3]);
+  assert.deepEqual(await pose(), first);
+  await ready(p);
+}
 async function alpine(width, height, mountain) {
   const p = await pageFor(width, height, false, width < 744 ? 2 : 1);
   const chart = p.locator('.a-stage[data-chart-ready="alpine"]');
@@ -471,6 +537,13 @@ async function alpine(width, height, mountain) {
     assert(day.every((value) => /\d/.test(value)));
     assert.deepEqual(optional, []);
     const start = await time();
+    await exploreTerrain(p, chart, width < 744);
+    // The inspection selected Mid. Return to Summit for the rest of the journey.
+    await click(p, "Explore mountain");
+    await p.locator(".a-levels button").first().click();
+    await click(p, "Dismiss inspection");
+    assert.equal(await time(), start);
+    assert.deepEqual(await values(), day);
     const field = p.getByLabel("Snowfall period");
     for (const name of ["Aerial", "Contour", "Alpine"]) {
       await click(p, name);
@@ -499,6 +572,7 @@ async function alpine(width, height, mountain) {
     assert.deepEqual(await values(), day);
     await p.getByLabel("Select ski trail").selectOption({ index: 1 });
     await p.locator(".a-run:not([hidden])").waitFor();
+    assert(await button(p, "Rotate map").isVisible());
     await ready(p);
     await click(p, "Fly trail");
     await p.locator('.a-stage[data-flying="true"]').waitFor();
@@ -523,6 +597,9 @@ async function alpine(width, height, mountain) {
     await p.waitForTimeout(560);
     for (let j = 0; j < 12; j++) await click(p, "Zoom in");
     await p.locator('.a-stage[data-survey="close"]').waitFor();
+    // Survey downloads can finish before the last animated zoom. Check
+    // the settled optical distance, which is written on the final frame.
+    await p.waitForFunction(() => Number(document.querySelector(".a-stage")?.dataset.distance) <= 165, null, {timeout: 3000});
     await ready(p);
     const distance = Number(await chart.getAttribute("data-distance"));
     assert(distance >= 24 && distance <= 165);
@@ -535,14 +612,14 @@ async function alpine(width, height, mountain) {
     await ready(p);
     // A new place should load in Alpine on the same GPU surface, even if
     // we left the previous place in a different style. WebKit limits contexts.
-    const canvas = await chart.locator("canvas").elementHandle();
+    const canvas = await chart.locator("canvas.f-ink").elementHandle();
     await click(p, "Aerial");
     await click(p, "Find a location");
     await p.getByRole("searchbox").fill("King Pine");
     await p.locator("dialog button.f-row").filter({ has: p.getByText("King Pine", { exact: true }) }).first().click();
     await chart.locator('canvas[aria-label^="3D terrain at King Pine."]').waitFor();
     await ready(p);
-    assert(await p.evaluate((before) => document.querySelector(".a-stage canvas") === before, canvas));
+    assert(await p.evaluate((before) => document.querySelector(".a-stage canvas.f-ink") === before, canvas));
     assert.equal(await chart.getAttribute("data-surface"), "Alpine");
     assert.equal((await values()).filter((value) => /\d/.test(value)).length, 3);
     assert.equal(await time(), start);

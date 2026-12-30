@@ -328,7 +328,12 @@ void main(){
   vec3 base=style==2?vec3(.095,.178,.25):vec3(.101,.204,.296);
   base+=key*vec3(.38,.396,.391)+high*vec3(.102,.122,.155);
   base=mix(base,vec3(.146,.293,.493),.35);
-  float air=1.-exp(-d/63500.);
+  float air=1.-exp(-d/(style==0?77500.:63500.));
+  if(style==0){
+   // Use the surveyed rock faces in the skyline rather than a uniform
+   // mountain tint. Soften only where successive ranges overlap in air.
+   base+=vec3(.094,.101,.118)*key+vec3(.068,.065,.058)*high*max(0.,key);
+  }
   float fade=max(air,smoothstep(.383,.498,rangeOf(pos)/max(outerSpan,1.)));
   distantColor=mix(base,horizon(v),fade);
   distantColor+=(noise(gl_FragCoord.xy)-.5)*.006;
@@ -459,7 +464,7 @@ void main(){
   float needles=(brush.r*.75+fringe.r*.52+face*.67)*small;
   float grain=(brush.r*.26+fringe.r*.58+fringe.a*.21)*small;
   float tint=clamp(.52+micro*1.89+(avgLum-correction-.32)*.64+.33*needles,.07,1.);
-  float ice=smoothstep(540.,1400.,h)*.62+level*.076;
+  float ice=smoothstep(540.,1400.,h)*.66+level*.076;
   // Larger stands stay dark while the upper forest catches rime.
   float mature=woodFar.y>0.?smoothstep(4.,19.,regional):.5;
   if(woodFar.y>0. && !transient) {
@@ -475,28 +480,38 @@ void main(){
   tint=clamp(tint+(.5-mature)*.40*k,.03,1.);
   // Keep sunlit ridges cool on their lee flank. Lower elevations catch
   // reflected sky light while the crest receives warm direct light.
-  vec3 blue=vec3(.486,.628,.779)*(.79+.34*exposure+.11*crests);
-  vec3 snowSun=mix(vec3(.858,.921,.972),vec3(.97,.875,.791),warmth);
+  vec3 blue=vec3(.512,.662,.827)*(.81+.35*exposure+.144*crests);
+  vec3 snowSun=mix(vec3(.872,.934,.988),vec3(.997,.898,.798),warmth);
   snowSun+=vec3(.141,.166,.182)*(facingLight-.52);
   vec3 piste=mix(blue,snowSun,sunlit);
+  piste+=vec3(.080,.082,.069)*(1.-sunlit)*smoothstep(-.6,.08,exposure);
   piste+=crests*.20+.069*micro+(.019*grain+.023*needles);
   // Catch grazing light on the snow. World-space grain stays in place
   // as the viewer turns. Keep photographed edges visible in the shade.
-  float closeSnow=1.-smoothstep(58.,330.,distanceZ);
-  vec2 drift=pos*vec2(.017,.061)+.003*brush.r;
-  vec4 driftMap=texture(winterMaterial,drift);
-  vec3 flake=normalize(n+vec3((driftMap.gb-.5)*vec2(.028,.081),0.));
-  float gleam=pow(max(0.,dot(normalize(sun-v),flake)),78.);
-  piste+=closeSnow*((driftMap.r-.5)*.034+sunlit*(.083*gleam+.046*(driftMap.a-.35)-.042*dot(driftMap.gb-.5,toward)));
+  if(terrainDistance<980.){
+   float closeSnow=(1.-smoothstep(58.,330.,distanceZ))*(1.-smoothstep(610.,980.,terrainDistance));
+   vec2 drift=pos*vec2(.017,.061)+.003*brush.r;
+   vec4 driftMap=texture(winterMaterial,drift);
+   vec3 flake=normalize(n+vec3((driftMap.gb-.5)*vec2(.028,.081),0.));
+   float gleam=pow(max(0.,dot(normalize(sun-v),flake)),78.);
+   piste+=closeSnow*((driftMap.r-.5)*.047+sunlit*(.115*gleam+.061*(driftMap.a-.35)-.058*dot(driftMap.gb-.5,toward)));
+  }
+  // Cool shade at measured tree lines. The snow texture is illustrative.
+  // It never widens a glade or changes the height/forecast samplers.
+  float margin=smoothstep(.38,3.4,max(source,below))*(1.-smoothstep(1.,4.4,heightM))*measured;
+  piste-=margin*vec3(.084,.056,.031)*(.8+.2*sunlit);
   vec3 shadeWood=mix(vec3(.026,.071,.101),vec3(.154,.253,.336),tint);
   shadeWood+=vec3(.095,.124,.146)*ice;
-  vec3 sunWood=mix(vec3(.129,.222,.25),vec3(.355,.45,.469),tint);
+  vec3 sunWood=mix(vec3(.104,.212,.232),vec3(.367,.49,.47),tint);
   sunWood+=ice*vec3(.163,.159,.177);
   sunWood*=mix(vec3(1.),vec3(1.16,.98,.837),warmth);
   vec3 timber=mix(shadeWood*(.94+.43*exposure),sunWood*(.73+.53*facingLight),sunlit);
   float groveShade=clamp((crownM-heightM)/4.,-1.,1.);
   float shape=(.12+.16*stand)*needles+.034*grain+.047*stand*groveShade;
-  timber+=vec3(.88,.964,1.)*(.24*micro+.19*crests+.083*relief+shape);
+  timber+=vec3(.88,.964,1.)*(.31*micro+.253*crests+.114*relief+shape);
+  // Reflect sky in sheltered ravines, warm ridges facing the sun.
+  float ridgeLight=clamp(exposure-sun.z*.73,-.45,.62);
+  timber+=vec3(.132,.118,.09)*ridgeLight + (.022+.041*ice)*vec3(.67,.86,1.)*(1.-sunlit);
   // Beyond the last individually modelled branches the ground should
   // still read as lit canopy. Texture gradients suppress subpixel shimmer.
   vec2 topUv=pos/212.+spin*pos/1857.;
@@ -513,6 +528,10 @@ void main(){
   float exposed=clamp(crag+.63*peak*(1.-opticalOpen),0.,1.)*(1.-max(guidance,clearing));
   vec3 stone=mix(vec3(.148,.237,.323),vec3(.546,.57,.598)+warmth*vec3(.115,.032,-.06),sunlit);
   stone+=vec3(.134*exposure+.195*crests+.73*micro+needles*.152+grain*.063);
+  // Catch snow on the gentler shelves of the measured steep faces,
+  // preserving the harder, darker wind-scoured outcrops around them.
+  float shelf=1.-smoothstep(.48,.83,length(fineSlope)+.22*grain-.23*crests);
+  stone=mix(stone*.904,piste,.39*shelf);
   // In the volume occupied by actual tree geometry, render shaded snow
   // on the ground between trunks. At larger scale the crown material takes
   // over again. Glades retain their canopy and are never widened into pistes.
@@ -614,10 +633,10 @@ void main(){
  if(style==0){
   float q=farDist/spans.y;
   float valley=1.-smoothstep(170.,940.,h);
-  float air=1.-exp(-q*(1.68+.74*valley));
+  float air=1.-exp(-q*(1.34+.77*valley));
   c=mix(c,vec3(.187,.368,.638),.54*air);
   c*=mix(vec3(1.),vec3(.712,.865,1.05),smoothstep(.011,.27,q)*.72);
-  fog=air*.55;
+  fog=air*.49;
   // A soft shoulder avoids clipping the snow on a sun-facing ridge.
   vec3 hot=max(c-.835,vec3(0.));
   c=min(c,vec3(.835))+.165*(1.-exp(-hot/.165));

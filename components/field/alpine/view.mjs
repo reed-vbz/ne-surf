@@ -5,6 +5,7 @@ import { treeVertex, treeFragment, forestLayout } from "./grove.mjs";
 import { trailSegments, contourInterval, drawnPath } from "./lines.mjs";
 import { clamp, mix, rad } from "./geo.mjs";
 import { winterBrush } from "./material.mjs";
+import { snowGrain } from "./snowgrain.mjs";
 
 // Balance leaf-on photography from different flight dates for the winter
 // illustration. Aerial mode keeps the original land cover and adds relief shading.
@@ -106,7 +107,7 @@ function lineArt(m, width, box, cuts) {
       path(lines, "rgba(0,0,0,.7)", point * span);
     }
   }
-  return el;
+  return { el, open };
 }
 
 export const lighting = [
@@ -175,6 +176,8 @@ export function renderer(canvas) {
     paint = link(shader.relief, shader.paint),
     shadow = link(shader.screen, shader.shadow);
   const paths = link(shader.pathVertex, shader.pathFragment);
+  let grain = null,
+    pistes = null;
   const vao = g.createVertexArray();
   const linesBuffer = g.createBuffer();
   let segments = 0;
@@ -449,7 +452,10 @@ export function renderer(canvas) {
     g.bindBuffer(g.ARRAY_BUFFER, linesBuffer);
     g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
     g.bindBuffer(g.ARRAY_BUFFER, null);
-    const c = lineArt(scene, lines, params.pathBox, cuts);
+    const { el: c, open } = lineArt(scene, lines, params.pathBox, cuts);
+    // Wait for the mapped exclusions before adding surface detail. Keep
+    // wooded lines out of the material even if the canopy has a local gap.
+    pistes = cuts?.glades && open.length ? open : null;
     texture(4, c);
     c.width = c.height = 1;
   }
@@ -589,6 +595,19 @@ export function renderer(canvas) {
     paint(params);
     g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 2 * (cells + 1), cells);
     if (params.style === 0) {
+      if (!params.field && params.canopySize && (state.trail || params.terrainDistance < 410)) {
+        if (pistes && !moving && !grain) {
+          const detail = snowGrain(g, link);
+          try {
+            detail.set(pistes);
+            grain = detail;
+          } catch {
+            detail.dispose();
+          }
+          pistes = null;
+        }
+        if (params.terrainDistance < 410 && (!moving || motionScale >= 0.72)) grain?.draw(params);
+      }
       const shadows = params.terrainDistance < 520 && (!moving || motionScale > 0.7);
       if (buildings.length && params.terrainDistance < 6100) village.draw(params, shadows);
       if (towers && p.lifts && params.terrainDistance < 1100)
@@ -616,6 +635,7 @@ export function renderer(canvas) {
     g.bindBuffer(g.ARRAY_BUFFER, null);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     towers?.dispose();
+    grain?.dispose();
     village?.dispose();
     if (bough) g.deleteTexture(bough);
     for (const it of textures) g.deleteTexture(it);

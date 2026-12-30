@@ -13,6 +13,9 @@ import { unpack, tileBounds, type Region, type Tile } from "../components/field/
 import { model } from "../components/field/alpine/load";
 import { defaults, camera, sampler } from "../components/field/alpine/geo.mjs";
 import { limits, keepClear } from "../components/field/alpine/control.mjs";
+import { footprint as overview } from "../components/field/alpine/locator.mjs";
+import { gestureCamera } from "../components/field/alpine/navigate.mjs";
+import { swaths } from "../components/field/alpine/snowgrain.mjs";
 import { sections, flightCamera, drawnPath, traceRun } from "../components/field/alpine/lines.mjs";
 import settlements from "../components/field/alpine/village.json";
 import { structures } from "../components/field/alpine/village.mjs";
@@ -248,6 +251,21 @@ async function one(p: (typeof catalog)[number]) {
   };
   const shape = model(t, p, catalog, data, region);
   assert(shape.extent > 0 && shape.center.every(Number.isFinite), id);
+  const locator = overview(shape, shape.center);
+  for (const [x, y] of shape.network) {
+    const [u, v] = locator.fraction(x, y);
+    const [a, b] = locator.point(u, v);
+    assert(
+      u >= 0 && v >= 0 && u <= 1 && v <= 1 && Math.hypot(x - a, y - b) < 1e-5,
+      id + " overview registration",
+    );
+  }
+  if (clearings.includes(id)) {
+    // An upper bound, including runs the canopy mask will exclude.
+    const patches = swaths(shape.runs.map((row: [string, string, number[]]) => drawnPath(row[2])));
+    assert(patches.data.byteLength <= 3_000_000 && patches.data.every(Number.isFinite), id + " snow detail");
+    for (const patch of patches.parts) assert(patch.count > 0 && patch.count <= 96, id + " batch size");
+  }
   for (const [i, key] of (["summit", "mid", "base"] as const).entries()) {
     const band = shape.stations[i];
     assert.equal(band.name, key);
@@ -329,6 +347,22 @@ async function one(p: (typeof catalog)[number]) {
     );
     const view = camera(keepClear(cam, shape), w, h);
     for (const pos of shape.network) assert(view.project(pos).every(Number.isFinite), id);
+    const moved = gestureCamera(
+      cam,
+      shape,
+      w,
+      h,
+      { x: w * 0.58, y: h * 0.52 },
+      { x: w * 0.36, y: h * 0.66 },
+      cam.yaw - 31,
+      cam.distance / 2,
+      0,
+    );
+    const eye = camera(keepClear(moved, shape), w, h).eye;
+    assert(
+      eye.every(Number.isFinite) && eye[2] > shape.height(eye[0], eye[1]),
+      id + " terrain clearance after navigation",
+    );
   }
   for (const [, , line] of shape.runs) {
     const drawn = drawnPath(line);

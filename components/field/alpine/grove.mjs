@@ -66,6 +66,9 @@ void main(){
  float edge=length(root-grove.xy)/(.49*grove.z*pitch);
  if((stand?(edge>1.||d<radius*.49):(d>radius))||rangeOf(root)>spans.x*.489)return;
  vec2 at=chart(root,spans.x);
+ // Reject whole branch clusters before the canopy and trail reads.
+ // The ground test below still uses full slant distance.
+ if(pass==2&&distance(root,eye.xy)>129.)return;
  float measured=textureLod(canopy,at*woodNear,0.).r*51.-6.;
  if(measured<1.18)return;
  vec2 lane=chart(root-pathBox.xy,pathBox.z);
@@ -114,7 +117,7 @@ void main(){
   float len=top*clamp(1./slope,.22,3.35);
   p=vec2(gl_VertexID&1,float(gl_VertexID>>1)*.5);
   vec2 foot=root-axis*len*p.y+vec2(-axis.y,axis.x)*(p.x-.5)*width;
-  point=vec3(foot,ground(foot)+.08);
+  point=vec3(foot,ground(foot)+.025);
   visible*=smoothstep(.015,.14,slope)*(1.-cloud)*(1.-smoothstep(270.,820.,distanceM));
  }else if(pass==1||stand){
   // One distant crown. The high view approaches its upper outline.
@@ -169,11 +172,17 @@ void main(){
  extent=p-.5;
  uv=vec2((kind+p.x)/6.,(stand?4.-p.y:crown?2.+p.y:(1.-p.y)*2.)/4.);
  tree=vec3(visible,layer,decid);
- float ambient=(.66+.34*sky)*(.93+.105*seeds.x);
- illumination=vec3(ambient,(1.-cloud)*clamp(.57+shine*1.64+sky*.29,.02,1.),evergreen);
+ // Keep near trunks grounded, break up repeated silhouettes with
+ // individual snow loads and let the upper boughs catch grazing light.
+ float ambient=(.54+.46*sky)*(.91+.16*seeds.x);
+ float frost=clamp(.12+.88*evergreen+.46*(seeds.y-.5),0.,1.);
+ illumination=vec3(ambient,(1.-cloud)*clamp(.36+shine*1.74+sky*.53,.02,1.),frost);
  vec3 v=point-eye;
  float a=dot(v,dir);
  gl_Position=vec4(dot(v,rightV)*fit.x,dot(v,upV)*fit.y+principal*a,1.00012*a-14.,a);
+ // The shadow strip is coarser than the terrain mesh. Bias depth only,
+ // keeping the shadow attached to the snow through small terrain folds.
+ if(pass==0) gl_Position.z-=14.*clamp((.32+.07*top)/max(a,8.),.0,.12);
 }`;
 
 export const treeFragment = `#version 300 es
@@ -188,10 +197,13 @@ in vec3 illumination;
 flat in vec3 tree;
 out vec4 color;
 void main(){
- vec4 ink=texture(boughs,uv);
+ // Broaden the penumbra towards the end of each shadow using the
+ // existing silhouette mipmaps. The branches themselves stay sharp.
+ vec4 ink=texture(boughs,uv,pass==0 ? .52+.85*extent.y : 0.);
  if(max(abs(extent.x),abs(extent.y))>.492)discard;
  if(pass==0){
-  color=vec4(.048,.137,.231,.365*tree.x*ink.a);
+  float edge=1.-smoothstep(.395,.491,max(abs(extent.x),abs(extent.y)));
+  color=vec4(.048,.137,.231,(.374-.16*(extent.y+.5))*tree.x*ink.a*edge);
   return;
  }
  float visible=ink.a*tree.x;
@@ -199,15 +211,18 @@ void main(){
  // The atlas uses premultiplied mipmaps so snow highlights survive
  // between the fine branches even when a tree covers only a few pixels.
  float paper=clamp(ink.r/max(ink.a,.025),0.,1.);
- float rime=.56+.41*illumination.z;
- vec3 bark=mix(vec3(.013,.05,.063),vec3(.097,.116,.134),tree.z);
- vec3 spruce=bark+vec3(.217,.323,.35)*paper;
+ float rime=.41+.57*illumination.z;
+ vec3 bark=mix(vec3(.014,.061,.059),vec3(.121,.122,.123),tree.z);
+ vec3 spruce=bark+vec3(.185,.31,.301)*paper;
  float snow=smoothstep(.188,.811,paper);
  vec3 base=mix(spruce,vec3(.951,.964,.994),rime*snow);
  vec3 diffuse=mix(vec3(.61,.76,.91),vec3(.50,.68,.91),warmth);
  vec3 light=mix(vec3(1.,.976,.927),vec3(1.17,.89,.60),warmth);
- vec3 c=base*(diffuse*.79*illumination.x+light*.66*illumination.y);
- c+=vec3(.021,.041,.07)+illumination.y*vec3(.065,.099,.11);
+ vec3 c=base*(diffuse*.8*illumination.x+light*.71*illumination.y);
+ float rim=smoothstep(.69,.99,illumination.y)*(.45+.55*paper)*illumination.x;
+ c+=vec3(.024,.043,.067)+illumination.y*vec3(.055,.097,.093)+rim*light*.111;
+ // Cool skylight reflected by the snow picks out shaded branches.
+ c+=vec3(.084,.114,.14)*(.26+.74*paper)*(.4+.60*illumination.x)*(1.-.84*illumination.y);
  if(pass==3){
    c=mix(c,vec3(.164,.271,.385),.22);
    // Blend the foot of a distant stand into the dark forest floor.

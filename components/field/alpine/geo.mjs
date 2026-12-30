@@ -53,7 +53,8 @@ export function camera(cam, w, h) {
   }
   function ray(x, y) {
     return forward.map(
-      (v, i) => (v + ((x - w * 0.5) / f) * right[i] + ((off - y) / f) * up[i]) / (i === 2 ? scale * scale : 1),
+      (v, i) =>
+        (v + ((x - w * 0.5) / f) * right[i] + ((off - y) / f) * up[i]) / (i === 2 ? scale * scale : 1),
     );
   }
   return { right, up, forward, eye, f, w, h, off, project, ray };
@@ -162,7 +163,10 @@ export function defaults(m, w, h, view = "resort") {
   if (view === "range")
     return {
       ...cfg,
-      distance: Math.min(m.range.span * 0.334, Math.max(m.detail.span * 0.98, (m.near[0]?.d || 0) * 1.37, 5400)),
+      distance: Math.min(
+        m.range.span * 0.334,
+        Math.max(m.detail.span * 0.98, (m.near[0]?.d || 0) * 1.37, 5400),
+      ),
     };
   if (view === "summit") return { ...cfg, distance: Math.max(280, m.extent * 0.49) };
   // Small portrait phones have only a narrow band between the two tool
@@ -251,8 +255,8 @@ export function defaults(m, w, h, view = "resort") {
   }
   return best;
 }
-export function blendCam(a, b, t) {
-  const v = smooth(t);
+export function blendCam(a, b, t, easeOut = false) {
+  const v = easeOut ? 1 - (1 - t) ** 3 : smooth(t);
   return {
     yaw: a.yaw + turn(a.yaw, b.yaw) * v,
     tilt: mix(a.tilt, b.tilt, v),
@@ -284,7 +288,10 @@ export function indexTerrain(m) {
   let extent = Math.max(highs[0] - lows[0], highs[1] - lows[1]);
   if (network.length <= 3) {
     extent = Math.max(extent, m.detail.span * 0.4);
-    network.push([center[0] + extent / 2, center[1], center[2]], [center[0] - extent / 2, center[1], center[2]]);
+    network.push(
+      [center[0] + extent / 2, center[1], center[2]],
+      [center[0] - extent / 2, center[1], center[2]],
+    );
   }
   for (const p of m.near) p.at = [p.x, p.y, m.height(p.x, p.y)];
   return Object.assign(m, { network, extent, center, tracks: runs });

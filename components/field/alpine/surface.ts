@@ -17,7 +17,7 @@ export function mountSurface(host: HTMLElement, pool: RefObject<Surfaces>, kind:
       "aria-label",
       "3D terrain at " +
         name +
-        ". Drag to rotate. Pinch or press plus and minus to zoom. Shift drag to pan. Home to reset. Double tap to measure slope.",
+        ". Drag or use arrows to move. Right drag, Shift drag or twist two fingers to turn. Pinch or use plus and minus to zoom. Tap to center, double tap to measure slope. Backspace for the previous view. Home to reset.",
     );
     canvas.tabIndex = 0;
   } else {
