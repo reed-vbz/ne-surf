@@ -6,6 +6,16 @@ const overlaps = (a, b, g = 6) => a[0] < b[2] + g && a[2] + g > b[0] && a[1] < b
 const labelName = { summit: "Summit", mid: "Mid", base: "Base" };
 const round = (n) => Math.round(n * 2) / 2;
 
+// A peak's label can fit the sky while its dot lands on a value already
+// placed below it. Reserve the dot against controls AND existing labels,
+// without allocating a rectangle for each obstacle on each camera frame.
+export function clearAnchor(x, y, taken) {
+  for (const box of taken) {
+    if (x > box[0] - 7 && x < box[2] + 7 && y > box[1] - 7 && y < box[3] + 7) return false;
+  }
+  return true;
+}
+
 // The eight preferred slots can all collide near a corner. At rest, a
 // forecast label may also tuck alongside the edge of the obstacle. Only
 // consider nearby candidates: never draw a leader across half the screen.
@@ -215,7 +225,7 @@ export function markers(stage, holder, choose) {
         x < w - 7 &&
         y < h - 7 &&
         (!peak || state.pose === "range" || state.cam.distance >= current.extent * 0.9 || active) &&
-        !blocked.some((b) => overlaps([x, y, x, y], b, 3)) &&
+        clearAnchor(ax, ay, taken) &&
         (!(peak || trail) || !places.some(([u, v]) => Math.hypot(x - u, y - v) < (peak ? 60 : 72))) &&
         visible(view, p.at, current)
       ) {

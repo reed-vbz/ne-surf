@@ -117,6 +117,18 @@ function layout() {
   function name(e) {
     return (e.className || e.getAttribute("aria-label") || e.innerText || e.tagName).toString().trim().slice(0, 26);
   }
+  // Dots aren't buttons. A clear hit area alone doesn't prove that all the
+  // altitude and snowfall values can still be read behind the next point.
+  if (!modal) {
+    const labels = $(".a-stage .a-pin").map((el) => [el.getBoundingClientRect(), el.getAttribute("aria-label")]);
+    for (const dot of $(".a-stage .a-anchor .pinDot")) {
+      const r = dot.getBoundingClientRect();
+      for (const [s, title] of labels) {
+        if (r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top)
+          records.push(["dot over label", title]);
+      }
+    }
+  }
   for (const [i, a] of nodes.entries()) {
     const r = a.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)

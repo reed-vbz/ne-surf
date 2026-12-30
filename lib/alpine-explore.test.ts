@@ -3,6 +3,7 @@ import { blendCam, camera, hit } from "@/components/field/alpine/geo.mjs";
 import { limits, zoomDistance } from "@/components/field/alpine/control.mjs";
 import { gestureCamera, ground, journey, twist } from "@/components/field/alpine/navigate.mjs";
 import { footprint, locator, stationTarget } from "@/components/field/alpine/locator.mjs";
+import { clearAnchor } from "@/components/field/alpine/pins.mjs";
 import { snowGrain, swaths } from "@/components/field/alpine/snowgrain.mjs";
 import { projectedRun, traveledPath } from "@/components/field/alpine/profile.mjs";
 
@@ -15,6 +16,17 @@ const hill = {
 };
 const cam = { target: [0, 0, 800], yaw: 28, tilt: 36, distance: 340, scale: 1 };
 describe("Alpine exploration", () => {
+  it("protects existing labels and controls from the next summit dot in the expanded view", () => {
+    // Cannon Mountain at 1280 × 720, with the overview open.
+    const overview = [1102, 120, 1265, 283];
+    const occupied = [overview];
+    expect(clearAnchor(806, 179, occupied)).toBe(true);
+    occupied.push([775, 172, 911, 213]); // The Cannonballs West
+    expect(clearAnchor(806, 179, occupied)).toBe(false); // South Kinsman
+    expect(clearAnchor(771, 179, occupied)).toBe(false);
+    expect(clearAnchor(805, 164, occupied)).toBe(true);
+    expect(clearAnchor(1100, 200, occupied)).toBe(false);
+  });
   it("keeps the orange trace behind the skier across gaps in visibility", () => {
     const view = { w: 320, h: 450, eye: [0, 0, 840], project: (p: number[]) => p };
     const points = [
