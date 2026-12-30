@@ -81,7 +81,8 @@ const controls = (surf: boolean, view: FieldView): Paint => ({
   alpha: 0.92,
   threshold: 0,
   plane: surf ? "off" : "line",
-  lift: surf ? 24 : 1.15,
+  lift: surf ? 24 : view === "terrain" ? 1 : 1.15,
+  ...(!surf && view === "terrain" && { lines: false, plane: "off" as const, winds: false }),
   selectedTrail: "",
 });
 const cycleOf = (s: string | undefined) => (s ? cycle(s) : "Sources");
@@ -147,6 +148,8 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     link.view === "map" && pref.tilted && !query.has("view") ? "terrain" : link.view,
   );
   const [paint, setPaint] = useState(() => controls(surf, view));
+  // Keep Alpine's clear opening view independent of regional and storm overlays.
+  const snowPaint = useRef<{ relief?: Paint; regional?: Paint }>({});
   const [span, setSpan] = useState(link.span);
   const [level, setLevel] = useState(link.level);
   const [cursor, setCursor] = useState<number | null>(link.at);
@@ -489,6 +492,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     lastPlace({ ...last, [face]: place });
     if (surf !== !!p.spot) {
       pin(null);
+      snowPaint.current = {};
       setPaint(controls(!!p.spot, view));
       setLevel(0);
       setSpan(view === "storm" ? "elapsed" : "week");
@@ -527,7 +531,12 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
     setView(v);
     setPreset(0);
     const next = controls(surf, v);
-    setPaint({ ...next, ...paint, layer: next.layer, threshold: 0, selectedTrail: "" });
+    let overlays = paint;
+    if (!surf && (v === "terrain" || view === "terrain")) {
+      snowPaint.current[three ? "relief" : "regional"] = paint;
+      overlays = snowPaint.current[three ? "regional" : "relief"] ?? next;
+    }
+    setPaint({ ...next, ...overlays, layer: next.layer, threshold: 0, selectedTrail: "" });
     if (v !== "storm") remember({ tilted: v === "terrain" });
   };
   const changePreset = (n: number) => {
@@ -731,6 +740,9 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         </div>
       </header>
       <Stage
+        places={places}
+        at={frame.info.at}
+        paused={panel !== null}
         {...{ place, view, paint, level, tracks, storm, unit, preset, onPick, changeSpan, changePreset, isBusy, held }}
         tags={frame.tags}
         labels={frame.labels}
@@ -808,7 +820,11 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
               spread={tracks.some((t) => t.some((l) => (l.members?.length ?? 0) >= 10))}
               snow={three ? totals[level] != null : !!index?.steps[0].field}
               choose={(layer) => {
-                change({ layer, threshold: layer === "pressure" ? 950 : 0 });
+                change({
+                  layer,
+                  threshold: layer === "pressure" ? 950 : 0,
+                  ...(three && layer === "snow" && { tint: true }),
+                });
                 show(null);
               }}
               reset={() => setPaint(controls(surf, view))}

@@ -30,6 +30,8 @@ type Header = {
   at: Point[];
   lifts: Terrain["lifts"];
   trails?: boolean;
+  // Some newer ski fields include trails in their own registered coordinates.
+  runs?: Terrain["runs"];
   lat0: number;
   lon0: number;
   res: number;
@@ -127,7 +129,7 @@ export function mountain(
     min = Math.min(min, v);
     max = Math.max(max, v);
   }
-  const runs: Terrain["runs"] = [];
+  const runs: Terrain["runs"] = head.runs ?? [];
   let coverage = 0;
   if (trail) {
     const [tx, ty, ts] = trail.frame.split("/").map((v) => Number(v) / 1e9);

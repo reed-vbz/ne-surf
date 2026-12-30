@@ -1,5 +1,6 @@
 import { decodePlane, elapsedRaster, missing, type Request as FieldRequest, type File } from "./grids";
 import { unpack, coastline, mountain, type Position, type Terrain, type Atlas } from "./assets";
+import supplementary from "./alpine/pistes.json";
 import { timeoutSignal } from "@/lib/abort";
 import type { Ww3Step } from "@/lib/forecastInputs";
 
@@ -56,6 +57,17 @@ async function atlas(signal: AbortSignal, preview = false): Promise<Atlas> {
 async function local(p: Position, signal: AbortSignal): Promise<Terrain> {
   if (!/^[a-z0-9-]+$/.test(p.id)) throw Error("Unknown location");
   const water = p.facing != null;
+  // These additional ski fields include runs that did not fit the old
+  // footprint. Keep the original available if the supplement fails to load.
+  if (!water && supplementary.includes(p.id)) {
+    try {
+      const data = await bytes("/atlas/alpine/pistes/" + p.id + ".bin", signal);
+      const { head, values } = unpack(data, 0.5);
+      if (head.id === p.id && head.runs?.length) return mountain(head, values);
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+  }
   const buf = await bytes(root + p.id + ".bin", signal);
   const { head, values } = unpack(buf, water ? 0.1 : 0.5);
   if (head.id !== p.id) throw Error("Missing terrain");

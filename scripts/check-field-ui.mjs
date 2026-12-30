@@ -1,4 +1,4 @@
-// node scripts/check-field-ui.mjs http://127.0.0.1:3000 [--sweep] [--layers] [--touch]
+// node scripts/check-field-ui.mjs http://127.0.0.1:3000 [--sweep] [--layers] [--touch] [--alpine]
 // Optionally set WEBKIT_PATH or CHROME_PATH and local SNOW_DIR / WW3_DIR
 // for pre-publication checks. Never substitute data on the public host.
 import assert from "node:assert/strict";
@@ -48,7 +48,7 @@ async function pageFor(width, height, fallback = false, deviceScaleFactor = 1) {
   }
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (msg) => {
-    if (/WebGL: INVALID|uncaught|hydration failed/i.test(msg.text())) errors.push(msg.text().slice(0, 100));
+    if (/WebGL: INVALID|too many (active )?WebGL contexts|uncaught|hydration failed/i.test(msg.text())) errors.push(msg.text().slice(0, 100));
   });
   await p.addInitScript(
     ({ phone, fallback }) => {
@@ -446,11 +446,94 @@ async function surfaces(sizes, exerciseLayers, touch) {
   }
 }
 
+// Exercise the real app, with a valid forecast and an actual 3D scene, on
+// both sides of the mobile breakpoint. A silent fallback must fail this test.
+async function alpine(width, height, mountain) {
+  const p = await pageFor(width, height, false, width < 744 ? 2 : 1);
+  const chart = p.locator('.a-stage[data-chart-ready="alpine"]');
+  const values = () =>
+    chart.locator('.a-pin:is([data-type="summit"],[data-type="mid"],[data-type="base"]) b').allTextContents();
+  const time = () => p.locator(".f-cursor time").getAttribute("datetime");
+  const optional = [];
+  p.on("request", (r) => {
+    if (/\/atlas\/alpine\/(close|optical)\//.test(r.url())) optional.push(r.url());
+  });
+  try {
+    await p.goto(site + "/?face=snow&map=1&window=day&view=terrain&m=" + mountain, {
+      waitUntil: "domcontentloaded",
+    });
+    await ready(p);
+    await chart.waitFor({ timeout: 4000 });
+    assert.equal(await chart.getAttribute("data-surface"), "Alpine");
+    const day = await values();
+    assert.equal(day.length, 3);
+    assert(day.every((value) => /\d/.test(value)));
+    assert.deepEqual(optional, []);
+    const start = await time();
+    const field = p.getByLabel("Snowfall period");
+    for (const name of ["Aerial", "Contour", "Alpine"]) {
+      await click(p, name);
+      await ready(p);
+      assert.equal(await chart.getAttribute("data-surface"), name);
+      assert.deepEqual(await values(), day);
+    }
+    for (const span of ["week", "day"]) {
+      await field.selectOption(span);
+      await ready(p);
+      await click(p, "Explore mountain");
+      await p.locator(".a-levels").waitFor();
+      assert.deepEqual(await p.locator(".a-levels b").allTextContents(), await values());
+      await click(p, "Close");
+    }
+    assert.deepEqual(await values(), day);
+    await p.getByLabel("Select ski trail").selectOption({ index: 1 });
+    await p.locator(".a-run:not([hidden])").waitFor();
+    await ready(p);
+    await click(p, "Follow trail marker");
+    await p.getByLabel("Position on trail").press("End");
+    await p.waitForTimeout(520);
+    await ready(p);
+    await p.waitForFunction(() => Number(document.querySelector(".a-stage")?.dataset.distance) < 300);
+    await click(p, "Close trail");
+    await p.waitForTimeout(560);
+    for (let j = 0; j < 12; j++) await click(p, "Zoom in");
+    await p.locator('.a-stage[data-survey="close"]').waitFor();
+    await ready(p);
+    const distance = Number(await chart.getAttribute("data-distance"));
+    assert(distance >= 40 && distance <= 165);
+    assert.deepEqual(await values(), day);
+    assert.equal(await time(), start);
+    await click(p, "Recenter on selected location");
+    await p.waitForTimeout(580);
+    assert(Number(await chart.getAttribute("data-distance")) > distance);
+    await ready(p);
+    // A new place should load in Alpine on the same GPU surface, even if
+    // we left the previous place in a different style. WebKit limits contexts.
+    const canvas = await chart.locator("canvas").elementHandle();
+    await click(p, "Aerial");
+    await click(p, "Find a location");
+    await p.getByRole("searchbox").fill("King Pine");
+    await p.locator("dialog button.f-row").filter({ has: p.getByText("King Pine", { exact: true }) }).first().click();
+    await chart.locator('canvas[aria-label^="3D terrain at King Pine."]').waitFor();
+    await ready(p);
+    assert(await p.evaluate((before) => document.querySelector(".a-stage canvas") === before, canvas));
+    assert.equal(await chart.getAttribute("data-surface"), "Alpine");
+    assert.equal((await values()).filter((value) => /\d/.test(value)).length, 3);
+    assert.equal(await time(), start);
+    console.log("Alpine verified", mountain, width, height, day, distance, "m");
+  } finally {
+    await p.close();
+  }
+}
+
 try {
   const sweep = process.argv.includes("--sweep"),
     layers = process.argv.includes("--layers"),
     touch = process.argv.includes("--touch");
-  if (sweep || layers || touch) {
+  if (process.argv.includes("--alpine")) {
+    await alpine(390,844,"cannon-mountain-nh");
+    await alpine(1366,850,"attitash-mountain-resort-nh");
+  } else if (sweep || layers || touch) {
     await surfaces(
       sweep
         ? [

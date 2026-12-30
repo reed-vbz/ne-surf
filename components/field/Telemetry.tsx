@@ -428,6 +428,12 @@ export function Receipt(p: TelemetryProps) {
         {place.spot ? "NOAA NCEI Coastal Relief Model · NDBC · CDIP · NERACOOS" : index?.credits.join(" · ")} ·{" "}
         <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
       </p>
+      {!!place.mountain && (
+        <p>
+          <a href="/about#alpine">3D terrain and imagery</a> · USGS 3DEP · NRCan HRDEM · USDA NAIP · Québec MRNF ·
+          ESA WorldCover 2021
+        </p>
+      )}
       <a href="/about#sources" className="f-report">
         All sources <Icon name="next" />
       </a>

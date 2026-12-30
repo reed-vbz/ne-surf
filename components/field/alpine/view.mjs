@@ -1,0 +1,392 @@
+import * as shader from "./shade.mjs";
+import { trailSegments, contourInterval } from "./lines.mjs";
+import { clamp, mix, rad } from "./geo.mjs";
+import { winterBrush } from "./material.mjs";
+
+// Balance leaf-on photography from different flight dates for the winter
+// illustration. Aerial mode keeps the original land cover and adds relief shading.
+function forestTone(image) {
+  const el = document.createElement("canvas");
+  el.width = el.height = 64;
+  const ctx = el.getContext("2d", { alpha: false, willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, 64, 64);
+  const pixels = ctx.getImageData(0, 0, 64, 64).data;
+  const values = new Float32Array(pixels.length / 4);
+  for (let i = 0; i < values.length; i++)
+    values[i] = (0.26 * pixels[4 * i] + 0.62 * pixels[4 * i + 1] + 0.12 * pixels[4 * i + 2]) / 255;
+  el.width = el.height = 1;
+  return clamp(values.sort()[values.length / 2] - 0.385, -0.1, 0.086);
+}
+// Spend the full mask on the resort itself, so very small hills have the
+// same line precision as a mountain with a five-kilometre trail footprint.
+function lineArt(m, width, box) {
+  const el = document.createElement("canvas");
+  el.width = el.height = width;
+  const ctx = el.getContext("2d", { alpha: false });
+  ctx.lineJoin = ctx.lineCap = "round";
+  ctx.globalCompositeOperation = "lighter";
+  const point = width / box[2];
+  function path(lines, color, size, terminal = 0) {
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.lineWidth = size;
+    ctx.beginPath();
+    const x = (a) => width * 0.5 + (a - box[0]) * point,
+      y = (a) => width * 0.5 - (a - box[1]) * point;
+    for (const a of lines) {
+      ctx.moveTo(x(a[0]), y(a[1]));
+      for (let j = 2; j < a.length; j += 2) ctx.lineTo(x(a[j]), y(a[j + 1]));
+    }
+    ctx.stroke();
+    if (terminal)
+      for (const a of lines) {
+        ctx.beginPath();
+        ctx.arc(x(a[0]), y(a[1]), terminal, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x(a.at(-2)), y(a.at(-1)), terminal, 0, Math.PI * 2);
+        ctx.fill();
+      }
+  }
+  const weight = width / 644;
+  {
+    const runs = m.runs.map((a) => a[2]);
+    const lifts = m.lifts.map((a) => a[1]);
+    path(runs, "#00f", 4.1 * weight);
+    path(runs, "#f00", 1.72 * weight);
+    path(lifts, "#0f0", 1.32 * weight, 2.49 * weight);
+  }
+  return el;
+}
+
+export const lighting = [
+  { name: "First light", az: 98, el: 16, warm: 0.82 },
+  { name: "High sun", az: 174, el: 48, warm: 0.07 },
+  { name: "Late light", az: 271, el: 15, warm: 1 },
+];
+export function sunAt(a) {
+  const az = a.az * rad,
+    el = a.el * rad;
+  return [Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)];
+}
+
+export function renderer(canvas) {
+  const g = canvas.getContext("webgl2", {
+    alpha: false,
+    depth: true,
+    antialias: false,
+    powerPreference: "high-performance",
+    preserveDrawingBuffer: false,
+  });
+  if (!g) throw Error("This view requires WebGL 2. Try a browser with hardware acceleration.");
+  const max = Math.min(g.getParameter(g.MAX_TEXTURE_SIZE), g.getParameter(g.MAX_RENDERBUFFER_SIZE));
+  const programs = [];
+  function link(v, f) {
+    const p = g.createProgram();
+    for (const [kind, source] of [
+      [g.VERTEX_SHADER, v],
+      [g.FRAGMENT_SHADER, f],
+    ]) {
+      const obj = g.createShader(kind);
+      g.shaderSource(obj, source);
+      g.compileShader(obj);
+      if (!g.getShaderParameter(obj, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(obj));
+      g.attachShader(p, obj);
+      g.deleteShader(obj);
+    }
+    g.linkProgram(p);
+    if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
+    programs.push(p);
+    const loc = {};
+    for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) {
+      const { name, type } = g.getActiveUniform(p, i);
+      const slot = g.getUniformLocation(p, name);
+      loc[name] = (value) => {
+        if ([g.INT, g.SAMPLER_2D, g.BOOL].includes(type)) g.uniform1i(slot, value);
+        else if (type === g.FLOAT_VEC2) g.uniform2fv(slot, value);
+        else if (type === g.FLOAT_VEC3) g.uniform3fv(slot, value);
+        else g.uniform1f(slot, value);
+      };
+    }
+    return (vars) => {
+      g.useProgram(p);
+      for (const k in loc) loc[k](vars[k]);
+    };
+  }
+  const sky = link(shader.screen, shader.sky),
+    paint = link(shader.relief, shader.paint),
+    shadow = link(shader.screen, shader.shadow);
+  const paths = link(shader.pathVertex, shader.pathFragment);
+  const vao = g.createVertexArray();
+  const linesBuffer = g.createBuffer();
+  let segments = 0;
+  const fbo = g.createFramebuffer();
+  const textures = Array.from({ length: 16 }, () => g.createTexture());
+  function bindTexture(i) {
+    g.activeTexture(g.TEXTURE0 + i);
+    g.bindTexture(g.TEXTURE_2D, textures[i]);
+  }
+  // Avoid interpolation errors where the low byte of a survey height rolls over.
+  // Spend the extra two bytes per sample only on the close-up survey.
+  const fineSampling = g.getExtension("OES_texture_float_linear");
+  const aniso = g.getExtension("EXT_texture_filter_anisotropic");
+  function texture(i, src, size = 0) {
+    bindTexture(i);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE);
+    g.pixelStorei(g.UNPACK_ALIGNMENT, 1);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, size ? g.LINEAR : g.LINEAR_MIPMAP_LINEAR);
+    if (size && i === 14 && src && fineSampling) {
+      const metres = new Float32Array(size * size);
+      // Match val() with the high channel alone. The RED texture's green is zero.
+      for (let j = 0; j < metres.length; j++) metres[j] = (src[2 * j] * 256 + src[2 * j + 1]) / 65280;
+      g.texImage2D(g.TEXTURE_2D, 0, g.R32F, size, size, 0, g.RED, g.FLOAT, metres);
+    } else if (size) {
+      g.texImage2D(g.TEXTURE_2D, 0, src ? g.RG8 : g.R8, size, size, 0, src ? g.RG : g.RED, g.UNSIGNED_BYTE, src);
+    } else {
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src);
+      g.generateMipmap(g.TEXTURE_2D);
+      if (aniso)
+        g.texParameterf(
+          g.TEXTURE_2D,
+          aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+          Math.min(4, g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
+        );
+    }
+  }
+  const compact = matchMedia("(pointer:coarse)").matches || innerWidth < 820;
+  const lines = Math.min(max, compact ? 1536 : 2048);
+  const dims = compact ? [512, 320, 448] : [848, 474, 768];
+  let scene = null,
+    active = 0,
+    loaded = false,
+    transition = 0,
+    lastSun = null;
+  function optical(image, x = 0, y = 0, span = 0) {
+    params.photoBox = [x, y, span];
+    texture(13, image || null, image ? 0 : 2);
+  }
+  const params = {
+    winterMaterial: 15,
+    coreGrid: 14,
+    coreBox: [0, 0, 0],
+    coreSize: 2,
+    photoDetail: 13,
+    photoBox: [0, 0, 0],
+    fine: 0,
+    farGrid: 1,
+    tree: 2,
+    woods: 3,
+    lanes: 4,
+    shadeNear: 5,
+    shadeFar: 6,
+    wasNear: 7,
+    wasFar: 8,
+    ridgeGrid: 9,
+    ridgeImage: 10,
+    ridgeShade: 11,
+    prevRidge: 12,
+    ridgeBox: [0, 0, 0],
+    ridgeSize: 2,
+  };
+  function setSun(a, immediate = false) {
+    lastSun = params.sun || sunAt(a);
+    active = active === 0 ? 2 : 0;
+    params.wasNear = 5 + (active ? 0 : 2);
+    params.wasFar = params.wasNear + 1;
+    params.shadeNear = 5 + active;
+    params.shadeFar = params.shadeNear + 1;
+    params.ridgeShade = active ? 12 : 11;
+    params.prevRidge = active ? 11 : 12;
+    g.disable(g.DEPTH_TEST);
+    g.bindFramebuffer(g.FRAMEBUFFER, fbo);
+    for (let k = 0; k < (params.ridgeBox[2] > 0 ? 3 : 2); k++) {
+      g.framebufferTexture2D(
+        g.FRAMEBUFFER,
+        g.COLOR_ATTACHMENT0,
+        g.TEXTURE_2D,
+        textures[k === 2 ? params.ridgeShade : 5 + active + k],
+        0,
+      );
+      if (g.checkFramebufferStatus(g.FRAMEBUFFER) !== g.FRAMEBUFFER_COMPLETE)
+        throw Error("Hillshade surface unavailable");
+      g.viewport(0, 0, dims[k], dims[k]);
+      shadow({
+        ...params,
+        sun: sunAt(a),
+        reach: k === 2 ? params.ridgeBox[2] : params.spans[k],
+        shadowOrigin: k === 2 ? params.ridgeBox.slice(0, 2) : [0, 0],
+      });
+      g.drawArrays(g.TRIANGLES, 0, 3);
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    transition = immediate ? 0 : performance.now();
+  }
+  function sharpen(tile, sun) {
+    texture(14, tile.bytes, tile.size);
+    params.coreBox = [tile.x, tile.y, tile.span];
+    params.coreSize = tile.size;
+    setSun(sun, true);
+  }
+  function attach(tile, sun) {
+    params.ridgeBox = tile ? [tile.x, tile.y, tile.span] : [0, 0, 0];
+    params.ridgeSize = tile?.size || 2;
+    texture(9, tile?.bytes || null, params.ridgeSize);
+    if (tile) texture(10, tile.picture);
+    else texture(10, null, 2);
+    const side = tile ? dims[2] : 2;
+    texture(11, null, side);
+    texture(12, null, side);
+    setSun(sun, true);
+  }
+  function populate({ m, a, b, tree, woods }, sun) {
+    scene = m;
+    Object.assign(params, {
+      spans: [m.detail.span, m.range.span],
+      sizes: [m.detail.size, m.range.size],
+      heights: [m.stations[2].m, m.stations[0].m],
+      lineSpacing: m.detail.span < 4000 ? 5 : 20,
+    });
+    texture(0, a, m.detail.size);
+    texture(1, b, m.range.size);
+    texture(2, tree);
+    texture(3, woods);
+    optical(null);
+    texture(14, null, 2);
+    bindTexture(15);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 256, 256, 0, g.RGBA, g.UNSIGNED_BYTE, winterBrush());
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+    g.generateMipmap(g.TEXTURE_2D);
+    params.pathBox = [m.center[0], m.center[1], 1.16 * m.extent];
+    params.forestShift = forestTone(tree);
+    const data = trailSegments(m);
+    segments = data.length / 5;
+    g.bindVertexArray(vao);
+    g.bindBuffer(g.ARRAY_BUFFER, linesBuffer);
+    g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
+    for (let i = 0; i < 2; i++) {
+      g.enableVertexAttribArray(i);
+      g.vertexAttribPointer(i, i === 0 ? 4 : 1, g.FLOAT, false, 20, i * 16);
+      g.vertexAttribDivisor(i, 1);
+    }
+    g.bindVertexArray(null);
+    g.bindBuffer(g.ARRAY_BUFFER, null);
+    const c = lineArt(m, lines, params.pathBox);
+    texture(4, c);
+    c.width = c.height = 1;
+    if (!loaded) for (let j = 0; j < 4; j++) texture(5 + j, null, dims[j % 2]);
+    loaded = true;
+    attach(null, sun);
+  }
+  function draw(view, state, moving, now) {
+    const { w, h, f, eye, right, up, forward } = view;
+    if (!scene || g.isContextLost() || w <= 0 || h <= 0) return false;
+    const motionScale = state.budget ?? 1;
+    const limit = moving
+      ? (compact ? 326000 : 710000) * motionScale
+      : state.sunPlaying
+        ? compact
+          ? 630000
+          : 1410000
+        : compact
+          ? 2950000
+          : 3840 * 2160;
+    const d = Math.min(devicePixelRatio || 1, compact ? 2.6 : 2.5, Math.sqrt(limit / (w * h)), max / w, max / h);
+    const x = Math.max(1, Math.round(w * d)),
+      y = Math.max(1, Math.round(h * d));
+    if (canvas.width !== x || canvas.height !== y) {
+      canvas.width = x;
+      canvas.height = y;
+    }
+    const cellBudget = moving
+      ? Math.floor((compact ? 160 : 248) * Math.sqrt(motionScale))
+      : state.sunPlaying
+        ? compact
+          ? 354
+          : 516
+        : x * y > 2800000
+          ? 1040
+          : compact
+            ? 584
+            : 790;
+    const cells = Math.min(cellBudget, Math.max(128, Math.round(0.93 * Math.max(x, y))));
+    const q = transition ? clamp((now - transition) / 480, 0, 1) : 1;
+    const light = state.sun || lighting[state.light],
+      sun = sunAt(light).map((v, i) => mix(lastSun[i], v, q));
+    const [x0, y0] = state.cam.target;
+    const roam = Math.max(Math.abs(x0), Math.abs(y0)) > params.spans[0] * 0.35;
+    // Concentrate the existing triangles on the slope rather than paying for
+    // a denser mesh across the entire 56 km horizon at high magnification.
+    const span = roam ? Math.min(scene.range.span * 0.23, 11200) : params.spans[0];
+    const inner = clamp(state.cam.distance * 2.32, Math.min(span, Math.max(330, params.spans[0] / 18)), span);
+    const room = 0.5 * scene.range.span - Math.max(Math.abs(x0), Math.abs(y0));
+    const gridOrigin = roam || inner < span ? [x0, y0, Math.min(inner, 1.21 * room)] : [0, 0, inner];
+    const p = state.paint;
+    Object.assign(params, {
+      field: p.layer === "grade" ? 2 : p.layer === "aspect" ? 3 : p.tint ? 1 : 0,
+      alpha: p.alpha,
+      threshold: p.threshold,
+      snowfall: state.slice.totals,
+      stations: state.slice.elevations,
+      plane: (p.plane === "ice" ? state.slice.ice : p.plane === "line" ? state.slice.line : null) ?? -1,
+      freezing: p.plane === "ice" ? 1 : 0,
+      lineSpacing: contourInterval(state.cam, scene),
+      viewport: [w, h],
+    });
+    Object.assign(params, {
+      cells,
+      sun,
+      gridOrigin,
+      warmth: light.warm,
+      eye,
+      rightV: right,
+      upV: up,
+      dir: forward,
+      fit: [(2 * f) / w, (2 * f) / h],
+      principal: 1 - (2 * view.off) / h,
+      transient: moving ? 1 : 0,
+      style: state.style,
+      shadowMix: q,
+      showPath: [+p.trails, +p.lifts, state.trail ? 1 : 0],
+      terrainDistance: state.cam.distance,
+      modeContours: p.lines ? 1 : 0,
+      focus: state.probe ?? -1,
+    });
+    g.viewport(0, 0, x, y);
+    g.disable(g.DEPTH_TEST);
+    sky(params);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+    g.enable(g.DEPTH_TEST);
+    g.depthFunc(g.LEQUAL);
+    g.clear(g.DEPTH_BUFFER_BIT);
+    paint(params);
+    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 2 * (cells + 1), cells);
+    if (segments && state.cam.distance < 990 && (p.trails || p.lifts)) {
+      g.enable(g.BLEND);
+      g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+      g.depthMask(false);
+      g.bindVertexArray(vao);
+      paths(params);
+      g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, segments);
+      g.bindVertexArray(null);
+      g.depthMask(true);
+      g.disable(g.BLEND);
+    }
+    return q < 1;
+  }
+  function dispose() {
+    g.useProgram(null);
+    g.bindVertexArray(null);
+    g.bindBuffer(g.ARRAY_BUFFER, null);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    for (const it of textures) g.deleteTexture(it);
+    for (const it of programs) g.deleteProgram(it);
+    g.deleteFramebuffer(fbo);
+    g.deleteVertexArray(vao);
+    g.deleteBuffer(linesBuffer);
+  }
+  return { populate, draw, setSun, attach, optical, sharpen, dispose };
+}
