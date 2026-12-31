@@ -41,6 +41,7 @@ import numpy as np
 import requests
 
 from .buoys import BUOY_POSITIONS
+from .wave_context import CHART, CHART_SHAPE, extend_chart, load_region
 from .common import (
     CACHE_DIR, NE_BBOX, BBox, decode_grib_messages, head_ok, load_spots,
     make_session, nearest_wet_cell, parse_hours, polite_sleep, write_json,
@@ -52,8 +53,6 @@ NOMADS_FILTER = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfswave.pl"
 NOMADS_BASE = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod"
 AWS_BASE = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
 GRID = "atlocn.0p16"
-CHART = BBox(south=35, north=50, west=-78, east=-55)
-CHART_SHAPE = (91, 139)
 
 # GRIB2 abbreviations used by NOMADS' filter (var_XXX=on) ...
 NOMADS_VARS = ["HTSGW", "PERPW", "DIRPW", "WVHGT", "WVPER", "WVDIR", "SWELL", "SWPER", "SWDIR", "WIND", "WDIR"]
@@ -235,7 +234,7 @@ def sample_spots(spots, lat, lon, fields) -> dict[str, dict[str, Any]]:
 
 
 def chart_frame(cycle, hour, lat, lon, fields):
-    """Only the two chart fields, same cycle and native 1/6° Atlantic grid.
+    """Only the two chart fields, same cycle on the 1/6° Atlantic grid.
     North first, centimetres and centiseconds. No nearest-wet extrapolation.
     Refuse partial axes rather than stretching a coastal frame over the region.
     """
@@ -280,6 +279,7 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
 
     index_steps = []
     regional = source == "aws" and bbox == NE_BBOX
+    outer = load_region(out_dir.parent / "ocean", cycle, hours) if regional else None
     series: dict[str, list[dict[str, Any]]] = {s["id"]: [] for s in spots}
     buoy_targets = [{"id": b, "offshore_sample_point": {"lat": la, "lon": lo}} for b, (la, lo) in BUOY_POSITIONS.items()]
     buoy_series: dict[str, list[dict[str, Any]]] = {b: [] for b in BUOY_POSITIONS}
@@ -297,7 +297,7 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
         assert fields["hs"].shape == (len(lat), len(lon)), fields["hs"].shape
 
         if regional:
-            image = chart_frame(cycle, fh, lat, lon, fields)
+            image = chart_frame(cycle, fh, lat, lon, extend_chart(fields, outer, fh))
             if image is not None:
                 (steps_dir / f"f{fh:03d}.bin").write_bytes(image)
             else:
@@ -329,6 +329,7 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
         "direction_convention": "degrees true, direction waves/wind come FROM",
         "fields": FIELD_META, "steps": index_steps,
         **({"regional": "NEW1"} if regional and index_steps else {}),
+        **({"outer": "global.0p25"} if regional and outer else {}),
     }, ndigits=4)
 
     write_json(out_dir / "spots.json", {

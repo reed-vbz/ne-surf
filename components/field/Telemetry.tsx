@@ -336,6 +336,12 @@ export function Receipt(p: TelemetryProps) {
             The regional chart shows offshore waves. The local forecast estimates breaking wave faces after accounting
             for direction and shelter. Times between model steps use interpolation.
           </p>
+          {data.ww3?.index.outer === "global.0p25" && (
+            <p>
+              Beyond the Atlantic grid, the chart uses the same NOAA run’s ¼° global waves. Heights use
+              interpolated wave energy. Periods use the nearest three-hour peak. Break forecasts stay on the coastal grid.
+            </p>
+          )}
           <p>
             Energy estimates compare a metre of crest over 10 seconds, using each wave component’s height, period and
             exposure to this break. The seafloor view traces the leading component over NOAA bathymetry. Crest spacing
