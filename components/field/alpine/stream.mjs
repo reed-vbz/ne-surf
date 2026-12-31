@@ -41,33 +41,37 @@ export function uploadQueue(busy, requestFrame = () => {}) {
   let closed = false,
     used = false;
   return {
-    ready() {
+    /** @param {((view: unknown) => void) | null} [afterPaint] */
+    ready(afterPaint = null) {
       if (closed) return false;
-      if (!used && !pending.length && !busy()) {
+      if (!afterPaint && !used && !pending.length && !busy()) {
         used = true;
         return true;
       }
       return new Promise((resolve) => {
-        pending.push(resolve);
+        pending.push({ resolve, afterPaint });
         if (!busy()) requestFrame();
       });
     },
-    frame() {
+    /** @param {unknown} [view] */
+    frame(view = null) {
       used = false;
       if (!pending.length || busy()) return false;
       used = true;
-      pending.shift()(true);
-      return pending.length > 0;
+      const { resolve, afterPaint } = pending.shift();
+      afterPaint?.(view);
+      resolve(true);
+      return !!afterPaint || pending.length > 0;
     },
     dispose() {
       closed = true;
-      for (const resolve of pending) resolve(false);
+      for (const { resolve } of pending) resolve(false);
       pending.length = 0;
     },
   };
 }
 
-export function stream(m, renderer, light, changed, isAerial, busy, overlookView, requestFrame) {
+export function stream(m, renderer, light, changed, isAerial, busy, overlookView, { requestFrame, capture }) {
   const uploads = uploadQueue(busy, requestFrame);
   let timer,
     request,
@@ -215,7 +219,8 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
         const patch = placePatch(tile, m);
         if (job.overlook && patch.span / patch.size >= m.range.span / m.range.size) return;
         patch.picture = await photo(tile.picture, tile.pixels, signal);
-        if (!(await uploads.ready()) || dead || signal.aborted) return;
+        const onPaint = job.overlook ? (view) => !signal.aborted && capture(view) : null;
+        if (!(await uploads.ready(onPaint)) || dead || signal.aborted) return;
         renderer.attach(patch, light());
         patch.picture = null;
         addPatch(m, patch);

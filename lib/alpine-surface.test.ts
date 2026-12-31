@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { camera, ground, keepClear } from "@/components/field/alpine/geo.mjs";
 import { gestureCamera } from "@/components/field/alpine/navigate.mjs";
 import { uploadQueue } from "@/components/field/alpine/stream.mjs";
+import { ridgeReveal, stillSize } from "@/components/field/alpine/reveal.mjs";
 import { addPatch, overlook } from "@/components/field/alpine/ridges.mjs";
 import { skylineFrame } from "@/components/field/alpine/load";
 import { envelope, elevationLimits } from "@/components/field/alpine/envelope.mjs";
@@ -51,6 +52,78 @@ function scene() {
   addPatch(model, tile(191, 4300, -4325, -2850, 853));
   return model;
 }
+
+describe("First neighboring survey", () => {
+  it("captures the last unchanged frame only after steering ends, before upload", async () => {
+    const paint = vi.fn();
+    const copy = vi.fn();
+    let steering = false;
+    const queue = uploadQueue(() => steering, paint);
+    const ready = queue.ready(copy);
+    expect(paint).toHaveBeenCalledOnce();
+    steering = true;
+    expect(queue.frame()).toBe(false);
+    expect(copy).not.toHaveBeenCalled();
+    steering = false;
+    const view = { w: 900 };
+    expect(queue.frame(view)).toBe(true);
+    expect(copy).toHaveBeenCalledWith(view);
+    expect(await ready).toBe(true);
+    expect(queue.frame()).toBe(false);
+    const stale = queue.ready(copy);
+    queue.dispose();
+    expect(await stale).toBe(false);
+    expect(copy).toHaveBeenCalledOnce();
+  });
+  it("keeps the temporary still inside the device budget without upscaling", () => {
+    expect(stillSize(390, 780, true)).toEqual([390, 780]);
+    for (const coarse of [false, true]) {
+      const [w, h] = stillSize(3840, 2160, coarse);
+      expect(w * h).toBeLessThanOrEqual(coarse ? 825000 : 2260000);
+      expect(w / h).toBeCloseTo(16 / 9, 2);
+    }
+  });
+  it("requires matching viewpoints and frees the image on movement or fade completion", () => {
+    const fade = { cancel: vi.fn(), onfinish: null as null | (() => void) };
+    const image = {
+      width: 0,
+      height: 0,
+      animate: vi.fn(() => fade),
+      getContext: () => ({ drawImage: vi.fn() }),
+      setAttribute: vi.fn(),
+      remove: vi.fn(),
+    };
+    const surface = {
+      width: 2400,
+      height: 1500,
+      ownerDocument: { createElement: vi.fn(() => image) },
+      animate: vi.fn(),
+      after: vi.fn(),
+    };
+    const reveal = ridgeReveal(surface, true);
+    const view = { w: 960, h: 600, eye: [0, 0, 100], forward: [1, 0, 0] };
+    reveal.capture(null);
+    expect(surface.ownerDocument.createElement).not.toHaveBeenCalled();
+    reveal.capture(view);
+    expect(image.width * image.height).toBeLessThanOrEqual(825000);
+    reveal.present({ ...view, forward: [0, 1, 0] });
+    expect(surface.after).not.toHaveBeenCalled();
+    reveal.capture(view);
+    reveal.present(view);
+    reveal.present({ ...view });
+    expect(surface.after).toHaveBeenCalledOnce();
+    expect(image.setAttribute).toHaveBeenCalledWith("aria-hidden", "true");
+    reveal.present(null);
+    expect(fade.cancel).toHaveBeenCalledOnce();
+    expect(image.width * image.height).toBe(1);
+    reveal.capture(view);
+    reveal.present(view);
+    fade.onfinish?.();
+    reveal.discard();
+    expect(image.remove).toHaveBeenCalledTimes(3);
+    expect(image.width * image.height).toBe(1);
+  });
+});
 
 describe("Survey-anchored mountain rendering", () => {
   it("preserves subpixel skyline registration when a fractional atlas footprint is cropped", () => {

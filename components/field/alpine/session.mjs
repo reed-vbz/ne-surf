@@ -8,6 +8,7 @@ import { inspector } from "./profile.mjs";
 import { contourInterval } from "./lines.mjs";
 import { markers } from "./pins.mjs";
 import { stream } from "./stream.mjs";
+import { ridgeReveal } from "./reveal.mjs";
 import { surfaceAt } from "./slope.mjs";
 import { loadScene } from "./load";
 import { elevationText } from "../series";
@@ -18,6 +19,7 @@ import { sampleWeather } from "../grids";
 export function start(root, init, events) {
   const $ = (id) => root.querySelector('[data-role="' + id + '"]');
   const canvas = $("gl");
+  const reveal = ridgeReveal(canvas, matchMedia("(pointer:coarse)").matches);
   const pending = new AbortController();
   const reduced = matchMedia("(prefers-reduced-motion:reduce)");
   let props = init,
@@ -120,6 +122,7 @@ export function start(root, init, events) {
   }
   function takeControl() {
     const automated = orbit || tour || root.dataset.flying;
+    reveal.discard();
     profile.release();
     profile.stop();
     interrupt();
@@ -190,6 +193,7 @@ export function start(root, init, events) {
   }
   function visibility() {
     if (document.hidden) {
+      reveal.discard();
       interrupt();
       input.cancel();
       overview.cancel();
@@ -229,12 +233,22 @@ export function start(root, init, events) {
     settleTimer = window.setTimeout(settle, 145);
     request();
   }
+  function reportPose() {
+    root.dataset.distance = String(Math.round(state.cam.distance));
+    root.dataset.angle = String(Math.round(state.cam.tilt));
+    root.dataset.heading = String((((Math.round(state.cam.yaw * 10) % 3600) + 3600) % 3600) / 10);
+    root.dataset.aim = state.cam.target
+      .slice(0, 2)
+      .map((n) => n.toFixed(1))
+      .join(",");
+    if (state.style === 2) $("interval").textContent = contourInterval(state.cam, model) + " m contours";
+  }
   function settle() {
     if (dead || !model) return;
     clearTimeout(settleTimer);
     // A short pause while steering isn't a release. Keep the image and
     // survey under the pointer intact, including on the overview map.
-    if (input.held() || overview.held()) return;
+    if (input.held() || overview.held()) return reportPose();
     movingUntil = 0;
     tiles.schedule(state.cam);
     request();
@@ -489,6 +503,11 @@ export function start(root, init, events) {
       const fixed = keepClear(state.cam, model);
       const view = camera(fixed, width, height);
       const changing = gpu.draw(view, state, motion, now);
+      const still =
+        motion || changing || reduced.matches || state.sunPlaying || state.paint.layer !== "snow"
+          ? null
+          : view;
+      reveal.present(still);
       annotations(view, motion);
       if (!root.dataset.chartReady) {
         root.dataset.chartReady = "alpine";
@@ -506,17 +525,8 @@ export function start(root, init, events) {
         });
         window.dispatchEvent(new Event("noreast-chart-ready"));
       }
-      if (!motion) {
-        root.dataset.distance = String(Math.round(state.cam.distance));
-        root.dataset.angle = String(Math.round(state.cam.tilt));
-        root.dataset.heading = String((((Math.round(state.cam.yaw * 10) % 3600) + 3600) % 3600) / 10);
-        root.dataset.aim = state.cam.target
-          .slice(0, 2)
-          .map((n) => n.toFixed(1))
-          .join(",");
-        if (state.style === 2) $("interval").textContent = contourInterval(state.cam, model) + " m contours";
-      }
-      if (tiles.frame() || tween || orbit || tour || changing) request();
+      if (!motion) reportPose();
+      if (tiles.frame(still) || tween || orbit || tour || changing) request();
     } catch {
       fail();
     }
@@ -587,7 +597,7 @@ export function start(root, init, events) {
         !orbit && !tour && !state.trail && (state.pose === "summit" || state.pose === "range" || manual)
           ? camera(keepClear(cam, model), width, height)
           : null,
-      request,
+      { requestFrame: request, capture: reveal.capture },
     );
     pins.build(model, report());
     update(props);
@@ -606,6 +616,7 @@ export function start(root, init, events) {
     document.removeEventListener("visibilitychange", visibility);
     canvas.removeEventListener("webglcontextlost", fail);
     tiles?.dispose();
+    reveal.discard();
     gpu?.dispose();
     $("markers").replaceChildren();
     delete root.dataset.chartReady;
