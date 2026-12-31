@@ -122,6 +122,8 @@ async function check(label, expected = []) {
       );
       if (!scope || a.closest(".f-days") || a.closest("[aria-hidden=true]")) continue;
       const title = a.getAttribute("aria-label") || a.textContent?.trim()?.slice(0, 26) || a.className;
+      if (a.matches(".forecast-home a.relief-open") && (r.height < 44 || r.height > 60))
+        issues.push("stretched or undersized " + title);
       if (
         r.left < safe("left") - 1 ||
         r.top < safe("top") - 1 ||
