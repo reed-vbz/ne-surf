@@ -200,6 +200,39 @@ describe("Timestamped recording evidence", () => {
     expect(evaluateRecording({ sport: "snowboard", tracks: [track(12)], share: true }, base)).toBeNull();
     expect(validate([...track(10), [base + 86400000, 44, -71, 1100]])).toBeNull();
   });
+  it("does not award a second run or a high speed for a single corrupt fix", () => {
+    for (const anomaly of [{ 1: 44.5 }, { 3: 4400 }, { 3: null }, { 4: 15 }]) {
+      const leg = track(10);
+      Object.assign(leg[30], anomaly);
+      const result = validate(leg);
+      expect(result?.segments).toHaveLength(1);
+      expect(result?.segments[0]).toMatchObject({ vertical: 60 });
+      expect(result?.segments[0].peak).toBeCloseTo(10, 2);
+      expect(leg[29][4]).toBe(1);
+    }
+    const short = track(20).slice(0, 11);
+    short[5][3] = null;
+    expect(validate(short)?.segments[0]).toMatchObject({ vertical: 10, peak: null });
+    const interrupted = track(10);
+    for (let i = 20; i < 40; ++i) interrupted[i][3] = null;
+    expect(validate(interrupted)?.segments.map(s => s.vertical)).toEqual([19, 20]);
+  });
+  it.each([1, 2, 3, 5])("separates flat noise from repeated laps sampled every %i s", (step) => {
+    const test = (flat: boolean) => {
+      const points: Fix[] = [];
+      for (let t = 0; t < 3 * 540; t += step) {
+        const part = t % 540, down = part <= 180 ? part : (540 - part) / 2;
+        const alt = flat ? 600 + 4 * Math.sin(t * 1.71) + 6 * Math.cos(t * 0.05)
+          : 960 - 2 * down + (part === 90 ? 220 : 0);
+        points.push([base + 1000 * t, 44 + down * 7 / 111195, -71, alt]);
+      }
+      return evaluateRecording({ sport: "ski", tracks: [points], share: false }, base + 1800000);
+    };
+    expect(test(true)).toBeNull();
+    const laps = test(false);
+    expect(laps?.segments.map(s => s.vertical)).toEqual([360, 360, 360]);
+    if (step > 2) expect(laps?.segments.every(s => s.peak === null)).toBe(true);
+  });
   it("measures distinct wave bursts with a recovery interval and sums water time", () => {
     let m = 0;
     const water: Fix[] = Array.from({ length: 361 }, (_, i) => {

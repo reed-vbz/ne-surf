@@ -51,6 +51,10 @@ export type Entry = {
   id: string;
   sport: Sport;
   started_at: string;
+  ended_at: string;
+  distance_m: number | null;
+  max_speed_mps: number | null;
+  peak_elevation_m: number | null;
   shared: boolean;
   quality: "validated" | "rejected" | "unverified";
   vertical_down_m: number | null;
@@ -58,6 +62,14 @@ export type Entry = {
   run_count: number | null;
   waves: number | null;
   moving_seconds: number | null;
+};
+export type SkiRun = {
+  kind: "downhill" | "uphill";
+  started_at: string;
+  seconds: number;
+  vertical_m: number;
+  distance_m: number;
+  verified_mps: number | null;
 };
 export type Standings = {
   self: string;
@@ -77,12 +89,13 @@ export type CrewCalls = {
   leaderboards: [
     (
       | { action: "board" }
+      | { action: "splits"; id: string }
       | { action: "entries"; before?: string; id?: string }
       | { action: "choice"; id: string; share: boolean }
       | { action: "import"; recording: Recording }
       | { action: "stakes"; season: number; banner: string; previous: string }
     ),
-    Standings | Entry[] | { id: string } | { ok: true },
+    Standings | Entry[] | SkiRun[] | { id: string } | { ok: true },
   ];
   conditions: [
     { action: "recent"; mountain?: string } | { action: "post"; key: string; report: CheckIn },

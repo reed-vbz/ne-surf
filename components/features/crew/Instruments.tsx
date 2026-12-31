@@ -17,7 +17,7 @@ import {
   type Unlock,
   valueText,
 } from "@/lib/crew/competition";
-import { crewClient, reason } from "@/lib/crew/client";
+import { reason } from "@/lib/crew/client";
 import { decodePhoto, photoSide } from "@/lib/crew/photo";
 import { mountainStyle, waveStyle } from "@/lib/forecastArt";
 import { useUnit } from "@/lib/units";
@@ -157,7 +157,7 @@ export function Progress({ hero = false }: { hero?: boolean }) {
 }
 
 function Portrait({ person }: { person: Player }) {
-  const { board, profile } = useCrew();
+  const { board, profile, crewClient } = useCrew();
   const [remote, setRemote] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const mine = person.id === board.self;
@@ -174,7 +174,7 @@ function Portrait({ person }: { person: Player }) {
     return () => {
       active = false;
     };
-  }, [mine, person.id, person.photo]);
+  }, [crewClient, mine, person.id, person.photo]);
   useEffect(() => {
     const draw = canvas.current?.getContext("2d");
     if (data && draw) {
@@ -328,7 +328,7 @@ export function Compare({ id, close }: { id: string; close: () => void }) {
   );
 }
 export function Stakes() {
-  const { board, refresh } = useCrew();
+  const { board, refresh, crewClient } = useCrew();
   const [draft, setDraft] = useState<{ value: string; initial: string; season: number } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

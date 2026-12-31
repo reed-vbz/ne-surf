@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import Account from "@/components/feed/Account";
 import Icon from "@/components/feed/Icon";
 import LogoMark from "@/components/brand/LogoMark";
 import { CrewContext, type Catalog } from "@/components/features/crew/context";
 import { useAccount } from "@/lib/stars";
-import { crewClient, reason, RequestError } from "@/lib/crew/client";
+import { clientFor, reason, RequestError } from "@/lib/crew/client";
 import type { MemberProfile, Standings } from "@/lib/crew/league";
 import ProfileSetup, { Guest } from "./ProfileSetup";
 import styles from "./profile.module.css";
@@ -20,7 +21,16 @@ const pages = [
   ["/crew/profile", "Profile"],
 ];
 
-function Member({ catalog, name, children }: { catalog: Catalog; name: string; children: ReactNode }) {
+const personalPages = [
+  ["/crew/log", "Ski log"],
+  ["/crew/profile", "Profile"],
+];
+
+function Member({ catalog, name, children, binding, personal }: {
+  catalog: Catalog; name: string; children: ReactNode; binding: string; personal: boolean;
+}) {
+  const crewClient = useMemo(() => clientFor(binding), [binding]);
+  const router = useRouter();
   const path = usePathname();
   const [profile, setProfile] = useState<MemberProfile | null>();
   const [board, setBoard] = useState<Standings>();
@@ -61,7 +71,7 @@ function Member({ catalog, name, children }: { catalog: Catalog; name: string; c
         }
       } catch (e) {
         if (signal.aborted) return;
-        if (e instanceof RequestError && [401, 403, 404].includes(e.status)) {
+        if (e instanceof RequestError && [401, 403, 404, 412].includes(e.status)) {
           setProfile(undefined);
           setBoard(undefined);
         }
@@ -69,12 +79,16 @@ function Member({ catalog, name, children }: { catalog: Catalog; name: string; c
       }
     }
     void sync();
-  }, []);
+  }, [crewClient]);
   useEffect(() => {
     refresh(true);
     return () => current.current?.abort();
   }, [refresh]);
   const enrolled = !!profile;
+  const goToLog = personal && path !== "/crew/profile" && path !== "/crew/log";
+  useEffect(() => {
+    if (goToLog) router.replace("/crew/log");
+  }, [goToLog, router]);
   useEffect(() => {
     if (!enrolled) return;
     function resume() {
@@ -89,11 +103,13 @@ function Member({ catalog, name, children }: { catalog: Catalog; name: string; c
   }, [refresh, enrolled]);
   function update(next: MemberProfile) {
     setSaved(!profile);
+    if (!profile && personal && path !== "/crew/log") router.replace("/crew/log");
     memberId.current = next.member_id;
     setProfile(next);
     refresh();
   }
-  const page = pages.find(([url]) => url === path);
+  const links = personal ? personalPages : pages;
+  const page = links.find(([url]) => url === path) ?? (path === "/crew/log" ? personalPages[0] : undefined);
   return (
     <>
       <div className="legend">
@@ -117,14 +133,16 @@ function Member({ catalog, name, children }: { catalog: Catalog; name: string; c
           </button>
         </div>
       )}
-      {profile === null ? (
-        <ProfileSetup name={name} catalog={catalog} profile={null} badges={[]} update={update} />
+      {goToLog ? (
+        <Link href="/crew/log" className={ui.link}>Open my ski log</Link>
+      ) : profile === null ? (
+        <ProfileSetup crewClient={crewClient} personal={personal} name={name} catalog={catalog} profile={null} badges={[]} update={update} />
       ) : !profile || !board ? (
-        !problem && <p role="status">Loading Crew…</p>
+        !problem && <p role="status">{personal ? "Loading your profile…" : "Loading Crew…"}</p>
       ) : (
         <>
-          <nav aria-label="Crew" className={"ne-days " + ui.nav}>
-            {pages.map(([url, label]) => (
+          <nav aria-label={personal ? "My account" : "Crew"} className={"ne-days " + ui.nav} data-personal={personal || undefined}>
+            {links.map(([url, label]) => (
               <Link
                 key={url}
                 aria-current={url === path ? "page" : undefined}
@@ -135,15 +153,20 @@ function Member({ catalog, name, children }: { catalog: Catalog; name: string; c
               </Link>
             ))}
           </nav>
-          {saved && (
+          {saved && path !== "/crew/profile" && (
             <p role="status" className={ui.notice}>
               Profile saved <Link href="/crew/profile">Edit profile</Link>
             </p>
           )}
-          <CrewContext.Provider value={{ catalog, name, board, profile, serverOffset, update, refresh }}>
+          <CrewContext.Provider value={{ crewClient, personal, catalog, name, board, profile, serverOffset, update, refresh }}>
             {children}
           </CrewContext.Provider>
         </>
+      )}
+      {(path === "/crew/profile" || profile === null || (!!problem && !board)) && (
+        <div className={styles.login}>
+          <Account create={false} invite="" clearInvite={() => {}} showLogin={false} inProfile />
+        </div>
       )}
     </>
   );
@@ -167,7 +190,7 @@ export default function CrewShell({ catalog, children }: { catalog: Catalog; chi
       </header>
       <main className={"wrap " + styles.main}>
         {user ? (
-          <Member key={user.name} name={user.name} catalog={catalog}>
+          <Member key={user.binding} binding={user.binding} personal={user.personal} name={user.name} catalog={catalog}>
             {children}
           </Member>
         ) : status === "checking" ? (

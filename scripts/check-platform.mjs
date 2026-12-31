@@ -25,6 +25,7 @@ try {
       assert(member);
       assert.equal(body.action, "save");
       assert.equal(body.user, member.name);
+      assert.equal(body.binding, member.binding);
       assert.equal(body.revision, member.revision);
       member = { ...member, stars: body.stars, revision: body.revision + 1 };
     }
@@ -61,7 +62,7 @@ try {
   assert.equal(url.searchParams.has("token"), false);
   assert.equal(url.hash, "");
 
-  member = { name: "fixture", stars: ["cannon-mountain-nh"], revision: 1 };
+  member = { name: "fixture", binding: "a".repeat(43), personal: true, stars: ["cannon-mountain-nh"], revision: 1 };
   await go("/mountains/cannon-mountain-nh");
   // Wait for the member's saved state rather than a fixed delay after hydration.
   await page.getByRole("button", { name: "Remove mountain from my feed" }).waitFor();

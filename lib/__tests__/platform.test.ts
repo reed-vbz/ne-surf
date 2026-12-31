@@ -75,6 +75,13 @@ describe("public forecast links and phone actions", () => {
     expect(await platform.shareForecast("New snow")).toBe("shared");
     expect(share).toHaveBeenCalledWith({ title: "New snow", url: "https://example.org/?map=1&face=snow&m=cannon-mountain-nh" });
   });
+  it("shares a clean personal signup link without granting access to the sender’s Crew or profile", async () => {
+    const share = vi.fn();
+    vi.stubGlobal("window", { location: new URL("https://example.org/crew/log?member=42&invite=private#join=private") });
+    vi.stubGlobal("navigator", { share });
+    expect(await platform.shareSignup()).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ title: "Join Nor’easter", url: "https://example.org/crew/profile" });
+  });
   it("never copies after the share sheet was dismissed", async () => {
     const writeText = vi.fn();
     vi.stubGlobal("window", { location: { href: "https://example.org/spots/rye-rocks-nh" } });
@@ -123,7 +130,7 @@ describe("public forecast links and phone actions", () => {
 describe("account and buoy transport", () => {
   it("keeps credentials same-origin, uncached and out of URLs", async () => {
     vi.useFakeTimers();
-    const account = { name: "test", stars: ["rye-rocks-nh"], revision: 3 };
+    const account = { name: "test", stars: ["rye-rocks-nh"], revision: 3, personal: true, binding: "x".repeat(43) };
     const request = vi.fn().mockResolvedValueOnce(Response.json({ name: null }))
       .mockResolvedValueOnce(Response.json(account));
     vi.stubGlobal("fetch", request);

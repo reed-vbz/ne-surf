@@ -19,6 +19,9 @@
   margin: 0 0 var(--gap);
   width: 100%;
 }
+.shell .nav.nav[data-personal] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .shell .nav a,
 .shell .period button {
   display: flex;
@@ -48,6 +51,13 @@
   grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr);
   align-items: start;
   gap: var(--gap);
+}
+/* A long history must never push the latest scores below every outing on a phone. */
+.shell .log.log > section {
+  grid-area: auto;
+  order: 0;
+  min-width: 0;
+  align-self: start;
 }
 .shell .stack > :global(.paper) {
   order: 0;
@@ -602,6 +612,42 @@
 }
 .entry b {
   font-weight: 550;
+}
+.shell .splits {
+  padding-bottom: 12px;
+}
+.shell .splits ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.shell .splits li {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border-bottom: 1px solid var(--rule);
+  padding: 11px 0;
+  font: 500 13px var(--numbers);
+  font-variant-numeric: tabular-nums;
+}
+.shell .splits li > div {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.shell .splits li > div:nth-child(2) {
+  text-align: center;
+}
+.shell .splits li > div:last-child {
+  text-align: right;
+}
+.shell .splits strong {
+  color: var(--light);
+  font-weight: 540;
+}
+.shell .splits small {
+  font-size: 12px;
+  color: var(--faint);
 }
 .shell .toggle {
   border: 1px solid var(--edge);

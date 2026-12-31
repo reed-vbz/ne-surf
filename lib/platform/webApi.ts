@@ -22,14 +22,15 @@ async function request(body?: AccountAction | { action: "check"; invite: string 
 
 export const webApi: Pick<Platform, "account" | "checkInvite" | "buoys"> = {
   async account(action) {
-    const { name, stars, revision } = await request(action);
+    const { name, stars, revision, binding, personal } = await request(action);
     if (name === null && (!action || action.action === "logout")) return { name: null };
     if (action?.action === "logout" || typeof name !== "string" || !name
+      || typeof personal !== "boolean" || typeof binding !== "string" || !/^[\w-]{43}$/.test(binding)
       || !Array.isArray(stars) || !stars.every(id => typeof id === "string")
       || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
       throw new Error("Couldn’t load your feed. Try again.");
     }
-    return { name, stars, revision };
+    return { name, stars, revision, binding, personal };
   },
   async checkInvite(invite) {
     const data = await request({ action: "check", invite });

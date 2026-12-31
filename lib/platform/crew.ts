@@ -2,10 +2,10 @@ import { timeoutSignal } from "../abort";
 import { shortCode } from "../invitation";
 import type { Input, Output } from "../crew/contracts";
 
-function post(path: string, body: unknown, signal?: AbortSignal) {
+function post(path: string, body: unknown, signal?: AbortSignal, binding?: string) {
   return fetch("/api/crew/" + path, {
     method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", ...(binding && { "X-NE-Account": binding }) }, body: JSON.stringify(body),
     signal: signal ?? timeoutSignal(20000),
   });
 }
@@ -34,9 +34,9 @@ export class ProfileError extends Error {
   }
 }
 
-async function request<K extends ProfileOperation>(operation: K, data: Input<K>): Promise<Output<K>> {
+async function request<K extends ProfileOperation>(binding: string, operation: K, data: Input<K>): Promise<Output<K>> {
   try {
-    const res = await post(operation, data);
+    const res = await post(operation, data, undefined, binding);
     if (!res.ok) throw new ProfileError(res.status);
     return await res.json();
   } catch (e) {
@@ -45,19 +45,19 @@ async function request<K extends ProfileOperation>(operation: K, data: Input<K>)
   }
 }
 
-export async function getMyProfile() {
+export async function getMyProfile(binding: string) {
   try {
-    return await request("profile", {});
+    return await request(binding, "profile", {});
   } catch (error) {
     if (error instanceof ProfileError && error.status === 404) return null;
     throw error;
   }
 }
 
-export async function saveMyProfile(input: Input<"save-profile">, first: boolean) {
+export async function saveMyProfile(binding: string, input: Input<"save-profile">, first: boolean) {
   // No Crew identity is created just by opening My feed or the editor.
-  if (first) await request("enroll", {});
-  return request("save-profile", input);
+  if (first) await request(binding, "enroll", {});
+  return request(binding, "save-profile", input);
 }
 
 export async function preparePhoto(file: File): Promise<HTMLCanvasElement> {

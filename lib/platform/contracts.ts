@@ -16,12 +16,12 @@ export interface Store<Key extends string> {
   remove(key: Key): boolean;
 }
 
-export type Member = { name: string; stars: string[]; revision: number };
+export type Member = { name: string; stars: string[]; revision: number; binding: string; personal: boolean };
 export type AuthAction =
   | { action: "login"; name: string; password: string }
-  | { action: "register"; name: string; password: string; invite: string; stars: string[] }
-  | { action: "logout" };
-export type AccountAction = AuthAction | { action: "save"; user: string; stars: string[]; revision: number };
+  | { action: "register"; name: string; password: string; invite?: string; stars: string[] }
+  | { action: "logout"; binding?: string };
+export type AccountAction = AuthAction | { action: "save"; user: string; stars: string[]; revision: number; binding?: string };
 
 export interface Platform {
   /** Chosen by the build, never by URL, user agent or stored setting. */
@@ -33,6 +33,7 @@ export interface Platform {
   session: Store<"ne-surf-reload" | "ne-surf-updated-from">;
   locate(): Promise<{ lat: number; lon: number } | "unsupported" | "unavailable">;
   shareForecast(title: string): Promise<"shared" | "copied" | "cancelled" | "failed">;
+  shareSignup(): ReturnType<Platform["shareForecast"]>;
   account(action?: AccountAction): Promise<Member | { name: null }>;
   checkInvite(invite: string): Promise<void>;
   buoys(): Promise<LiveBuoys>;

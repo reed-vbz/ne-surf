@@ -28,9 +28,7 @@ export async function copyText(text: string, host: HTMLElement = document.body):
   finally { field.remove(); }
 }
 
-export const shareForecast: Platform["shareForecast"] = async title => {
-  const current = new URL(window.location.href);
-  const url = new URL(forecastDestination(current) ?? "/", current.origin).href;
+async function shareLink(title: string, url: string): ReturnType<Platform["shareForecast"]> {
   if (typeof navigator.share === "function") {
     try {
       await navigator.share({ title, url });
@@ -41,4 +39,14 @@ export const shareForecast: Platform["shareForecast"] = async title => {
     }
   }
   return await copyText(url) ? "copied" : "failed";
+}
+
+export const shareForecast: Platform["shareForecast"] = title => {
+  const current = new URL(window.location.href);
+  return shareLink(title, new URL(forecastDestination(current) ?? "/", current.origin).href);
 };
+
+// A generic signup link should never include an invite, an account ID,
+// the recipient’s starting profile data, or a private ski log URL.
+export const shareSignup: Platform["shareSignup"] = () =>
+  shareLink("Join Nor’easter", new URL("/crew/profile", window.location.origin).href);

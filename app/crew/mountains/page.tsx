@@ -7,7 +7,7 @@ import { useCrew } from "@/components/features/crew/context";
 import { Reports } from "@/components/features/crew/Reports";
 import MountainSearch from "@/components/features/crew/MountainSearch";
 import { loadTrails } from "@/components/terrain/trails";
-import { crewClient, reason } from "@/lib/crew/client";
+import { reason } from "@/lib/crew/client";
 import { fromCm, snowUnit, toCm } from "@/lib/crew/competition";
 import { BANDS, SIGHT, SURFACES, WINDS, type CheckIn } from "@/lib/crew/league";
 import { loadMountains } from "@/lib/mountains";
@@ -71,7 +71,7 @@ function Options({
   );
 }
 function Composer({ mountain, choose }: { mountain: string; choose: () => void }) {
-  const { catalog, refresh } = useCrew();
+  const { catalog, refresh, crewClient } = useCrew();
   const [busy, setBusy] = useState(false);
   const [cm, setCm] = useState<number | null>(null);
   const [error, setError] = useState("");

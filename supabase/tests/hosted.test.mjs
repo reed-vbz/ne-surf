@@ -31,16 +31,19 @@ if (process.env.CREW_TEST_TARGET !== crewProject || process.env.NOREAST_CREW_RES
 const site = "https://noreaster.test";
 const attempted = new Set();
 const actors = [];
+const bindings = new Map();
 function request(path, data, cookie = "") {
   return new NextRequest(site + "/api/" + path, {
     method: "POST", body: JSON.stringify(data),
-    headers: { "Content-Type": "application/json", host: "noreaster.test", origin: site, cookie },
+    headers: { "Content-Type": "application/json", host: "noreaster.test", origin: site, cookie, "X-NE-Account": bindings.get(cookie) ?? "" },
   });
 }
 async function accountAction(input, cookie) {
   const res = await account(request("account", input, cookie));
   expect(res.status, "account/" + input.action).toBe(200);
-  return res.headers.get("set-cookie")?.split(";")[0];
+  const session = res.headers.get("set-cookie")?.split(";")[0];
+  if (input.action !== "logout") bindings.set(session, (await res.json()).binding);
+  return session;
 }
 async function call(actor, operation, input = {}, status = 200) {
   const res = await crew(request("crew/" + operation, input, actor.cookie), { params: Promise.resolve({ operation }) });
