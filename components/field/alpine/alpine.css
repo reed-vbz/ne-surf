@@ -1273,3 +1273,44 @@
     display: none;
   }
 }
+
+/* The forecast remains its own target. Both buttons participate in label
+   placement, including collision detection on compact screens. */
+.a-stage .a-anchor[data-type=summit] { display:flex;align-items:center;gap:4px }
+.f-console .a-stage .a-ride-top, .f-console .a-stage .a-run .a-ride-run {
+  pointer-events:auto;position:relative;
+  color:var(--orange);border:1px solid #ff925d99;border-radius:5px;
+  background:#101923f5;box-shadow:0 2px 8px #0b182736;display:flex;
+  align-items:center;justify-content:center;gap:4px;
+  font:600 13px/1.1 var(--display);min-height:44px;padding:0 9px;
+}
+.f-console .a-stage .a-ride-top{flex-direction:column;gap:1px;min-width:44px;padding:0 6px;font-size:11px}
+.f-console .a-stage .a-ride-top svg, .f-console .a-stage .a-ride-run i{width:20px;height:20px}
+.f-console .a-stage .a-ride-top:hover,.f-console .a-stage .a-run .a-ride-run:hover{background:#352821;color:#ffb18b}
+.a-ride-loading{position:fixed;z-index:90;inset:45% auto auto 50%;transform:translateX(-50%);color:var(--orange);padding:14px;background:var(--plate)}
+@container (max-width:470px) {
+  .f-console .a-stage .a-run .a-ride-run i {display:none}
+  .f-console .a-stage .a-run .a-ride-run {padding-inline:5px}
+}
+
+/* The summit can sit behind the tool row on a short cover screen.
+   Use a fixed target in the row so its position never depends on rotation. */
+.f-console .a-stage .a-nav .a-quick-ride {display:none}
+@container (max-height: 350px) and ((max-width: 489px) or (min-width: 741px)) {
+  .f-console .a-stage .a-nav .a-quick-ride {
+    display:flex;min-width:44px;padding-inline:7px;
+    border-color:#ff925d99;color:var(--orange);
+  }
+  .f-console .a-stage .a-ride-top {display:none}
+}
+@container (max-height: 350px) and (max-width: 489px) {
+  .f-console .a-stage[data-trail="false"][data-panel="false"] .a-nav .a-atlas {
+    width:44px;padding-inline:0;
+  }
+  .a-stage[data-trail="false"][data-panel="false"] .a-nav .a-atlas span,
+  .f-console .a-stage .a-nav .a-quick-ride i {display:none}
+  .f-console .a-stage .a-nav .a-block {padding-inline:6px}
+}
+@container (max-height: 350px) and (max-width: 362px) {
+  .f-console .a-stage .a-nav .a-dial {display:none}
+}

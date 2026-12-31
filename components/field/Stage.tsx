@@ -12,6 +12,7 @@ import { elevationText } from "./series";
 import { presets, coastal } from "./view";
 
 type Props = Omit<ChartProps, "onBackup"> & {
+  claimRide?: () => string | null;
   unit: Unit;
   span: Span;
   time: string;

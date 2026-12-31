@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { resumeTrail, ridePath } from "@/lib/rideLink";
 import { platform } from "@/lib/platform";
 import { useCrew } from "@/components/features/crew/context";
 import { Progress, TrophyCase } from "@/components/features/crew/Instruments";
@@ -31,6 +33,23 @@ function ShareSignup() {
   );
 }
 
+function AlpineRide() {
+  const { profile, catalog } = useCrew();
+  const query = useSearchParams();
+  const mountain = catalog.mountains.find((m) => m.id === query.get("m"));
+  const back = mountain ? resumeTrail(query) : null;
+  const home = profile.home_mountain_id?.replace(/-2$/, "") || "cannon-mountain-nh";
+  return (
+    <Link href={back ?? ridePath(home)} prefetch={false} className={"sideItem " + ui.row}>
+      <span>
+        <strong>{back ? "Continue Alpine Ride" : "Alpine Ride"}</strong>
+        <small>{back ? mountain?.name : "Customize your rider and play the trails"}</small>
+      </span>
+      <span aria-hidden>↗</span>
+    </Link>
+  );
+}
+
 export default function ProfilePage() {
   const { profile, board, name, catalog, update, crewClient, personal } = useCrew();
   return (
@@ -40,6 +59,7 @@ export default function ProfilePage() {
         <span aria-hidden>↗</span>
       </Link>
       <ProfileSetup personal={personal} crewClient={crewClient} name={name} catalog={catalog} profile={profile} badges={board.mine.badges} update={update} />
+      <Suspense fallback={null}><AlpineRide /></Suspense>
       <ShareSignup />
       <Progress />
       <TrophyCase badges={board.mine.badges} />

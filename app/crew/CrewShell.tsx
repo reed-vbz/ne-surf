@@ -7,6 +7,7 @@ import Account from "@/components/feed/Account";
 import Icon from "@/components/feed/Icon";
 import LogoMark from "@/components/brand/LogoMark";
 import { CrewContext, type Catalog } from "@/components/features/crew/context";
+import { resumeTrail } from "@/lib/rideLink";
 import { useAccount } from "@/lib/stars";
 import { clientFor, reason, RequestError } from "@/lib/crew/client";
 import type { MemberProfile, Standings } from "@/lib/crew/league";
@@ -108,7 +109,12 @@ function Member({ catalog, name, children, binding, personal }: {
   }, [refresh, enrolled]);
   function update(next: MemberProfile) {
     setSaved(!profile);
-    if (!profile && personal && path !== "/crew/log") router.replace("/crew/log");
+    if (!profile && path === "/crew/profile") {
+      const query = new URLSearchParams(window.location.search);
+      const ride = catalog.mountains.some((m) => m.id === query.get("m")) && resumeTrail(query);
+      if (ride) router.replace(ride);
+      else if (personal) router.replace("/crew/log");
+    }
     memberId.current = next.member_id;
     setProfile(next);
     refresh();

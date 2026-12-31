@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Icon from "../../feed/Icon";
 import { Sheet } from "../Controls";
 import { mountSurface } from "./surface";
@@ -36,6 +36,11 @@ type Inspection =
   | { kind: "point"; at: number[]; span: number; slope: number; aspect: string | null }
   | { kind: "station"; m: number; level: number }
   | { kind: "peak"; name: string; m: number; id: string };
+const Ride = lazy(() => import("./ride/Ride").catch(() => ({
+  default: function Unavailable({ close }: { close: () => void }) {
+    return <button className="a-ride-loading" onClick={close}>Ride needs a connection · Back to terrain</button>;
+  },
+})));
 const surfaces = ["Alpine", "Aerial", "Contour"];
 const notes = ["Simulated winter", "Archive imagery", "Terrain contours"];
 const views = ["Resort", "Summit", "Range", "Topo"];
@@ -48,7 +53,7 @@ function Mark({ name }: { name: string }) {
   return <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon(name) }} />;
 }
 
-function RunProfile() {
+function RunProfile({ ride }: { ride: () => void }) {
   return (
     <>
       <svg className="a-path" data-role="trackOverlay" aria-hidden="true">
@@ -63,6 +68,9 @@ function RunProfile() {
             <strong data-role="runName" />
             <small data-role="runKind" />
           </span>
+          <button type="button" className="a-ride-run" aria-label="Ride this trail" onClick={ride}>
+            <Mark name="ride" /><span>Ride</span>
+          </button>
           <button type="button" data-role="segment" hidden />
           <button
             type="button"
@@ -135,6 +143,7 @@ function Landscape(props: Props) {
   const [pose, setPose] = useState("resort");
   const [orbit, setOrbit] = useState(false);
   const [flying, setFlying] = useState(false);
+  const [ride, setRide] = useState<{ borrow: ReturnType<typeof start>["borrow"]; courseKey?: string } | null>(null);
   const [locked, lock] = useState(true);
   const [pan, setPan] = useState(true);
   const [expanded, widen] = useState(false);
@@ -218,6 +227,19 @@ function Landscape(props: Props) {
     p.meters < 10
       ? "Near " + p.anchor
       : elevation(Math.round(p.meters / 5) * 5) + " " + p.cardinal + " of " + p.anchor;
+  // The summit pin is installed once. Read the latest playback handlers
+  // without tearing down the terrain whenever the forecast clock changes.
+  const launch = useRef(info);
+  useLayoutEffect(() => { launch.current = info; });
+  const beginRide = useCallback((summit = false) => {
+    if (!engine.current) return;
+    play(false);
+    setDayOpen(false);
+    show(false);
+    launch.current.claimRide?.();
+    launch.current.onPause();
+    setRide({ borrow: engine.current.borrow, courseKey: summit ? "1" : undefined });
+  }, []);
   const initial = useRef(info);
   useLayoutEffect(() => {
     // The parent keys this component by place. Timeline and level changes only
@@ -225,13 +247,21 @@ function Landscape(props: Props) {
     const surface = mountSurface(root.current!, initial.current.pool, "alpine", initial.current.place.name);
     let failed = false;
     const ctx = start(root.current!, initial.current, {
-      ready,
+      ready(value: Survey) {
+        ready(value);
+        const key = initial.current.claimRide?.();
+        if (key && engine.current) {
+          initial.current.onPause();
+          setRide({ borrow: engine.current.borrow, courseKey: key });
+        }
+      },
       failed() {
         failed = true;
         initial.current.failed();
       },
       orbit: setOrbit,
       flyover: setFlying,
+      ride: () => beginRide(true),
       pose: setPose,
       places: setPlaces,
       inspection: inspect,
@@ -242,7 +272,7 @@ function Landscape(props: Props) {
       surface.detach(failed);
       engine.current = null;
     };
-  }, []);
+  }, [beginRide]);
   useLayoutEffect(() => {
     engine.current?.update(info);
   });
@@ -259,7 +289,7 @@ function Landscape(props: Props) {
     return () => resize.disconnect();
   }, [mapMode, expanded]);
   useEffect(() => {
-    if ((!wide && !overview) || explore || props.paused) return;
+    if (ride || (!wide && !overview) || explore || props.paused) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || e.target instanceof HTMLSelectElement) return;
       if (overview) setMapMode("closed");
@@ -267,7 +297,7 @@ function Landscape(props: Props) {
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [wide, overview, explore, props.paused]);
+  }, [wide, overview, explore, props.paused, ride]);
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => {
@@ -354,7 +384,7 @@ function Landscape(props: Props) {
         <div data-role="markers" className="a-pins" />
         <div className="a-pointer probe" hidden data-role="sample" />
         <div className="a-aim" aria-hidden="true" data-role="focus" />
-        <RunProfile />
+        <RunProfile ride={() => beginRide()} />
         <div className="a-head">
           <div className="a-group a-looks" role="group" aria-label="Terrain style" data-block>
             {surfaces.map((name, i) => (
@@ -463,6 +493,12 @@ function Landscape(props: Props) {
               ))}
             </select>
           </label>
+          {!selected && !dayOpen && !inspection && !flying && survey && (
+            <button type="button" data-block className="a-block a-quick-ride"
+              aria-label="Ride from summit" onClick={() => beginRide(true)}>
+              <Mark name="ride" /><span>Ride</span>
+            </button>
+          )}
           {(selected || dayOpen || !!inspection) && hands}
           <span className="a-meta a-wind" data-role="wind" data-block hidden>
             <svg viewBox="0 0 18 20" fill="none">
@@ -716,8 +752,18 @@ function Landscape(props: Props) {
           </div>
         )}
       </div>
+      {ride && (
+        <Suspense fallback={<button className="a-ride-loading" onClick={() => setRide(null)}>Loading ride · Cancel</button>}>
+          <Ride {...ride} unit={unit} close={() => setRide(null)} />
+        </Suspense>
+      )}
       {explore && (
         <Sheet name="explore" close={() => show(false)}>
+          <button type="button" className="f-row" onClick={() => beginRide(!selected)}>
+            <span>{selected ? "Ride this trail" : "Ride from summit"}</span>
+            <small>Ski or snowboard</small>
+            <Mark name="ride" />
+          </button>
           <div className="f-kicker">Snowfall · {modes[span]}</div>
           <div className="f-segment">
             {spans.map((s) => (

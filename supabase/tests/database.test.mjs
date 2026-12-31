@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/crew/[operation]/route";
 import { POST as profiles } from "@/app/api/crew/profiles/route";
+import { POST as ride } from "@/app/api/crew/ride/route";
 import { POST as board } from "@/app/api/crew/leaderboards/route";
 import { POST as keyForDraft } from "@/app/api/crew/draft-key/route";
 import { postgresDatabase } from "@/lib/crew/database";
@@ -168,11 +169,12 @@ async function gateway(onWrite = () => {}) {
   vi.stubEnv("NOREAST_CREW_PUBLISHABLE_KEY", "sb_publishable_test");
   await db.exec("set role ne_crew_gateway");
   vi.stubGlobal("fetch", async (url, init) => {
-    expect(url.href).toBe(crewRestUrl + "/rpc/request");
     const { p_subject, p_op, p_data } = JSON.parse(init.body);
+    const game=p_op.startsWith("ride-");
+    expect(url.href).toBe(crewRestUrl + (game?"/rpc/ride":"/rpc/request"));
     if (p_op === "league-import") await onWrite(p_data);
     try {
-      const raw = await db.query("select crew_api.request($1,$2,$3) as result", [p_subject, p_op, JSON.stringify(p_data)]);
+      const raw = await db.query(game?"select crew_api.ride($1,$2,$3) as result":"select crew_api.request($1,$2,$3) as result", [p_subject, p_op, JSON.stringify(p_data)]);
       return Response.json(raw.rows[0].result);
     } catch (e) {
       if (!/^PT4\d\d$/.test(e.code)) throw e;
@@ -215,7 +217,7 @@ it("keeps a pending ski save with its original private owner while a second ride
   });
   const { POST: account } = await import("@/app/api/account/route");
   const send = (route, data, { cookie, binding, id, revision } = {}) => route(new NextRequest("https://example.test/api/" +
-    (route === account ? "account" : "crew/" + (route === profiles ? "profiles" : route === board ? "leaderboards" : "draft-key")), {
+    (route === account ? "account" : "crew/" + (route === profiles ? "profiles" : route === board ? "leaderboards" : route === ride ? "ride" : "draft-key")), {
     method: "POST", headers: {
       host: "example.test", origin: "https://example.test", "Content-Type": "application/json",
       ...(cookie && { cookie }), ...(binding && { "X-NE-Account": binding }), ...(id && { "X-NE-Profile": id }),
@@ -250,6 +252,35 @@ it("keeps a pending ski save with its original private owner while a second ride
   const credentials = ["RidgeOne", randomBytes(24).toString("hex")];
   const first = await join(...credentials);
   const initialKey = await ok(send(keyForDraft, { member: first.id }, first));
+  const mountain="cannon-mountain-nh";
+  const loadGame={action:"load", mountain};
+  const outfit={sport:"board",stance:"goofy",helmet:3,shell:1,pants:2,lens:0};
+  const gear={action:"equip",mountain,revision:0,outfit};
+  const lap={action:"finish",mountain,result:{
+    course:"1t0d5m8", sport:"board",mode:"gates",medals:2,points:3150,hits:21,gates:27,timeMs:102000,
+  }};
+  expect((await send(ride,loadGame)).status).toBe(401);
+  expect(await ok(send(ride,loadGame,first))).toEqual({
+    member:first.id,name:credentials[0],revision:0,outfit:null,bests:[],trails:0
+  });
+  for(const bad of [
+    {...loadGame,member:first.id},{...loadGame,mountain:"unknown"},
+    {...gear,outfit:{...outfit,lens:45}},{...lap,result:{...lap.result,timeMs:2}},
+    {...lap,result:{...lap.result,course:"junk"}},{...lap,result:{...lap.result,medals:3}},
+    {...lap,result:{...lap.result,points:9800}},{...lap,result:{...lap.result,gates:28}},
+    {...lap,result:{...lap.result,latitude:42}},
+  ]) expect((await send(ride,bad,first)).status).toBe(400);
+  expect((await send(ride,gear,{...first,id:undefined})).status).toBe(412);
+  for(let repeat=0;repeat<2;repeat++)expect(await ok(send(ride,gear,first))).toMatchObject({outfit,revision:1});
+  expect((await send(ride,{...gear,outfit:{...outfit,shell:5}},first)).status).toBe(409);
+  for(const timeMs of [105000,102000,102000,113000]){
+    const game=await ok(send(ride,{...lap,result:{...lap.result,timeMs}},first));
+    expect(game.bests).toEqual([{...lap.result,timeMs:timeMs===105000?timeMs:102000}]);
+    expect(game.trails).toBe(1);
+  }
+  expect(await ok(send(ride,{...loadGame,mountain:"saddleback-mountain-me"},first)))
+    .toMatchObject({bests:[],outfit,trails:1});
+  expect(await ok(send(board,{action:"entries"},first))).toEqual([]);
   const track = Array.from({ length: 101 }, (_, i) =>
     [Date.UTC(2025, 0, 2, 16, 0, i), 44 + i * 11 / 111195, -71.7, 1100 - 2 * i]);
   const upload = { action: "import", recording: { sport: "ski", tracks: [track], share: false } };
@@ -264,6 +295,9 @@ it("keeps a pending ski save with its original private owner while a second ride
     expect((await send(board, upload, first)).status).toBe(401);
     expect((await send(board, upload, { ...first, cookie: second.cookie })).status).toBe(412);
     expect((await send(keyForDraft, { member: first.id }, second)).status).toBe(403);
+    expect((await send(ride,lap,{...second,id:first.id})).status).toBe(412);
+    expect((await send(ride,gear,{...first,cookie:second.cookie})).status).toBe(412);
+    expect(await ok(send(ride,loadGame,second))).toMatchObject({member:second.id,outfit:null,bests:[],trails:0});
     expect(requests).toHaveLength(1);
     expect(JSON.stringify(requests[0])).not.toMatch(/"tracks"|"latitude"|"longitude"|-71\.7/);
   } finally {
@@ -275,6 +309,7 @@ it("keeps a pending ski save with its original private owner while a second ride
   expect((await ok(send(board, { action: "board" }, second))).mine.totals.all.runs).toBe(0);
   await ok(send(account, { action: "logout", binding: second.binding }, second));
   const back = { ...await auth("login", ...credentials), id: first.id };
+  expect(await ok(send(ride,loadGame,back))).toMatchObject({outfit,revision:1,bests:[lap.result]});
   expect(await ok(send(keyForDraft, { member: first.id }, back))).toEqual(initialKey);
   expect(await ok(send(board, upload, back))).toEqual(receipt);
   expect(await entries(back)).toMatchObject([{ id: receipt.id, shared: false, run_count: 1, vertical_down_m: 200 }]);

@@ -1,6 +1,7 @@
 // Nor'easter-style monochrome strokes. The orange section of each symbol
 // highlights the corresponding part of a mountain even at small sizes.
 const strokes = {
+  ride: "M4 15.5 19.3 21a3 3 0 0 0 3.3-.9M7 16.6l5.8-4-4.6-2.3 4-5.2 2.6 4.4 4.2 1.2m-3.6-1L5 9.2M18 2.1a1.65 1.65 0 1 0 .01 3.3A1.65 1.65 0 0 0 18 2.1M2 20.8l3.2 1.1",
   mountain: "M2 20 9.5 5l4.2 7 3.1-4.4L22 20ZM7.2 9.7l2.5 1.7 2.3-2.1",
   range: "M2 19 10 4l5.7 9 2.2-3.5L22 19ZM8 19l5.3-9.7M7.2 9.6l2.5 1.9 2.6-2.8",
   peak: "M3 19 12 4l9 15ZM8.5 10l3.5 2 3.4-2",

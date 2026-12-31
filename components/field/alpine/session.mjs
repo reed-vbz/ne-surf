@@ -42,6 +42,7 @@ export function start(root, init, events) {
     tour = null,
     tourSeconds = 0;
   let preview = null;
+  let riding = false, waiting = null, revisit = null;
   const adapt = motionBudget();
   const state = {
     ...props.settings,
@@ -185,6 +186,7 @@ export function start(root, init, events) {
   }
 
   function request() {
+    if (riding) return revisit?.();
     if (!raf && !dead && model && !document.hidden) raf = requestAnimationFrame(draw);
   }
   function fail() {
@@ -298,6 +300,7 @@ export function start(root, init, events) {
   }
   function choose(p, type) {
     if (!model) return;
+    if (type === "ride") { events.ride(); return; }
     interrupt();
     state.selected = p;
     preview = null;
@@ -345,6 +348,7 @@ export function start(root, init, events) {
     pins.refresh(true);
   }
   function update(next) {
+    if (riding) { waiting = next; return; }
     const old = props;
     props = next;
     Object.assign(state, next.settings, { paint: next.paint, slice: next.slice });
@@ -380,7 +384,7 @@ export function start(root, init, events) {
     request();
   }
   function command(key, value) {
-    if (dead || !model) return;
+    if (dead || riding || !model) return;
     if (key === "pose") pose(value);
     else if (key === "zoom") adjust(value);
     else if (key === "back") back();
@@ -492,7 +496,7 @@ export function start(root, init, events) {
   }
   function draw(now) {
     raf = 0;
-    if (dead || !model || !width || !height || document.hidden) return;
+    if (dead || riding || !model || !width || !height || document.hidden) return;
     try {
       if (tween) {
         const u = clamp((now - tween.time) / tween.duration, 0, 1);
@@ -553,6 +557,7 @@ export function start(root, init, events) {
     }
   }
   function resize() {
+    if (riding) return;
     const w = root.clientWidth,
       h = root.clientHeight;
     if (!w || !h || (w === width && h === height)) return;
@@ -621,7 +626,7 @@ export function start(root, init, events) {
         request();
       },
       () => state.style === 1,
-      () => input.held() || overview.held() || !!tween || performance.now() < movingUntil || document.hidden,
+      () => riding || input.held() || overview.held() || !!tween || performance.now() < movingUntil || document.hidden,
       (cam) =>
         !orbit && !tour && !state.trail && (state.pose === "summit" || state.pose === "range" || manual)
           ? camera(keepClear(cam, model), width, height)
@@ -664,5 +669,38 @@ export function start(root, init, events) {
   begin().catch(() => {
     if (!dead) fail();
   });
-  return { command, update, destroy };
+  function borrow(host) {
+    if (dead || !model || riding) return null;
+    takeControl();
+    riding = true;
+    input.cancel();
+    overview.cancel();
+    clearTimeout(settleTimer);
+    cancelAnimationFrame(raf);
+    raf = previous = movingUntil = 0;
+    const surface = gpu.ridingSurface();
+    canvas.tabIndex = -1;
+    canvas.setAttribute("aria-hidden", "true");
+    host.prepend(canvas);
+    let returned = false;
+    return { surface, model, selected: state.trail, part: profile.section(),
+      onScenery(callback) { revisit = callback; },
+      decorate() { return !dead && !returned && tiles.frame(null, true); },
+      release() {
+        if (returned || dead) return;
+        returned = true;
+        revisit = null;
+        surface.restore();
+        root.prepend(canvas);
+        canvas.tabIndex = 0;
+        canvas.removeAttribute("aria-hidden");
+        riding = false;
+        resize();
+        if (waiting) { update(waiting); waiting = null; }
+        tiles.resume();
+        settle();
+      }
+    };
+  }
+  return { command, update, destroy, borrow };
 }

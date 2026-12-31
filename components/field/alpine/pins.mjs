@@ -88,6 +88,16 @@ export function markers(stage, holder, choose) {
       if (type === "peak") button.querySelector("small").textContent = frame.elevation(p.m);
       button.onclick = () => choose(p, type);
       anchor.append(button);
+      if (type === "summit") {
+        const game = document.createElement("button");
+        game.type = "button";
+        game.className = "a-ride-top";
+        game.setAttribute("aria-label", "Ride from summit");
+        game.title = "Ride from summit";
+        game.innerHTML = icon("ride") + "<span>Ride</span>";
+        game.onclick = () => choose(p, "ride");
+        anchor.append(game);
+      }
       holder.append(anchor);
       return {
         p,
@@ -131,8 +141,8 @@ export function markers(stage, holder, choose) {
       it.show = true;
     }
     for (const it of items) {
-      it.w = it.button.offsetWidth;
-      it.h = it.button.offsetHeight;
+      it.w = it.anchor.offsetWidth;
+      it.h = it.anchor.offsetHeight;
       it.slot = -1;
       it.last = null;
     }

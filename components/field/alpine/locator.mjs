@@ -32,7 +32,7 @@ export function stationTarget(point, stations, radius) {
 // Keep a single relief image (256 KiB) while the overview is open. Switching
 // trails only repaints ink, with no new survey reads or resized canvas.
 const n = 256;
-function relief(ctx, m, frame) {
+export function relief(ctx, m, frame) {
   const stride = n + 2;
   const rgba = ctx.createImageData(n, n),
     data = rgba.data;

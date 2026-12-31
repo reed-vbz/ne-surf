@@ -2,10 +2,11 @@ import "server-only";
 import { crewIssuer, crewProject, crewRestUrl } from "./project.mjs";
 import type { Operation } from "./contracts";
 import type { LeagueOperation } from "./service";
+import type { RideOperation } from "./rider";
 import type { VerifiedSubject } from "./identity";
 
 export interface CrewDatabase {
-  request(subject: VerifiedSubject, operation: Operation | LeagueOperation, data: unknown): Promise<unknown>;
+  request(subject: VerifiedSubject, operation: Operation | LeagueOperation | RideOperation, data: unknown): Promise<unknown>;
 }
 
 export class CrewError extends Error {
@@ -38,7 +39,9 @@ export function postgresDatabase(pool: QueryExecutor): CrewDatabase {
     async request(subject, operation, data) {
       try {
         const result = await pool.query(
-          "select crew_api.request($1::text,$2::text,$3::jsonb) as result",
+          operation.startsWith("ride-")
+            ? "select crew_api.ride($1::text,$2::text,$3::jsonb) as result"
+            : "select crew_api.request($1::text,$2::text,$3::jsonb) as result",
           [subject, operation, JSON.stringify(data)],
         );
         if (result.rows.length !== 1) throw new CrewError(503);
@@ -78,7 +81,8 @@ export function postgrestDatabase(config: GatewayConfig, send: typeof fetch = fe
   return {
     async request(subject, operation, data) {
       const { url, token, publishableKey } = gateway(config);
-      const response = await send(url, {
+      const endpoint = operation.startsWith("ride-") ? new URL("ride",url) : url;
+      const response = await send(endpoint, {
         method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000),
         headers: {
           Authorization: "Bearer " + token, "Content-Type": "application/json",

@@ -29,7 +29,10 @@ export function crewRepository(db: CrewDatabase, subject: VerifiedSubject): Crew
     const [validate, response] = commands[operation];
     const checked = validate.safeParse(input);
     if (!checked.success) throw new CrewError(400);
-    const result = response.safeParse(await db.request(subject, operation, checked.data));
+    const action = operation === "export" &&
+      "section" in checked.data && ["ride_profiles", "ride_bests"].includes(checked.data.section)
+      ? "ride-export" : operation;
+    const result = response.safeParse(await db.request(subject, action, checked.data));
     if (!result.success) throw new CrewError(503);
     return result.data as Output<K>;
   }

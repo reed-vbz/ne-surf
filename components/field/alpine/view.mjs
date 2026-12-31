@@ -247,6 +247,7 @@ export function renderer(canvas) {
     texture(13, image || null, image ? 0 : 2);
   }
   const params = {
+    onPiste: false,
     winterMaterial: 15,
     outerGrid: 0,
     outerSpan: 0,
@@ -650,6 +651,31 @@ export function renderer(canvas) {
   }
   return {
     skyline,
+    // Ride borrows the same context, survey textures and immutable terrain
+    // mesh. Its transient materials are released before chart drawing resumes.
+    ridingSurface() {
+      return {
+        g, max, params,
+        paint(view, uniforms, paint) {
+          mesh.render(view, uniforms, paint, true, scene);
+        },
+        scenery(uniforms, moving, shadows) {
+          if (buildings.length) village.draw(uniforms, shadows);
+          if (towers && ropes.length)
+            towers.draw(ropes, uniforms, uniforms.clock * 1000, moving, shadows);
+        },
+        restore() {
+          g.bindVertexArray(null);
+          g.bindBuffer(g.ARRAY_BUFFER, null);
+          g.bindFramebuffer(g.FRAMEBUFFER, null);
+          g.disable(g.BLEND);
+          g.disable(g.CULL_FACE);
+          g.depthMask(true);
+          g.useProgram(null);
+          textures.forEach((_, i) => bindTexture(i));
+        },
+      };
+    },
     routes: () => ropes,
     populate,
     draw,

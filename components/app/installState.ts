@@ -5,6 +5,7 @@
  * React does), and the viewer's "Not now". Only per-viewer conveniences live in localStorage; blocked storage just means the
  * button may come back sooner.
  */
+import { isRideLaunch } from "@/lib/rideLink";
 import { platform } from "@/lib/platform";
 import { appWindowQuery, phoneInstall, isForecastLink, welcomeWay, installWay, PROMPT_EVENT, SNOOZE_MS, standaloneQuery, STEP_WAYS, type InstallWay } from "@/lib/install";
 
@@ -94,6 +95,9 @@ export function appWindow() {
 
 export function firstVisitWay() {
   if (appWindow() || !isForecastLink(location.pathname)) return null;
+  // Shared runs are playable in a tab, even on a first visit. Do not
+  // dismiss setup for a later visit to the regular forecast.
+  if (location.pathname === "/" && isRideLaunch(new URLSearchParams(location.search))) return null;
   const browser = { ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints ?? 0, prompt: !!window.__nesurfInstall };
   const preview = previewWay();
   const required = phoneInstall(browser.ua, browser.touchPoints) || preview?.startsWith("ios-") || preview?.startsWith("android");
