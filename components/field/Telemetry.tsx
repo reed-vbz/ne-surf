@@ -306,7 +306,7 @@ export function Details(p: TelemetryProps) {
 
 // Only mounted when the skier opens Sources. The atmosphere uses discrete
 // model steps, so match the agency forecast to the actual wind field time.
-function MountainWind({ p, now }: { p: TelemetryProps; now: number }) {
+function MountainComparison({ p, now }: { p: TelemetryProps; now: number }) {
   const { place, weather, local, unit } = p;
   const result = useMountainWeather(place.mountain ?? null);
   const wx = result.state === "ok" ? result.data : null;
@@ -325,11 +325,13 @@ function MountainWind({ p, now }: { p: TelemetryProps; now: number }) {
         <Fact icon="peak" value={hour?.wind ? [hour.windDir, hour.wind].filter(Boolean).join(" ") : "—"}>
           {wx?.source === "nws" ? "NWS point" : wx ? "ECCC town" : "Local forecast"}
         </Fact>}
+      {grid && <Fact icon="Snow" value={phase[grid.phase] ?? "—"}>Grid precipitation</Fact>}
+      {hour?.short && <p><strong>{wx?.source === "nws" ? "NWS outlook" : "ECCC outlook"}</strong> · {hour.short}</p>}
       <p>
         {wx && <><a href={wx.page} target="_blank" rel="noopener noreferrer">{wx.sourceWord}</a>
           {wx.elevM != null && " · grid elevation " + elevationText(wx.elevM, unit)}.{" "}</>}
         {wx && !hour?.wind && "No local wind forecast for this hour. "}
-        Exposed summits can be much windier than the forecast below them.
+        Exposed summits can be much windier than the forecast below them. The grid can miss local ice and mixed precipitation.
         {summit && <> <a href={summit} target="_blank" rel="noopener noreferrer">Higher Summits Forecast ↗</a></>}
       </p>
     </>
@@ -361,6 +363,15 @@ export function Receipt(p: TelemetryProps & { now: number }) {
           >
             Wind · {wave?.cond.wind?.source === "hrrr" ? "HRRR" : "model"}
           </Fact>
+          {wave?.cond.tide && (
+            <>
+              <Fact icon="gauge" value={heightLabel(wave.cond.tide.height_m * FT, unit)}>Predicted tide</Fact>
+              <p>
+                NOAA station {place.spot.tide.station_id} · relative to mean lower low water.
+                Wind and pressure can shift actual water levels.
+              </p>
+            </>
+          )}
           {wave?.cond.calibration && (
             <Fact icon="gauge" value={wave.cond.calibration.applied.toFixed(2) + "×"}>
               Buoy adjustment · {wave.cond.calibration.buoy}
@@ -403,7 +414,7 @@ export function Receipt(p: TelemetryProps & { now: number }) {
               the indicated interval.
             </p>
           )}
-          {place.mountain && <MountainWind p={p} now={p.now} />}
+          {place.mountain && <MountainComparison p={p} now={p.now} />}
           <div className="f-kicker">
             {names[level]} · estimated range · {u}
           </div>
