@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import Account from "@/components/feed/Account";
 import Icon from "@/components/feed/Icon";
 import { mountainStyle, waveStyle } from "@/lib/forecastArt";
-import { crewClient, reason } from "@/lib/crew/client";
+import { type CrewClient, reason, RequestError } from "@/lib/crew/client";
 import { badgeById, sportName, type Unlock, type Sport } from "@/lib/crew/competition";
 import type { MemberProfile } from "@/lib/crew/league";
 import type { Catalog } from "@/components/features/crew/context";
@@ -23,17 +23,17 @@ export function Guest() {
         <span>
           <Icon name="target" />
           <span>Nor’easter</span>
-          <i>/</i>Crew
+          <i>/</i>My profile
         </span>
       </div>
       <div className={styles.columns}>
         <section className={"hero " + styles.welcome}>
           <div aria-hidden className="scene forecast-art" style={waveStyle(6, 10)} />
           <h1>Your profile</h1>
-          <p>Choose a photo, a home break and a favorite mountain.</p>
+          <p>Track your runs, import GPS files and keep your ski stats together on every device.</p>
           <div className={styles.caption}>
             <Icon name="target" />
-            Invite-only crew
+            Private by default
           </div>
         </section>
         <div className={styles.login}>
@@ -71,12 +71,16 @@ function Location({
 }
 
 export default function ProfileSetup({
+  crewClient,
+  personal,
   catalog: { mountains, breaks },
   name,
   profile,
   badges,
   update,
 }: {
+  crewClient: CrewClient;
+  personal: boolean;
   catalog: Catalog;
   name: string;
   profile: MemberProfile | null;
@@ -91,7 +95,7 @@ export default function ProfileSetup({
   const [sports, setSports] = useState<Sport[]>(profile?.sports ?? []);
   const [mountain, setMountain] = useState(profile?.home_mountain_id?.replace(/-2$/, "") ?? "");
   const [spot, setSpot] = useState(profile?.home_spot_id ?? "");
-  const [share, setShare] = useState(profile ? profile.visibility === "roster" : true);
+  const [share, setShare] = useState(!personal && (!profile || profile.visibility === "roster"));
   const [off, setOff] = useState(profile?.off_board ?? false);
   const [title, setTitle] = useState(profile?.equipped ?? "");
   const equipped = badges.some((b) => b.id === title) ? title : "";
@@ -132,11 +136,13 @@ export default function ProfileSetup({
         off_board: !share || off,
         equipped: equipped || null,
         avatar_rgb: photo.current?.pixels(),
-      });
+      }, profile);
       setSaved(true);
       update(next);
     } catch (error) {
-      setProblem(reason(error));
+      setProblem(error instanceof RequestError && error.status === 409
+        ? "This profile changed on another device. Reload the latest profile before editing again."
+        : reason(error));
     } finally {
       setBusy(false);
     }
@@ -235,6 +241,9 @@ export default function ProfileSetup({
                 ))}
               </select>
             </label>
+            {personal ? (
+              <p className={ui.hint}>Only you can see your photo, saved places, recordings and scores.</p>
+            ) : (<>
             <label>
               Profile and photo
               <select value={share ? "crew" : "private"} onChange={(e) => setShare(e.target.value === "crew")}>
@@ -258,14 +267,15 @@ export default function ProfileSetup({
                   ? "Crew can see your profile and reports. Scores, titles and badges stay private."
                   : "Crew sees your profile and reports. Only activities you share count toward public stats, badges and titles."}
             </p>
+            </>)}
           </fieldset>
           {problem && <p role="alert">{problem}</p>}
           <div role="status">
             {saved ? (
               <div className={styles.saved}>
                 Profile saved{" "}
-                <Link href="/crew">
-                  View Crew <Icon name="next" />
+                <Link href={personal ? "/crew/log" : "/crew"}>
+                  {personal ? "Open ski log" : "View Crew"} <Icon name="next" />
                 </Link>
               </div>
             ) : (

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { bindingMessage, sessionFormat } from "../memberSlot";
 
 // A single, uncached, read-only member lookup. Project only the fields needed
 // for authentication. Never put the password digest, salt or token in Postgres.
@@ -19,15 +20,14 @@ export interface SessionSource {
 }
 
 export const sessionCookie = (production: boolean) => production ? "__Host-ne-session" : "ne-session";
-const tokenFormat = /^([0-9]|10)\.[A-Za-z0-9_-]{43}$/;
 const utf8 = new TextEncoder();
 declare const verified: unique symbol;
 export type VerifiedSubject = string & { readonly [verified]: true };
 
-/** Mirror the immutable v1 Blob contract in app/api/account/route.ts. Feature
+/** Mirror the Blob contract in app/api/account/route.ts. Feature
  * enrollment is separate. A failed lookup cannot provision a Crew member. */
-export async function verifySession(token: string | undefined, source: SessionSource): Promise<VerifiedSubject | null> {
-  const match = token && tokenFormat.exec(token);
+export async function verifyPrincipal(token: string | undefined, source: SessionSource) {
+  const match = token && sessionFormat.exec(token);
   if (!token || !match) return null;
   if (source.accountSecret.length < 43) throw new Error("Member verification unavailable");
 
@@ -50,8 +50,19 @@ export async function verifySession(token: string | undefined, source: SessionSo
       // Registration-specific salt handles an expired/reused test invitation.
       // Login names and rotating sessions are deliberately not identity keys.
       const subject = await sign(`crew:member:v1:${namespace}:${slot}:${member.data.salt}`);
-      return subject.toString("hex") as VerifiedSubject;
+      const context = {
+        personal: slot.startsWith("p"),
+        binding: (await sign(bindingMessage(slot, member.data.salt))).toString("base64url"),
+      };
+      // Older gateways accept 64 hex digits only. New signups must fail closed
+      // on an old database, never enrolling an outsider in the friends' roster.
+      const id = (context.personal ? "p:" : "") + subject.toString("hex");
+      return { subject: id as VerifiedSubject, ...context };
     }
   }
   return null;
+}
+
+export async function verifySession(token: string | undefined, source: SessionSource): Promise<VerifiedSubject | null> {
+  return (await verifyPrincipal(token, source))?.subject ?? null;
 }

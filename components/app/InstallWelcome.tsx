@@ -1,5 +1,7 @@
 "use client";
+import Link from "next/link";
 import { platform } from "@/lib/platform";
+import { useAccount } from "@/lib/stars";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import LogoMark from "@/components/brand/LogoMark";
 import Glyph from "@/components/ui/Glyph";
@@ -51,6 +53,7 @@ export default function InstallWelcome({ children }: { children: ReactNode }) {
 
 function Welcome({ way }: { way: WelcomeWay | "launch" }) {
   const required = way === "launch" || phoneInstall(navigator.userAgent, navigator.maxTouchPoints) || way.startsWith("ios-") || way.startsWith("android");
+  const { user } = useAccount();
   const dialog = useRef<HTMLDialogElement>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "manual">("idle");
   const [busy, setBusy] = useState(false);
@@ -79,6 +82,11 @@ function Welcome({ way }: { way: WelcomeWay | "launch" }) {
         <div className="ne-install-label">{way === "launch" ? "App launch" : "App setup"}{browser && <span>{browser}</span>}</div>
         <h1 id="welcome-title" tabIndex={-1}>{way === "launch" ? "Open Nor’easter" : way.startsWith("ios-") ? "Add to Home Screen" : way === "mac-safari" ? "Add to Dock" : "Install Nor’easter"}</h1>
         <p>{way === "launch" ? "Tap the Nor’easter icon on your Home Screen or in your app list to see the forecast." : guide?.lead ?? (required ? "Install once for your local surf, snow and weather." : "Keep your breaks, mountains and local weather one click away.")}</p>
+        {/* A phone can open a personal account in the browser before installing.
+            Use a clean destination, never a forecast, place or invitation URL. */}
+        <Link className="ne-welcome-skip" prefetch={false} href={user ? "/crew/log" : "/crew/profile"}>
+          {user ? "My ski log" : "Create profile or sign in"} <span aria-hidden="true">→</span>
+        </Link>
         {guide && <ol>
           {guide.steps.map((step, index) => <li key={index}><span>{step}</span></li>)}
         </ol>}

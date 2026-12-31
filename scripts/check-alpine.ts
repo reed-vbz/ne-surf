@@ -24,12 +24,20 @@ import clearings from "../components/field/alpine/clearings.json";
 import supplementary from "../components/field/alpine/pistes.json";
 import { flyover } from "../components/field/alpine/flight.mjs";
 import { ropeway } from "../components/field/alpine/ropeway.mjs";
-import { addPatch } from "../components/field/alpine/ridges.mjs";
+import { addPatch, placePatch } from "../components/field/alpine/ridges.mjs";
+import { contains, outlines } from "./alpine/site-geometry.mjs";
 
 const dir = "public/atlas/alpine/";
 const sizes = new Map<string, number>();
 const upgrades: number[] = [];
 const totals = {
+  basins: 0,
+  basinBearings: 0,
+  alpinePosters: 0,
+  mappedBuildings: 0,
+  parkingAreas: 0,
+  withPlaces: 0,
+  maxBasinBytes: 0,
   surfaceViews: 0,
   peakPatchCount: 0,
   maxSkylineResidualM: 0,
@@ -64,7 +72,7 @@ const read = (name: string) => Uint8Array.from(readFileSync(name)).buffer;
 const args = process.argv.slice(2);
 const sources: Record<string, number> = {};
 const path = (folder: string, key: string) =>
-  dir + folder + "/" + key + (["optical", "canopy"].includes(folder) ? ".webp" : ".bin");
+  dir + folder + "/" + key + (["optical", "canopy", "feed"].includes(folder) ? ".webp" : ".bin");
 async function validatePhoto(bytes: ArrayBuffer, width: number, k: string) {
   const pic = sharp(bytes, { failOn: "error" });
   const m = await pic.metadata();
@@ -77,7 +85,7 @@ async function decode(folder: string, key: string): Promise<Tile> {
   used.add(filename);
   const bytes = read(filename);
   sizes.set(filename, bytes.byteLength);
-  const t = await unpack(bytes, key, folder === "ridge" ? "ridge" : folder === "close");
+  const t = await unpack(bytes, key, folder === "ridge" || folder === "basin" ? folder : folder === "close");
   assert.equal(t.size * t.size * 2, t.bytes.length, key);
   let lo = Infinity,
     hi = -Infinity;
@@ -188,7 +196,33 @@ async function one(p: (typeof catalog)[number]) {
     }
     totals.roadPaths += village.roads.length;
     buildings = village.structures;
-    assert(buildings.length > 0 && buildings.length <= 180, id + " building count");
+    assert(
+      (buildings.length > 0 || village.sites?.length) && buildings.length <= 180,
+      id + " building count",
+    );
+    if (village.sites?.length) {
+      totals.withPlaces++;
+      assert(Number.isFinite(Date.parse(village.asOf)), id + " source date");
+      assert(village.parking.length <= 32 && village.sites.length <= 50, id + " site budget");
+      const keys = new Set<string>();
+      for (const site of village.sites) {
+        assert(!keys.has(site.key) && /^[nwr]\d+(-\d+)?$/.test(site.key), id + " site identity");
+        keys.add(site.key);
+        const garage = site.kind === "parking";
+        assert(garage || (site.kind === "lodge" && site.name), id + " named building");
+        const rings = garage ? village.parking[site.index] : outlines(buildings[site.index]);
+        assert(rings.length && contains(site.at, rings), id + " marker must be inside its footprint");
+        for (const ring of rings)
+          assert(
+            ring.length >= 6 &&
+              !(ring.length % 2) &&
+              ring.every((n: number) => Number.isInteger(n) && n >= 0 && n <= 65535),
+            id + " outline registration",
+          );
+        if (garage) totals.parkingAreas++;
+        else totals.mappedBuildings++;
+      }
+    }
     for (const [height, positions, holes, indices] of buildings) {
       assert(height >= 2 && height <= 94, id + " roof");
       assert(
@@ -212,7 +246,7 @@ async function one(p: (typeof catalog)[number]) {
     }
     afterFirst += statSync(file).size;
     totals.buildings += buildings.length;
-    totals.withBuildings++;
+    if (buildings.length) totals.withBuildings++;
   }
   const backdrop = tileBounds(t.frame, t.span, "sky");
   assert(backdrop.side * 512 <= 1024 && backdrop.width === 160000, id + " distant skyline budget");
@@ -244,7 +278,6 @@ async function one(p: (typeof catalog)[number]) {
       }
       afterFirst += statSync(fn).size;
     }
-  upgrades.push(afterFirst);
   const tiles = tileBounds(t.frame, t.span);
   let transfer = sizes.get(path("local", id))!;
   for (let j = 0; j < tiles.rows; j++)
@@ -267,6 +300,46 @@ async function one(p: (typeof catalog)[number]) {
     span: tiles.width,
   };
   const shape = model(t, p, catalog, data, region);
+  if (m.page && id !== "big-snow-american-dream-nj") {
+    assert(shape.basin, id + " missing survey flag");
+    const tile = await decode("basin", id);
+    const bytes = sizes.get(path("basin", id))!;
+    totals.maxBasinBytes = Math.max(totals.maxBasinBytes, bytes);
+    assert(bytes < 560000 && tile.cover === "CHMv2+WC21" && tile.source, id + " basin budget and credit");
+    const patch = placePatch(tile, shape);
+    assert(
+      patch.x === 0 && patch.y === 0 && patch.span >= t.span * 1.849 && patch.span <= 28000,
+      id + " rear coverage",
+    );
+    const ridgeStep = extraBounds.width / Math.ceil(extraBounds.side * 768);
+    assert(patch.span / patch.size < ridgeStep, id + " middle survey coarser than the surrounding ridges");
+    addPatch(shape, { ...patch, basin: true });
+    // A circle just beyond all four corners of the piste square must
+    // still be completely inside the new survey, including the back.
+    const basinHeight = sampler(patch, tile.bytes);
+    for (let degrees = 0; degrees < 360; degrees += 5) {
+      const a = (degrees * Math.PI) / 180;
+      const x = 0.72 * t.span * Math.cos(a);
+      const y = 0.72 * t.span * Math.sin(a);
+      const h = shape.height(x, y);
+      assert(Number.isFinite(h) && h === basinHeight(x, y), id + " basin bearing " + degrees);
+      totals.basinBearings++;
+    }
+    totals.basins++;
+    afterFirst += bytes;
+    const poster = path("feed", id);
+    const shot = sharp(poster, { failOn: "error" });
+    const info = await shot.metadata();
+    assert(
+      info.format === "webp" && info.width === 1280 && info.height === 640 && statSync(poster).size < 132000,
+      id + " poster budget",
+    );
+    const { channels } = await shot.resize(160).stats();
+    assert(channels[0].stdev > 8 && channels[2].max > 70, id + " blank Alpine image");
+    used.add(poster);
+    totals.alpinePosters++;
+  }
+  upgrades.push(afterFirst);
   assert(shape.extent > 0 && shape.center.every(Number.isFinite), id);
   const locator = overview(shape, shape.center);
   for (const [x, y] of shape.network) {
@@ -478,6 +551,8 @@ async function main() {
       "canopy",
       "clearings",
       "village",
+      "basin",
+      "feed",
       "sky",
     ])
       for (const k of readdirSync(dir + f))

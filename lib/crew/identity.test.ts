@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as account } from "@/app/api/account/route";
 import { POST as alias } from "@/app/api/crew/invitation/route";
+import { POST as draftKey } from "@/app/api/crew/draft-key/route";
 import { POST as profiles } from "@/app/api/crew/profiles/route";
 import { POST as leaderboards } from "@/app/api/crew/leaderboards/route";
 import { POST as conditions } from "@/app/api/crew/conditions/route";
@@ -35,8 +36,11 @@ const gateway = vi.fn(async (url: URL, options: RequestInit) => {
   return Response.json(member);
 });
 function request(path: string, body: string, cookie = "", headers: Record<string, string> = {}) {
+  const slot = cookie.split("=")[1]?.split(".")[0];
+  const row = slot && [...blobs.entries()].find(([key]) => key.endsWith("/member-" + slot + ".json"));
+  const guard = row ? mac("account-view:v1:" + slot + ":" + JSON.parse(row[1]).salt) : "";
   return new NextRequest(site + "/api/" + path, {
-    method: "POST", body, headers: { host: "noreast.test", origin: site, "Content-Type": "application/json", cookie, ...headers },
+    method: "POST", body, headers: { host: "noreast.test", origin: site, "Content-Type": "application/json", cookie, "X-NE-Account": guard, ...headers },
   });
 }
 function crew(operation: string, cookie = "", body = "{}", headers?: Record<string, string>) {
@@ -248,4 +252,42 @@ describe("Private Crew endpoints", () => {
     expect((await send({action:"board"})).status).toBe(401);
     expect(gateway).not.toHaveBeenCalled();
   },15000);
+});
+
+describe("personal link identity", () => {
+  it("rejects stale tabs and lets only the original enrollment recover a GPS draft", async () => {
+    const register = async (name: string) => {
+      const body = { action: "register", name, password: randomBytes(24).toString("hex"), stars: [] };
+      const res = await account(request("account", JSON.stringify(body)));
+      expect(res.status).toBe(200);
+      return { cookie: cookieOf(res), body, view: await res.json() };
+    };
+    const a = await register("alpine_a");
+    const b = await register("alpine_b");
+    expect(a.view.personal).toBe(true);
+    expect(a.view.binding).not.toEqual(b.view.binding);
+    const recording = { member: member.member_id };
+    for (const guard of ["", a.view.binding]) {
+      const send = (path: string, body: object) => request("crew/" + path, JSON.stringify(body), b.cookie, { "X-NE-Account": guard });
+      expect((await draftKey(send("draft-key", recording))).status).toBe(412);
+      expect((await profiles(send("profiles", { action: "read" }))).status).toBe(412);
+      expect((await leaderboards(send("leaderboards", { action: "import", recording: {} }))).status).toBe(412);
+    }
+    expect(gateway).not.toHaveBeenCalled();
+    const key = async (cookie: string) => {
+      const res = await draftKey(request("crew/draft-key", JSON.stringify(recording), cookie));
+      expect(res.headers.get("cache-control")).toContain("no-store");
+      expect(res.status).toBe(200);
+      return (await res.json()).key;
+    };
+    const first = await key(a.cookie);
+    expect(first).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(JSON.parse(String(gateway.mock.calls[0][1].body)).p_subject).toMatch(/^p:[0-9a-f]{64}$/);
+    expect(await key(b.cookie)).not.toBe(first);
+    const login = { action: "login", name: a.body.name, password: a.body.password };
+    const next = await account(request("account", JSON.stringify(login)));
+    expect(await key(cookieOf(next))).toBe(first);
+    expect((await draftKey(request("crew/draft-key", JSON.stringify({ member: randomUUID() }), b.cookie))).status).toBe(403);
+    expect((await conditions(request("crew/conditions", '{"action":"recent"}', b.cookie))).status).toBe(403);
+  }, 15000);
 });

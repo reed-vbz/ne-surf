@@ -40,7 +40,9 @@ export type Position = { id: string; lat: number; lon: number; facing?: number }
 export type Relief = { w: number; h: number; values: Float32Array; bounds: Bounds };
 export type Borders = [string, Point[]][];
 export type Town = { position: Point; name: string; rank: number; minZoom: number };
-export type Atlas = { land: Relief; borders: Borders; towns: Town[] };
+// Already in chart coordinates, with north at the top. No forecast values.
+export type Waterways = { lakes: Point[][]; rivers: Point[][]; coast: Point[][] };
+export type Atlas = { land: Relief; borders: Borders; towns: Town[]; water?: Waterways };
 
 export function unpack(buf: ArrayBuffer, scale: number) {
   const n = new DataView(buf).getUint32(0, true);

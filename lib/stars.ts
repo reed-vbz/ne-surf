@@ -32,9 +32,9 @@ const change = (next: Account) => {
   state = next;
   window.dispatchEvent(new Event(EVENT));
 };
-const notifyTabs = () => {
+const notifyTabs = (feed = false) => {
   try {
-    platform.preferences.set(CHANGED, crypto.randomUUID());
+    platform.preferences.set(CHANGED, (feed ? "feed-" : "") + crypto.randomUUID());
   } catch {}
 };
 const subscribe = (cb: () => void) => {
@@ -67,16 +67,37 @@ export async function refreshAccount(force = false) {
     if (id === requestId) change({ ...state, status: "error", error: message(e) });
   }
 }
+// Do not leave the previous user's data visible while rechecking a rejected
+// session. A delayed 401/412 from A must never clear a newer login for B.
+export function recheckMember(binding: string) {
+  if (state.user?.binding !== binding) return;
+  change(initial);
+  void refreshAccount(true);
+}
 export function followAccount() {
   void refreshAccount();
   const focus = () => {
     if (!document.hidden) void refreshAccount();
   };
-  const stop = platform.preferences.onExternalChange(CHANGED, () => void refreshAccount());
+  // Clear the previous account immediately, even if a write is in flight.
+  // A failed revalidation must never leave another member's UI mounted.
+  const switched = () => {
+    change(initial);
+    void refreshAccount(true);
+  };
+  const stop = platform.preferences.onExternalChange(CHANGED, () => {
+    if (platform.preferences.get(CHANGED)?.startsWith("feed-")) void refreshAccount();
+    else switched();
+  });
+  const restore = (event: PageTransitionEvent) => {
+    if (event.persisted) switched();
+  };
+  window.addEventListener("pageshow", restore);
   document.addEventListener("visibilitychange", focus);
   return () => {
     requestId++;
     document.removeEventListener("visibilitychange", focus);
+    window.removeEventListener("pageshow", restore);
     stop();
   };
 }
@@ -93,14 +114,19 @@ async function flush() {
   writing = true;
   try {
     while (state.user && id === requestId) {
-      const { stars, revision, name } = state.user;
-      const data = await platform.account({ action: "save", user: name, revision, stars });
+      const { stars, revision, name, binding } = state.user;
+      const data = await platform.account({ action: "save", user: name, revision, stars, binding });
       if (id !== requestId || !state.user || !data.name) break;
+      if (data.binding !== state.user.binding) {
+        change(initial);
+        void refreshAccount(true);
+        break;
+      }
       const latest = state.user.stars;
       const done = latest === stars;
-      change({ user: { name, stars: latest, revision: data.revision }, status: done ? "idle" : "saving" });
+      change({ user: { ...data, stars: latest }, status: done ? "idle" : "saving" });
       if (done) {
-        notifyTabs();
+        notifyTabs(true);
         break;
       }
     }
@@ -108,6 +134,9 @@ async function flush() {
     if (id === requestId) change({ ...state, status: "error", error: message(e) });
   } finally {
     writing = false;
+    // A switch of accounts may have queued a new member’s first save while
+    // the previous account’s request was still in flight.
+    if (id !== requestId && state.status === "saving" && state.user) void flush();
   }
 }
 export function retrySave() {

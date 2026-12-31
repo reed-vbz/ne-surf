@@ -3,7 +3,7 @@
 import type { Platform } from "./contracts";
 import { preferences, session } from "./webStorage";
 import { webApi } from "./webApi";
-import { locate, shareForecast } from "./webDevice";
+import { locate, shareForecast, shareSignup } from "./webDevice";
 
-export const platform: Platform = { host: "web", preferences, session, locate, shareForecast, ...webApi };
+export const platform: Platform = { host: "web", preferences, session, locate, shareForecast, shareSignup, ...webApi };
 export type { AccountAction, AuthAction, Member, Platform, PreferenceKey } from "./contracts";

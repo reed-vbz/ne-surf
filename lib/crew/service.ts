@@ -15,6 +15,7 @@ export type LeagueOperation =
   | "league-photo"
   | "league-profile"
   | "league-entries"
+  | "league-splits"
   | "league-stakes"
   | "league-choice"
   | "league-import"
@@ -93,6 +94,10 @@ const entries = z
       id,
       sport,
       started_at: instant,
+      ended_at: instant,
+      distance_m: n.nullable(),
+      max_speed_mps: n.max(45).nullable(),
+      peak_elevation_m: z.number().min(-500).max(9000).nullable(),
       shared: z.boolean(),
       quality: z.enum(["validated", "rejected", "unverified"]),
       vertical_down_m: n.nullable(),
@@ -103,6 +108,11 @@ const entries = z
     }),
   )
   .max(25);
+const splits = z.array(z.object({
+  kind: z.enum(["downhill", "uphill"]),
+  started_at: instant, seconds: z.int().nonnegative(),
+  vertical_m: n, distance_m: n, verified_mps: n.max(45).nullable(),
+})).max(500);
 const fix = z.tuple([z.int(), z.number(), z.number(), z.number().nullable(), z.number().optional()]);
 const importData = z.strictObject({
   sport,
@@ -112,6 +122,7 @@ const importData = z.strictObject({
 });
 const boards = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("board") }),
+  z.strictObject({ action: z.literal("splits"), id }),
   z.strictObject({ action: z.literal("import"), recording: importData }),
   z.strictObject({ action: z.literal("choice"), id, share: z.boolean() }),
   z
@@ -181,7 +192,8 @@ async function recordingKey(sport: string, start: string, end: string) {
 }
 
 export function leagueService(db: CrewDatabase, subject: VerifiedSubject, owner: boolean) {
-  const call = async <T extends z.ZodType>(op: LeagueOperation | "profile" | "enroll", data: unknown, schema: T) =>
+  const personal = subject.startsWith("p:");
+  const call = async <T extends z.ZodType>(op: LeagueOperation | "profile", data: unknown, schema: T) =>
     parse(schema, await db.request(subject, op, data), 503);
   async function current() {
     return buildBoard(await db.request(subject, "league-snapshot", {}), owner);
@@ -199,15 +211,18 @@ export function leagueService(db: CrewDatabase, subject: VerifiedSubject, owner:
         }
       }
       const details = input.profile;
+      if (personal && (details.share || !details.off_board)) throw new CrewError(403);
       if (details.equipped) {
         const results = await current();
         if (!results.mine.badges.some((b) => b.id === details.equipped)) throw new CrewError(403);
       }
-      await call("enroll", {}, z.object({ member_id: id }));
+      // The profile upsert and first enrollment are one database transaction.
       return call("league-profile", details, myProfile);
     },
     async leaderboards(body: unknown): Promise<Answer<"leaderboards">> {
       const input = parse(boards, body);
+      if (personal && (input.action === "choice" || input.action === "stakes" ||
+        (input.action === "import" && input.recording.share))) throw new CrewError(403);
       switch (input.action) {
         case "board":
           return current();
@@ -216,6 +231,8 @@ export function leagueService(db: CrewDatabase, subject: VerifiedSubject, owner:
           return call("league-stakes", input, ok);
         case "choice":
           return call("league-choice", input, ok);
+        case "splits":
+          return call("league-splits", { id: input.id }, splits);
         case "entries":
           return call("league-entries", input, entries);
         case "import": {
@@ -227,6 +244,7 @@ export function leagueService(db: CrewDatabase, subject: VerifiedSubject, owner:
       }
     },
     async conditions(body: unknown): Promise<Answer<"conditions">> {
+      if (personal) throw new CrewError(403);
       const input = parse(conditions, body);
       if (input.action === "post") return call("league-checkin", { ...input.report, key: input.key }, ok);
       return call("league-reports", input, reports);

@@ -13,6 +13,14 @@ import { daylight, localDay, clock } from "./solar.mjs";
 import "./alpine.css";
 
 type Props = StageProps & { failed: () => void };
+type ResortPlace = {
+  key: string;
+  kind: "lodge" | "parking";
+  name: string;
+  anchor: string;
+  meters: number;
+  cardinal: string;
+};
 type Survey = {
   source: string;
   photo: string;
@@ -24,6 +32,7 @@ type Survey = {
   closeSpacing?: number;
 };
 type Inspection =
+  | { kind: "site"; place: ResortPlace }
   | { kind: "point"; at: number[]; span: number; slope: number; aspect: string | null }
   | { kind: "station"; m: number; level: number }
   | { kind: "peak"; name: string; m: number; id: string };
@@ -120,6 +129,8 @@ function Landscape(props: Props) {
   const engine = useRef<ReturnType<typeof start> | null>(null);
   const [survey, ready] = useState<Survey | null>(null);
   const [inspection, inspect] = useState<Inspection | null>(null);
+  const [places, setPlaces] = useState<ResortPlace[]>([]);
+  const [directory, listPlaces] = useState(false);
   const [style, setStyle] = useState(0);
   const [pose, setPose] = useState("resort");
   const [orbit, setOrbit] = useState(false);
@@ -165,7 +176,7 @@ function Landscape(props: Props) {
       sunPlaying: playing,
       peaks,
       stations,
-      hidePins: !!inspection && inspection.kind === "point",
+      hidePins: inspection?.kind === "point" || inspection?.kind === "site",
     },
   };
   const command = (name: string, value?: string | number) => engine.current?.command(name, value);
@@ -196,6 +207,17 @@ function Landscape(props: Props) {
   const trace = inspection?.kind === "station" ? inspection : null;
   const picked = inspection?.kind === "peak" ? inspection : null;
   const point = inspection?.kind === "point" ? inspection : null;
+  const site = inspection?.kind === "site" ? inspection.place : null;
+  const locate = (p: ResortPlace) => {
+    show(false);
+    finishDay();
+    setMapMode("closed");
+    command("site", p.key);
+  };
+  const offset = (p: ResortPlace) =>
+    p.meters < 10
+      ? "Near " + p.anchor
+      : elevation(Math.round(p.meters / 5) * 5) + " " + p.cardinal + " of " + p.anchor;
   const initial = useRef(info);
   useLayoutEffect(() => {
     // The parent keys this component by place. Timeline and level changes only
@@ -211,6 +233,7 @@ function Landscape(props: Props) {
       orbit: setOrbit,
       flyover: setFlying,
       pose: setPose,
+      places: setPlaces,
       inspection: inspect,
     });
     engine.current = ctx;
@@ -223,6 +246,18 @@ function Landscape(props: Props) {
   useLayoutEffect(() => {
     engine.current?.update(info);
   });
+  useLayoutEffect(() => {
+    // A viewport can fold while the locator is in use. Give it the same
+    // space as if the user had just opened it on the narrower screen.
+    const stage = root.current;
+    if (!stage || mapMode !== "inset" || expanded) return;
+    const resize = new ResizeObserver(() => {
+      if (stage.clientWidth <= 620 || stage.clientHeight < 350)
+        setMapMode((mode) => (mode === "inset" ? "fill" : mode));
+    });
+    resize.observe(stage);
+    return () => resize.disconnect();
+  }, [mapMode, expanded]);
   useEffect(() => {
     if ((!wide && !overview) || explore || props.paused) return;
     const escape = (e: KeyboardEvent) => {
@@ -572,6 +607,23 @@ function Landscape(props: Props) {
         )}
         {inspection && !selected && !dayOpen && (
           <div className="a-panel" data-block>
+            {site && (
+              <>
+                <span className="a-site-name">
+                  <small>{site.kind === "lodge" ? "Building" : "Parking"} · OSM</small>
+                  <b title={site.name}>{site.name}</b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    listPlaces(true);
+                    control();
+                  }}
+                >
+                  Places
+                </button>
+              </>
+            )}
             {trace && survey && (
               <>
                 <span>
@@ -699,6 +751,41 @@ function Landscape(props: Props) {
             Select a level to trace its elevation. Use the target beside the slider to move closer to its
             forecast point.
           </p>
+          {places.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="f-row"
+                aria-expanded={directory}
+                onClick={() => listPlaces(!directory)}
+              >
+                <span>Lodges &amp; parking</span>
+                <small>
+                  {directory ? "Hide" : places.length + " mapped"} <Icon name="next" />
+                </small>
+              </button>
+              {directory && (
+                <div className="a-directory">
+                  <p>
+                    Fly to a mapped building or nearby lot. Distances are straight-line estimates. Check
+                    parking access and availability with the resort.
+                  </p>
+                  {places.map((p) => (
+                    <button
+                      type="button"
+                      className="f-row"
+                      key={p.key}
+                      aria-pressed={site?.key === p.key}
+                      onClick={() => locate(p)}
+                    >
+                      <span>{p.name}</span>
+                      <small>{p.kind === "parking" ? offset(p) : "Building"}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
           <div className="f-kicker">Camera · {paint.lift}× relief</div>
           <div className="f-segment">{viewButtons}</div>
           {!selected && (

@@ -55,14 +55,17 @@ try {
   await idle();
   assert.equal(await star.getAttribute("aria-pressed"), "true");
 
-  // Verify a canceled drag returns to the original stop, and that
-  // the sheet follows the finger before committing a change on release.
+  // The current map handle provides bounded feedback during a drag,
+  // resizing the WebGL canvas only after release.
   await page.locator(".miniMap").tap();
-  const grip = page.locator(".d-sheet .d-grab");
+  const grip = page.locator(".f-console .f-collapse");
   await grip.waitFor();
   await page.locator(".atlas-entry").waitFor({ state: "detached" });
+  const stage = page.locator(".f-stage");
+  const initialHeight = (await stage.boundingBox()).height;
   const drag = async (dy, cancel = false) => {
     const box = await grip.boundingBox();
+    const height = (await stage.boundingBox()).height;
     const point = (step) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 + dy * step / 6 });
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(0)] });
     for (let i = 1; i <= 6; i++) {
@@ -70,17 +73,23 @@ try {
     }
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const travel = (await grip.boundingBox()).y - box.y;
-    assert(Math.abs(travel - dy) < 3, "Expected sheet travel " + dy + ", got " + travel);
+    const expected = Math.sign(dy) * Math.min(18, Math.abs(dy) * 0.36);
+    assert(Math.abs(travel - expected) < 2, "Expected handle travel " + expected + ", got " + travel);
+    assert.equal((await stage.boundingBox()).height, height);
     await touch.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
+    await page.locator(".f-console[data-pull]").waitFor({ state: "detached" });
   };
-  await drag(-80, true);
-  assert.equal(await grip.getAttribute("aria-expanded"), "false");
-  await drag(-90);
-  await page.locator('.d-grab[aria-expanded="true"]').first().waitFor();
-  await drag(80);
-  assert.equal(await grip.getAttribute("aria-expanded"), "false");
+  await drag(35, true);
+  assert.equal(await grip.getAttribute("aria-pressed"), "false");
+  assert.equal((await stage.boundingBox()).height, initialHeight);
+  await drag(90);
+  await page.getByRole("button", { name: "Show forecast timeline", pressed: true }).waitFor();
+  assert((await stage.boundingBox()).height > initialHeight);
+  await drag(-80);
+  await page.getByRole("button", { name: "Enlarge map", pressed: false }).waitFor();
+  assert.equal((await stage.boundingBox()).height, initialHeight);
   assert.deepEqual(await dock.boundingBox(), initial);
-  await page.locator(".map-home").tap();
+  await page.getByRole("link", { name: "Back to feed" }).tap();
   await page.locator(".read-more").tap();
   const levels = page.locator(".ne-hero .ne-trio button");
   await levels.nth(1).tap();

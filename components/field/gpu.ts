@@ -5,7 +5,7 @@ import { screenVertex, regional, meshFrag, meshVertex, skyFrag } from "./shaders
 import type { Flat, Perspective } from "./view";
 
 export type Slice = { elevations: number[]; totals: number[]; ice: number | null; line: number | null };
-export function renderer(canvas: HTMLCanvasElement) {
+export function renderer(canvas: HTMLCanvasElement, redraw: () => void) {
   const ctx = canvas.getContext("webgl2", {
     alpha: false,
     preserveDrawingBuffer: false,
@@ -85,6 +85,45 @@ export function renderer(canvas: HTMLCanvasElement) {
     } else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, img);
   }
 
+  // One north-up light field shared by all regional layers. Only start it
+  // after the full atlas is present. Decode asynchronously and keep a
+  // single channel with mipmaps (~4.75 MiB), never a second height model.
+  let shadeStarted = false;
+  let shadeReady = false;
+  let shadeImage: HTMLImageElement | null = null;
+  function loadShade() {
+    shadeStarted = true;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const image = new Image();
+    shadeImage = image;
+    image.decoding = "async";
+    image.fetchPriority = "low";
+    image.src = "/atlas/field/relief.webp";
+    image.decode().then(() => {
+      if (shadeImage !== image || gl.isContextLost() || image.naturalWidth !== 2048 || image.naturalHeight !== 1824) return;
+      const tex = gl.createTexture();
+      if (!tex) return;
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, image);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      if (gl.getError() !== gl.NO_ERROR) {
+        gl.deleteTexture(tex);
+        return;
+      }
+      textures[5] = tex;
+      shadeReady = true;
+      redraw();
+    }).catch(() => { /* The base DEM always supplies independent relief. */ })
+      .finally(() => { shadeImage = null; });
+  }
+
   function topology(n: number) {
     const v = new Float32Array((n + 1) * (n + 1) * 2),
       ixs = new Uint32Array((2 * (n + 1) + 1) * n);
@@ -137,6 +176,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   function flat(view: Flat, paint: Paint, land: Relief, detail: Relief | null, raster: Raster | null) {
     begin();
     const u = (mapPass ??= program(screenVertex, regional));
+    if (!shadeStarted && land.w >= 1440) loadShade();
     if (lastLand !== land) {
       texture(0, land.values, land.w, land.h);
       lastLand = land;
@@ -156,6 +196,8 @@ export function renderer(canvas: HTMLCanvasElement) {
     u.int("dem", 0);
     u.int("levels", 1);
     u.int("detail", 4);
+    u.int("lightField", shadeReady ? 5 : 0);
+    u.int("hasLight", shadeReady);
     u.int("details", !!detail);
     const [w, n, e, s] = detail?.bounds ?? land.bounds;
     u.rect("detailRect", w, n, e - w, s - n);
@@ -238,8 +280,9 @@ export function renderer(canvas: HTMLCanvasElement) {
     flat,
     terrain,
     destroy() {
+      shadeImage = null;
       if (movingPaths) gl.deleteSampler(movingPaths);
-      for (const t of textures) gl.deleteTexture(t);
+      for (const t of textures) if (t) gl.deleteTexture(t);
       for (const release of resources) release();
     },
   };

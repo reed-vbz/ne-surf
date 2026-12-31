@@ -5,7 +5,7 @@ import type { Place } from "../feed/model";
 import { elevation, origin, type Terrain, type Atlas, type Point } from "./assets";
 import type { Flat, Perspective } from "./view";
 import { sampleWeather, type Weather } from "./grids";
-import { clamp, latOf, mix, type Paint } from "./layers";
+import { clamp, latOf, mix, warp, type Paint } from "./layers";
 
 type Pen = CanvasRenderingContext2D;
 export type Tag = {
@@ -193,7 +193,80 @@ function storm(c: Pen, v: Flat, track: LowFix[], lead: number, spread: boolean) 
   for (const [i, p] of points.entries()) if (i % 2 === 0) ring(c, ...p, 3.4, "#ffd4af", paper, 1.35);
 }
 
-function background(c: Pen, v: Flat, atlas: Atlas) {
+// Keep geometry fixed in Mercator coordinates. Playback and pan only change
+// the canvas transform. Do not allocate and re-project paths on every frame.
+const pathsByAtlas = new WeakMap<Atlas, ReturnType<typeof chartPaths>>();
+function chartPaths(atlas: Atlas) {
+  function path(parts: Point[][]) {
+    const p = new Path2D();
+    for (const points of parts) {
+      if (!points.length) continue;
+      p.moveTo(...points[0]);
+      for (let i = 1; i < points.length; i++) p.lineTo(...points[i]);
+    }
+    return p;
+  }
+  const borders = (country: boolean) => path(atlas.borders
+    .filter(([kind]) => (kind === "country") === country)
+    .map(([, points]) => points.map(([x, y]): Point => [x, warp(y)])));
+  return {
+    state: borders(false), country: borders(true),
+    coast: path(atlas.water?.coast ?? []),
+    rivers: path(atlas.water?.rivers ?? []),
+    lakes: path(atlas.water?.lakes ?? []),
+  };
+}
+function geography(c: Pen, v: Flat, atlas: Atlas, moving: boolean) {
+  let paths = pathsByAtlas.get(atlas);
+  if (!paths) {
+    paths = chartPaths(atlas);
+    pathsByAtlas.set(atlas, paths);
+  }
+  c.save();
+  c.translate(v.w / 2, v.h / 2);
+  c.scale(v.scale, v.scale);
+  c.translate(-v.x, -v.y);
+  c.lineJoin = "round";
+  const stroke = (p: Path2D, ink: string, weight: number) => {
+    c.strokeStyle = ink;
+    c.lineWidth = weight / v.scale;
+    c.stroke(p);
+  };
+  // Generalized hydrography is for regional orientation. Fade before
+  // individual coves would disagree with the detailed nearshore survey.
+  const alpha = clamp((224 - v.scale) / 80, 0, 1);
+  if (alpha && atlas.water) {
+    c.globalAlpha = alpha;
+    if (!moving) stroke(paths.rivers, "#06172493", 1.8);
+    stroke(paths.rivers, "#81c0e58c", .78);
+    c.fillStyle = "#0d324ba3";
+    c.fill(paths.lakes, "evenodd");
+    stroke(paths.lakes, "#a9d7efbb", .75);
+    if (!moving) stroke(paths.coast, "#061422bd", 1.75);
+    stroke(paths.coast, "#b2d8ecbb", .77);
+    c.globalAlpha = 1;
+  }
+  for (const path of [paths.state, paths.country]) {
+    stroke(path, "#08141fa8", 1.85);
+    c.setLineDash([4 / v.scale, 2.6 / v.scale]);
+    stroke(path, "#e6f6ffab", path === paths.country ? 1.35 : .89);
+    c.setLineDash([]);
+  }
+  c.restore();
+}
+
+// Representative points from Natural Earth 1:10m geography. Place names
+// come last in collision priority, after sensors, pressure and towns.
+const waters: [string, number, number, number][] = [
+  ["Gulf of Maine", -68.52, 43.24, 18],
+  ["Bay of Fundy", -66.08, 45.05, 64],
+  ["Long Island Sound", -72.95, 41.08, 89],
+  ["Gulf of St. Lawrence", -61.71, 48.55, 40],
+  ["Massachusetts Bay", -70.49, 42.16, 175],
+  ["Chesapeake Bay", -76.13, 38.24, 130],
+];
+
+function background(c: Pen, v: Flat) {
   const gap = Math.pow(2, Math.round(Math.log2(150 / v.scale)));
   const [left, top] = v.from(0, 0),
     [right, bottom] = v.from(v.w, v.h);
@@ -241,11 +314,6 @@ function background(c: Pen, v: Flat, atlas: Atlas) {
       "#d8f7ff1a",
       0.7,
     );
-  }
-  for (const [kind, path] of atlas.borders) {
-    const pts = path.map(([x, y]) => v.ll(x, y));
-    line(c, pts, "#08141f9e", 1.65);
-    line(c, pts, "#e6f6ff99", kind === "country" ? 1.4 : 0.8, [4, 3]);
   }
 }
 export function free(box: Hit, others: Hit[], gap = 4) {
@@ -361,7 +429,10 @@ export function groundScale(view: Flat, imperial: boolean) {
 }
 export function annotate(c: Pen, v: Flat, s: Scene, reserved: Hit[], atlas: Atlas | null, rough: boolean) {
   const a = layout(c, v, reserved);
-  if (atlas && !rough) background(c, v, atlas);
+  if (atlas) {
+    if (!rough) background(c, v);
+    geography(c, v, atlas, rough);
+  }
   if (v.h > 355 && v.w > 355) {
     const scale = groundScale(v, s.unit === "ft");
     const x = Math.floor(v.w / 2 - scale.width / 2),
@@ -418,6 +489,13 @@ export function annotate(c: Pen, v: Flat, s: Scene, reserved: Hit[], atlas: Atla
     point: [x, y],
   } of isobars)
     if (!labeled.has(z) && a.note(x, y, String(z), "#ddeaf5", 10)) labeled.add(z);
+  if (!rough && s.paint.places && v.scale < 440) {
+    for (const [name, lon, lat, minScale] of waters) {
+      if (v.scale < minScale) continue;
+      const [x, y] = v.ll(lon, lat);
+      a.note(x, y, name.toUpperCase(), "#afd2e6cd", v.w < 520 ? 10 : 11);
+    }
+  }
   return a;
 }
 export function anchors(c: Pen, v: Perspective, m: Terrain, s: Scene, reserved: Hit[]) {

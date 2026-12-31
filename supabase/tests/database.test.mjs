@@ -5,19 +5,35 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/crew/[operation]/route";
+import { POST as profiles } from "@/app/api/crew/profiles/route";
+import { POST as board } from "@/app/api/crew/leaderboards/route";
+import { POST as keyForDraft } from "@/app/api/crew/draft-key/route";
 import { postgresDatabase } from "@/lib/crew/database";
 import { crewRepository } from "@/lib/crew/repository";
 import { crewIssuer, crewProject, crewRestUrl } from "@/lib/crew/project.mjs";
+import { bindingMessage } from "@/lib/memberSlot";
 import { exportSections } from "@/lib/crew/models";
 
 vi.mock("server-only", () => ({}));
 const blobs = vi.hoisted(() => new Map());
-vi.mock("@vercel/blob", () => ({
-  async get(path) {
-    const row = blobs.get(path);
-    return row && { statusCode: 200, stream: Response.json(row).body };
-  },
-}));
+vi.mock("@vercel/blob", () => {
+  class BlobPreconditionFailedError extends Error {}
+  const versions = new Map();
+  return {
+    BlobPreconditionFailedError,
+    async get(path) {
+      const row = blobs.get(path);
+      return row && { statusCode: 200, stream: Response.json(row).body, blob: { etag: versions.get(path) } };
+    },
+    async put(path, value, options) {
+      if (options.access !== "private" || options.addRandomSuffix !== false) throw Error("Unexpected storage options");
+      if (blobs.has(path) ? !options.allowOverwrite || options.ifMatch !== versions.get(path) : options.ifMatch)
+        throw new BlobPreconditionFailedError();
+      versions.set(path, randomUUID());
+      blobs.set(path, JSON.parse(value));
+    },
+  };
+});
 
 const fromTestDir = createRequire(resolve(process.env.CREW_TEST_MODULES, "package.json"));
 const { PGlite } = fromTestDir("@electric-sql/pglite");
@@ -141,10 +157,8 @@ it("checks the typed repository against real PostgreSQL replies with a reused co
   await db.exec("reset role");
 }, 30000);
 
-it("runs the private Next route through simulated Blob and HTTP transports into the real SQL gateway", async () => {
+async function gateway(onWrite = () => {}) {
   const secret = randomBytes(48).toString("hex");
-  const token = "1." + randomBytes(32).toString("base64url");
-  const hash = createHmac("sha256", secret).update("session:" + token).digest("base64url");
   const claims = Buffer.from(JSON.stringify({ ref: crewProject, iss: crewIssuer, role: "ne_crew_gateway", exp: Math.floor(Date.now()/1000)+600 }));
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("NOREAST_ACCOUNT_SECRET", secret);
@@ -152,18 +166,33 @@ it("runs the private Next route through simulated Blob and HTTP transports into 
   vi.stubEnv("NOREAST_CREW_REST_URL", crewRestUrl);
   vi.stubEnv("NOREAST_CREW_GATEWAY_JWT", "test." + claims.toString("base64url") + ".test");
   vi.stubEnv("NOREAST_CREW_PUBLISHABLE_KEY", "sb_publishable_test");
-  blobs.set("v1/member-1.json", { slot: "1", salt: randomBytes(16).toString("hex"), sessions: [{ hash, until: Date.now()+60000 }] });
   await db.exec("set role ne_crew_gateway");
   vi.stubGlobal("fetch", async (url, init) => {
     expect(url.href).toBe(crewRestUrl + "/rpc/request");
     const { p_subject, p_op, p_data } = JSON.parse(init.body);
-    const raw = await db.query("select crew_api.request($1,$2,$3) as result", [p_subject, p_op, JSON.stringify(p_data)]);
-    return Response.json(raw.rows[0].result);
+    if (p_op === "league-import") await onWrite(p_data);
+    try {
+      const raw = await db.query("select crew_api.request($1,$2,$3) as result", [p_subject, p_op, JSON.stringify(p_data)]);
+      return Response.json(raw.rows[0].result);
+    } catch (e) {
+      if (!/^PT4\d\d$/.test(e.code)) throw e;
+      return Response.json({ code: e.code }, { status: Number(e.code.slice(2)) });
+    }
   });
-  const send = (operation, input = {}) => POST(new NextRequest("https://example.test/api/crew/" + operation, {
+  return secret;
+}
+
+it("runs the private Next route through simulated Blob and HTTP transports into the real SQL gateway", async () => {
+  const secret = await gateway();
+  const token = "1." + randomBytes(32).toString("base64url");
+  const hash = createHmac("sha256", secret).update("session:" + token).digest("base64url");
+  blobs.set("v1/member-1.json", { slot: "1", salt: randomBytes(16).toString("hex"), sessions: [{ hash, until: Date.now()+60000 }] });
+  const binding = createHmac("sha256", secret).update(bindingMessage("1", blobs.get("v1/member-1.json").salt)).digest("base64url");
+  const send = (operation, input = {}, guard = binding) => POST(new NextRequest("https://example.test/api/crew/" + operation, {
     method: "POST", headers: { host: "example.test", origin: "https://example.test", cookie: "__Host-ne-session=" + token,
-      "Content-Type": "application/json" }, body: JSON.stringify(input),
+      "Content-Type": "application/json", "X-NE-Account": guard }, body: JSON.stringify(input),
   }), { params: Promise.resolve({ operation }) });
+  expect((await send("enroll", {}, "another-tab")).status).toBe(412);
   const enrollment = await send("enroll");
   expect(enrollment.status).toBe(200);
   const me = await enrollment.json();
@@ -173,3 +202,85 @@ it("runs the private Next route through simulated Blob and HTTP transports into 
   expect((await send("me")).status).toBe(401);
   await db.exec("reset role");
 }, 10000);
+
+it("keeps a pending ski save with its original private owner while a second rider signs in", async () => {
+  let markSent, release;
+  const sending = new Promise(done => { markSent = done; });
+  const resume = new Promise(done => { release = done; });
+  const requests = [];
+  await gateway(async data => {
+    requests.push(data);
+    markSent();
+    await resume;
+  });
+  const { POST: account } = await import("@/app/api/account/route");
+  const send = (route, data, { cookie, binding, id, revision } = {}) => route(new NextRequest("https://example.test/api/" +
+    (route === account ? "account" : "crew/" + (route === profiles ? "profiles" : route === board ? "leaderboards" : "draft-key")), {
+    method: "POST", headers: {
+      host: "example.test", origin: "https://example.test", "Content-Type": "application/json",
+      ...(cookie && { cookie }), ...(binding && { "X-NE-Account": binding }), ...(id && { "X-NE-Profile": id }),
+      ...(revision && { "X-NE-Revision": revision }),
+    }, body: JSON.stringify(data),
+  }));
+  async function ok(reply) {
+    const response = await reply;
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    return response.json();
+  }
+  const auth = async (action, name, password) => {
+    const reply = await send(account, { action, name, password, stars: [] });
+    const { binding, personal } = await ok(reply);
+    expect(personal).toBe(true);
+    return { cookie: reply.headers.get("set-cookie").split(";")[0], binding };
+  };
+  async function join(name, password) {
+    const user = await auth("register", name, password);
+    const profile = { display_name: name, sports: ["ski"], share: false, off_board: true, equipped: null };
+    const { member_id, updated_at } = await ok(send(profiles, { action: "save", profile }, { ...user, id: "new" }));
+    const editor = { ...user, id: member_id, revision: updated_at };
+    const update = { action: "save", profile: { ...profile, bio: "My latest bio" } };
+    expect((await send(profiles, update, { ...editor, revision: undefined })).status).toBe(412);
+    const changed = await ok(send(profiles, update, editor));
+    expect(changed.updated_at).not.toBe(updated_at);
+    expect((await send(profiles, { action: "save", profile }, editor)).status).toBe(409);
+    expect((await ok(send(profiles, { action: "read" }, editor))).bio).toBe("My latest bio");
+    return { ...editor, revision: changed.updated_at };
+  }
+  const credentials = ["RidgeOne", randomBytes(24).toString("hex")];
+  const first = await join(...credentials);
+  const initialKey = await ok(send(keyForDraft, { member: first.id }, first));
+  const track = Array.from({ length: 101 }, (_, i) =>
+    [Date.UTC(2025, 0, 2, 16, 0, i), 44 + i * 11 / 111195, -71.7, 1100 - 2 * i]);
+  const upload = { action: "import", recording: { sport: "ski", tracks: [track], share: false } };
+  const pending = send(board, upload, first);
+  // Pause after session verification, before the server writes any scores.
+  await Promise.race([sending, pending.then(r => { throw Error("Upload rejected before storage: " + r.status); })]);
+  let second;
+  try {
+    await ok(send(account, { action: "logout", binding: first.binding }, first));
+    second = await join("RidgeTwo", randomBytes(24).toString("hex"));
+    expect(second.id).not.toEqual(first.id);
+    expect((await send(board, upload, first)).status).toBe(401);
+    expect((await send(board, upload, { ...first, cookie: second.cookie })).status).toBe(412);
+    expect((await send(keyForDraft, { member: first.id }, second)).status).toBe(403);
+    expect(requests).toHaveLength(1);
+    expect(JSON.stringify(requests[0])).not.toMatch(/"tracks"|"latitude"|"longitude"|-71\.7/);
+  } finally {
+    release();
+  }
+  const receipt = await ok(pending);
+  const entries = user => ok(send(board, { action: "entries" }, user));
+  expect(await entries(second)).toEqual([]);
+  expect((await ok(send(board, { action: "board" }, second))).mine.totals.all.runs).toBe(0);
+  await ok(send(account, { action: "logout", binding: second.binding }, second));
+  const back = { ...await auth("login", ...credentials), id: first.id };
+  expect(await ok(send(keyForDraft, { member: first.id }, back))).toEqual(initialKey);
+  expect(await ok(send(board, upload, back))).toEqual(receipt);
+  expect(await entries(back)).toMatchObject([{ id: receipt.id, shared: false, run_count: 1, vertical_down_m: 200 }]);
+  const standings = await ok(send(board, { action: "board" }, back));
+  expect(standings.players.map(player => player.id)).toEqual([first.id]);
+  expect(standings.mine.totals.all).toMatchObject({ runs: 1, descent: 200 });
+  blobs.clear();
+  await db.exec("reset role");
+}, 20000);

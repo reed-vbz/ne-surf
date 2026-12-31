@@ -9,18 +9,23 @@ import { useEffect, useState } from "react";
 import {timeoutSignal} from "./abort";
 import { CACHE_BASE } from "./cache";
 
-import type { Weather, WeatherFrame, WeatherPlanes } from "./weatherGrid";
+import { weatherIndex } from "./weatherIndex";
+import type { Weather, WeatherPlanes } from "./weatherGrid";
 
 /** The frames while `enabled`, and whether the last read failed (the last good frames are kept: a missed re-read does not take
  *  the wind off the map; the map says the weather is unavailable when there is none). */
 export function useWeather(enabled: boolean, base: string = CACHE_BASE, retry = 0): { weather: Weather | null; failed: boolean } {
-  const [value, setValue] = useState<Weather | null>(null);
+  const [value, setValue] = useState<{ base: string; weather: Weather } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     let ctrl: AbortController | null = null;
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    let newest = -Infinity;
     const load = async () => {
+      const start = Date.now();
+      setValue((old) => old && old.base === base && old.weather.expires! > start ? old : null);
       if (document.hidden) return;
       ctrl?.abort();
       const ac = new AbortController();
@@ -28,28 +33,40 @@ export function useWeather(enabled: boolean, base: string = CACHE_BASE, retry = 
       try {
         const r = await fetch(`${base}/weather/index.json`, { cache: "no-cache", signal: timeoutSignal(12000,ac.signal) });
         if (!r.ok) throw Error(String(r.status));
-        const j = await r.json();
-        if (!Array.isArray(j.frames) || !j.frames.length || !j.grid || !Array.isArray(j.bounds)) throw Error("weather index invalid");
-        const frames: WeatherFrame[] = j.frames.map((f: { t: string; pic: string; data: string; src: string }) =>
-          ({ t: Date.parse(f.t), pic: `${base}/weather/${f.pic}`, data: `${base}/weather/${f.data}`, src: f.src })).filter((f: WeatherFrame) => Number.isFinite(f.t));
-        const g = j.grid;
-        if (live && !ac.signal.aborted) { setValue({ frames, generated: Date.parse(j.generated_at) || undefined, bounds: j.bounds, grid: { west: g.west, south: g.south, res: g.res, nlat: g.nlat, nlon: g.nlon },
-          ramp: j.legend?.ramp ?? [], attribution: j.attribution ?? "" }); setFailed(false); }
-      } catch { if (live && !ac.signal.aborted) setFailed(true); }
+        const weather = weatherIndex(await r.json(), base, Date.now());
+        if (!live || ac.signal.aborted) return;
+        if (weather.generated! < newest) throw Error("Older weather publication");
+        newest = weather.generated!;
+        setValue({ base, weather });
+        setFailed(false);
+        clearTimeout(expiry);
+        expiry = setTimeout(() => {
+          if (!live) return;
+          setValue(null);
+          setFailed(true);
+          void load();
+        }, Math.max(0, weather.expires! - Date.now()));
+      } catch {
+        if (live && !ac.signal.aborted) {
+          const now = Date.now();
+          setValue((old) => old && old.base === base && old.weather.expires! > now ? old : null);
+          setFailed(true);
+        }
+      }
     };
     void load();
     const id = window.setInterval(() => void load(), 600_000);
     const onVisible = () => { if (!document.hidden) void load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => { live = false; ctrl?.abort(); window.clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { live = false; ctrl?.abort(); clearTimeout(expiry); window.clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
   }, [enabled, base, retry]);
-  return { weather: enabled ? value : null, failed: enabled && failed };
+  return { weather: enabled && value?.base === base ? value.weather : null, failed: enabled && failed };
 }
 
 /** The planes of one frame (fetched once per frame; never sample an older frame under a new timestamp). None for no frame (-1: the
  *  time is outside the run): the last frame's wind kept blowing past the run's end, at a time it was not forecast for. */
 export function useWeatherPlanes(w: Weather | null, i: number): WeatherPlanes | null {
-  const url = w && i >= 0 ? w.frames[i].data : null;
+  const url = w && i >= 0 ? w.frames[i]?.data ?? null : null;
   const grid = w?.grid ?? null;
   const [value, setValue] = useState<{ url: string; planes: WeatherPlanes } | null>(null);
   useEffect(() => {

@@ -6,6 +6,7 @@
   --good: #73d7b7;
   --fair: #eac077;
   min-height: 100dvh;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   background: var(--graphite);
   color: var(--light);
   color-scheme: dark;
@@ -268,6 +269,33 @@
     linear-gradient(#a3c4e014 1px, transparent 1px), linear-gradient(90deg, #a3c4e014 1px, transparent 1px);
   background-size: 42px 42px;
   mask-image: linear-gradient(90deg, transparent 6%, black 48%);
+}
+/* Home uses the real Alpine camera without mounting a second live renderer.
+   Keep the simulated winter scene behind, and distinct from, live values. */
+.forecast-home .scene[data-alpine]::after {
+  inset: 0 0 0 14%;
+  background-size: cover;
+  background-position: 51% 47%;
+  mix-blend-mode: normal;
+  mask-image:
+    linear-gradient(90deg, transparent, #0003 14%, #000e 43%, #000 57%),
+    linear-gradient(0deg, #0004, #000 24%, #000 71%, #0009);
+  mask-composite: intersect;
+}
+.forecast-home .hero:has([data-alpine]) :is(.place, .subtitle, #readout) {
+  text-shadow: 0 1px 4px #071019eb;
+}
+.forecast-home .hero:has([data-alpine]) .heroDesc {
+  color: #e6eef5;
+}
+@media (max-width: 743px) {
+  .forecast-home .scene[data-alpine]::after {
+    inset: 0 0 0 6%;
+    background-position: 38% 50%;
+    mask-image:
+      linear-gradient(90deg, transparent, #0004 29%, #000 55%),
+      linear-gradient(0deg, #0002, #000 28%, #000 65%, #0006);
+  }
 }
 .forecast-home[data-mode="weather"] .scene:after {
   content: "";
@@ -858,12 +886,14 @@
 }
 .forecast-home dialog {
   background: var(--plate);
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   margin: auto;
   border: 1px solid #3b474f;
   box-shadow: 0 14px 70px #0009;
   border-radius: 10px;
-  width: min(510px, 94vw);
-  max-height: 84dvh;
+  width: min(510px, 94vw, calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  max-height: min(84dvh, calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
   padding: 0;
   color: var(--ink);
   overscroll-behavior: contain;
@@ -973,14 +1003,17 @@
     gap: 13px;
   }
 }
-@media (max-width: 940px) {
+@media (max-width: 960px) {
   .forecast-home .actions span {
     display: none;
   }
   .forecast-home .actions button {
-    width: 40px;
+    width: 44px;
+    min-height: 44px;
     padding: 0;
   }
+}
+@media (max-width: 940px) {
   .forecast-home .layout {
     grid-template-columns: 1fr 315px;
   }
@@ -1017,6 +1050,24 @@
   }
   .forecast-home .feed-list .link {
     font-size: 12px;
+  }
+}
+/* With two columns the forecast and the sidebar occupy row two.
+   Keep the 3D shortcut next to its image on short landscape windows. */
+@media (min-width: 821px) and (max-height: 700px) {
+  .forecast-home .layout:has(.relief-open) {
+    grid-template-rows: auto max-content minmax(0, 1fr);
+  }
+  .forecast-home .layout .hero + a.relief-open {
+    grid-area: 2 / 1;
+    align-self: start;
+    margin: 0;
+  }
+  .forecast-home .layout:has(.relief-open) .forecast {
+    grid-area: 3 / 1;
+  }
+  .forecast-home .layout:has(.relief-open) .ne-side {
+    grid-area: 2 / 2 / 4;
   }
 }
 @media (max-width: 820px) {
@@ -1475,11 +1526,13 @@
 }
 
 /* Keep the phone toolbar compact while giving the icon buttons room to tap. */
-@media (max-width:743px) {
+@media (max-width:960px) {
   .forecast-home .actions { gap:0 }
+  .forecast-home .actions button:not(.profile-start) { width:44px; min-width:44px; min-height:44px; padding:0 }
+}
+@media (max-width:743px) {
   .forecast-home .actions button.profile-start, .forecast-home .legend button,
   .forecast-home .filter button, .forecast-home .read-more, .forecast-home .see { min-height:44px }
-  .forecast-home .actions button:not(.profile-start) { width:44px; min-width:44px; min-height:44px; padding:0 }
   .forecast-home .heart, .forecast-home .modal :is(.close,.order) { width:44px; min-height:44px }
 }
 @media (max-width:355px) {

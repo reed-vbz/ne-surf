@@ -1,4 +1,4 @@
-import { decodePlane, elapsedRaster, missing, type Request as FieldRequest, type File } from "./grids";
+import { decodePlane, decodeRegionalSea, elapsedRaster, missing, type Request as FieldRequest, type File } from "./grids";
 import { unpack, coastline, mountain, type Position, type Terrain, type Atlas } from "./assets";
 import supplementary from "./alpine/pistes.json";
 import { timeoutSignal } from "@/lib/abort";
@@ -42,16 +42,17 @@ async function json<T>(url: string, signal: AbortSignal): Promise<T> {
 }
 const root = "/atlas/field/";
 async function atlas(signal: AbortSignal, preview = false): Promise<Atlas> {
-  const [file, borders, towns] = await Promise.all([
+  const [file, borders, towns, water] = await Promise.all([
     bytes(root + (preview ? "overview" : "northeast") + ".bin", signal),
     json<Atlas["borders"]>(root + "borders.json", signal).catch(() => []),
     json<Atlas["towns"]>("/data/terrain/towns.json", signal).catch(() => []),
+    preview ? undefined : json<Atlas["water"]>(root + "water.json", signal).catch(() => undefined),
   ]);
   const {
     head: { w, h, bounds },
     values,
   } = unpack(file, 1);
-  return { land: { w, h, bounds, values }, borders, towns };
+  return { land: { w, h, bounds, values }, borders, towns, water };
 }
 
 async function local(p: Position, signal: AbortSignal): Promise<Terrain> {
@@ -108,6 +109,15 @@ export async function load(r: Query, signal: AbortSignal) {
   }
   const { step } = r;
   if (r.kind === "sea") {
+    if (r.regional) {
+      try {
+        return decodeRegionalSea(await bytes(r.regional, signal), step, r.layer);
+      } catch (error) {
+        // A rolling publication can briefly expose only the original grid.
+        // Its own time and dimensions must still match before showing it.
+        if (signal.aborted) throw error;
+      }
+    }
     const frame = await json<Ww3Step>(step.url, signal);
     const { w, h } = grid;
     const source = frame.fields[r.layer];

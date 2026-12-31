@@ -19,6 +19,9 @@
   margin: 0 0 var(--gap);
   width: 100%;
 }
+.shell .nav.nav[data-personal] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .shell .nav a,
 .shell .period button {
   display: flex;
@@ -48,6 +51,36 @@
   grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr);
   align-items: start;
   gap: var(--gap);
+}
+/* A long history must never push the latest scores below every outing on a phone. */
+.shell .log.log > section {
+  grid-area: auto;
+  order: 0;
+  min-width: 0;
+  align-self: start;
+}
+/* A folded phone can have a wide viewport and still fit only a 320px
+   scorecard. Keep the number and its unit together in each third. */
+.shell .log .totals {
+  container-type: inline-size;
+}
+@container (max-width: 400px) {
+  .shell .log .totals > div {
+    padding-inline: clamp(6px, 2.3cqi, 10px);
+  }
+  .shell .log .totals span {
+    font-size: clamp(10px, 3.24cqi, 11px);
+    letter-spacing: .04em;
+  }
+  .shell .log .totals b {
+    font-size: clamp(14px, 4.6cqi, 18px);
+    text-wrap: balance;
+  }
+}
+.shell .log button.link[aria-expanded] {
+  border-radius: 5px;
+  padding-inline: 8px;
+  margin-inline-start: -8px;
 }
 .shell .stack > :global(.paper) {
   order: 0;
@@ -602,6 +635,42 @@
 }
 .entry b {
   font-weight: 550;
+}
+.shell .splits {
+  padding-bottom: 12px;
+}
+.shell .splits ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.shell .splits li {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border-bottom: 1px solid var(--rule);
+  padding: 11px 0;
+  font: 500 13px var(--numbers);
+  font-variant-numeric: tabular-nums;
+}
+.shell .splits li > div {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.shell .splits li > div:nth-child(2) {
+  text-align: center;
+}
+.shell .splits li > div:last-child {
+  text-align: right;
+}
+.shell .splits strong {
+  color: var(--light);
+  font-weight: 540;
+}
+.shell .splits small {
+  font-size: 12px;
+  color: var(--faint);
 }
 .shell .toggle {
   border: 1px solid var(--edge);

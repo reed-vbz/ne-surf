@@ -34,7 +34,7 @@ import Chart from "./Chart";
 import SwellExplorer, { useSwellPanel } from "../surf/SwellExplorer";
 import SurfOutlook from "../surf/SurfOutlook";
 import Icon from "./Icon";
-import { mountainStyle, surfStyle } from "@/lib/forecastArt";
+import { alpineStyle, surfStyle } from "@/lib/forecastArt";
 import "../forecast-art.css";
 import "./feed.css";
 
@@ -207,7 +207,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   };
   const temp = (n: number | null) => (n == null ? "—" : tempLabel(n, unit));
   const breeze = planes ? windAt(planes, place.lon, place.lat) : null;
-  const speed = breeze ? Math.round(Math.hypot(...breeze) * 2.23694) : null;
+  const speed = breeze ? Math.round(Math.hypot(...breeze) * (unit === "m" ? 3.6 : 2.23694)) : null;
+  const windUnit = unit === "m" ? " km/h" : " mph";
   const dir = breeze ? compass((Math.atan2(-breeze[0], -breeze[1]) * 180) / Math.PI) : "—";
   const snowUnit = unit === "m" ? "cm" : "in";
   const snowText = (n: number | null) => n === 0 ? "0" : snowQty(n,unit).replace(/\.0$/,"");
@@ -234,6 +235,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     snow ? "Snow forecast starts " + forecastTime(snow.origin) : "",
     icy ? "Daily totals follow local midnight. Rates average new snow over the model interval shown. The 24-hour total starts now or at the first covered hour, as labeled." : "",
     frame ? "Weather valid " + forecastTime(new Date(frame.at).toISOString()) : "",
+    wx && frame ? "Regional grid estimates near the surface. Summit winds and temperatures can differ significantly." : "",
   ]
     .filter(Boolean)
     .join(". ");
@@ -265,8 +267,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
           ["Summit", place.mountain ? heightLabel(place.mountain.summit_m * M_TO_FT, unit, 0) : "—"],
         ]
       : [
-          ["Wind", speed == null ? "—" : speed + " mph"],
-          ["From", dir],
+          ["Grid wind", speed == null ? "—" : speed + windUnit],
+          ["From", speed === 0 ? "—" : dir],
           ["Model hour", frame ? hourWord(frame.at) : "—"],
         ];
 
@@ -328,6 +330,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     "&t=" +
     encodeURIComponent(new Date(time).toISOString());
   const mapOnly = place.mountain && !place.mountain.page;
+  const alpine = icy && place.mountain?.page && place.id !== "big-snow-american-dream-nj";
   const detail = mapOnly ? mapUrl : (place.spot ? "/spots/" : "/mountains/") + place.id + "?at=" + time;
   function storeView() {
     const url = new URL(window.location.href);
@@ -421,8 +424,12 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
             </div>
           ) : <article>
             <div className="hero" key={mode + place.id}>
-              <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true" data-ski={icy && place.mountain?.kind === "ski" ? "" : undefined}
-                style={wet ? surfStyle(p,place.spot) : icy ? mountainStyle(mapOnly ? undefined : place.mountain?.id, snowAt(0)) : undefined} />
+              <div
+                className={wet || alpine ? "scene forecast-art" : "scene"}
+                aria-hidden="true"
+                data-alpine={alpine || undefined}
+                style={wet ? surfStyle(p, place.spot) : alpine ? alpineStyle(place.id, snowAt(0)) : undefined}
+              />
               <div className="coordinates" aria-hidden="true">
                 {place.lat.toFixed(3)}°N &nbsp; {Math.abs(place.lon).toFixed(3)}°W
               </div>
@@ -440,7 +447,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
               </div>
               <div id="readout">
                 <div className="readLabel">
-                  {wet ? "Surf height" : icy ? "Summit snowfall" : "Air temperature"}
+                  {wet ? "Surf height" : icy ? "Summit snowfall" : place.mountain ? "Regional air temp" : "Air temperature"}
                 </div>
                 <div className="number" aria-live="polite">
                   {number}
@@ -482,7 +489,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                   ) : (
                     <>
                       <Icon name="wind" />
-                      {speed != null ? dir + " wind · " + speed + " mph" : "Wind unavailable"}
+                      {speed != null ? speed === 0 ? "Calm" : dir + " wind · " + speed + windUnit : "Wind unavailable"}
                     </>
                   )}
                 </div>
@@ -604,7 +611,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                       {windowLabel(rollingStart, rollingStart + 24 * HOUR_MS, localZone)} local</>
                     )
                   ) : (
-                    "Local temperature and wind at the selected hour."
+                    place.mountain ? "Regional forecast. Exposed summits can be windier." :
+                      "Regional temperature and wind at the model hour."
                   )}
                 </p>
                 {time !== now && (

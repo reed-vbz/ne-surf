@@ -832,7 +832,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
           )}
           {panel === "pick" && <Pick {...{ places, place, choose }} />}
           {panel === "detail" && <Details {...frame.info} />}
-          {panel === "receipt" && <Receipt {...frame.info} />}
+          {panel === "receipt" && <Receipt {...frame.info} now={now} />}
           {panel === "sensors" && <Sensors {...frame.info} now={now} />}
           {panel === "compare" && (
             <>

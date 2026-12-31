@@ -113,7 +113,8 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
     ]);
     if ((!runs && !buildings) || !(await uploads.ready()) || dead) return;
     try {
-      renderer.openings({ ...runs, structures: buildings?.structures, roads: buildings?.roads });
+      renderer.openings({ ...runs, ...buildings });
+      if (buildings?.sites) m.sites = buildings.sites;
       if (runs) changed("clearings");
       if (buildings) changed("structures");
     } catch {
@@ -179,6 +180,15 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       // The 28/56 km overview stays in place. Never blank a working scene.
     }
   }
+  // One omnidirectional middle survey shares the neighboring peak's slot.
+  // Only explicit travel can replace it. Turning the camera never streams
+  // another bearing, even at a low grazing angle from the summit.
+  const basinJob = { key: m.id, near: true, basin: true, overlook: true };
+  const basinAllowed = () => m.basin && !failed.has(m.id) && navigator.connection?.effectiveType !== "3g";
+  function homeRange() {
+    if (basinAllowed() && !m.patch && !request && !latest) void refine(basinJob);
+    else if (latest) schedule(latest);
+  }
   // A phone can be locked or backgrounded between first paint and any
   // of these delayed requests. Retain only the unstarted jobs, and
   // re-arm them on return without replaying a completed transfer.
@@ -186,6 +196,7 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
     [pistes, 0],
     [forest, 70],
     [horizon, 820],
+    [homeRange, 1280],
     [beyond, 1760],
   ]);
   const queued = new Map();
@@ -215,8 +226,12 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
     last = job.key;
     try {
       if (job.near) {
-        const { tile } = await parcel({ id: job.key }, signal);
+        const { tile } = await parcel(
+          job.basin ? { id: m.id, frame: m.frame, span: m.detail.span, basin: true } : { id: job.key },
+          signal,
+        );
         const patch = placePatch(tile, m);
+        patch.basin = !!job.basin;
         if (job.overlook && patch.span / patch.size >= m.range.span / m.range.size) return;
         patch.picture = await photo(tile.picture, tile.pixels, signal);
         const onPaint = job.overlook ? (view) => !signal.aborted && capture(view) : null;
@@ -263,9 +278,9 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       if (request === jobCtl) {
         last = null;
         request = null;
-        // A single pinch can jump straight to trail scale. After the bundled
-        // image loads, the same settled camera can qualify for a finer photo.
-        if (job.key === "close" && latest && !dead) schedule(latest);
+        // A pinch at startup can prioritize a photograph over the basin.
+        // Resume the remaining work even if the camera never moves again.
+        if (!job.near && latest && !dead && !signal.aborted) schedule(latest);
       }
     }
   }
@@ -335,17 +350,21 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
     } else if (radial < m.detail.span * 0.44 && cam.distance < Math.min(m.detail.span * 0.42, 2600)) {
       const inside =
         m.optical && Math.max(Math.abs(m.optical[0] - x), Math.abs(m.optical[1] - y)) < m.optical[2] * 0.42;
-      if (inside && !failed.has("close") && (!ready || cam.distance > 410)) job = localImage();
+      if (inside && ready !== "close" && !failed.has("close") && (!ready || cam.distance > 410))
+        job = localImage();
       else if (aerial && m.photo === "NAIP" && cam.distance <= (inside ? 410 : 1120)) {
         job = imagery(m, cam.target);
-        if (ready === job.key || last === job.key) return;
-        if (lastRemote && performance.now() - lastRemote < 3200) {
+        if (last === job.key) return;
+        if (ready === job.key || failed.has(job.key)) job = undefined;
+        else if (lastRemote && performance.now() - lastRemote < 3200) {
           timer = setTimeout(() => schedule(cam), 3300 - (performance.now() - lastRemote));
           return;
         }
       }
     }
-    if (
+    if (!job && basinAllowed() && !m.patch?.basin && radial <= m.detail.span * 0.428) {
+      if (!pending.has(homeRange)) job = basinJob;
+    } else if (
       !job &&
       !m.patch &&
       cam.distance >= 600 &&
@@ -355,12 +374,13 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       const key = overlook(m, overlookView(cam));
       if (key) job = { key, near: true, overlook: true };
     }
-    if (request && last !== job?.key) {
+    if (request && last !== job?.key && !(last === m.id && !job)) {
       request.abort();
       request = null;
       last = null;
     }
-    if (job) timer = setTimeout(() => refine(job), job.key === "close" ? 140 : job.overlook ? 510 : 460);
+    if (job && last !== job.key)
+      timer = setTimeout(() => refine(job), job.key === "close" ? 140 : job.overlook ? 510 : 460);
   }
   return {
     schedule,

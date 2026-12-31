@@ -51,6 +51,8 @@ export default function AppShell() {
     // auto-update (lib/appUpdate.ts has the rules)
     let served: string | null = null, lastInput = Date.now(), busy = false, asked = 0;
     const decide = (moment: UpdateMoment) => {
+      // Never auto-reload an active GPS watch or an unacknowledged upload.
+      if (document.querySelector("[data-ski-session]")) return;
       const now = Date.now();
       if (updateAction({ running: BUILD, served, moment, idleMs: now - lastInput, guard: readGuard(), now }) !== "reload" || !served) return;
       // no storage, no loop guard: then never reload unasked

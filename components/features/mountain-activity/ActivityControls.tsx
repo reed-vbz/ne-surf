@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useCrew } from "@/components/features/crew/context";
-import { crewClient, reason, RequestError } from "@/lib/crew/client";
-import { lengthText, sportName, valueText, type Sport } from "@/lib/crew/competition";
+import { reason, RequestError } from "@/lib/crew/client";
+import { lengthText, sportName, speedText, valueText, type Sport } from "@/lib/crew/competition";
 import type { Entry } from "@/lib/crew/league";
 import { type Unit, useUnit } from "@/lib/units";
 import { readGpx } from "./recording";
+import { distanceText, RunBreakdown } from "./RunBreakdown";
 import ui from "@/app/crew/crew.module.css";
 
 const date = new Intl.DateTimeFormat("en-US", {
@@ -23,14 +24,16 @@ function summary(row: Entry, unit: Unit) {
     return (row.waves ?? 0) + " estimated waves · " + valueText("water", row.moving_seconds ?? 0, unit);
   if (row.sport === "touring") return lengthText(row.vertical_up_m ?? 0, unit) + " earned";
   const n = row.run_count ?? 0;
-  return lengthText(row.vertical_down_m ?? 0, unit) + " · " + n + (n === 1 ? " run" : " runs");
+  const speed = row.max_speed_mps ? " · " + speedText(row.max_speed_mps, unit) : "";
+  return lengthText(row.vertical_down_m ?? 0, unit) + " · " + n + (n === 1 ? " run" : " runs") + speed;
 }
 
-export function ActivityControls() {
-  const { profile, board, refresh } = useCrew();
+export function ActivityControls({ savedRevision = 0 }: { savedRevision?: number }) {
+  const { profile, board, refresh, crewClient, personal } = useCrew();
   const unit = useUnit();
   const competing = board.players.some((p) => p.id === board.self && p.competing);
   const [rows, setRows] = useState<Entry[]>([]);
+  const [expanded, setExpanded] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState("");
@@ -41,42 +44,30 @@ export function ActivityControls() {
   const [chosen, setChosen] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
-  const load = useCallback(async (after?: Entry) => {
+  const fetchEntries = useCallback((after?: Entry, signal?: AbortSignal) => {
     const id = ++revision.current;
+    const current = () => !signal?.aborted && id === revision.current;
+    return crewClient.entries(after, signal)
+      .then(page => {
+        if (!current()) return;
+        setRows(existing => after ? [...existing, ...page] : page);
+        setMore(page.length === 25);
+      })
+      .catch(error => { if (current()) setProblem(reason(error)); })
+      .finally(() => { if (current()) setLoading(false); });
+  }, [crewClient]);
+  function load(after?: Entry) {
     setLoading(true);
     setProblem("");
-    try {
-      const page = await crewClient.entries(after);
-      if (id === revision.current) {
-        setRows((existing) => (after ? [...existing, ...page] : page));
-        setMore(page.length === 25);
-      }
-    } catch (e) {
-      if (id === revision.current) setProblem(reason(e));
-    } finally {
-      if (id === revision.current) setLoading(false);
-    }
-  }, []);
+    return fetchEntries(after);
+  }
   useEffect(() => {
-    let live = true;
-    crewClient
-      .entries()
-      .then((page) => {
-        if (live) {
-          setRows(page);
-          setMore(page.length === 25);
-        }
-      })
-      .catch((e) => {
-        if (live) setProblem(reason(e));
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
+    // Refresh the list in place after a device save. Remounting here would
+    // clear a GPX file the user has selected but has not yet imported.
+    const request = new AbortController();
+    void fetchEntries(undefined, request.signal);
+    return () => request.abort();
+  }, [fetchEntries, savedRevision]);
   async function toggle(item: Entry) {
     if (busy || loading) return;
     setProblem("");
@@ -109,7 +100,7 @@ export function ActivityControls() {
     setBusy("upload");
     try {
       const tracks = await readGpx(file);
-      await crewClient.import({ sport, share: share && competing, humanPowered, tracks });
+      await crewClient.import({ sport, share: share && competing, humanPowered, tracks }, profile.member_id);
       setStatus("Recording verified. Repeat imports count once.");
       if (upload.current) upload.current.value = "";
       setChosen(false);
@@ -135,7 +126,7 @@ export function ActivityControls() {
   return (
     <section id="activity" className={"paper " + ui.section}>
       <h2>My activities</h2>
-      <details className={ui.importer} open={!rows.length && !loading}>
+      <details className={ui.importer} open={chosen || (!rows.length && !loading)}>
         <summary>Import a recording</summary>
         <form className="ne-members" onSubmit={submit}>
           <p className={ui.hint}>
@@ -168,7 +159,7 @@ export function ActivityControls() {
               onChange={(e) => setChosen(!!e.target.files?.length)}
             />
           </label>
-          <label className={"ne-import " + ui.check}>
+          {!personal && <label className={"ne-import " + ui.check}>
             <input
               type="checkbox"
               disabled={!competing || !!busy}
@@ -176,7 +167,7 @@ export function ActivityControls() {
               onChange={(e) => setShare(e.target.checked)}
             />
             Share score with Crew
-          </label>
+          </label>}
           <button className="ne-submit" disabled={!chosen || !!busy || loading}>
             {busy === "upload" ? "Checking track…" : "Import GPX"}
           </button>
@@ -196,30 +187,44 @@ export function ActivityControls() {
         </p>
       )}
       {rows.map((r) => (
-        <div key={r.id} className={ui.entry}>
-          <div>
-            <b>{sportName[r.sport]}</b>
-            <small>{date.format(new Date(r.started_at))} ET</small>
-            <small>{summary(r, unit)}</small>
+        <div key={r.id}>
+          <div className={ui.entry}>
+            <div>
+              <b>{sportName[r.sport]}</b>
+              <small>{date.format(new Date(r.started_at))} ET</small>
+              <small>{summary(r, unit)}</small>
+              {r.quality === "validated" && (
+                <small>
+                  {distanceText(r.distance_m ?? 0, unit)} · {valueText("water", r.moving_seconds ?? 0, unit)} moving
+                </small>
+              )}
+              {r.quality === "validated" && r.sport !== "surf" && (
+                <button className={"link " + ui.link} aria-expanded={expanded === r.id}
+                  onClick={() => setExpanded(expanded === r.id ? undefined : r.id)}>
+                  {expanded === r.id ? "Hide breakdown" : r.sport === "touring" ? "Climb breakdown" : "Run breakdown"}
+                </button>
+              )}
+            </div>
+            {personal ? <small>Private</small> : <button
+              type="button"
+              aria-pressed={r.shared}
+              aria-label={"Share " + sportName[r.sport] + " on " + date.format(new Date(r.started_at))}
+              className={ui.toggle}
+              disabled={!!busy || loading || (!competing && !r.shared)}
+              onClick={() => void toggle(r)}
+            >
+              {busy === r.id
+                ? "Saving…"
+                : !r.shared
+                  ? "Private"
+                  : !competing
+                    ? "Hidden"
+                    : r.quality === "validated"
+                      ? "On board"
+                      : "Unranked"}
+            </button>}
           </div>
-          <button
-            type="button"
-            aria-pressed={r.shared}
-            aria-label={"Share " + sportName[r.sport] + " on " + date.format(new Date(r.started_at))}
-            className={ui.toggle}
-            disabled={!!busy || loading || (!competing && !r.shared)}
-            onClick={() => void toggle(r)}
-          >
-            {busy === r.id
-              ? "Saving…"
-              : !r.shared
-                ? "Private"
-                : !competing
-                  ? "Hidden"
-                  : r.quality === "validated"
-                    ? "On board"
-                    : "Unranked"}
-          </button>
+          {expanded === r.id && <RunBreakdown entry={r} />}
         </div>
       ))}
       {loading && (
@@ -233,7 +238,7 @@ export function ActivityControls() {
         </button>
       )}
       <p className={ui.hint}>
-        {competing
+        {personal ? "Your recordings and scores are visible only to you." : competing
           ? "Tap a recording’s status to put it on the board or keep it private."
           : "Leaderboard sharing is off in your profile. Any previously shared scores stay hidden until you opt back in."}
       </p>

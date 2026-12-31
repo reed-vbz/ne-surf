@@ -3,8 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { z } from "zod";
 import mountains from "@/public/data/mountains.json";
+import { InputError, readInput } from "@/lib/readJson.server";
 import { shortCode } from "@/lib/invitation";
 import { shortInvite, shortInviteSlot } from "@/lib/shortInvite.server";
+import { sessionFormat, slotMessage, bindingMessage } from "@/lib/memberSlot";
 import { SPOTS } from "@/lib/spots";
 
 export const runtime = "nodejs";
@@ -28,11 +30,11 @@ const favorites = z
 const signedToken = z.string().regex(/^(?:[0-9]|10)\.[\w-]{43}$/);
 const invite = z.union([signedToken, z.string().refine((value) => shortCode(value) !== null)]);
 const input = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("register"), name, password, invite, stars: favorites }),
+  z.strictObject({ action: z.literal("register"), name, password, invite: invite.optional(), stars: favorites }),
   z.object({ action: z.literal("check"), invite }),
   z.object({ action: z.literal("login"), name, password: z.string().min(1).max(128) }),
-  z.object({ action: z.literal("logout") }),
-  z.object({ action: z.literal("save"), user: name, revision: z.number().int().nonnegative(), stars: favorites }),
+  z.object({ action: z.literal("logout"), binding: z.string().optional() }),
+  z.object({ action: z.literal("save"), user: name, binding: z.string().optional(), revision: z.number().int().nonnegative(), stars: favorites }),
 ]);
 type Member = {
   slot: string;
@@ -48,14 +50,23 @@ const maxAge = 60 * 60 * 24 * 30;
 const production = process.env.VERCEL_ENV === "production";
 const cookie = production ? "__Host-ne-session" : "ne-session";
 const prefix = () => (production ? "v1/" : "testing/" + mac("local").slice(0, 24) + "/");
-// Each invitation has one create-only member record. A hashed name index
+// Each account has one create-only member record. A hashed name index
 // locates the slot at login, but grants no access and never owns a feed.
 const memberPath = (slot: string) => prefix() + "member-" + slot + ".json";
 const namePath = (username: string) => prefix() + "names/" + mac("name:" + username.toLowerCase()) + ".json";
-const slotOf = (token: string | undefined) => token && signedToken.safeParse(token).success ? token.split(".")[0] : null;
-const pathFor = (m: Member) => prefix() + "feed-" + m.slot + ".json";
+const slotOf = (token: string | undefined) => token ? sessionFormat.exec(token)?.[1] ?? null : null;
+const identity = (user: Member) => ({
+  name: user.name, personal: user.slot.startsWith("p"), binding: mac(bindingMessage(user.slot, user.salt)),
+});
+// A new registration with a recycled name must not inherit a previous
+// person's favorites, even if the old feed outlives its account record.
+// Existing invited accounts keep their original private Blob path.
+const pathFor = (m: Member) => prefix() + "feed-" +
+  (m.slot.startsWith("p") ? mac("personal-feed:v1:" + m.slot + ":" + m.salt) : m.slot) + ".json";
 const ready = () => (process.env.NOREAST_ACCOUNT_SECRET?.length ?? 0) >= 43 && !!process.env.BLOB_READ_WRITE_TOKEN;
 const mac = (s: string) => createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET!).update(s).digest("base64url");
+const personalSlot = (name: string) =>
+  "p" + createHmac("sha256", process.env.NOREAST_ACCOUNT_SECRET!).update(slotMessage(name)).digest("hex").slice(0, 32);
 const equal = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const hash = (pass: string, salt: string) =>
   new Promise<string>((resolve, reject) => {
@@ -76,7 +87,9 @@ function response(body: object, status = 200, token?: string) {
   return res;
 }
 const error = (message: string, status = 400) => response({ error: message }, status);
-const expired = () => response({ error: "Sign in again to sync your feed." }, 401, "");
+// An expired GET or save can arrive after a different tab signs in.
+// Only explicit authentication actions should replace the shared cookie.
+const expired = () => response({ error: "Sign in again to sync your feed." }, 401);
 const unavailable = () => error("Account sync is unavailable. Please try again.", 503);
 
 async function read<T>(path: string, fallback: T) {
@@ -107,7 +120,7 @@ async function write(path: string, data: unknown, tag?: string) {
 const feed = (user: Member) => read<Feed>(pathFor(user), { stars: user.initial, revision: 0 });
 function active(member: Member | null, token: string) {
   const key = mac("session:" + token);
-  return member?.sessions.some((s) => s.until > Date.now() && equal(s.hash, key)) ? member : null;
+  return member && member.slot === slotOf(token) && member.sessions.some((s) => s.until > Date.now() && equal(s.hash, key)) ? member : null;
 }
 export async function GET(req: NextRequest) {
   const token = req.cookies.get(cookie)?.value;
@@ -116,8 +129,8 @@ export async function GET(req: NextRequest) {
   try {
     const slot = slotOf(token);
     const user = slot ? active((await read<Member | null>(memberPath(slot), null)).data, token) : null;
-    if (!user) return response({ name: null, enabled: true }, 200, "");
-    return response({ name: user.name, ...(await feed(user)).data });
+    if (!user) return response({ name: null, enabled: true });
+    return response({ ...identity(user), ...(await feed(user)).data });
   } catch {
     return unavailable();
   }
@@ -125,13 +138,14 @@ export async function GET(req: NextRequest) {
 
 // This small in-process burst guard supplements the account lockout shared across instances.
 const bursts = new Map<string, number[]>();
-function frequent(req: NextRequest) {
+function frequent(req: NextRequest, signup = false) {
   const ip = req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-real-ip") ?? "local";
+  const key = (signup ? "join:" : "auth:") + ip.slice(0, 128);
   const now = Date.now(),
-    hits = (bursts.get(ip) ?? []).filter((t) => now - t < 60000);
-  if (hits.length >= 40) return true;
+    hits = (bursts.get(key) ?? []).filter((t) => now - t < 60000);
+  if (hits.length >= (signup ? 8 : 40)) return true;
   if (bursts.size > 1500) bursts.delete(bursts.keys().next().value!);
-  bursts.set(ip, [...hits, now]);
+  bursts.set(key, [...hits, now]);
   return false;
 }
 export async function POST(req: NextRequest) {
@@ -144,22 +158,22 @@ export async function POST(req: NextRequest) {
   )
     return error("Please open Nor’easter directly.", 403);
   if (!ready()) return unavailable();
-  if (Number(req.headers.get("content-length")) > 32768) return error("Request too large.", 413);
-  const raw = await req.text();
-  if (raw.length > 32768) return error("Request too large.", 413);
   let body;
   try {
-    body = input.parse(JSON.parse(raw));
-  } catch {
+    body = input.parse(await readInput(req, 32768));
+  } catch (failure) {
+    if (failure instanceof InputError && failure.status === 413) return error("Request too large.", 413);
     return error("Check your username, password and saved places.");
   }
   const token = req.cookies.get(cookie)?.value;
   if (body.action === "save" && !token) return expired();
   if (body.action === "logout" && !token) return response({ name: null }, 200, "");
-  if ((body.action === "login" || "invite" in body) && frequent(req))
+  if ((body.action === "login" || body.action === "check" || body.action === "register") && frequent(req))
     return error("Too many attempts. Wait a minute.", 429);
+  if (body.action === "register" && !body.invite && frequent(req, true))
+    return error("Too many registrations. Wait a minute.", 429);
   let inviteSlot: string | null = null;
-  if ("invite" in body) {
+  if ("invite" in body && body.invite) {
     const alias = shortCode(body.invite);
     const [slot, signature] = alias ? [shortInviteSlot, alias] : body.invite.split(".");
     const signed = mac("invite:" + slot);
@@ -173,40 +187,46 @@ export async function POST(req: NextRequest) {
   try {
     let computed: string | undefined;
     const salt = randomBytes(16).toString("hex");
-    const slot = "invite" in body ? inviteSlot : body.action === "login"
-      ? (await read<string | null>(namePath(body.name), null)).data : slotOf(token);
+    const slot = body.action === "register"
+      ? inviteSlot ?? personalSlot(body.name)
+      : body.action === "check" ? inviteSlot
+      : body.action === "login" ? (await read<string | null>(namePath(body.name), null)).data
+      : slotOf(token);
     if (!slot) {
       if (body.action === "login") { await hash(body.password, salt); return denied(); }
       return expired();
     }
+    if (typeof slot !== "string" || !/^(?:[0-9]|10|p[0-9a-f]{32})$/.test(slot)) return unavailable();
     const path = memberPath(slot);
     for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, Math.random() * attempt * 100));
       const { data: existing, tag } = await read<Member | null>(path, null);
+      if (existing && existing.slot !== slot) return unavailable();
       if (body.action === "logout" || body.action === "save") {
         const user = active(existing, token!);
         if (body.action === "logout") {
           if (user) {
+            if (body.binding && identity(user).binding !== body.binding)
+              return error("The signed-in account changed. Reload and try again.", 409);
             user.sessions = user.sessions.filter((s) => s.hash !== mac("session:" + token));
             if (!(await write(path, user, tag))) continue;
           }
           return response({ name: null }, 200, "");
         }
         if (!user) return expired();
-        if (user.name !== body.user) return conflict();
+        if (user.name !== body.user || (body.binding && identity(user).binding !== body.binding)) return conflict();
         const current = await feed(user);
         if (current.data.revision !== body.revision) return conflict();
         const next = { stars: body.stars, revision: body.revision + 1 };
         if (!(await write(pathFor(user), next, current.tag))) return conflict();
-        return response({ name: user.name, ...next });
+        return response({ ...identity(user), ...next });
       }
-      if ("invite" in body) {
-        if (existing) return spent();
-        if (body.action === "check") return response({ available: true });
-      }
+      if (body.action === "check") return existing ? spent() : response({ available: true });
       const username = body.name;
       let user = existing;
       if (body.action === "register") {
+        // Includes retries after a competing registration won the create-only put.
+        if (existing) return inviteSlot ? spent() : error("That username is taken. Sign in or try another.", 409);
         const index = namePath(username);
         const owner = (await read<string | null>(index, null)).data;
         if (owner !== slot && (owner !== null || !(await write(index, slot))))
@@ -221,7 +241,6 @@ export async function POST(req: NextRequest) {
           failures: [],
           sessions: [],
         };
-
       } else {
         const failed = (user?.failures ?? []).filter((t) => Date.now() - t < 15 * 60000);
         if (failed.length >= 8) return error("Wait 15 minutes before trying again.", 429);
@@ -244,7 +263,7 @@ export async function POST(req: NextRequest) {
       ];
       const state = body.action === "register" ? { stars: user.initial, revision: 0 } : (await feed(user)).data;
       if (!(await write(path, user, tag))) continue;
-      return response({ name: user.name, ...state }, 200, session);
+      return response({ ...identity(user), ...state }, 200, session);
     }
     return error("Your account changed on another device. Please retry.", 503);
   } catch {

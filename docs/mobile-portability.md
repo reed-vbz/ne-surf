@@ -9,6 +9,7 @@ The web app ships today. Keep one set of forecasts, place IDs, screens and inter
 | Weather, surf or snow math | Functions that take data and time as inputs | [Forecast inputs](../lib/forecastInputs.ts), [weather grids](../lib/weatherGrid.ts), [surf scoring](../lib/quality), [snow](../lib/snow.ts) |
 | Screen or control | Shared React components that support touch, pointer, keyboard and reduced motion | [Sheet motion](../components/ui/sheetMotion.ts), [control styles](../app/controls.css) |
 | Device storage, location, sharing, account requests or buoy data | The [platform contract](../lib/platform/contracts.ts) and [binding](../lib/platform/index.ts) | [Map](../app/MapExperience.tsx), [favorites](../lib/stars.ts) |
+| Ski tracking and private draft recovery | [Ski device binding](../lib/platform/ski.ts) loaded only with the log | [Session rules](../lib/crew/skiSession.ts), [recorder UI](../components/features/mountain-activity/useRecorder.ts) |
 | Data downloads | Existing forecast and radar clients, with timestamps, timeouts and freshness checks | [Cache](../lib/cache.ts), [forecast loading](../lib/useForecastData.ts) |
 | Public app links | Shared, allowlisted paths and query fields | [Forecast destinations](../lib/forecastLink.ts) |
 | Web installation and web updates | Web shell only | [Install state](../components/app/installState.ts), [app shell](../components/app/AppShell.tsx) |
@@ -17,6 +18,10 @@ The web app ships today. Keep one set of forecasts, place IDs, screens and inter
 Keep device-specific code small. Add one method to the contract when there is a real use for it. Use plain return types that represent cancellation, denied access or unavailable hardware when relevant. Keep interactions usable when a capability is absent. For future haptics, trigger feedback only after a successful selection or a panel settling into a new position. A cancelled press or a scroll should stay silent.
 
 Keep guest favorites and unit choices on the device under the existing keys. Members sync through their private account, with revisions protecting concurrent changes. Keep passwords, session tokens, profile data and invite codes out of preferences, public links and logs. Explicitly copying the original link in the install wizard is a separate user action. New links should preserve the location ID, selected time and relevant view across opening, sharing and returning.
+
+Open signup creates a private account. Share only the bare `/crew/profile` URL. A new app host should honor the same account and enrollment guards and never put credentials, keys or GPS tracks in a deep link. Keep the draft key in memory. Scope local drafts by enrollment and clear a submitted draft only after a server receipt.
+
+The web recorder pauses when the page goes into the background. For screen-off capture, use a watch or native recorder and import GPX. A future packaged client needs an OS location service and durable device storage behind the ski binding. Test locked-screen gaps, permission changes and resumption on hardware before promising background continuity.
 
 ## Before merging
 

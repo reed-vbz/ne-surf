@@ -5,7 +5,7 @@ import Link from "next/link";
 import Icon from "@/components/feed/Icon";
 import { activeReport, fromCm, snowUnit } from "@/lib/crew/competition";
 import { BANDS, type Observation } from "@/lib/crew/league";
-import { crewClient, reason } from "@/lib/crew/client";
+import { reason } from "@/lib/crew/client";
 import { useUnit } from "@/lib/units";
 import { useCrew } from "./context";
 import { Name, TitleLink } from "./Instruments";
@@ -17,7 +17,7 @@ const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
 });
 export function Reports({ compact = false, selected = "" }: { compact?: boolean; selected?: string }) {
-  const { board, catalog, serverOffset, refresh } = useCrew();
+  const { board, catalog, serverOffset, refresh, crewClient } = useCrew();
   const unit = useUnit();
   const [scope, setScope] = useState<"all" | "selected">("all");
   const mountain = scope === "selected" && selected ? selected : undefined;
@@ -41,7 +41,7 @@ export function Reports({ compact = false, selected = "" }: { compact?: boolean;
         }
       });
     return () => controller.abort();
-  }, [board, mountain]);
+  }, [board, mountain, crewClient]);
   useEffect(() => {
     // Match the server clock even if a phone is set to the wrong date.
     let timer: ReturnType<typeof setTimeout>;

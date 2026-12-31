@@ -16,6 +16,8 @@ import { toggleStar, useStars } from "@/lib/stars";
 import { kmBetween } from "@/lib/useLiveBuoys";
 import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { loadPast } from "../mountains/mountainLoad";
+import { useMountainWeather } from "../mountains/useMountainWeather";
+import { higherSummitsForecast, pointHourAt } from "@/lib/mountainWeather";
 import { latestDepth, snowSamplingNote, type MountainPast } from "../mountains/mountainData";
 import type { Place } from "../feed/model";
 import Icon from "../feed/Icon";
@@ -169,6 +171,7 @@ function Sea({ place, unit, wave, energy, at, local }: TelemetryProps) {
 function Snow(p: TelemetryProps) {
   const { local, level, elevations, selectLevel, totals, unit, at, rate, weather, line } = p;
   const sample = sampleWeather(weather, p.place);
+  const summit = higherSummitsForecast(p.place.id);
   const u = metric(unit);
   return (
     <>
@@ -212,8 +215,14 @@ function Snow(p: TelemetryProps) {
         Freezing level
       </Fact>
       <Fact icon="wind" value={sample ? Math.round(sample.speed) + " kt " + direction(sample.dir) : "—"}>
-        10 m wind
+        10 m grid wind
       </Fact>
+      {summit && (
+        <a className="f-peak-check" href={summit} target="_blank" rel="noopener noreferrer">
+          Summit winds can be much stronger.
+          <span>Higher Summits Forecast ↗</span>
+        </a>
+      )}
       {sample && (
         <Fact icon="gauge" value={Math.round(sample.pressure) + " hPa"}>
           Sea-level pressure
@@ -302,7 +311,41 @@ export function Details(p: TelemetryProps) {
   );
 }
 
-export function Receipt(p: TelemetryProps) {
+// Only mounted when the skier opens Sources. The atmosphere uses discrete
+// model steps, so match the agency forecast to the actual wind field time.
+function MountainComparison({ p, now }: { p: TelemetryProps; now: number }) {
+  const { place, weather, local, unit } = p;
+  const result = useMountainWeather(place.mountain ?? null);
+  const wx = result.state === "ok" ? result.data : null;
+  const grid = sampleWeather(weather, place);
+  const at = grid && weather ? weather.time : p.at;
+  const hour = wx && pointHourAt(wx, at, now);
+  const summit = higherSummitsForecast(place.id);
+  const speed = grid ? Math.round(Math.hypot(grid.u, grid.v) * 2.23694) : null;
+  return (
+    <>
+      <div className="f-kicker">Wind · {local.stamp(at)} {local.zone(at)}</div>
+      <Fact icon="wind" value={speed === null ? "—" : speed && grid ? direction(grid.dir) + " " + speed + " mph" : "Calm"}>
+        Regional grid
+      </Fact>
+      {result.state === "loading" ? <p role="status">Checking local wind…</p> :
+        <Fact icon="peak" value={hour?.wind ? [hour.windDir, hour.wind].filter(Boolean).join(" ") : "—"}>
+          {wx?.source === "nws" ? "NWS point" : wx ? "ECCC town" : "Local forecast"}
+        </Fact>}
+      {grid && <Fact icon="Snow" value={phase[grid.phase] ?? "—"}>Grid precipitation</Fact>}
+      {hour?.short && <p><strong>{wx?.source === "nws" ? "NWS outlook" : "ECCC outlook"}</strong> · {hour.short}</p>}
+      <p>
+        {wx && <><a href={wx.page} target="_blank" rel="noopener noreferrer">{wx.sourceWord}</a>
+          {wx.elevM != null && " · grid elevation " + elevationText(wx.elevM, unit)}.{" "}</>}
+        {wx && !hour?.wind && "No local wind forecast for this hour. "}
+        Exposed summits can be much windier than the forecast below them. The grid can miss local ice and mixed precipitation.
+        {summit && <> <a href={summit} target="_blank" rel="noopener noreferrer">Higher Summits Forecast ↗</a></>}
+      </p>
+    </>
+  );
+}
+
+export function Receipt(p: TelemetryProps & { now: number }) {
   const { place, unit, level, at, local, index, snow, data, wave } = p;
   const series = snow && place.mountain ? snowPointSeries(snow, place.id) : null;
   const u = metric(unit);
@@ -327,6 +370,15 @@ export function Receipt(p: TelemetryProps) {
           >
             Wind · {wave?.cond.wind?.source === "hrrr" ? "HRRR" : "model"}
           </Fact>
+          {wave?.cond.tide && (
+            <>
+              <Fact icon="gauge" value={heightLabel(wave.cond.tide.height_m * FT, unit)}>Predicted tide</Fact>
+              <p>
+                NOAA station {place.spot.tide.station_id} · relative to mean lower low water.
+                Wind and pressure can shift actual water levels.
+              </p>
+            </>
+          )}
           {wave?.cond.calibration && (
             <Fact icon="gauge" value={wave.cond.calibration.applied.toFixed(2) + "×"}>
               Buoy adjustment · {wave.cond.calibration.buoy}
@@ -336,6 +388,12 @@ export function Receipt(p: TelemetryProps) {
             The regional chart shows offshore waves. The local forecast estimates breaking wave faces after accounting
             for direction and shelter. Times between model steps use interpolation.
           </p>
+          {data.ww3?.index.outer === "global.0p25" && (
+            <p>
+              Beyond the Atlantic grid, the chart uses the same NOAA run’s ¼° global waves. Heights use
+              interpolated wave energy. Periods use the nearest three-hour peak. Break forecasts stay on the coastal grid.
+            </p>
+          )}
           <p>
             Energy estimates compare a metre of crest over 10 seconds, using each wave component’s height, period and
             exposure to this break. The seafloor view traces the leading component over NOAA bathymetry. Crest spacing
@@ -363,6 +421,7 @@ export function Receipt(p: TelemetryProps) {
               the indicated interval.
             </p>
           )}
+          {place.mountain && <MountainComparison p={p} now={p.now} />}
           <div className="f-kicker">
             {names[level]} · estimated range · {u}
           </div>

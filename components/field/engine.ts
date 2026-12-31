@@ -101,7 +101,7 @@ export function createChart(
   }
   function context() {
     try {
-      gpu = renderer(stage);
+      gpu = renderer(stage, schedule);
     } catch {
       gpu = null;
     }
@@ -113,6 +113,7 @@ export function createChart(
     "webglcontextlost",
     (e) => {
       e.preventDefault();
+      gpu?.destroy();
       gpu = null;
       data.onBackup(true);
       schedule();

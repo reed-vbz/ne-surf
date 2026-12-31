@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 from .common import CACHE_DIR, SCRATCH_DIR, decode_grib_messages, make_session, parse_hours, write_json
 from .fetch_ww3 import AWS_BASE, _parse_idx, messages_to_fields
+from .wave_context import region_sample
 
 LOG = logging.getLogger("nesurf.ocean")
 GRID = "global.0p25"
@@ -57,7 +58,11 @@ def fetch_raw(session, cycle, hour) -> bytes:
     rows = _parse_idx(r.text)
     spans = []
     for i, (start, var, _) in enumerate(rows):
-        if var not in WANTED: continue
+        # A chart-only peak period immediately follows total height in GFS.
+        # Include it in that byte range only. Never add a round-trip or a
+        # required partition to the existing global forecast format.
+        adjacent_period = var == "PERPW" and i > 0 and rows[i-1][1] == "HTSGW"
+        if var not in WANTED and not adjacent_period: continue
         end = rows[i+1][0] - 1 if i+1 < len(rows) else None
         if spans and spans[-1][1] is not None and spans[-1][1] + 1 == start:
             spans[-1][1] = end
@@ -155,6 +160,7 @@ def _run(out: Path, target: Path, hours: list[int], cycle: datetime, key: str, r
         return fetch_raw(local.session, cycle, hour)
     todo = iter([h for h in hours if h not in have])
     steps = []; grid = None; expected_lat = expected_lon = None
+    regional = {}
     with ThreadPoolExecutor(max_workers=PREFETCH) as pool:
         pending = {}
         def top_up():   # at most PREFETCH raw frames in memory: the downloads run ahead of the decoding, never far
@@ -182,12 +188,14 @@ def _run(out: Path, target: Path, hours: list[int], cycle: datetime, key: str, r
                 meta = {"format": FORMAT, "cycle": iso_of(cycle), "hour": hour, "valid_time": valid_iso, "name": f"f{hour:03d}-{digest[:12]}.bin.gz",
                         "sha256": digest, "bytes": len(packed), "shape": [len(lat), len(lon)],
                         "lat0": round(float(lat[0])*4)/4, "lon0": round(float(lon[0])*4)/4}
+                meta["regional"] = region_sample(cycle, hour, lat, lon, fields)
                 store_frame(folder, packed, meta)
                 LOG.info("%s f%03d: %.2f MB, max Hs %.2f m", key, hour, len(packed)/1e6, np.nanmax(fields["hs"]))
             frame_grid = (tuple(meta["shape"]), meta["lat0"], meta["lon0"])
             if grid is not None and frame_grid != grid: raise ValueError("Grid changed between frames")
             grid = frame_grid
             place(folder / meta["name"], target / meta["name"])
+            regional[str(hour)] = meta.get("regional")
             steps.append({"hour": hour, "valid_time": meta["valid_time"], "file": f"{key}/{meta['name']}", "sha256": meta["sha256"], "bytes": meta["bytes"]})
     index = {"version": 1, "model": "NOAA GFS-Wave / WAVEWATCH III", "grid": GRID,
              "cycle": iso_of(cycle), "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -196,6 +204,10 @@ def _run(out: Path, target: Path, hours: list[int], cycle: datetime, key: str, r
              "source": url_for(cycle, hours[0]), "direction_convention": "degrees true FROM",
              "height_convention": "significant wave height, metres; not surf face height",
              "display": "Native spatial samples; discrete forecast times. Moving glyphs illustrate direction only, not resolved wave phase."}
+    # Optional small sidecar for the next job in this same staging directory.
+    # A resumed pre-upgrade cache remains valid without the extra fields.
+    if all(regional.values()) or (target / "regional.json").exists():
+        write_json(target / "regional.json", regional)
     write_json(out / "index.json", index, ndigits=6)
     return index
 

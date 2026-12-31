@@ -31,6 +31,10 @@ export default function CrewHub() {
   return (
     <div className={ui.layout}>
       <div className={ui.stack}>
+        <Link href="/crew/log" className={"sideItem " + ui.row}>
+          <span><strong>My ski log</strong><small>Track runs or upload a recording</small></span>
+          <span aria-hidden>↗</span>
+        </Link>
         <Progress hero />
         <section className={"paper " + ui.section}>
           <TitleLink href="/crew/leaderboard" label="All events">

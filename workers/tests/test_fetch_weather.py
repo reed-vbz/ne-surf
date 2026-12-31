@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
+import pytest
+import requests
 from PIL import Image
 
 from nesurf import fetch_weather as fw
@@ -78,3 +80,84 @@ def test_frame_names_carry_their_cycles_so_a_rebuild_never_overwrites_a_live_fra
     assert name(t) == "20261015T21Z"
     assert name(t, {"hrrr": "2026101512", "gfs": "2026101506"}) == "20261015T21Z-h1512g1506"
     assert name(t, {"hrrr": None, "gfs": "2026101506"}) == "20261015T21Z-hxxxxg1506"
+
+
+def response(status, body=b"", span=None):
+    r = requests.Response()
+    r.status_code = status
+    r._content, r._content_consumed = body, True
+    if span:
+        r.headers["Content-Range"] = span
+    return r
+
+
+@pytest.mark.parametrize("hour", [93, 96, 117])
+def test_missing_intermediate_gfs_index_refetches_exact_cycle_and_hour(monkeypatch, hour):
+    cycle = datetime(2026, 12, 28, 6, tzinfo=timezone.utc)
+    valid = cycle + timedelta(hours=hour)
+    url = fw.gfs_url(cycle, hour)
+    mirror = url.replace(fw.GFS_BASE, fw.GFS_MIRROR)
+    calls = []
+
+    def fetch(u, headers=None, **kwargs):
+        calls.append(u)
+        if u == url + ".idx":
+            return response(404)
+        if u == mirror + ".idx":
+            return response(200, IDX.encode())
+        assert u == mirror and kwargs["stream"]
+        span = headers["Range"].removeprefix("bytes=")
+        start, end = map(int, span.split("-"))
+        return response(206, b"x" * (end - start + 1), "bytes " + span + "/9999")
+
+    monkeypatch.setattr(fw.SESSION, "get", fetch)
+    monkeypatch.setattr(fw, "decode_gfs", lambda data, c, t: (len(data), c, t))
+    assert fw.fetch_gfs(cycle, valid) == (3900, cycle, valid)
+    assert calls == [url + ".idx", mirror + ".idx", mirror, mirror]
+
+
+@pytest.mark.parametrize("status,tries", [(403, 1), (404, 2), (502, 1)])
+def test_gfs_cannot_substitute_an_older_cycle(monkeypatch, status, tries):
+    cycle = datetime(2026, 12, 28, 6, tzinfo=timezone.utc)
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        response(status).raise_for_status()
+
+    monkeypatch.setattr(fw, "fetch_messages", fetch)
+    with pytest.raises(requests.HTTPError):
+        fw.fetch_gfs(cycle, cycle + timedelta(hours=93))
+    assert len(calls) == tries and all(url.endswith("gfs.20261228/06/atmos/gfs.t06z.pgrb2.0p25.f093") for url in calls)
+
+
+@pytest.mark.parametrize("status,span", [(200, None), (206, "bytes 0-1499/9999"), (206, "bytes 1000-2499/9999")])
+def test_rejects_full_wrong_or_truncated_weather_range(monkeypatch, status, span):
+    monkeypatch.setattr(fw.SESSION, "get", lambda u, **kw:
+                        response(200, IDX.encode()) if u.endswith(".idx") else response(status, b"x", span))
+    with pytest.raises(RuntimeError, match="wrong byte"):
+        fw.fetch_messages("test")
+
+
+def test_surface_fields_match_exact_forecast_time_height_and_units():
+    cycle = datetime(2026, 12, 28, 6, tzinfo=timezone.utc)
+    valid = cycle + timedelta(hours=93)
+    msgs = [dict(shortName=name, typeOfLevel="heightAboveGround", level=level, units=units,
+                 valid_time="2027-01-01T03:00:00Z", forecast_hour=93)
+            for name, level, units in [("2t", 2, "K"), ("10u", 10, "m s**-1"), ("10v", 10, "m s**-1")]]
+    assert fw.surface_fields(msgs[::-1], cycle, valid) == tuple(msgs)
+    for change in (dict(units="kt"), dict(level=80), dict(forecast_hour=99),
+                   dict(valid_time="2027-01-01T06:00:00Z"), dict(shortName="10u")):
+        with pytest.raises(RuntimeError):
+            fw.surface_fields([*msgs[:2], {**msgs[2], **change}], cycle, valid)
+
+
+def test_incomplete_grids_cannot_turn_into_calm_wind(tmp_path, monkeypatch):
+    cycle = datetime(2026, 12, 28, 6, tzinfo=timezone.utc)
+    monkeypatch.setattr(fw, "OUT", tmp_path)
+    monkeypatch.setattr(fw, "BBOX", (-71, 42, -70, 43))
+    monkeypatch.setattr(fw, "newest_cycle", lambda url, *_: cycle if url == fw.gfs_url else None)
+    monkeypatch.setattr(fw, "frame_times", lambda *_: [cycle + timedelta(hours=93)])
+    monkeypatch.setattr(fw, "fetch_gfs", lambda *_: {"u": np.array([np.nan])})
+    assert fw.run_once(cycle) == 0
+    assert not list(tmp_path.iterdir())

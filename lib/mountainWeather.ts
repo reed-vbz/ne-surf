@@ -1,21 +1,23 @@
 /**
  * Weather at a mountain, read live from the official point forecast the moment a panel or page asks for it (no worker, no
- * cache on disk: a forecast for 1,295 points would be fetched for nothing).
+ * cache on disk). Only request the mountain on screen.
  *
  * US (ids ending in a state): the NWS API, https://api.weather.gov — `points/{lat},{lon}` names the office and grid cell, then
  * that cell's `forecast` (12-hour periods, 7 days) and `forecast/hourly` (156 hours). The forecast is for the 2.5 km grid cell
  * holding the summit, at the cell's mean elevation (the response says which), not for the summit itself: the panel says so.
- * The API sends `access-control-allow-origin: *`, so the browser reads it directly; responses are cached by HTTP (1 h) and
- * here (20 min per mountain).
+ * Revalidate at the origin after the shared 20-minute cache window.
  *
  * Canada (ids ending -qc/-nb/-nl/-ns): Environment Canada's city-page forecast, from the MSC GeoMet OGC API
  * (`collections/citypageweather-realtime`), for the nearest city page to the mountain; see `loadEccc`.
  */
 
+import { timeoutSignal } from "./abort";
+
 export interface WxPeriod {
   /** NWS "This Afternoon", "Tonight", "Wednesday" / ECCC "Today", "Tonight", "Wednesday" */
   name: string;
   start: number;
+  end?: number;
   day: boolean;
   tempF: number | null;
   /** "40 to 45 mph", "15 km/h gusting to 30" — the source's own words */
@@ -26,7 +28,7 @@ export interface WxPeriod {
   /** probability of precipitation, 0–100 or null */
   pop: number | null;
 }
-export interface WxHour { t: number; tempF: number | null; wind: string | null; windDir: string | null; short: string; pop: number | null }
+export interface WxHour { t: number; end?: number; tempF: number | null; wind: string | null; windDir: string | null; short: string; pop: number | null }
 export interface MountainWeather {
   source: "nws" | "eccc";
   /** "NWS Gray/Portland (GYX)" / "Environment Canada · Mont-Tremblant" */
@@ -35,6 +37,7 @@ export interface MountainWeather {
   elevM: number | null;
   /** the forecast's issue time */
   updated: number | null;
+  hourlyUpdated: number | null;
   periods: WxPeriod[];
   hours: WxHour[];
   /** the source's own page for this forecast */
@@ -42,6 +45,9 @@ export interface MountainWeather {
 }
 
 const CANADA_SUFFIX = new Set(["qc", "nb", "nl", "ns", "pe", "on"]);
+export const higherSummitsForecast = (id: string) =>
+  id === "mount-washington-nh" || id === "tuckerman-ravine-nh"
+    ? "https://mountwashington.org/weather/higher-summits-forecast/" : null;
 const CANADA_REGION = new Set(["Laurentians", "Gaspe / Chic-Chocs", "Quebec Appalachians", "New Brunswick", "Western Newfoundland", "Cape Breton", "Nova Scotia", "Cote-Nord"]);
 /** Canada by the catalogue's region, else by the id's province suffix (ids may end in a disambiguating digit: `-qc-2`). */
 export function isCanadian(m: { id: string; region?: string }): boolean {
@@ -50,20 +56,55 @@ export function isCanadian(m: { id: string; region?: string }): boolean {
   return CANADA_SUFFIX.has(parts[parts.length - 1]);
 }
 
-const TTL_MS = 20 * 60_000;
+const POINT_TTL = 20 * 60_000;
+const HOUR = 3_600_000;
+function issuedAt(time: unknown) {
+  if (typeof time !== "string" || !/(?:Z|[+-]\d\d:\d\d)$/.test(time)) return null;
+  const t = Date.parse(time);
+  return Number.isFinite(t) ? t : null;
+}
+
+const recent = (t: number | null, now: number) => t !== null && now - t < 18 * HOUR && t <= now + 300_000;
+
+/** Publication age uses the clock. Only the valid interval follows the storm cursor. */
+export function pointHourAt(w: MountainWeather, at: number, now: number) {
+  return recent(w.hourlyUpdated, now)
+    ? w.hours.find(h => h.t <= at && at < Math.min(h.t + HOUR, h.end ?? Infinity)) ?? null
+    : null;
+}
+
+/** ECCC can start at the next hour. Label it separately on the report. */
+export function mountainForecastAt(w: MountainWeather, now: number) {
+  const current = pointHourAt(w, now, now);
+  const next = current || !recent(w.hourlyUpdated, now) ? undefined : w.hours.find(h => h.t > now && h.t <= now + HOUR);
+  const periods = recent(w.updated, now) ? w.periods.filter(p => p.end === undefined || now < p.end) : [];
+  return { hour: current ?? next ?? null, upcoming: !!next, periods };
+}
+
 const cache = new Map<string, { at: number; p: Promise<MountainWeather> }>();
+
+export function refreshPointIn(id: string) {
+  const hit = cache.get(id);
+  return hit ? Math.max(1000, Math.min(POINT_TTL, hit.at + POINT_TTL - Date.now())) : POINT_TTL;
+}
 
 /** The weather for one mountain; one in-flight request per mountain, kept 20 minutes. */
 export function loadMountainWeather(m: { id: string; lat: number; lon: number; region?: string }, signal?: AbortSignal): Promise<MountainWeather> {
   const hit = cache.get(m.id);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.p;
-  const p = (isCanadian(m) ? loadEccc(m, signal) : loadNws(m, signal)).catch((e) => { cache.delete(m.id); throw e; });
-  cache.set(m.id, { at: Date.now(), p });
+  const at = Date.now();
+  if (hit && at >= hit.at && at - hit.at < POINT_TTL) return hit.p;
+  for (const [id, item] of cache) if (at - item.at >= POINT_TTL) cache.delete(id);
+  if (cache.size >= 24) cache.delete(cache.keys().next().value!);
+  const p: Promise<MountainWeather> = (isCanadian(m) ? loadEccc(m, signal) : loadNws(m, signal)).catch((e) => {
+    if (cache.get(m.id)?.p === p) cache.delete(m.id);
+    throw e;
+  });
+  cache.set(m.id, { at, p });
   return p;
 }
 
 async function getJson(url: string, signal?: AbortSignal, accept = "application/geo+json"): Promise<unknown> {
-  const r = await fetch(url, { signal, headers: { Accept: accept } });
+  const r = await fetch(url, { signal: timeoutSignal(12000, signal), cache: "no-cache", headers: { Accept: accept } });
   if (!r.ok) throw new Error(`${r.status}`);
   return r.json();
 }
@@ -73,13 +114,13 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 // --------------------------------------------------------------------------------------------------------------------- NWS
 
-interface NwsPeriod { name?: string; startTime?: string; isDaytime?: boolean; temperature?: number; temperatureUnit?: string; windSpeed?: string; windDirection?: string; shortForecast?: string; probabilityOfPrecipitation?: { value?: number | null } }
+interface NwsPeriod { name?: string; startTime?: string; endTime?: string; isDaytime?: boolean; temperature?: number; temperatureUnit?: string; windSpeed?: string; windDirection?: string; shortForecast?: string; probabilityOfPrecipitation?: { value?: number | null } }
 
 function nwsPeriod(x: NwsPeriod, hourly: boolean): WxPeriod {
-  const t = x.temperature ?? null;
+  const t = num(x.temperature);
   return {
-    name: hourly ? "" : x.name ?? "", start: x.startTime ? Date.parse(x.startTime) : 0, day: !!x.isDaytime,
-    tempF: t === null ? null : x.temperatureUnit === "C" ? Math.round((t * 9) / 5 + 32) : t,
+    name: hourly ? "" : x.name ?? "", start: issuedAt(x.startTime) ?? NaN, end: issuedAt(x.endTime) ?? NaN, day: !!x.isDaytime,
+    tempF: t === null ? null : x.temperatureUnit === "C" ? Math.round((t * 9) / 5 + 32) : x.temperatureUnit === "F" ? t : null,
     wind: str(x.windSpeed), windDir: str(x.windDirection), short: x.shortForecast ?? "", pop: num(x.probabilityOfPrecipitation?.value),
   };
 }
@@ -87,16 +128,25 @@ function nwsPeriod(x: NwsPeriod, hourly: boolean): WxPeriod {
 async function loadNws(m: { lat: number; lon: number }, signal?: AbortSignal): Promise<MountainWeather> {
   const pt = rec(rec(await getJson(`https://api.weather.gov/points/${m.lat.toFixed(4)},${m.lon.toFixed(4)}`, signal)).properties);
   const forecastUrl = str(pt.forecast), hourlyUrl = str(pt.forecastHourly);
-  if (!forecastUrl || !hourlyUrl) throw new Error("NWS: no grid for this point");
-  const [fc, hr] = await Promise.all([getJson(forecastUrl, signal), getJson(hourlyUrl, signal).catch(() => null)]);
+  const part = (url: string | null) => url ? getJson(url, signal).catch(() => null) : null;
+  const [fc, hr] = await Promise.all([part(forecastUrl), part(hourlyUrl)]);
+  if (!fc && !hr) throw new Error("NWS: no grid for this point");
   const fp = rec(rec(fc).properties), hp = rec(rec(hr).properties);
-  const periods = (Array.isArray(fp.periods) ? (fp.periods as NwsPeriod[]) : []).map((x) => nwsPeriod(x, false));
-  const hours = (Array.isArray(hp.periods) ? (hp.periods as NwsPeriod[]) : []).map((x) => { const p = nwsPeriod(x, true); return { t: p.start, tempF: p.tempF, wind: p.wind, windDir: p.windDir, short: p.short, pop: p.pop }; });
+  const valid = (source: unknown, hourly: boolean) => (Array.isArray(source) ? source : [])
+    .map(x => nwsPeriod(rec(x), hourly))
+    .filter(p => p.end !== undefined && p.end > p.start)
+    .sort((a, b) => a.start - b.start);
+  const periods = valid(fp.periods, false);
+  const hours = valid(hp.periods, true).map(p => ({
+    t: p.start, end: p.end, tempF: p.tempF, wind: p.wind, windDir: p.windDir, short: p.short, pop: p.pop,
+  }));
   const office = str(pt.gridId) ?? "", relLoc = rec(rec(pt.relativeLocation).properties);
   const near = str(relLoc.city) && str(relLoc.state) ? `${relLoc.city}, ${relLoc.state}` : null;
-  const updated = str(fp.updateTime) ?? str(fp.updated);
+  const updated = issuedAt(fp.updateTime) ?? issuedAt(fp.updated);
   return {
-    source: "nws", sourceWord: `NWS ${office}${near ? ` · near ${near}` : ""}`, elevM: num(rec(fp.elevation).value), updated: updated ? Date.parse(updated) : null,
+    source: "nws", sourceWord: `NWS ${office}${near ? ` · near ${near}` : ""}`,
+    elevM: num(rec(fp.elevation).value) ?? num(rec(hp.elevation).value), updated,
+    hourlyUpdated: issuedAt(hp.updateTime) ?? issuedAt(hp.updated),
     periods, hours, page: `https://forecast.weather.gov/MapClick.php?lat=${m.lat.toFixed(4)}&lon=${m.lon.toFixed(4)}`,
   };
 }
@@ -143,14 +193,17 @@ function ecccWeather(p: Record<string, unknown>, m: { lat: number; lon: number }
   const hours: WxHour[] = [];
   for (const h of Array.isArray(hg.hourlyForecasts) ? (hg.hourlyForecasts as Record<string, unknown>[]) : []) {
     const tC = enNum(rec(h.temperature).value), wind = rec(h.wind), speed = kmh(wind.speed), gust = kmh(wind.gust);
-    const ts = str(h.timestamp);
+    const ts = issuedAt(h.timestamp);
+    if (ts === null) continue;
     hours.push({
-      t: ts ? Date.parse(ts) : 0, tempF: tC === null ? null : Math.round((tC * 9) / 5 + 32),
+      t: ts, tempF: tC === null ? null : Math.round((tC * 9) / 5 + 32),
       wind: speed === null ? null : `${speed}${gust ? ` gusting ${gust}` : ""} mph`, windDir: enStr(rec(wind.direction).value),
       short: enStr(h.condition) ?? "", pop: enNum(rec(h.lop).value),
     });
   }
-  const issued = enStr(fg.timestamp) ?? str(p.lastUpdated);
+  const hourlyUpdated = issuedAt(p.lastUpdated);
+  const updated = issuedAt(enStr(fg.timestamp)) ?? hourlyUpdated;
+  hours.sort((a, b) => a.t - b.t);
   const page = enStr(p.url) ?? `https://weather.gc.ca/en/location/index.html?coords=${m.lat.toFixed(2)},${m.lon.toFixed(2)}`;
-  return { source: "eccc", sourceWord: `Environment Canada · ${name}`, elevM: null, updated: issued ? Date.parse(issued) : null, periods, hours, page };
+  return { source: "eccc", sourceWord: `Environment Canada · ${name}`, elevM: null, updated, hourlyUpdated: hourlyUpdated ?? updated, periods, hours, page };
 }
