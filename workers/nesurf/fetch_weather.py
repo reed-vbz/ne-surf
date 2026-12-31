@@ -7,7 +7,8 @@ map, land and sea:
   is out (AWS noaa-hrrr-bdp-pds, .idx + byte ranges, as fetch_hrrr.py). Its winds are grid-relative on the Lambert grid and are
   rotated to east/north (fetch_hrrr.earth_relative) before anything else.
 * NOAA GFS (0.25 degree, global), the same fields, from the newest cycle whose hour 120 is out (AWS noaa-gfs-bdp-pds): the
-  whole map beyond HRRR's edge, and everything after HRRR's hour 48.
+  whole map beyond HRRR's edge, and everything after HRRR's hour 48. A missing intermediate file can be read from
+  NOAA's Google Cloud mirror for the identical product, cycle and hour.
 
 HRRR's grid stops short of the map's east edge (measured 2026-10-14: 67.4 W at 35 N, 64.7 W at 41 N, 61.4 W at 47 N, and its
 top edge reaches only 50 N near 70 W). There GFS carries the picture, handed over across the outer BLEND_KM of HRRR's grid (a
@@ -36,6 +37,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
+import requests
 from PIL import Image
 from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt
@@ -48,6 +50,7 @@ BBOX = (-80.0, 34.0, -53.0, 51.0)        # W, S, E, N: the map's reach (-78..-55
 RES = 0.025                               # the working grid and the temperature picture's column spacing
 DATA_RES = 0.1                            # the data planes (every DATA_RES / RES-th working cell)
 GFS_BASE = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
+GFS_MIRROR = "https://storage.googleapis.com/global-forecast-system"
 HRRR_HOURS = 48                           # the synoptic cycles' reach
 GFS_HOURS = 120
 HOURLY_FOR_H = 48                         # hourly frames this far past the first, then every 3 hours (GFS's own files are hourly)
@@ -106,10 +109,17 @@ def fetch_messages(url: str) -> bytes:
     r.raise_for_status()
     chunks = []
     for a, b in ranges_for(r.text):
-        g = SESSION.get(url, headers={"Range": f"bytes={a}-" if b is None else f"bytes={a}-{b}"}, timeout=120)
-        if g.status_code not in (200, 206):
+        span = f"{a}-" if b is None else f"{a}-{b}"
+        with SESSION.get(url, headers={"Range": "bytes=" + span}, timeout=120, stream=True) as g:
             g.raise_for_status()
-        chunks.append(g.content)
+            # Reject a server ignoring Range before buffering a full global GRIB.
+            content_range = g.headers.get("Content-Range", "")
+            if g.status_code != 206 or not content_range.startswith("bytes " + span + ("/" if b is not None else "")):
+                raise RuntimeError("Weather source returned the wrong byte range")
+            end = int(content_range.split("/", 1)[0].split("-")[1])
+            if not 0 < end - a + 1 <= 32 * 1024 * 1024 or len(g.content) != end - a + 1:
+                raise RuntimeError("Weather source returned the wrong byte count")
+            chunks.append(g.content)
     return b"".join(chunks)
 
 
@@ -120,6 +130,20 @@ def hrrr_url(cycle: datetime, fh: int) -> str:
 
 def gfs_url(cycle: datetime, fh: int) -> str:
     return f"{GFS_BASE}/gfs.{cycle:%Y%m%d}/{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{fh:03d}"
+
+
+def fetch_gfs(cycle: datetime, valid: datetime) -> dict[str, np.ndarray]:
+    # Seeing f120 does not guarantee earlier .idx files have propagated.
+    # Read a fresh index on the mirror, never reuse offsets across hosts.
+    url = gfs_url(cycle, int((valid - cycle).total_seconds() // 3600))
+    try:
+        data = fetch_messages(url)
+    except requests.HTTPError as error:
+        if error.response is None or error.response.status_code != 404:
+            raise
+        data = fetch_messages(GFS_MIRROR + url.removeprefix(GFS_BASE))
+        print(f"weather: GFS {cycle:%Y%m%d%H} for {valid:%Y%m%d%H} read from NOAA mirror", flush=True)
+    return decode_gfs(data, cycle, valid)
 
 
 def newest_cycle(url_for, last_fh: int, now: datetime, step_h: int = 6, tries: int = 6) -> datetime | None:
@@ -176,13 +200,25 @@ class HrrrGrid:
         return out.reshape(self._shape)
 
 
-def decode_hrrr(data: bytes, hg: HrrrGrid) -> dict[str, np.ndarray]:
+def surface_fields(msgs: list[dict], cycle: datetime, valid: datetime) -> tuple[dict, dict, dict]:
+    """All three decoded messages must describe this exact forecast, including at year rollover."""
+    by = {m["shortName"]: m for m in msgs}
+    fields = (("2t", 2, "K"), ("10u", 10, "m s**-1"), ("10v", 10, "m s**-1"))
+    if len(msgs) != 3 or set(by) != {"2t", "10u", "10v"}:
+        raise RuntimeError(f"Unexpected weather fields: {sorted(by)}")
+    for field, height, units in fields:
+        m = by[field]
+        if (m["typeOfLevel"] != "heightAboveGround" or m["level"] != height or m["units"] != units or
+                m["valid_time"] != valid.strftime("%Y-%m-%dT%H:%M:%SZ") or
+                timedelta(hours=m["forecast_hour"]) != valid - cycle):
+            raise RuntimeError(f"Unexpected time, height or units for {field}")
+    return by["2t"], by["10u"], by["10v"]
+
+
+def decode_hrrr(data: bytes, hg: HrrrGrid, cycle: datetime, valid: datetime) -> dict[str, np.ndarray]:
     w, s, e, n = BBOX
     msgs = decode_hrrr_messages(data, BBox(south=s, north=n, west=w, east=e), pad=0.3)
-    by = {(m["shortName"], m["typeOfLevel"]): m for m in msgs}
-    t, u, v = by.get(("2t", "heightAboveGround")), by.get(("10u", "heightAboveGround")), by.get(("10v", "heightAboveGround"))
-    if t is None or u is None or v is None:
-        raise RuntimeError(f"HRRR messages not found: {sorted(by)}")
+    t, u, v = surface_fields(msgs, cycle, valid)
     uu, vv = u["values"], v["values"]
     if u["uv_relative_to_grid"]:
         if not u["lambert"]:
@@ -191,13 +227,10 @@ def decode_hrrr(data: bytes, hg: HrrrGrid) -> dict[str, np.ndarray]:
     return {"t": hg.put(t["lat"], t["lon"], k_to_f(t["values"])), "u": hg.put(u["lat"], u["lon"], uu), "v": hg.put(v["lat"], v["lon"], vv)}
 
 
-def decode_gfs(data: bytes) -> dict[str, np.ndarray]:
+def decode_gfs(data: bytes, cycle: datetime, valid: datetime) -> dict[str, np.ndarray]:
     w, s, e, n = BBOX
     msgs = decode_grib_messages(data, BBox(south=s - 0.5, north=n + 0.5, west=w - 0.5, east=e + 0.5))
-    by = {(m["shortName"], m["typeOfLevel"]): m for m in msgs}
-    t, u, v = by.get(("2t", "heightAboveGround")), by.get(("10u", "heightAboveGround")), by.get(("10v", "heightAboveGround"))
-    if t is None or u is None or v is None:
-        raise RuntimeError(f"GFS messages not found: {sorted(by)}")
+    t, u, v = surface_fields(msgs, cycle, valid)
     glat, glon = grid()
     LA, LO = np.meshgrid(glat, glon, indexing="ij")
     out = {}
@@ -312,12 +345,14 @@ def run_once(now: datetime | None = None) -> int:
         if iso in have and (OUT / have[iso]["pic"]).exists() and (OUT / have[iso]["data"]).exists():
             frames.append(have[iso]); continue
         try:
-            g = decode_gfs(fetch_messages(gfs_url(gc, int((t - gc).total_seconds() // 3600))))
+            g = fetch_gfs(gc, t)
             used = "gfs"
             if hc is not None and timedelta(0) <= t - hc <= timedelta(hours=HRRR_HOURS):
-                h = decode_hrrr(fetch_messages(hrrr_url(hc, int((t - hc).total_seconds() // 3600))), hg)
+                h = decode_hrrr(fetch_messages(hrrr_url(hc, int((t - hc).total_seconds() // 3600))), hg, hc, t)
                 g = {k: hand_over(h[k], g[k], cell_km) for k in ("t", "u", "v")}
                 used = "hrrr+gfs"
+            if not all(np.isfinite(values).all() for values in g.values()):
+                raise RuntimeError("Weather grid has missing cells")
         except Exception as ex:                                          # a missing hour: the frames either side still draw
             print(f"{datetime.now():%H:%M:%S} weather: {iso} skipped ({ex})", flush=True)
             continue

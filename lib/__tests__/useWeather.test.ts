@@ -81,6 +81,25 @@ describe("regional weather publication", () => {
     expect(weatherFrameAt(run, t0 + 2 * HOUR)).toBe(1);
     expect(weatherFrameAt(run, t0 + 50 * HOUR)).toBe(2);
   });
+  it("checks named model cycles, source coverage and the binary grid's units", () => {
+    const scale = { temp_f: 1, u_half_ms: 0.5, v_half_ms: 0.5 };
+    const grid = { ...doc.grid, planes: ["temp_f", "u_half_ms", "v_half_ms"], scale };
+    const sources = { ...doc.sources, hrrr: doc.sources.gfs };
+    const full = { ...doc, sources, grid, sources_key: { hrrr: "2026101418", gfs: "2026101418" },
+      frames: [file(0), { ...file(48), src: "gfs" }] };
+    expect(weatherIndex(full, "", t0).frames).toHaveLength(2);
+    const noFine = { ...full, sources: { ...sources, hrrr: { cycle: null } },
+      sources_key: { ...full.sources_key, hrrr: null }, frames: [{ ...file(0), src: "gfs",
+        data: file(0).data.replace("h1418", "hxxxx"), pic: file(0).pic.replace("h1418", "hxxxx") }] };
+    expect(weatherIndex(noFine, "", t0).frames).toHaveLength(1);
+    for (const change of [
+      { grid: { ...grid, planes: [...grid.planes].reverse() } },
+      { grid: { ...grid, scale: { ...scale, u_half_ms: 1 } } },
+      { sources_key: { ...full.sources_key, gfs: "2026101412" } },
+      { frames: [file(48)] },
+      { frames: [{ ...file(0), data: file(0).data.replace("g1418","g1412"), pic: file(0).pic.replace("g1418","g1412") }] },
+    ]) expect(() => weatherIndex({ ...full, ...change }, "", t0)).toThrow();
+  });
   it("rejects future, re-stamped old, stale and inconsistent runs", () => {
     expect(() => weatherIndex(doc, "", t0 - HOUR)).toThrow();
     expect(() => weatherIndex(doc, "", t0 + 12 * HOUR)).toThrow();
