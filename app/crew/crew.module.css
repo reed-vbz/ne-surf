@@ -59,6 +59,29 @@
   min-width: 0;
   align-self: start;
 }
+/* A folded phone can have a wide viewport and still fit only a 320px
+   scorecard. Keep the number and its unit together in each third. */
+.shell .log .totals {
+  container-type: inline-size;
+}
+@container (max-width: 400px) {
+  .shell .log .totals > div {
+    padding-inline: clamp(6px, 2.3cqi, 10px);
+  }
+  .shell .log .totals span {
+    font-size: clamp(10px, 3.24cqi, 11px);
+    letter-spacing: .04em;
+  }
+  .shell .log .totals b {
+    font-size: clamp(14px, 4.6cqi, 18px);
+    text-wrap: balance;
+  }
+}
+.shell .log button.link[aria-expanded] {
+  border-radius: 5px;
+  padding-inline: 8px;
+  margin-inline-start: -8px;
+}
 .shell .stack > :global(.paper) {
   order: 0;
 }

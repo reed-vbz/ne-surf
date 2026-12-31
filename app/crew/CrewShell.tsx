@@ -38,6 +38,11 @@ function Member({ catalog, name, children, binding, personal }: {
   const memberId = useRef<string | null>(null);
   const [problem, setProblem] = useState("");
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 6000);
+    return () => clearTimeout(timer);
+  }, [saved]);
   const current = useRef<AbortController | null>(null);
   const refresh = useCallback((readProfile = false) => {
     current.current?.abort();
