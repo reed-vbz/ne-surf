@@ -171,6 +171,7 @@ function Sea({ place, unit, wave, energy, at, local }: TelemetryProps) {
 function Snow(p: TelemetryProps) {
   const { local, level, elevations, selectLevel, totals, unit, at, rate, weather, line } = p;
   const sample = sampleWeather(weather, p.place);
+  const summit = higherSummitsForecast(p.place.id);
   const u = metric(unit);
   return (
     <>
@@ -216,6 +217,12 @@ function Snow(p: TelemetryProps) {
       <Fact icon="wind" value={sample ? Math.round(sample.speed) + " kt " + direction(sample.dir) : "—"}>
         10 m grid wind
       </Fact>
+      {summit && (
+        <a className="f-peak-check" href={summit} target="_blank" rel="noopener noreferrer">
+          Summit winds can be much stronger.
+          <span>Higher Summits Forecast ↗</span>
+        </a>
+      )}
       {sample && (
         <Fact icon="gauge" value={Math.round(sample.pressure) + " hPa"}>
           Sea-level pressure

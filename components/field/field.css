@@ -710,6 +710,20 @@ body:has(.f-console) {
 .f-readings .f-alert {
   color: #f0bb8a;
 }
+.f-readings .f-peak-check {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+  padding-block: 7px;
+  gap: 3px;
+  font-size: 13px;
+  color: #f0bb8a;
+  border-bottom: 1px solid #25323c;
+}
+.f-peak-check span {
+  color: var(--ice-text);
+  font-weight: 540;
+}
 .f-actions {
   gap: 8px;
   margin-top: auto;
