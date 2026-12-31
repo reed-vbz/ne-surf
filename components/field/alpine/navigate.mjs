@@ -1,4 +1,4 @@
-import { clamp, rad, turn } from "./geo.mjs";
+import { clamp, rad, smooth, turn } from "./geo.mjs";
 
 // Sample the local tangent only once per gesture. Use a wider baseline at
 // resort scale so panning doesn't catch on individual ledges or DEM cells.
@@ -41,15 +41,38 @@ export function ground(m, x, y, lift = 0) {
   return [x, y, m.height(x, y) + lift];
 }
 
+// Follow the grade beneath the pivot instead of bobbing over every bump.
+// The symmetric footprint leaves a planar slope unchanged. This is a
+// camera offset only: picks, pins and slope readings use the full survey.
+function carriage(m, x, y, distance) {
+  const r = Math.min(64, distance * 0.012);
+  const z = m.height;
+  const centre = z(x, y);
+  const cross = z(x - r, y) + z(x + r, y) + z(x, y - r) + z(x, y + r);
+  const corners = z(x - r, y - r) + z(x + r, y - r) + z(x - r, y + r) + z(x + r, y + r);
+  const diff = (0.5 * cross + 0.25 * corners - 3 * centre) * 0.25;
+  return Math.abs(diff) < 1e-7 ? centre : centre + diff;
+}
+
 // Single common pivot for concurrent translate, pinch and twist. Work from
 // the original contact pair, so alternating pointer events cannot accumulate
 // errors and users can reverse a gesture precisely.
 export function gestureCamera(cam, m, w, h, from, to, yaw, distance, lift, slope = tangent(cam, m)) {
   const a = offset(cam, from, w, h, slope);
   const b = offset({ yaw, tilt: cam.tilt, distance }, to, w, h, slope);
-  const x = cam.target[0] + a[0] - b[0],
-    y = cam.target[1] + a[1] - b[1];
-  return { ...cam, yaw, distance, target: ground(m, x, y, Math.min(lift, distance * 0.14)) };
+  const x = cam.target[0] + (a[0] - b[0]),
+    y = cam.target[1] + (a[1] - b[1]);
+  const target = ground(m, x, y);
+  const [cx, cy, cz] = cam.target;
+  // Some framed views look at a level slightly above or below the
+  // survey. Ease that difference out over travel, never on first contact.
+  const travel = Math.hypot(target[0] - cx, target[1] - cy, distance - cam.distance);
+  if (!travel) return { ...cam, yaw, distance, target: cam.target.slice() };
+  const weight = 1 - smooth(travel / (0.28 * cam.distance));
+  const initial = weight ? cz - (carriage(m, cx, cy, cam.distance) + lift) : 0;
+  target[2] =
+    carriage(m, target[0], target[1], distance) + Math.min(lift, distance * 0.14) + initial * weight;
+  return { ...cam, yaw, distance, target };
 }
 
 export function twist(initial, current, last) {

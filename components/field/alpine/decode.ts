@@ -21,8 +21,9 @@ type Header = {
   optical?: [number, number, number, number] | null;
   core?: [number, number, number, number] | null;
 };
-export type Tile = Header & { bytes: Uint8Array<ArrayBuffer>; picture: Blob };
+export type Tile = Header & { bytes: Uint8Array<ArrayBuffer>; picture: Blob; bounds?: Int16Array };
 export type Region = {
+  bounds?: Int16Array;
   span: number;
   size: number;
   lo: number;

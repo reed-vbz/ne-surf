@@ -232,6 +232,9 @@ export function start(root, init, events) {
   function settle() {
     if (dead || !model) return;
     clearTimeout(settleTimer);
+    // A short pause while steering isn't a release. Keep the image and
+    // survey under the pointer intact, including on the overview map.
+    if (input.held() || overview.held()) return;
     movingUntil = 0;
     tiles.schedule(state.cam);
     request();
@@ -513,7 +516,7 @@ export function start(root, init, events) {
           .join(",");
         if (state.style === 2) $("interval").textContent = contourInterval(state.cam, model) + " m contours";
       }
-      if (tween || orbit || tour || changing) request();
+      if (tiles.frame() || tween || orbit || tour || changing) request();
     } catch {
       fail();
     }
@@ -564,7 +567,6 @@ export function start(root, init, events) {
         else if (kind === "structures") root.dataset.structures = "mapped";
         else if (kind === "horizon") {
           root.dataset.horizon = "ridge";
-          pins.refresh(true);
         } else if (kind !== "survey") root.dataset.detail = kind;
         if (state.selected?.id && kind === "ridge") {
           // Only refine altitude if we're still pointing at this exact peak.
@@ -580,6 +582,12 @@ export function start(root, init, events) {
         request();
       },
       () => state.style === 1,
+      () => input.held() || overview.held() || !!tween || performance.now() < movingUntil || document.hidden,
+      (cam) =>
+        !orbit && !tour && !state.trail && (state.pose === "summit" || state.pose === "range" || manual)
+          ? camera(keepClear(cam, model), width, height)
+          : null,
+      request,
     );
     pins.build(model, report());
     update(props);

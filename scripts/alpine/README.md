@@ -12,14 +12,15 @@ external requests or API keys are needed for this audit.
 
 ```sh
 node_modules/.bin/tsx scripts/check-alpine.ts
-node_modules/.bin/vitest run lib/alpine.test.ts
+node_modules/.bin/vitest run lib/alpine*.test.ts
 ```
 
 The catalog audit decodes every packed asset, including its WebP. It checks
 coverage of all three stations, geographic registration, nonempty path segments,
 camera limits and the presence of a detailed survey for every ski area. It also checks
 all flight paths, tree coverage files, road and building geometry, cable clearance,
-the outer skyline and the registration of selected trails. Pass a list
+the outer skyline, isolated elevation spikes, the registration of selected trails,
+and the terrain patch budget across screen sizes and summit bearings. Pass a list
 of IDs to check a subset. The full audit also rejects orphan assets. Run
 `node scripts/check-field-ui.mjs http://127.0.0.1:3000 --alpine` against a running
 forecast app for the browser interactions. Set CHROME_PATH or WEBKIT_PATH if needed.
@@ -120,7 +121,18 @@ OpenSkiMap exports or OpenFreeMap source tiles for these details.
   640 × 640 vegetation overview. The worker processes up to three requests at
   once and keeps only the displayed area. The outer 160 km square uses
   single-channel elevation at 8 m vertical increments for the skyline only.
+  The offline builder averages the four zoom-9 Mapzen samples in each
+  zoom-8 pixel footprint. It rechecks abrupt jumps against the median
+  of the corresponding zoom-11 region before encoding the PNG. Cropping
+  the mosaic retains its fractional origin in the projection.
   It has no role in forecasts, hit tests, profile calculations or pan limits.
+- Terrain patches share an indexed, metre-aligned grid. Odd vertices
+  meet the next coarser grid along shared edges. The decoder bounds
+  small patches by elevation for conservative visibility checks.
+  Dragging can reduce pixel cost without changing the survey lattice.
+  After settling, a visible ridge can use the single neighboring survey
+  slot. Choosing a different destination retains priority. There is no
+  additional batch of local surveys on initial load.
 - Local and regional canopy pixels encode five levels per meter with zero
   height at 30. Negative decoded values indicate water coverage. Height
   estimates are blended with independent tree-cover classifications. The

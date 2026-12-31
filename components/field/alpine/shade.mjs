@@ -1,4 +1,5 @@
 import { layers } from "../layers";
+import { side, joinStart } from "./mesh.mjs";
 
 // Use the same breakpoints as the field chart. The aspect ramp wraps back to north.
 function palette(key) {
@@ -53,7 +54,6 @@ uniform float principal;
 uniform vec3 sun;
 uniform float warmth;
 uniform int style;
-uniform bool transient;
 vec2 chart(vec2 xy,float s){return xy*vec2(1.,-1.)/s+.5;}
 float rangeOf(vec2 p){return max(abs(p.x),abs(p.y));}
 float val(sampler2D map, vec2 p){return dot(textureLod(map,p,0.).rg,vec2(8160.,31.875))-128.;}
@@ -69,16 +69,16 @@ float weightCore(vec2 p){
 float ground(vec2 p){
  float k=blend(p);
  float local=0.;
- if(k<.999){
+ if(k<1.){
   float w=weightCore(p);
   if(w<1.)local=val(fine,chart(p,spans.x));
   if(w>0.)local=mix(local,val(coreGrid,chart(p-coreBox.xy,coreBox.z)),w);
-  if(k<.001)return local;
+  if(k<=0.)return local;
  }
  float land=val(farGrid,chart(p,spans.y));
  float a=tileWeight(p);
  if(a>0.)land=mix(land,val(ridgeGrid,chart(p-ridgeBox.xy,ridgeBox.z)),a);
- if(k>.999)return land;
+ if(k>=1.)return land;
  return mix(local,land,k);
 }
 float noise(vec2 p){
@@ -191,43 +191,37 @@ void main(){color=pigment;}`;
 export const relief =
   common +
   `
-uniform float cells;
-uniform vec3 gridOrigin;
+layout(location=0) in vec3 block;
+uniform float meshReach;
+uniform float meshFloor;
+uniform float stableFloor;
+uniform float meshLast;
 out vec3 world;
 out float distanceZ;
 uniform sampler2D outerGrid;
 uniform float outerSpan;
+uniform vec2 outerOffset;
 out vec4 farData;
 float distant(vec2 uv){
  return textureLod(outerGrid,uv,0.).r*2040.;
 }
-// When the horizon is visible, tessellate the ground in front of the
-// viewer. For forward distance y the whole visible strip is bounded by
-// |x| <= y / (fit.x * nearRay). Logarithmic depth keeps the pixel spacing
-// comparable on both sides of a valley, right out to the skyline.
-vec2 warp(vec2 p){
- float nearRay=length(dir.xy)-length(upV.xy)*(1.+abs(principal))/fit.y;
- if(nearRay>.22){
-  float depth=exp2(mix(.0,log2(max(1.12*spans.y,.703*outerSpan)),.5+.5*p.y));
-  float width=depth*1.025/(fit.x*nearRay);
-  return eye.xy+normalize(dir.xy)*depth+rightV.xy*p.x*width;
- }
- // A bird's-eye view can see behind its footprint. Keep a continuous
- // square grid here with a smooth progression to the atlas boundary.
- float split=.52;
- vec2 t=max(vec2(0.),(abs(p)-split)/(1.-split));
- float edge=.5*gridOrigin.z/split;
- return gridOrigin.xy+p*edge+(sign(p)*(.5*spans.y-edge)-gridOrigin.xy)*t*t*t;
-}
+// Every patch is aligned to the same metre grid. Only the odd vertices
+// need to join the next coarser grid. The blend is evaluated at the world
+// vertex, so adjacent patches agree exactly, even while crossing a seam.
 void main(){
- vec2 uv=vec2(float(gl_VertexID >> 1),float(gl_InstanceID+(gl_VertexID&1)))/cells;
- vec2 xy=warp(uv*2.-1.);
+ ivec2 ij=ivec2(gl_VertexID % ${side + 1},gl_VertexID / ${side + 1});
+ vec2 xy=block.xy+vec2(ij)*block.z;
+ vec2 deltaXY=xy-eye.xy;
+ float radius=meshReach*block.z;
+ float distanceSq=min(dot(deltaXY,deltaXY)+meshFloor*meshFloor,dot(xy,xy)+stableFloor*stableFloor);
+ float merge=block.z>=meshLast?0.:smoothstep(${joinStart ** 2},4.,distanceSq/(radius*radius));
+ xy-=vec2(ij & ivec2(1))*block.z*merge;
  float bound=rangeOf(xy)/spans.y;
  float horizonMix=outerSpan>0.?smoothstep(.397,.485,bound):0.;
  float elevation=horizonMix>=1.?0.:ground(xy);
  farData=vec4(0.);
  if(horizonMix>0.){
-    vec2 chartUV=chart(xy,outerSpan);
+    vec2 chartUV=chart(xy,outerSpan)+outerOffset;
     float z=distant(chartUV);
     vec2 stepQ=vec2(1./float(textureSize(outerGrid,0).x),0.);
     vec2 grad=vec2(distant(chartUV+stepQ)-distant(chartUV-stepQ),
@@ -289,6 +283,7 @@ uniform float focus;
 uniform float shadowMix;
 uniform float lineSpacing;
 uniform float terrainDistance;
+uniform float focalPixels;
 uniform float modeContours;
 uniform float sea;
 float contour(float f,float thickness){
@@ -304,16 +299,16 @@ vec2 gradient(vec2 a,vec2 b,float stepM,float k,float weight,vec2 patchUv){
  float q=max(1./sizes.x,stepM/spans.x);
  float r=max(1./sizes.y,stepM/spans.y);
  vec2 grade=vec2(0.);
- if(k<.999){
+ if(k<1.){
   vec2 p=(a-.5)*vec2(1.,-1.)*spans.x;
   float w=weightCore(p);
-  if(w<.999)grade=deriv(fine,a,q,spans.x);
-  if(w>.001)grade=mix(grade,deriv(coreGrid,chart(p-coreBox.xy,coreBox.z),max(1./coreSize,stepM/coreBox.z),coreBox.z),w);
-  if(k<.001)return grade;
+  if(w<1.)grade=deriv(fine,a,q,spans.x);
+  if(w>0.)grade=mix(grade,deriv(coreGrid,chart(p-coreBox.xy,coreBox.z),max(1./coreSize,stepM/coreBox.z),coreBox.z),w);
+  if(k<=0.)return grade;
  }
  vec2 base=deriv(farGrid,b,r,spans.y);
- if(weight>.001)base=mix(base,deriv(ridgeGrid,patchUv,max(1./ridgeSize,stepM/ridgeBox.z),ridgeBox.z),weight);
- if(k>.999)return base;
+ if(weight>0.)base=mix(base,deriv(ridgeGrid,patchUv,max(1./ridgeSize,stepM/ridgeBox.z),ridgeBox.z),weight);
+ if(k>=1.)return base;
  return mix(grade,base,k);
 }
 void main(){
@@ -332,7 +327,8 @@ void main(){
   if(style==0){
    // Use the surveyed rock faces in the skyline rather than a uniform
    // mountain tint. Soften only where successive ranges overlap in air.
-   base+=vec3(.094,.101,.118)*key+vec3(.068,.065,.058)*high*max(0.,key);
+   base+=vec3(.171,.183,.202)*key+vec3(.14,.142,.144)*high*max(0.,key);
+   base=mix(base,vec3(.405,.582,.802),.14*(1.-high));
   }
   float fade=max(air,smoothstep(.383,.498,rangeOf(pos)/max(outerSpan,1.)));
   distantColor=mix(base,horizon(v),fade);
@@ -347,26 +343,27 @@ void main(){
  float patchMix=tileWeight(pos);
  vec2 patchUv=chart(pos-ridgeBox.xy,max(ridgeBox.z,1.));
  float h=ground(pos);
- float lod=min(100.,.75*max(length(dFdx(pos)),length(dFdy(pos))));
+ // Choose a physical footprint, independent of the backing-buffer scale.
+ // Derivatives of world.xy are unbounded right on a skyline. A change of
+ // one pixel there must not smear the entire face or change its lighting.
+ float rangeM=length(world-eye);
+ float lod=clamp(rangeM/focalPixels,.1,70.);
  float space=clamp(mix(spans.x/sizes.x,coreBox.z/coreSize,weightCore(pos)*(1.-k))*1.1,1.,18.);
+ float sampleM=mix(space,mix(spans.y/sizes.y,ridgeBox.z/ridgeSize,patchMix),k);
  vec2 fineSlope=gradient(local,farUv,max(lod,space),k,patchMix,patchUv);
- vec2 terrain=transient?fineSlope:gradient(local,farUv,max(lod*1.4,space*4.1),k,patchMix,patchUv);
+ vec2 terrain=gradient(local,farUv,max(lod*1.4,space*4.1),k,patchMix,patchUv);
  vec2 slope=mix(fineSlope,terrain,.28);
  vec3 n=normalize(vec3(-slope,1.));
  float exposure=dot(n,sun);
  vec2 toward=normalize(sun.xy);
- float crests=.0;
- float landform=.0;
- if(!transient){
-  vec2 big=gradient(local,farUv,max(71.,space*10.),k,patchMix,patchUv);
-  crests=clamp(dot(big-fineSlope,toward),-.36,.36);
-  // Local sky exposure. Gullies sit in softer shade than convex shoulders,
-  // even where the light comes straight from behind the observer.
-  float radius=clamp(max(space*6.,terrainDistance*.018),16.,144.);
-  vec2 delta=vec2(radius,0.);
-  float neighbors=ground(pos+delta)+ground(pos-delta)+ground(pos+delta.yx)+ground(pos-delta.yx);
-  landform=clamp((4.*h-neighbors)/radius,-.64,.56);
- }
+ // Opposing shoulders, gullies and highlights are tied to the same
+ // samples in every frame, including while dragging and on release.
+ float radius=clamp(max(sampleM*4.,lod*8.),24.,222.);
+ vec2 big=gradient(local,farUv,max(71.,radius*1.3),k,patchMix,patchUv);
+ float crests=clamp(dot(big-fineSlope,toward),-.36,.36);
+ vec2 delta=vec2(radius,0.);
+ float neighbors=ground(pos+delta)+ground(pos-delta)+ground(pos+delta.yx)+ground(pos-delta.yx);
+ float landform=clamp((4.*h-neighbors)/radius,-.64,.56);
  float outer=mix(texture(shadeFar,farUv).r,texture(ridgeShade,patchUv).r,patchMix);
  float shade=mix(texture(shadeNear,local).r,outer,k);
  if(shadowMix<1.){
@@ -386,20 +383,20 @@ void main(){
  // Registered archival imagery. A single optical zoom patch can sharpen
  // the selected ski area without touching the survey or the snow forecast.
  vec3 outerTex=texture(woods,farUv).rgb;
- vec3 outerAvg=transient?outerTex:texture(woods,farUv,2.).rgb;
+ vec3 outerAvg=texture(woods,farUv,2.).rgb;
  if(ridgeBox.z>0.){
   outerTex=mix(outerTex,texture(ridgeImage,patchUv).rgb,patchMix);
-  if(!transient)outerAvg=mix(outerAvg,texture(ridgeImage,patchUv,2.).rgb,patchMix);
+  outerAvg=mix(outerAvg,texture(ridgeImage,patchUv,2.).rgb,patchMix);
  }
  vec3 tex=mix(texture(tree,local).rgb,outerTex,k);
- vec3 avg=transient?tex:mix(texture(tree,local,2.6).rgb,outerAvg,k);
+ vec3 avg=mix(texture(tree,local,2.6).rgb,outerAvg,k);
  if(photoBox.z>0.&&k<1.){
   vec2 relative=(pos-photoBox.xy)/photoBox.z;
   float amt=(1.-k)*(1.-smoothstep(.379,.498,rangeOf(relative)));
   vec2 dUV=relative*vec2(1.,-1.)+.5;
   vec3 hi=texture(photoDetail,dUV).rgb;
   tex=mix(tex,hi,amt);
-  avg=mix(avg,transient?hi:texture(photoDetail,dUV,2.6).rgb,amt);
+  avg=mix(avg,texture(photoDetail,dUV,2.6).rgb,amt);
  }
  float lum=dot(tex,vec3(.26,.62,.12));
  float avgLum=dot(avg,vec3(.26,.62,.12));
@@ -434,7 +431,14 @@ void main(){
   float wild=mix(1.-opticalOpen,0.,peak);
   if(woodFar.y>0.){
     float distanceCover=smoothstep(mix(1.3,.5,dwarf),mix(5.1,3.,dwarf),regional);
-    wild=mix(wild,distanceCover,.94);
+    // Where the regional canopy has coarse blocks of stunted trees,
+    // soften only the high transition using its own wider footprint.
+    // Retain dense stands, waterways and the surveyed piste boundaries.
+    float highEdge=dwarf*(1.-smoothstep(3.,10.,regional));
+    float standM=textureLod(canopy,outerUv,1.85).r*51.-6.;
+    float edge=smoothstep(.65,5.7,standM);
+    float coverBase=mix(1.-opticalOpen,0.,smoothstep(1100.,1510.,h));
+    wild=mix(wild,mix(distanceCover,mix(edge,coverBase,.58),highEdge*.9),.94);
   }
   // Apparent crown displacement as the individual branches recede.
   // Sample the sight line instead of raising the bare-earth survey.
@@ -459,7 +463,7 @@ void main(){
   mat2 spin=mat2(.864,.503,-.503,.864);
   vec4 brush=texture(winterMaterial,pos/112.)-.5;
   vec4 fringe=texture(winterMaterial,spin*pos/37.)-.5;
-  float small=1.-smoothstep(1360.,9800.,distanceZ);
+  float small=1.-smoothstep(1360.,9800.,rangeM);
   float face=-dot(brush.gb,toward)-.76*dot(fringe.gb,spin*toward);
   float needles=(brush.r*.75+fringe.r*.52+face*.67)*small;
   float grain=(brush.r*.26+fringe.r*.58+fringe.a*.21)*small;
@@ -467,7 +471,7 @@ void main(){
   float ice=smoothstep(540.,1400.,h)*.66+level*.076;
   // Larger stands stay dark while the upper forest catches rime.
   float mature=woodFar.y>0.?smoothstep(4.,19.,regional):.5;
-  if(woodFar.y>0. && !transient) {
+  if(woodFar.y>0.) {
     // Compare neighboring measured crowns in the direction of the sun.
     // A broad cast picks out timbered spurs at middle distance. Leave the
     // silhouettes and all slope/height data on the elevation grid alone.
@@ -520,7 +524,7 @@ void main(){
   float obscured=texture(winterMaterial,topUv+rayUv).a;
   float microShade=trees-obscured;
   float sunTip=trees-.303;
-  float clarity=(1.-smoothstep(2.8,12.,lod))*smoothstep(126.,450.,distanceZ);
+  float clarity=(1.-smoothstep(2.8,12.,lod))*smoothstep(126.,450.,rangeM);
   timber+=clarity*vec3(.94,.995,1.)*((.11+.112*sunlit)*sunTip+(.089+.064*sunlit)*microShade);
   timber*=1.-.18*stand;
   timber+=vec3(.041,.056,.07)*dwarf*(1.-smoothstep(2.,9.,heightM))*measured;
@@ -543,6 +547,31 @@ void main(){
     timber=mix(timber,groundSnow,under*.92);
   }
   c=mix(mix(piste,stone,exposed),timber,forest);
+  // Keep the relief legible beyond the individual tree models. Use the
+  // measured slope, curvature and tree line for snow loading and the
+  // existing tiling material for the finer, illustrative marks. Filtering
+  // follows subject distance and incidence, never a screen-space grid.
+  float hills=smoothstep(1260.,4900.,rangeM);
+  if(hills>0.){
+   float area=lod/max(.30,abs(dot(n,v)));
+   vec2 knot=pos/453.+vec2(.00036,-.00069)*h;
+   vec4 stands=textureLod(winterMaterial,knot,max(0.,log2(area*.39)))-.5;
+   vec4 spurs=textureLod(winterMaterial,spin*pos/1103.+vec2(.0,h*.00086),
+                         max(.0,log2(area*.18)))-.5;
+   float speckle=stands.r*.71+spurs.r+.13*dot(spurs.gb,toward);
+   float crest=clamp(landform*.74+crests*.68,-.35,.44);
+   float crownIce=smoothstep(742.,1530.,h+174.*crest+130.*speckle);
+   float fold=dot(fineSlope-big,normalize(slope+vec2(.001,.0)));
+   float facet=smoothstep(-.09,.32,crest-.73*fold+.20*speckle);
+   float rock=smoothstep(.38,.86,length(fineSlope)+.13*speckle);
+   float rime=clamp((1.-forest)*.31+rock*.35+.52*crownIce,0.,1.);
+   vec3 frost=mix(vec3(.542,.719,.906),vec3(.995,.941,.864),sunlit);
+   frost+=.20*exposure+.16*crest+.12*speckle;
+   vec3 flank=mix(c,frost,(.13+.36*facet)*rime);
+   float roughness=.145*crest+.11*speckle+.102*(stands.a+.17)*forest;
+   flank+=vec3(.82,.921,1.)*(roughness+.018);
+   c=mix(c,flank,hills*(1.-max(clearing,guidance)));
+  }
   c*=1.-(.055+.146*sunlit)*occlusion;
   // Restrict roads to mapped sections, yielding to ski paths. The
   // weather forecast cannot tell us whether a road is currently plowed.
@@ -628,15 +657,15 @@ void main(){
  }
  // Preserve the far survey's structure. Only the outermost edge of the
  // regional chart fades all the way into the sky.
- float farDist=max(0.,distanceZ-terrainDistance*.84);
+ float farDist=max(0.,rangeM-terrainDistance*.84);
  float fog=1.-exp(-farDist/spans.y*(2.48+2.2*(1.-alt)));
  if(style==0){
   float q=farDist/spans.y;
   float valley=1.-smoothstep(170.,940.,h);
-  float air=1.-exp(-q*(1.34+.77*valley));
-  c=mix(c,vec3(.187,.368,.638),.54*air);
-  c*=mix(vec3(1.),vec3(.712,.865,1.05),smoothstep(.011,.27,q)*.72);
-  fog=air*.49;
+  float air=1.-exp(-q*(1.87+1.81*valley));
+  c=mix(c,vec3(.215,.425,.681),.62*air);
+  c*=mix(vec3(1.),vec3(.712,.865,1.05),smoothstep(.011,.27,q)*.81);
+  fog=air*.48;
   // A soft shoulder avoids clipping the snow on a sun-facing ridge.
   vec3 hot=max(c-.835,vec3(0.));
   c=min(c,vec3(.835))+.165*(1.-exp(-hot/.165));

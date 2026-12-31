@@ -20,10 +20,11 @@ from rasterio.fill import fillnodata
 from PIL import Image
 
 from canopy import ATLAS, EARTH, header
+from horizon import source_tile
 
-CACHE = Path(os.environ.get("ALPINE_CACHE", "workers/.scratch/alpine")) / "sky"
-OUT = ATLAS / "alpine" / "sky"
-URL = "https://s3.amazonaws.com/elevation-tiles-prod/geotiff/8"
+CACHE = Path(os.environ.get("ALPINE_CACHE", "workers/.scratch/alpine")) / "skyline-sources"
+OUT = Path(os.environ.get("SKYLINE_OUT", ATLAS / "alpine" / "sky"))
+URL = "https://s3.amazonaws.com/elevation-tiles-prod/geotiff/9"
 REACH = 80000
 ZOOM = 256
 
@@ -40,9 +41,40 @@ def footprint(key):
     )
 
 
-def prepare(tile):
-    x, y = tile
-    cache = CACHE / f"{x}-{y}.tif"
+def cross_check(surface, x, y):
+    # Some coastal no-data edges also contaminate zoom 9 with *positive*
+    # values. Revisit suspect footprints at zoom 11 before quantizing.
+    # A steep face is a reason to consult the finer source, not a height cap.
+    suspect = np.zeros_like(surface, dtype=bool)
+    for axis in (0, 1):
+        jump = np.abs(np.diff(surface, axis=axis)) > 135
+        for offset in (0, 1):
+            pad = [(0, 0), (0, 0)]
+            pad[axis] = (offset, 1 - offset)
+            suspect |= np.pad(jump, pad)
+    result = surface.reshape(256, 2, 256, 2).mean(axis=(1, 3))
+    if not suspect.any():
+        return result
+    rows, cols = np.nonzero(suspect.reshape(256, 2, 256, 2).any(axis=(1, 3)))
+    keys = (rows // 64) * 4 + cols // 64
+    for key in np.unique(keys):
+        fine = source_tile(4 * x + int(key % 4), 4 * y + int(key // 4))
+        r, c = rows[keys == key], cols[keys == key]
+        block = fine.reshape(64, 8, 64, 8)[r % 64, :, c % 64, :].astype("float32")
+        # Robust central height over the same 8 x 8 footprint. A single
+        # void or bad sounding must not be magnified into a coastal peak.
+        block[(block > 2040) | (block < -7000)] = np.nan
+        height = np.nanmedian(np.maximum(block, 0), axis=(1, 2))
+        assert np.isfinite(height).all(), (x, y, key)
+        result[r, c] = height
+    return result
+
+
+def quadrant(x, y):
+    # Some zoom-8 samples are isolated false peaks hundreds of metres
+    # above ground, yet still within the region's range of real heights.
+    # Integrate four child samples over the exact original pixel footprint.
+    cache = CACHE / f"9-{x}-{y}.tif"
     src = f"{URL}/{x}/{y}.tif"
     if cache.is_file():
         buf = cache.read_bytes()
@@ -70,8 +102,10 @@ def prepare(tile):
         buf = tmp.read_bytes()
     with MemoryFile(buf) as m, m.open() as source:
         assert source.width == source.height == 512 and source.crs.to_epsg() == 3857
-        assert abs(source.bounds.left - (x / ZOOM - 0.5) * EARTH) < 0.01
-        assert abs(source.bounds.top - (0.5 - y / ZOOM) * EARTH) < 0.01
+        assert abs(source.bounds.left - (x / (2 * ZOOM) - 0.5) * EARTH) < 0.01
+        assert abs(source.bounds.top - (0.5 - y / (2 * ZOOM)) * EARTH) < 0.01
+        assert abs(source.bounds.right - ((x + 1) / (2 * ZOOM) - 0.5) * EARTH) < 0.01
+        assert abs(source.bounds.bottom - (0.5 - (y + 1) / (2 * ZOOM)) * EARTH) < 0.01
         surface = source.read(1).astype("float32")
     if not cache.exists():
         tmp.rename(cache)
@@ -83,8 +117,17 @@ def prepare(tile):
             surface, mask=valid.astype("uint8"), max_search_distance=96, smoothing_iterations=2
         )
     assert np.max(surface) <= 2040 and np.min(surface) >= 0
-    # Lossless 8 m steps at 200+ metre horizontal spacing. Preserve
-    # measured heights rather than a baked camera angle or lighting.
+    return cross_check(surface, x, y)
+
+
+def prepare(tile):
+    x, y = tile
+    surface = np.block([[quadrant(2 * x + dx, 2 * y + dy) for dx in (0, 1)] for dy in (0, 1)])
+    # Fail on an implausible needle, never smooth away a real ridgeline
+    # to make an integrity check pass. Preserve the single-channel format.
+    neighbors = (surface[:-2, 1:-1] + surface[2:, 1:-1] + surface[1:-1, :-2] + surface[1:-1, 2:]) / 4
+    residual = np.max(np.abs(surface[1:-1, 1:-1] - neighbors))
+    assert residual < 190, (tile, residual)
     grid = np.rint(surface / 8).astype("uint8")
     dest = OUT / f"{x}-{y}.png"
     Image.fromarray(grid).save(dest, compress_level=9)
@@ -93,6 +136,7 @@ def prepare(tile):
 
 if __name__ == "__main__":
     CACHE.mkdir(parents=True, exist_ok=True)
+    (CACHE.parent / "range").mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     places = [key + ".bin" for key in sys.argv[1:]] or [
         p.name for p in (ATLAS / "alpine" / "local").glob("*.bin")

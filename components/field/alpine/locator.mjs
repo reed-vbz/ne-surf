@@ -217,6 +217,7 @@ export function locator(el, bearing, actions) {
       bearing.firstElementChild.style.transform = "rotate(" + deg.toFixed(2) + "deg)";
       bearing.toggleAttribute("data-away", clipped);
     },
+    held: () => pointer !== null,
     cancel,
     dispose() {
       cancel();

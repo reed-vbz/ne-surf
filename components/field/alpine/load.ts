@@ -88,11 +88,30 @@ export async function landscape(region: Region, signal: AbortSignal, coverSide =
 
 // Keep a broader display-only survey separate from the interactive DEM.
 // Bound both transfers and browser decodes to two shared tiles at a time.
+// Copy whole numerical pixels without resampling in Canvas2D. Keep the
+// fractional Mercator origin in the GPU lookup, or rounding the crop can
+// shift a distant crest by half a survey cell when the resort changes.
+export function skylineFrame(left: number, top: number, side: number, width: number) {
+  const pixels = side * 512;
+  const size = Math.round(pixels);
+  const x = Math.round(-left * 512),
+    y = Math.round(-top * 512);
+  const mid = (pixels - size) * 0.5;
+  return {
+    size,
+    x,
+    y,
+    span: (width * size) / pixels,
+    offset: [(x + left * 512 + mid) / size, (y + top * 512 + mid) / size],
+  };
+}
+
 export async function skyline(frame: Terrain["frame"], span: number, signal: AbortSignal) {
   const { tileBounds } = await import("./decode");
   const { x0, y0, cols, rows, left, top, side, width } = tileBounds(frame, span, "sky");
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.round(side * 512);
+  const crop = skylineFrame(left, top, side, width);
+  canvas.width = canvas.height = crop.size;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw Error("No skyline surface");
   let i = 0;
@@ -105,7 +124,7 @@ export async function skyline(frame: Terrain["frame"], span: number, signal: Abo
       const res = await fetch("/atlas/alpine/sky/" + a + "-" + b + ".png", { credentials: "omit", signal });
       if (!res.ok) throw Error("No outer terrain");
       const tile = await photo(await res.blob(), 512, signal);
-      ctx!.drawImage(tile, Math.round((a - left) * 512), Math.round((b - top) * 512));
+      ctx!.drawImage(tile, a * 512 + crop.x, b * 512 + crop.y);
     }
   }
   try {
@@ -115,7 +134,7 @@ export async function skyline(frame: Terrain["frame"], span: number, signal: Abo
     canvas.width = canvas.height = 1;
     throw error;
   }
-  return { canvas, width };
+  return { canvas, width: crop.span, offset: crop.offset };
 }
 
 const cameras: Record<string, string> = {
@@ -134,8 +153,8 @@ export function model(t: Terrain, place: Place, places: Place[], tile: Tile, reg
   const [cx, cy, cs] = t.frame;
   const world = t.span / cs;
   const convert = (uv: number[]) => uv.map((v, i) => (v / 65535 - 0.5) * t.span * (i % 2 ? -1 : 1));
-  const detail = { size: tile.size, span: t.span, lo: tile.lo, hi: tile.hi };
-  const range = { size: region.size, span: region.span, lo: region.lo, hi: region.hi };
+  const detail = { size: tile.size, span: t.span, lo: tile.lo, hi: tile.hi, bounds: tile.bounds };
+  const range = { size: region.size, span: region.span, lo: region.lo, hi: region.hi, bounds: region.bounds };
   const height = ground({ detail, range }, tile.bytes, region.bytes);
   const stations = (["summit", "mid", "base"] as const).map((name, i) => {
     const [x, y] = convert(t.at[i]);
@@ -156,6 +175,8 @@ export function model(t: Terrain, place: Place, places: Place[], tile: Tile, reg
       x,
       y,
       m: q.summit_m,
+      detailed: q.page,
+      relief: q.summit_m - q.base_m,
       d,
       rank: (q.prominence_m ?? 30) * 0.6 + q.summit_m * 0.3 - d * 0.035 + (q.page ? 175 : 0),
     });

@@ -6,6 +6,7 @@ import { trailSegments, contourInterval, drawnPath } from "./lines.mjs";
 import { clamp, mix, rad } from "./geo.mjs";
 import { winterBrush } from "./material.mjs";
 import { snowGrain } from "./snowgrain.mjs";
+import { terrainMesh } from "./mesh.mjs";
 
 // Balance leaf-on photography from different flight dates for the winter
 // illustration. Aerial mode keeps the original land cover and adds relief shading.
@@ -178,6 +179,7 @@ export function renderer(canvas) {
   const paths = link(shader.pathVertex, shader.pathFragment);
   let grain = null,
     pistes = null;
+  const mesh = terrainMesh(g);
   const vao = g.createVertexArray();
   const linesBuffer = g.createBuffer();
   let segments = 0;
@@ -231,7 +233,7 @@ export function renderer(canvas) {
   }
   const compact = matchMedia("(pointer:coarse)").matches || innerWidth < 820;
   const lines = Math.min(max, compact ? 1536 : 2048);
-  const dims = compact ? [512, 320, 448] : [848, 474, 768];
+  const dims = compact ? [512, 512, 448] : [848, 832, 768];
   let scene = null,
     active = 0,
     loaded = false,
@@ -245,6 +247,7 @@ export function renderer(canvas) {
     winterMaterial: 15,
     outerGrid: 0,
     outerSpan: 0,
+    outerOffset: [0, 0],
     coreGrid: 14,
     coreBox: [0, 0, 0],
     coreSize: 2,
@@ -424,7 +427,7 @@ export function renderer(canvas) {
   }
   // Vertex stage only. Reuse the fine height sampler until a real
   // skyline is present, then allocate one single-channel image (<1 MB).
-  function skyline(canvas, span) {
+  function skyline(canvas, span, offset) {
     if (canvas.width > max || g.getParameter(g.MAX_COMBINED_TEXTURE_IMAGE_UNITS) <= 16) return;
     textures[16] ??= g.createTexture();
     if (!textures[16]) return;
@@ -436,6 +439,7 @@ export function renderer(canvas) {
     g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, canvas);
     params.outerGrid = 16;
     params.outerSpan = span;
+    params.outerOffset = offset;
   }
   function landscape(region, sun) {
     texture(1, region.bytes, region.size);
@@ -501,19 +505,17 @@ export function renderer(canvas) {
     const { w, h, f, eye, right, up, forward } = view;
     if (!scene || g.isContextLost() || w <= 0 || h <= 0) return false;
     const motionScale = state.budget ?? 1;
-    const limit = moving
-      ? (compact ? 326000 : 710000) * motionScale
-      : state.sunPlaying
+    // Use the same surface and lighting at every cadence. On fast screens
+    // the motion budget reaches full density. Slow frames reduce only the
+    // fill rate, leaving all vertices registered to the survey.
+    const motionPixels = (compact ? 890000 : 2670000) * Math.min(motionScale ** 2, motionScale ** 1.22);
+    const limit =
+      state.sunPlaying && !moving
         ? compact
           ? 630000
           : 1410000
-        : compact
-          ? 2950000
-          : 3840 * 2160;
-    const rasterScale = Math.max(
-      moving ? Math.sqrt(motionScale) : state.sunPlaying ? 1 : 1.65,
-      devicePixelRatio || 1,
-    );
+        : Math.min(compact ? 2950000 : 3840 * 2160, moving ? motionPixels : Infinity);
+    const rasterScale = Math.max(state.sunPlaying ? 1 : 1.65, devicePixelRatio || 1);
     const d = Math.min(rasterScale, compact ? 2.6 : 2.5, Math.sqrt(limit / (w * h)), max / w, max / h);
     const x = Math.max(1, Math.round(w * d)),
       y = Math.max(1, Math.round(h * d));
@@ -521,29 +523,9 @@ export function renderer(canvas) {
       canvas.width = x;
       canvas.height = y;
     }
-    const cellBudget = moving
-      ? Math.floor((compact ? 160 : 248) * Math.sqrt(motionScale))
-      : state.sunPlaying
-        ? compact
-          ? 354
-          : 516
-        : x * y > 2800000
-          ? 1040
-          : compact
-            ? 584
-            : 790;
-    const cells = Math.min(cellBudget, Math.max(128, Math.round(0.93 * Math.max(x, y))));
     const q = transition ? clamp((now - transition) / 480, 0, 1) : 1;
     const light = state.sun || lighting[state.light],
       sun = sunAt(light).map((v, i) => mix(lastSun[i], v, q));
-    const [x0, y0] = state.cam.target;
-    const roam = Math.max(Math.abs(x0), Math.abs(y0)) > params.spans[0] * 0.35;
-    // Concentrate the existing triangles on the slope rather than paying for
-    // a denser mesh across the entire 56 km horizon at high magnification.
-    const span = roam ? Math.min(scene.range.span * 0.23, 11200) : params.spans[0];
-    const inner = clamp(state.cam.distance * 2.32, Math.min(span, Math.max(330, params.spans[0] / 18)), span);
-    const room = 0.5 * scene.range.span - Math.max(Math.abs(x0), Math.abs(y0));
-    const gridOrigin = roam || inner < span ? [x0, y0, Math.min(inner, 1.21 * room)] : [0, 0, inner];
     const p = state.paint;
     Object.assign(params, {
       field: p.layer === "grade" ? 2 : p.layer === "aspect" ? 3 : p.tint ? 1 : 0,
@@ -557,9 +539,7 @@ export function renderer(canvas) {
       viewport: [w, h],
     });
     Object.assign(params, {
-      cells,
       sun,
-      gridOrigin,
       warmth: light.warm,
       eye,
       rightV: right,
@@ -567,7 +547,7 @@ export function renderer(canvas) {
       dir: forward,
       fit: [(2 * f) / w, (2 * f) / h],
       principal: 1 - (2 * view.off) / h,
-      transient: moving && motionScale < 2 ? 1 : 0,
+      focalPixels: f,
       groveRadius:
         forest && bough && params.canopySize > 0
           ? motionScale < 0.67 && moving
@@ -592,8 +572,7 @@ export function renderer(canvas) {
     g.enable(g.DEPTH_TEST);
     g.depthFunc(g.LEQUAL);
     g.clear(g.DEPTH_BUFFER_BIT);
-    paint(params);
-    g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 2 * (cells + 1), cells);
+    mesh.render(view, params, paint, compact, scene);
     if (params.style === 0) {
       if (!params.field && params.canopySize && (state.trail || params.terrainDistance < 410)) {
         if (pistes && !moving && !grain) {
@@ -634,6 +613,7 @@ export function renderer(canvas) {
     g.bindVertexArray(null);
     g.bindBuffer(g.ARRAY_BUFFER, null);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
+    mesh.dispose();
     towers?.dispose();
     grain?.dispose();
     village?.dispose();

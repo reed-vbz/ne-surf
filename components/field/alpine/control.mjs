@@ -341,6 +341,7 @@ export function gestures(canvas, state, actions) {
     points.clear();
   };
   return {
+    held: () => points.size > 0,
     cancel,
     dispose() {
       for (const remove of listeners) remove();

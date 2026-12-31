@@ -15,6 +15,7 @@ import { defaults, camera, sampler } from "../components/field/alpine/geo.mjs";
 import { limits, keepClear } from "../components/field/alpine/control.mjs";
 import { footprint as overview } from "../components/field/alpine/locator.mjs";
 import { gestureCamera } from "../components/field/alpine/navigate.mjs";
+import { planSurface, reach } from "../components/field/alpine/mesh.mjs";
 import { swaths } from "../components/field/alpine/snowgrain.mjs";
 import { sections, flightCamera, drawnPath, traceRun } from "../components/field/alpine/lines.mjs";
 import settlements from "../components/field/alpine/village.json";
@@ -29,6 +30,9 @@ const dir = "public/atlas/alpine/";
 const sizes = new Map<string, number>();
 const upgrades: number[] = [];
 const totals = {
+  surfaceViews: 0,
+  peakPatchCount: 0,
+  maxSkylineResidualM: 0,
   skylineTiles: 0,
   roadPaths: 0,
   flyovers: 0,
@@ -51,6 +55,7 @@ const totals = {
   optical: 0,
 };
 const used = new Set<string>();
+const select = planSurface();
 const catalog = mountainPlaces(
   parseMountains(JSON.parse(readFileSync("public/data/mountains.json", "utf8"))),
   true,
@@ -221,7 +226,19 @@ async function one(p: (typeof catalog)[number]) {
           info.width === 512 && info.height === 512 && info.format === "png" && info.channels === 1,
           "skyline " + fn,
         );
-        await picture.raw().toBuffer();
+        const grid = await picture.extractChannel(0).raw().toBuffer();
+        assert.equal(grid.length, 512 * 512);
+        // The outer grid is numerical elevation at 8 metres per step.
+        // A decoded PNG can still contain a false, isolated summit.
+        let worst = 0;
+        for (let row = 1; row < 511; row++) {
+          for (let i = row * 512 + 1; i < (row + 1) * 512 - 1; i++) {
+            const residual = 4 * grid[i] - grid[i - 1] - grid[i + 1] - grid[i - 512] - grid[i + 512];
+            worst = Math.max(worst, 2 * Math.abs(residual));
+          }
+        }
+        assert(worst < 190, "Isolated skyline sample " + fn + " (" + worst + " m)");
+        totals.maxSkylineResidualM = Math.max(totals.maxSkylineResidualM, worst);
         used.add(fn);
         totals.skylineTiles++;
       }
@@ -346,6 +363,20 @@ async function one(p: (typeof catalog)[number]) {
       id + " close range",
     );
     const view = camera(keepClear(cam, shape), w, h);
+    // Check every resort's default approach and a full turn near the
+    // skyline, before the optional decoder culling can reduce the budget.
+    const summit = defaults(shape, w, h, "summit");
+    const compact = w < 820;
+    for (const pose of [cam, ...[0, 90, 180, 270].map((angle) => ({ ...summit, yaw: summit.yaw + angle }))]) {
+      const frame = camera(keepClear(pose, shape), w, h);
+      const plan = select(frame, pose.distance, tiles.width, backdrop.width, compact);
+      assert(
+        plan.count > 0 && plan.reach === reach(frame, compact) && plan.lastStep === 256,
+        id + " skyline coverage",
+      );
+      totals.peakPatchCount = Math.max(totals.peakPatchCount, plan.count);
+      totals.surfaceViews++;
+    }
     for (const pos of shape.network) assert(view.project(pos).every(Number.isFinite), id);
     const moved = gestureCamera(
       cam,
