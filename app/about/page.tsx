@@ -85,7 +85,8 @@ export default function About() {
           <li id="alpine">
             <strong>Alpine, Aerial and Contour.</strong> Terrain is sampled from{" "}
             <a href="https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer">USGS 3DEP</a>,{" "}
-            <a href="https://datacube.services.geo.ca/en/viewer/elevation/index.html">Natural Resources Canada, HRDEM Mosaic</a>{" "}
+            <a href="https://datacube.services.geo.ca/en/viewer/elevation/index.html">Natural Resources Canada, HRDEM Mosaic</a>,{" "}
+            <a href="https://open.canada.ca/data/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da">CanElevation MRDEM‑30</a>{" "}
             and <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>.
             Contains information licensed under the{" "}
             <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>.
@@ -110,6 +111,9 @@ export default function About() {
             Piste footprints, glade designations and aerial lift routes use{" "}
             <a href="https://openskimap.org/">OpenSkiMap</a> and ©{" "}
             <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
+            The Alpine feed shows rendered winter views. Named ski buildings and nearby surface parking
+            use OpenStreetMap outlines retrieved December 31, 2026. Coverage varies. A mapped parking
+            area does not establish resort ownership, permission to park, fees or current availability.
             Individual trees, uncharted trail edges, winter coloring, building heights and finishes, road widths, lift supports,
             carriers and lift motion are illustrative.
             Check the resort for current conditions and lift status. The daylight control approximates{" "}

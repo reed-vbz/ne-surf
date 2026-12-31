@@ -209,7 +209,7 @@
 .sp-fold-body > :first-child { margin-top: .5rem }
 
 @media (max-width: 743px) {
-  .sp { padding-left: 10px; padding-right: 10px }
+  .sp { padding-left: calc(10px + env(safe-area-inset-left, 0px)); padding-right: calc(10px + env(safe-area-inset-right, 0px)) }
   .sp-card { padding: 14px 14px; border-radius: 18px }
   .sp-title h1 { font-size: 22px }
   .sp-size b { font-size: 44px }

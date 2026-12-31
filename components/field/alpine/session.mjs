@@ -1,3 +1,4 @@
+import { resortPlaces } from "./sites.mjs";
 import { camera, clamp, defaults, blendCam, hit, rad } from "./geo.mjs";
 import { keepClear, gestures, limits, motionBudget, zoomDistance } from "./control.mjs";
 import { copyCamera, ground, journey } from "./navigate.mjs";
@@ -412,6 +413,26 @@ export function start(root, init, events) {
         events.orbit(true);
         request();
       }
+    } else if (key === "site") {
+      const place = model.places?.find((p) => p.key === value);
+      if (!place) return;
+      if (state.trail) pose("resort");
+      save();
+      takeControl();
+      const { x, y, kind } = place;
+      const target = ground(model, x, y);
+      const cam = { ...state.cam, target, tilt: kind === "lodge" ? 42 : 61 };
+      cam.distance = clamp(kind === "lodge" ? 215 : 390, ...limits(cam, model));
+      preview = target;
+      state.selected = state.probe = null;
+      events.inspection({ kind: "site", place });
+      pins.refresh(true);
+      animate(
+        cam,
+        460,
+        "aim",
+        Math.min(1400, Math.hypot(x - state.cam.target[0], y - state.cam.target[1]) * 0.19),
+      );
     } else if (key === "station") {
       if (state.trail) pose("resort");
       choose(model.stations[value], model.stations[value].name);
@@ -570,12 +591,20 @@ export function start(root, init, events) {
       (kind) => {
         if (dead) return;
         if (kind === "skyline") root.dataset.skyline = "outer";
-        else if (kind === "forest") root.dataset.forest = "canopy";
+        else if (kind === "ridge") {
+          root.dataset.surveyArea = model.patch?.basin ? "resort" : "neighbor";
+          if (!model.patch?.basin) root.dataset.detail = kind;
+        } else if (kind === "forest") root.dataset.forest = "canopy";
         else if (kind === "surroundings") root.dataset.surroundings = "canopy";
         else if (kind === "branches") root.dataset.trees = "modeled";
         else if (kind === "clearings") root.dataset.cuts = "mapped";
-        else if (kind === "structures") root.dataset.structures = "mapped";
-        else if (kind === "horizon") {
+        else if (kind === "structures") {
+          root.dataset.structures = "mapped";
+          if (model.sites?.length) {
+            model.places = resortPlaces(model.sites, model.detail.span, model.stations[2].at);
+            events.places(model.places);
+          }
+        } else if (kind === "horizon") {
           root.dataset.horizon = "ridge";
         } else if (kind !== "survey") root.dataset.detail = kind;
         if (state.selected?.id && kind === "ridge") {
@@ -621,6 +650,7 @@ export function start(root, init, events) {
     $("markers").replaceChildren();
     delete root.dataset.chartReady;
     delete root.dataset.horizon;
+    delete root.dataset.surveyArea;
     delete root.dataset.surroundings;
     delete root.dataset.structures;
     delete root.dataset.skyline;

@@ -33,14 +33,19 @@ export type Region = {
 };
 export type Parcel = { tile: Tile; region?: Region };
 export type RidgeRequest = { ridge: true; frame: Frame; span: number };
-export type Request = { id: string; frame?: Frame; span?: number; close?: boolean };
+export type Request = { id: string; frame?: Frame; span?: number; close?: boolean; basin?: boolean };
 
-export async function unpack(b: ArrayBuffer, key: string, close: boolean | "ridge" = false): Promise<Tile> {
+export async function unpack(
+  b: ArrayBuffer,
+  key: string,
+  close: boolean | "ridge" | "basin" = false,
+): Promise<Tile> {
   const n = new DataView(b).getUint32(0, true);
   if (n > 2048 || n + 4 >= b.byteLength) throw Error("Invalid landscape");
   const h: Header = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
   const { size, length, step, pixels } = h;
-  const ridge = close === "ridge";
+  const basin = close === "basin";
+  const ridge = close === "ridge" || basin;
   if (
     h.key !== key ||
     h.version !== (ridge ? 2 : 1) ||
@@ -52,9 +57,9 @@ export async function unpack(b: ArrayBuffer, key: string, close: boolean | "ridg
     length < 20 ||
     !Number.isInteger(pixels) ||
     (ridge
-      ? size !== 768 ||
-        step !== 2 ||
-        pixels !== 640 ||
+      ? size !== (basin ? 1024 : 768) ||
+        step !== (basin ? 1 : 2) ||
+        pixels !== (basin ? 1024 : 640) ||
         h.cover !== "CHMv2+WC21" ||
         n + 4 + length + 12 > b.byteLength ||
         new DataView(b, n + 4 + length, 12).getUint32(4, true) !== b.byteLength - (n + 4 + length + 8)
@@ -95,7 +100,11 @@ async function read(folder: string, key: string, signal: AbortSignal) {
     signal: timeoutSignal(16000, signal),
   });
   if (!r.ok) throw Error("Terrain unavailable");
-  return unpack(await r.arrayBuffer(), key, folder === "ridge" ? "ridge" : folder === "close");
+  return unpack(
+    await r.arrayBuffer(),
+    key,
+    folder === "ridge" || folder === "basin" ? folder : folder === "close",
+  );
 }
 
 // Range tiles are shared by neighbouring peaks. Sample continuously across
@@ -182,7 +191,25 @@ export async function mosaic(
     hi: Math.max(...tiles.map((t) => t.hi)),
   };
 }
-export async function load({ id, frame, span, close }: Request, signal: AbortSignal): Promise<Parcel> {
+export async function load({ id, frame, span, close, basin }: Request, signal: AbortSignal): Promise<Parcel> {
+  if (basin) {
+    const tile = await read("basin", id, signal);
+    const box = tile.frame;
+    if (
+      !frame ||
+      !box ||
+      !span ||
+      !tile.source ||
+      box.length !== 3 ||
+      !box.every(Number.isFinite) ||
+      box[0] !== frame[0] ||
+      box[1] !== frame[1] ||
+      box[2] <= frame[2] ||
+      (box[2] / frame[2]) * span > 28000
+    )
+      throw Error("Mismatched resort survey");
+    return { tile };
+  }
   const [tile, region] = await Promise.all([
     read(close ? "close" : "local", id, signal),
     frame && span && !close ? mosaic(frame, span, signal) : undefined,

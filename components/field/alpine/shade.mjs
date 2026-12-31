@@ -75,8 +75,8 @@ float ground(vec2 p){
   if(w>0.)local=mix(local,val(coreGrid,chart(p-coreBox.xy,coreBox.z)),w);
   if(k<=0.)return local;
  }
- float land=val(farGrid,chart(p,spans.y));
  float a=tileWeight(p);
+ float land=a<1.?val(farGrid,chart(p,spans.y)):0.;
  if(a>0.)land=mix(land,val(ridgeGrid,chart(p-ridgeBox.xy,ridgeBox.z)),a);
  if(k>=1.)return land;
  return mix(local,land,k);
@@ -253,6 +253,7 @@ uniform sampler2D photoDetail;
 uniform sampler2D winterMaterial;
 uniform vec3 photoBox;
 uniform sampler2D ridgeImage;
+uniform float ridgeCanopy;
 uniform int field;
 uniform float alpha;
 uniform float threshold;
@@ -306,7 +307,7 @@ vec2 gradient(vec2 a,vec2 b,float stepM,float k,float weight,vec2 patchUv){
   if(w>0.)grade=mix(grade,deriv(coreGrid,chart(p-coreBox.xy,coreBox.z),max(1./coreSize,stepM/coreBox.z),coreBox.z),w);
   if(k<=0.)return grade;
  }
- vec2 base=deriv(farGrid,b,r,spans.y);
+ vec2 base=weight<1.?deriv(farGrid,b,r,spans.y):vec2(0.);
  if(weight>0.)base=mix(base,deriv(ridgeGrid,patchUv,max(1./ridgeSize,stepM/ridgeBox.z),ridgeBox.z),weight);
  if(k>=1.)return base;
  return mix(grade,base,k);
@@ -384,7 +385,7 @@ void main(){
  // the selected ski area without touching the survey or the snow forecast.
  vec3 outerTex=texture(woods,farUv).rgb;
  vec3 outerAvg=texture(woods,farUv,2.).rgb;
- if(ridgeBox.z>0.){
+ if(ridgeBox.z>0.&&ridgeCanopy==0.){
   outerTex=mix(outerTex,texture(ridgeImage,patchUv).rgb,patchMix);
   outerAvg=mix(outerAvg,texture(ridgeImage,patchUv,2.).rgb,patchMix);
  }
@@ -421,6 +422,12 @@ void main(){
   float crown=smoothstep(mix(1.42,.58,dwarf),mix(4.42,2.99,dwarf),heightM);
   vec2 outerUv=vec2(0.,woodNear.y)+farUv*woodFar;
   float regional=texture(canopy,outerUv).r*51.-6.;
+  // Same constrained GPU slot as a visited peak. On home ground this is
+  // a registered canopy field, not a photograph. Hold its sampling radius
+  // in world metres so a buffer resize doesn't melt the lee face.
+  float basin=ridgeCanopy*patchMix;
+  float patchLod=max(0.,log2(max(.01,lod*ridgeSize/max(1.,ridgeBox.z))));
+  if(basin>0.)regional=mix(regional,textureLod(ridgeImage,patchUv,patchLod).r*51.-6.,basin);
   float spread=min(7.,max(2.5,spans.x/max(1.,canopySize)));
   vec2 ray=toward*vec2(1.,-1.)*spread/spans.x*woodNear;
   float source=texture(canopy,standUv+ray).r*51.-6.;
@@ -429,16 +436,17 @@ void main(){
   float occlusion=measured*smoothstep(1.4,7.6,source-heightM-spread*sun.z);
   float peak=smoothstep(1160.,1520.,h);
   float wild=mix(1.-opticalOpen,0.,peak);
-  if(woodFar.y>0.){
+  if(woodFar.y>0.||basin>0.){
     float distanceCover=smoothstep(mix(1.3,.5,dwarf),mix(5.1,3.,dwarf),regional);
     // Where the regional canopy has coarse blocks of stunted trees,
     // soften only the high transition using its own wider footprint.
     // Retain dense stands, waterways and the surveyed piste boundaries.
-    float highEdge=dwarf*(1.-smoothstep(3.,10.,regional));
+    float highEdge=dwarf*(1.-smoothstep(3.,10.,regional))*(1.-basin);
     float standM=textureLod(canopy,outerUv,1.85).r*51.-6.;
     float edge=smoothstep(.65,5.7,standM);
     float coverBase=mix(1.-opticalOpen,0.,smoothstep(1100.,1510.,h));
-    wild=mix(wild,mix(distanceCover,mix(edge,coverBase,.58),highEdge*.9),.94);
+    float weight=woodFar.y>0.?1.:basin;
+    wild=mix(wild,mix(distanceCover,mix(edge,coverBase,.58),highEdge*.9),.94*weight);
   }
   // Apparent crown displacement as the individual branches recede.
   // Sample the sight line instead of raising the bare-earth survey.
@@ -458,7 +466,7 @@ void main(){
   float guidance=smoothstep(.14,.35,glyph.b)*smoothstep(.11,.74,glyph.r);
   forest*=1.-max(clearing*.86,guidance*.53*(1.-smoothstep(6.,14.,heightM)));
   float pond=1.-smoothstep(-4.6,-1.39,heightM);
-  float lake=woodFar.y>0.?1.-smoothstep(-4.6,-1.39,regional):water;
+  float lake=mix(water,1.-smoothstep(-4.6,-1.39,regional),woodFar.y>0.?1.:basin);
   water=mix(lake,pond,measured)*(1.-clamp(glyph.b*3.,0.,1.));
   mat2 spin=mat2(.864,.503,-.503,.864);
   vec4 brush=texture(winterMaterial,pos/112.)-.5;
@@ -470,16 +478,21 @@ void main(){
   float tint=clamp(.52+micro*1.89+(avgLum-correction-.32)*.64+.33*needles,.07,1.);
   float ice=smoothstep(540.,1400.,h)*.66+level*.076;
   // Larger stands stay dark while the upper forest catches rime.
-  float mature=woodFar.y>0.?smoothstep(4.,19.,regional):.5;
-  if(woodFar.y>0.) {
+  float mature=woodFar.y>0.||basin>0.?smoothstep(4.,19.,regional):.5;
+  if(k>0.&&(woodFar.y>0.||basin>0.)) {
     // Compare neighboring measured crowns in the direction of the sun.
     // A broad cast picks out timbered spurs at middle distance. Leave the
     // silhouettes and all slope/height data on the elevation grid alone.
     vec2 offset=vec2(toward.x,-toward.y)*woodFar*54./spans.y;
-    float first=texture(canopy,outerUv+offset).r;
-    float last=texture(canopy,outerUv-offset).r;
+    float first=textureLod(canopy,outerUv+offset,0.).r;
+    float last=textureLod(canopy,outerUv-offset,0.).r;
+    if(basin>0.){
+     vec2 edge=toward*vec2(1.,-1.)*1.36/ridgeSize;
+     first=mix(first,textureLod(ridgeImage,patchUv+edge,patchLod).r,basin);
+     last=mix(last,textureLod(ridgeImage,patchUv-edge,patchLod).r,basin);
+    }
     float variation=clamp((last-first)*3.5+(.5*(first+last)*51.-6.-regional)*.031,-.68,.68);
-    relief+=k*variation;
+    relief+=k*variation*(woodFar.y>0.?1.:basin);
   }
   tint=clamp(tint+(.5-mature)*.40*k,.03,1.);
   // Keep sunlit ridges cool on their lee flank. Lower elevations catch
@@ -520,8 +533,9 @@ void main(){
   // still read as lit canopy. Texture gradients suppress subpixel shimmer.
   vec2 topUv=pos/212.+spin*pos/1857.;
   vec2 rayUv=toward*.0118;
-  float trees=texture(winterMaterial,topUv).a;
-  float obscured=texture(winterMaterial,topUv+rayUv).a;
+  float crownLod=max(0.,log2(1.13*lod/max(.48,abs(dot(n,v)))));
+  float trees=textureLod(winterMaterial,topUv,crownLod).a;
+  float obscured=textureLod(winterMaterial,topUv+rayUv,crownLod).a;
   float microShade=trees-obscured;
   float sunTip=trees-.303;
   float clarity=(1.-smoothstep(2.8,12.,lod))*smoothstep(126.,450.,rangeM);
@@ -553,7 +567,7 @@ void main(){
   // follows subject distance and incidence, never a screen-space grid.
   float hills=smoothstep(1260.,4900.,rangeM);
   if(hills>0.){
-   float area=lod/max(.30,abs(dot(n,v)));
+   float area=lod/max(.46,abs(dot(n,v)));
    vec2 knot=pos/453.+vec2(.00036,-.00069)*h;
    vec4 stands=textureLod(winterMaterial,knot,max(0.,log2(area*.39)))-.5;
    vec4 spurs=textureLod(winterMaterial,spin*pos/1103.+vec2(.0,h*.00086),
@@ -568,7 +582,10 @@ void main(){
    vec3 frost=mix(vec3(.542,.719,.906),vec3(.995,.941,.864),sunlit);
    frost+=.20*exposure+.16*crest+.12*speckle;
    vec3 flank=mix(c,frost,(.13+.36*facet)*rime);
-   float roughness=.145*crest+.11*speckle+.102*(stands.a+.17)*forest;
+   // Lift snow-loaded shoulders out of shadow and retain the dark
+   // drainage cuts without distorting the surveyed silhouette.
+   float roughness=.188*crest+.132*speckle+.15*(stands.a+.17)*forest;
+   roughness+=k*(.072*relief+.055*clamp(-fold,-.4,.4));
    flank+=vec3(.82,.921,1.)*(roughness+.018);
    c=mix(c,flank,hills*(1.-max(clearing,guidance)));
   }
@@ -662,8 +679,8 @@ void main(){
  if(style==0){
   float q=farDist/spans.y;
   float valley=1.-smoothstep(170.,940.,h);
-  float air=1.-exp(-q*(1.87+1.81*valley));
-  c=mix(c,vec3(.215,.425,.681),.62*air);
+  float air=1.-exp(-q*(1.45+1.47*valley));
+  c=mix(c,vec3(.215,.425,.681),.55*air);
   c*=mix(vec3(1.),vec3(.712,.865,1.05),smoothstep(.011,.27,q)*.81);
   fog=air*.48;
   // A soft shoulder avoids clipping the snow on a sun-facing ridge.

@@ -25,6 +25,25 @@ of IDs to check a subset. The full audit also rejects orphan assets. Run
 `node scripts/check-field-ui.mjs http://127.0.0.1:3000 --alpine` against a running
 forecast app for the browser interactions. Set CHROME_PATH or WEBKIT_PATH if needed.
 
+For a local production preview, run the following in each engine. Use WebKit
+via WEBKIT_PATH or Chrome via CHROME_PATH. Set PROOF_DIR to an existing scratch
+directory for optional screenshots.
+
+```sh
+for scenario in "" --controls --journeys; do
+  node scripts/check-duo.mjs http://127.0.0.1:3000 $scenario
+  node scripts/check-duo.mjs http://127.0.0.1:3000 --insets $scenario
+  node scripts/check-duo.mjs http://127.0.0.1:3000 --reserved $scenario
+done
+```
+
+These tests resize one touch viewport through [Safari's published sizes](https://webkit.org/blog/18486/)
+and separately substitute asymmetric inset values into local stylesheets.
+They check tap coverage, an uninterrupted trail, the same forecast time,
+lighting, folds during inspection, and preservation of the WebGL canvas.
+They simulate the installed app. Validate hardware camera clearance and
+system gestures on a device before claiming on-device results.
+
 ## Building new assets
 
 Use a separate clean checkout with an empty output directory for a full rebuild.
@@ -72,8 +91,14 @@ python3 scripts/alpine/canopy.py
 python3 scripts/alpine/horizon.py
 python3 scripts/alpine/skyline.py
 python3 scripts/alpine/clearings.py "$ALPINE_CACHE/runs.geojson" "$ALPINE_CACHE/lifts.geojson"
+node scripts/alpine/resort-sites.mjs --fetch-sites
 node scripts/alpine/village.mjs --download
 python3 scripts/alpine/boughs.py
+python3 scripts/alpine/basin.py --download
+python3 scripts/alpine/basin.py --regional
+python3 scripts/alpine/basin.py --trees
+python3 scripts/alpine/basin.py --encode
+node scripts/alpine/posters.mjs
 node_modules/.bin/tsx scripts/check-alpine.ts
 ```
 
@@ -99,6 +124,28 @@ indexes in components/field/alpine with the corresponding JSON files. Verify
 renamed resort identifiers against both the archived resort and current
 name/terminal matches before changing the mapping. The viewer never downloads
 OpenSkiMap exports or OpenFreeMap source tiles for these details.
+
+The sites step caches grouped OSM extracts once. It needs no API server
+in the app. Each named destination requires a footprint or a named point
+inside an existing building. Parking outlines retain inner rings. The
+directory includes nearby mapped lots and records the snapshot time.
+Keep the access disclaimer and verify ambiguous names with a resort. No
+opening hours, walking directions, capacity or vehicle availability are inferred.
+
+The basin steps accept individual IDs after the flag. Use the same land-cover
+and horizon source caches (ALPINE_COVER and ALPINE_RANGE can point to them).
+Review missing elevations before encoding. The regional step fills Canadian
+gaps using clipped blocks of [CanElevation MRDEM‑30](https://open.canada.ca/data/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da).
+Mapzen supplies a continuous fallback. The embedded source and fraction
+record the accepted primary coverage. BASIN_OUT selects a staging directory.
+
+After installing the verified atlas, render the stills using local Chromium
+with WebGL 2. The script intercepts requests to use only local files. Set
+POSTER_OUT for a staging directory. Without IDs it skips existing images.
+Pass the affected IDs explicitly to replace their images when editing a
+camera, terrain, trail or material. The feed requests one static 1280 × 640
+WebP under 132 KB for the selected outdoor mountain. The image illustrates
+Alpine lighting. Live snow totals remain separate.
 
 ## Format and limits
 
@@ -130,9 +177,10 @@ OpenSkiMap exports or OpenFreeMap source tiles for these details.
   meet the next coarser grid along shared edges. The decoder bounds
   small patches by elevation for conservative visibility checks.
   Dragging can reduce pixel cost without changing the survey lattice.
-  After settling, a visible ridge can use the single neighboring survey
-  slot. Choosing a different destination retains priority. There is no
-  additional batch of local surveys on initial load.
+  A delayed 1024 × 1024 survey around each outdoor mountain page occupies
+  the single neighboring survey slot. It covers all directions in one file
+  under 560 KB. An explicit visit to a neighboring peak takes priority.
+  Rotating in place never requires a different survey for each bearing.
 - Local and regional canopy pixels encode five levels per meter with zero
   height at 30. Negative decoded values indicate water coverage. Height
   estimates are blended with independent tree-cover classifications. The
@@ -155,14 +203,16 @@ OpenSkiMap exports or OpenFreeMap source tiles for these details.
 
 See the in-app [source list](../../app/about/page.tsx) for links and licensing.
 The regional horizon combines Mapzen Terrain Tiles with the 2021 ESA WorldCover
-Sentinel-2 composite. Local terrain uses USGS 3DEP, Natural Resources Canada HRDEM
+Sentinel-2 composite. Local terrain uses USGS 3DEP, Natural Resources Canada HRDEM, MRDEM‑30
 or the regional terrain source. Canadian data contains information licensed
 under the Open Government Licence – Canada. Aerial sources are USDA NAIP via
 USGS, Québec MRNF and the ESA WorldCover consortium. The latter two are modified
 under CC BY 4.0. Piste and lift data are from OpenSkiMap and © OpenStreetMap
 contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). The village
 layer uses [OpenFreeMap](https://openfreemap.org/) planet 20261227_080001_pt,
-© OpenMapTiles and © OpenStreetMap contributors (ODbL 1.0).
+© OpenMapTiles and © OpenStreetMap contributors (ODbL 1.0). The facilities
+overlay uses [OpenStreetMap](https://www.openstreetmap.org/copyright) extracts
+from December 31, 2026, with timestamps in the village files.
 
 The forest model uses [Meta and WRI CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/),
 2026 Version 2 High Resolution Canopy Height Maps, accessed December 30, 2026,

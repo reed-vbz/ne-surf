@@ -34,7 +34,7 @@ import Chart from "./Chart";
 import SwellExplorer, { useSwellPanel } from "../surf/SwellExplorer";
 import SurfOutlook from "../surf/SurfOutlook";
 import Icon from "./Icon";
-import { mountainStyle, surfStyle } from "@/lib/forecastArt";
+import { alpineStyle, surfStyle } from "@/lib/forecastArt";
 import "../forecast-art.css";
 import "./feed.css";
 
@@ -328,6 +328,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
     "&t=" +
     encodeURIComponent(new Date(time).toISOString());
   const mapOnly = place.mountain && !place.mountain.page;
+  const alpine = icy && place.mountain?.page && place.id !== "big-snow-american-dream-nj";
   const detail = mapOnly ? mapUrl : (place.spot ? "/spots/" : "/mountains/") + place.id + "?at=" + time;
   function storeView() {
     const url = new URL(window.location.href);
@@ -421,8 +422,12 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
             </div>
           ) : <article>
             <div className="hero" key={mode + place.id}>
-              <div className={wet || icy ? "scene forecast-art" : "scene"} aria-hidden="true" data-ski={icy && place.mountain?.kind === "ski" ? "" : undefined}
-                style={wet ? surfStyle(p,place.spot) : icy ? mountainStyle(mapOnly ? undefined : place.mountain?.id, snowAt(0)) : undefined} />
+              <div
+                className={wet || alpine ? "scene forecast-art" : "scene"}
+                aria-hidden="true"
+                data-alpine={alpine || undefined}
+                style={wet ? surfStyle(p, place.spot) : alpine ? alpineStyle(place.id, snowAt(0)) : undefined}
+              />
               <div className="coordinates" aria-hidden="true">
                 {place.lat.toFixed(3)}°N &nbsp; {Math.abs(place.lon).toFixed(3)}°W
               </div>

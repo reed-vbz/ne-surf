@@ -15,7 +15,7 @@ export async function parcel(request: Request | RidgeRequest, signal: AbortSigna
   } catch {
     // Keep the base chart usable without Workers. The higher resolution
     // horizon is optional and must never block the main thread.
-    if ("ridge" in request) throw Error("Regional decoder not available");
+    if ("ridge" in request || request.basin) throw Error("Regional decoder not available");
     const { load } = await import("./decode");
     return load(request, signal);
   }
@@ -185,6 +185,7 @@ export function model(t: Terrain, place: Place, places: Place[], tile: Tile, reg
   return indexTerrain({
     key: cameras[p.id] ?? p.id,
     id: p.id,
+    basin: p.page && p.id !== "big-snow-american-dream-nj",
     frame: t.frame,
     lat: p.lat,
     lon: p.lon,

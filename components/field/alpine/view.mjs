@@ -69,8 +69,7 @@ function lineArt(m, width, box, cuts) {
   const footprints = (cuts?.structures ?? []).map(([, coords, holes]) =>
     [0, ...holes].map((first, i) => coords.slice(first * 2, (holes[i] ?? coords.length / 2) * 2)),
   );
-  for (const rings of [...(cuts?.polygons || []), ...footprints]) {
-    ctx.fillStyle = "#0000ff";
+  function polygon(rings) {
     ctx.beginPath();
     for (const ring of rings) {
       for (let j = 0; j < ring.length; j += 2) {
@@ -83,6 +82,8 @@ function lineArt(m, width, box, cuts) {
     }
     ctx.fill("evenodd");
   }
+  ctx.fillStyle = "#0000ff";
+  for (const rings of [...(cuts?.polygons || []), ...footprints]) polygon(rings);
   // Narrow highlights, in ground metres. The canopy supplies real cut
   // edges. Glade routes deliberately never clear a swath through the woods.
   path(open, "#000077", Math.max(weight * 1.9, point * 8));
@@ -94,12 +95,14 @@ function lineArt(m, width, box, cuts) {
     1.32 * weight,
     2.49 * weight,
   );
-  if (cuts?.roads?.length) {
+  if (cuts?.roads?.length || cuts?.parking?.length) {
     // Pack snow-dusted access road shoulders and roadbeds into the
     // unused alpha channel. No extra texture or frame-time geometry.
     ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "rgba(0,0,0,.65)";
+    for (const rings of cuts.parking || []) polygon(rings);
     const roads = new Map();
-    for (const [span, uv] of cuts.roads) {
+    for (const [span, uv] of cuts.roads || []) {
       if (!roads.has(span)) roads.set(span, []);
       roads.get(span).push(uv.map((v, i) => (i % 2 ? -1 : 1) * (v / 65535 - 0.5) * m.detail.span));
     }
@@ -194,7 +197,7 @@ export function renderer(canvas) {
   // two-channel height shows up as regular stripes on a long, shallow slope.
   const fineSampling = g.getExtension("OES_texture_float_linear");
   const aniso = g.getExtension("EXT_texture_filter_anisotropic");
-  function texture(i, src, size = 0) {
+  function texture(i, src, size = 0, mono = false) {
     bindTexture(i);
     g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE);
@@ -221,7 +224,7 @@ export function renderer(canvas) {
         src,
       );
     } else {
-      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src);
+      g.texImage2D(g.TEXTURE_2D, 0, mono ? g.R8 : g.RGBA, mono ? g.RED : g.RGBA, g.UNSIGNED_BYTE, src);
       g.generateMipmap(g.TEXTURE_2D);
       if (aniso)
         g.texParameterf(
@@ -271,6 +274,7 @@ export function renderer(canvas) {
     woodFar: [0, 0],
     ridgeBox: [0, 0, 0],
     ridgeSize: 2,
+    ridgeCanopy: 0,
   };
   function setSun(a, immediate = false) {
     lastSun = params.sun || sunAt(a);
@@ -340,8 +344,9 @@ export function renderer(canvas) {
   function attach(tile, sun) {
     params.ridgeBox = tile ? [tile.x, tile.y, tile.span] : [0, 0, 0];
     params.ridgeSize = tile?.size || 2;
+    params.ridgeCanopy = tile?.basin ? 1 : 0;
     texture(9, tile?.bytes || null, params.ridgeSize);
-    if (tile) texture(10, tile.picture);
+    if (tile) texture(10, tile.picture, 0, tile.basin);
     else texture(10, null, 2);
     const side = tile ? dims[2] : 2;
     texture(11, null, side);
@@ -449,6 +454,26 @@ export function renderer(canvas) {
   function openings(cuts) {
     mapped = cuts?.lifts || [];
     buildings = cuts?.structures || [];
+    // The old trail bounds clip the uphill end of large lots on small hills.
+    // Grow only toward mapped facilities and keep one mask at the same resolution.
+    const [cx, cy] = scene.center;
+    const half = scene.extent * 0.5;
+    const low = [cx - half, cy - half],
+      high = [cx + half, cy + half];
+    for (const site of cuts?.sites ?? []) {
+      const uv = site.kind === "lodge" ? buildings[site.index][1] : cuts.parking[site.index][0];
+      for (let j = 0; j < uv.length; j++) {
+        const i = j % 2,
+          v = (uv[j] / 65535 - 0.5) * scene.detail.span * (i ? -1 : 1);
+        low[i] = Math.min(low[i], v);
+        high[i] = Math.max(high[i], v);
+      }
+    }
+    params.pathBox = [
+      (low[0] + high[0]) / 2,
+      (low[1] + high[1]) / 2,
+      1.16 * Math.max(high[0] - low[0], high[1] - low[1]),
+    ];
     cables();
     build();
     const data = trailSegments(scene, new Set(ropes.map((line) => line.index)));
@@ -485,7 +510,6 @@ export function renderer(canvas) {
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 256, 256, 0, g.RGBA, g.UNSIGNED_BYTE, winterBrush());
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
     g.generateMipmap(g.TEXTURE_2D);
-    params.pathBox = [m.center[0], m.center[1], 1.16 * m.extent];
     params.forestShift = forestTone(tree);
     g.bindVertexArray(vao);
     g.bindBuffer(g.ARRAY_BUFFER, linesBuffer);

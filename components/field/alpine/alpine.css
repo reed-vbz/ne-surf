@@ -36,6 +36,11 @@
 .f-console.map-viewport:has(> .a-stage[data-wide]) {
   grid-template: "map" minmax(0, 1fr) / minmax(0, 1fr);
 }
+@media (min-width: 744px) {
+  .f-console:has(> .a-stage[data-wide]), .f-console[data-expand="true"]:has(.f-peek) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
 .f-console:has(> .a-stage[data-wide]) > :is(.f-time, .f-header, .f-peek, .f-side, .f-collapse) {
   display: none;
 }
@@ -595,6 +600,14 @@
   display: block;
   white-space: nowrap;
 }
+.a-stage .a-site-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.f-sheet .a-directory .f-row {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
 .a-stage :is(.a-panel, .a-run) small {
   color: #b6cadb;
   font-size: 11px;
@@ -779,15 +792,41 @@
     border-color: var(--orange);
   }
 }
-@container (min-width: 863px) {
+@container (min-width: 630px) and (height > 250px) {
   .f-console .a-stage .a-layers {
     margin-left: 0;
   }
 }
-@container (max-width: 862px) {
+@container (width < 630px) {
   .f-console .a-stage .a-camera {
     display: none;
   }
+}
+/* A single, fully reachable instrument row on the open portrait display.
+   Budget space for Layers and Expand before allocating space to the presets. */
+@container (min-width: 630px) and (max-width: 924px) {
+  .f-console .a-stage .a-head {
+    gap: 6px;
+  }
+  .f-console .a-stage .a-head :is(.a-camera, .a-looks) button {
+    padding-inline: clamp(6px, calc(3.1cqw - 14px), 12px);
+    min-width: 44px;
+    font-size: 12px;
+    min-height: 42px;
+  }
+  .f-console .a-stage .a-head .a-layers {
+    width: 44px;
+    padding: 0;
+  }
+  .a-stage .a-head .a-layers span { display: none }
+}
+@container (min-width: 630px) and (max-width: 774px) {
+  .a-stage .a-head .a-looks i, .a-stage .a-head .a-camera button span { display: none }
+  .a-stage .a-nav .a-atlas span { display: none }
+  .f-console .a-stage .a-nav .a-atlas { width: 44px; padding: 0 }
+  .f-console .a-stage .a-nav .a-trails { max-width: 151px }
+}
+@container (max-width: 862px) {
   .f-console .a-stage .a-looks button {
     font-size: 13px;
   }
@@ -823,7 +862,7 @@
     display: none;
   }
 }
-@container (max-width: 620px) {
+@container (max-width: 370px) or (459px <= width < 510px) {
   .f-console .a-stage .a-nav .a-hands .a-lock {
     display: none;
   }
@@ -931,6 +970,20 @@
   }
   .a-stage .a-nav .a-wind:not([hidden]) + .a-plane {
     left: 83px;
+  }
+}
+/* An unfolded landscape window is short but wide. Leave the rightmost
+   column to zoom, including when the forecast drawer is visible. */
+@container (min-width: 630px) and (min-height: 320px) and (max-height: 405px) {
+  .a-stage .a-foot {
+    right: calc(2 * var(--gap) + var(--step) + 9px);
+  }
+  .f-console .a-stage .a-light,
+  .f-console .a-stage .a-key + .a-hands {
+    display: inline-flex;
+  }
+  .f-console .a-stage .a-light button {
+    padding-inline: 8px;
   }
 }
 @container (min-width: 380px) and (max-width: 620px) and (min-height: 291px) {
@@ -1182,5 +1235,41 @@
   }
   .a-stage .a-nav {
     top: 59px;
+  }
+}
+/* On a short cover screen put navigation below the view, leaving an open
+   band of terrain between the toolbars. The profile uses the vertical rail. */
+@container (min-width: 350px) and (max-width: 489px) and (min-height: 232px) and (max-height: 320px) {
+  .f-console .a-stage .a-rail, .f-console .a-stage .a-foot {
+    display: flex;
+  }
+  .f-console .a-stage .a-foot .a-hands button {
+    width: 44px;
+    min-height: 44px;
+    padding-inline: 0;
+  }
+  .f-console .a-stage .a-foot .a-hands button span {
+    display: none;
+  }
+  .f-console .a-stage[data-trail="false"][data-panel="false"]:not(:has(.a-key)) .a-rail {
+    flex-direction: row;
+    bottom: var(--bottom);
+  }
+  .f-console .a-stage[data-trail="false"][data-panel="false"]:not(:has(.a-key)) .a-rail button {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    border-top: 0;
+  }
+  .f-console .a-stage[data-trail="false"][data-panel="false"]:not(:has(.a-key)) .a-rail button + button {
+    border-left: var(--hair);
+  }
+  .f-console .a-stage:is([data-trail="true"], [data-panel="true"], :has(.a-key)) .a-rail button {
+    height: clamp(33px, calc((100cqh - 137px) / 3), 44px);
+    min-height: 0;
+    width: 44px;
+  }
+  .f-console .a-stage:is([data-trail="true"], [data-panel="true"], :has(.a-key)) .a-rail [data-role="previous"] {
+    display: none;
   }
 }

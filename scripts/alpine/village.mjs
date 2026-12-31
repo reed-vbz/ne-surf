@@ -9,25 +9,21 @@ import { join } from "node:path";
 import { VectorTile, classifyRings } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import earcut, { deviation } from "earcut";
+import { terminals, sites } from "./resort-sites.mjs";
+import { addSites } from "./site-geometry.mjs";
 
 const curl = promisify(execFile);
-const dir = join(process.env.ALPINE_CACHE || "workers/.scratch/alpine", "structures");
+const dir =
+  process.env.ALPINE_STRUCTURES || join(process.env.ALPINE_CACHE || "workers/.scratch/alpine", "structures");
 const target = "public/atlas/alpine/village";
 const zoom = 14,
   count = 1 << zoom;
 const userAgent = "Noreaster-AlpineAtlas/1.0 (+https://ne-surf.vercel.app/about)";
 const flags = ["-fsSL", "--max-time", "35", "-A", userAgent, "-H", "Accept-Encoding: gzip"];
-const areas = [],
+const areas = terminals(),
   all = new Set();
-const idGroup = JSON.parse(readFileSync("public/data/mountains.json")).mountains;
-for (const { id, kind } of idGroup) {
-  if (kind !== "ski" || id === "big-snow-american-dream-nj") continue;
-  const supplement = "public/atlas/alpine/pistes/" + id + ".bin";
-  const data = gunzipSync(
-    readFileSync(existsSync(supplement) ? supplement : "public/atlas/field/" + id + ".bin"),
-  );
-  const { frame, span, lifts, at } = JSON.parse(data.subarray(4, data.readUInt32LE() + 4));
-  const stops = [at[0], at[2], ...lifts.flatMap(([, uv]) => [uv.slice(0, 2), uv.slice(-2)])];
+for (const area of areas) {
+  const { frame, span, stops } = area;
   const tiles = new Set();
   for (const [u, v] of stops) {
     const x = (frame[0] + (u / 65535 - 0.5) * frame[2]) * count,
@@ -37,7 +33,7 @@ for (const { id, kind } of idGroup) {
       for (let b = Math.floor(y - pad); b < y + pad; b++) tiles.add(a + "-" + b);
   }
   for (const key of tiles) all.add(key);
-  areas.push({ id, tiles, stops, frame, span });
+  area.tiles = tiles;
 }
 const file = (key) => join(dir, key + ".pbf");
 async function acquire() {
@@ -199,22 +195,31 @@ function buildings({ frame, span, stops, tiles }) {
 }
 
 if (process.argv.includes("--download")) await acquire();
+const info = await sites(areas, false);
 mkdirSync(target, { recursive: true });
 const kept = [];
-let countStructures = 0;
+let countStructures = 0,
+  countLots = 0,
+  countLodges = 0;
 for (const a of areas) {
-  const { structures, roads } = buildings(a);
-  if (!structures.length) continue;
+  const { structures: old, roads } = buildings(a);
+  const map = info.get(a.id);
+  const { structures, sites, parking } = addSites(a, map, old);
+  if (!structures.length && !sites.length) continue;
   countStructures += structures.length;
+  countLots += parking.length;
+  countLodges += sites.length - parking.length;
   kept.push(a.id);
   const data = {
     id: a.id,
     frame: a.frame,
     structures,
     roads,
+    ...(sites.length && { sites, parking, asOf: map.osm3s.timestamp_osm_base }),
     credit: "OpenFreeMap © OpenMapTiles © OpenStreetMap contributors · ODbL 1.0",
   };
   writeFileSync(join(target, a.id + ".json"), JSON.stringify(data) + "\n");
 }
 writeFileSync("components/field/alpine/village.json", JSON.stringify(kept.sort(), null, 2) + "\n");
 console.log(countStructures, "mapped footprints near ski stations at", kept.length, "areas");
+console.log(countLodges, "lodge and ski facilities,", countLots, "parking outlines");

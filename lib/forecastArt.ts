@@ -47,3 +47,15 @@ export function mountainStyle(id: string | undefined, inches: number | null | un
       : "brightness(.72) grayscale(1)",
   };
 }
+
+/** A still from Alpine. No terrain downloads or WebGL on the home screen. */
+export function alpineStyle(id: string, inches: number | null | undefined): ArtStyle {
+  const known = inches != null && Number.isFinite(inches) && inches >= 0;
+  const snow = known ? Math.sqrt(clamp(inches / 12)) : 0;
+  return {
+    "--art-image": `url("/atlas/alpine/feed/${encodeURIComponent(id)}.webp")`,
+    "--art-filter": known
+      ? `brightness(${1 + snow * 0.09}) saturate(${1.06 - snow * 0.12})`
+      : "brightness(.85) saturate(.7)",
+  };
+}
