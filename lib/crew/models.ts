@@ -60,6 +60,7 @@ export const exportSections = [
   "profiles", "friendships", "blocks", "crews", "crew_members", "activities", "activity_metrics",
   "activity_participants", "run_segments", "track_chunks", "track_geometries", "collections",
   "pins", "routes", "route_points", "condition_reports", "daily_activity_totals", "heatmap_cells", "season_stakes",
+  "ride_profiles", "ride_bests",
 ] as const;
 export const exportPage = z.object({
   section: z.enum(exportSections), items: z.array(z.record(z.string(), z.unknown())).max(25), next: z.string().nullable(),

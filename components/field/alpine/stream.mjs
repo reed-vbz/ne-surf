@@ -42,26 +42,30 @@ export function uploadQueue(busy, requestFrame = () => {}) {
     used = false;
   return {
     /** @param {((view: unknown) => void) | null} [afterPaint] */
-    ready(afterPaint = null) {
+    ready(afterPaint = null, decoration = false) {
       if (closed) return false;
       if (!afterPaint && !used && !pending.length && !busy()) {
         used = true;
         return true;
       }
       return new Promise((resolve) => {
-        pending.push({ resolve, afterPaint });
-        if (!busy()) requestFrame();
+        pending.push({ resolve, afterPaint, decoration });
+        if (decoration || !busy()) requestFrame();
       });
     },
     /** @param {unknown} [view] */
-    frame(view = null) {
+    frame(view = null, decorationOnly = false) {
       used = false;
-      if (!pending.length || busy()) return false;
+      if (!pending.length || (!decorationOnly && busy())) return false;
+      // A parked game can paint village and canopy assets. Never change
+      // heights, the terrain mesh or the active flight's view during a ride.
+      const index = decorationOnly ? pending.findIndex(job => job.decoration && !job.afterPaint) : 0;
+      if (index < 0) return false;
       used = true;
-      const { resolve, afterPaint } = pending.shift();
+      const [{ resolve, afterPaint }] = pending.splice(index, 1);
       afterPaint?.(view);
       resolve(true);
-      return !!afterPaint || pending.length > 0;
+      return decorationOnly ? true : !!afterPaint || pending.length > 0;
     },
     dispose() {
       closed = true;
@@ -111,7 +115,7 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       overlay("clearings", clearings),
       overlay("village", village),
     ]);
-    if ((!runs && !buildings) || !(await uploads.ready()) || dead) return;
+    if ((!runs && !buildings) || !(await uploads.ready(null, true)) || dead) return;
     try {
       renderer.openings({ ...runs, ...buildings });
       if (buildings?.sites) m.sites = buildings.sites;
@@ -130,7 +134,7 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       if (!res.ok || dead) return;
       const side = forestLayout(m).local;
       const data = await photo(await res.blob(), side, extraSignal);
-      if (!(await uploads.ready()) || dead) return;
+      if (!(await uploads.ready(null, true)) || dead) return;
       renderer.woodland(data);
       changed("forest");
       const resAtlas = await fetch("/atlas/alpine/boughs.webp", {
@@ -139,7 +143,7 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       });
       if (!resAtlas.ok || dead) return;
       const atlas = await photo(await resAtlas.blob(), 1152, extraSignal, 768);
-      if (!(await uploads.ready()) || dead) return;
+      if (!(await uploads.ready(null, true)) || dead) return;
       renderer.branches(atlas);
       changed("branches");
     } catch {

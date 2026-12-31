@@ -160,6 +160,7 @@ export const objectLight =
   `
 uniform sampler2D shadeNear;
 uniform bool casting;
+uniform bool onPiste;
 out vec4 pigment;
 void projectModel(vec3 p,vec3 material){
  float beam=1.-textureLod(shadeNear,chart(p.xy,spans.x),0.).r;
@@ -179,7 +180,7 @@ void projectModel(vec3 p,vec3 material){
  }
  vec3 delta=p-eye;
  float d=dot(delta,dir);
- gl_Position=vec4(dot(delta,rightV)*fit.x,dot(delta,upV)*fit.y+principal*d,1.00012*d-14.,d);
+ gl_Position=vec4(dot(delta,rightV)*fit.x,dot(delta,upV)*fit.y+principal*d,onPiste?1.000009*d-1.10:1.00012*d-14.,d);
 }
 `;
 export const modelColor = `#version 300 es
@@ -188,8 +189,8 @@ in vec4 pigment;
 out vec4 color;
 void main(){color=pigment;}`;
 
-export const relief =
-  common +
+export function terrainVertex(ride = false) {
+  return common +
   `
 layout(location=0) in vec3 block;
 uniform float meshReach;
@@ -237,8 +238,10 @@ void main(){
  vec3 v=world-eye;
  float z=dot(v,dir);
  distanceZ=z;
- gl_Position=vec4(dot(v,rightV)*fit.x,dot(v,upV)*fit.y+principal*z,1.00012*z-14.,z);
+ gl_Position=vec4(dot(v,rightV)*fit.x,dot(v,upV)*fit.y+principal*z,${ride ? "1.000009*z-1.10" : "1.00012*z-14."},z);
 }`;
+}
+export const relief = terrainVertex();
 export const paint =
   common +
   `

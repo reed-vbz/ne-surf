@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
+import { isRideLaunch } from "@/lib/rideLink";
 import { surfInputsPending } from "@/lib/surfValidity";
 import type { LoadedData } from "@/lib/useForecastData";
 import { forecastFor, usesEcmwf } from "@/lib/forecast";
@@ -147,6 +148,9 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   const [view, setView] = useState<FieldView>(() =>
     link.view === "map" && pref.tilted && !query.has("view") ? "terrain" : link.view,
   );
+  // A profile or shared challenge can open a specific virtual line once.
+  // Capture before the forecast clock refreshes its share URL.
+  const launchRide = useRef(!surf && view === "terrain" && !missing ? query.get("ride") : null);
   const [paint, setPaint] = useState(() => controls(surf, view));
   // Keep Alpine's clear opening view independent of regional and storm overlays.
   const snowPaint = useRef<{ relief?: Paint; regional?: Paint }>({});
@@ -467,9 +471,10 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
   }, [playing, isBusy, times, at, speed, unavailable, bars.length]);
   const leaving = useRef(false);
   const leaveMap = () => { leaving.current = true; };
+  const sharedRide = !surf && view === "terrain" && query.get("m") === id && isRideLaunch(query);
   const self = fieldUrl(id, surf, view, at, span, level, start, revision) + (view === "map" ? "&view=map" : "");
   useEffect(() => {
-    if (playing || !revision || isBusy) return;
+    if (sharedRide || playing || !revision || isBusy) return;
     // Next can still be loading the feed when this debounced URL write
     // fires. A late replaceState would cancel that navigation.
     const from = location.href;
@@ -478,7 +483,7 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         window.history.replaceState(null, "", self);
     }, 320);
     return () => window.clearTimeout(t);
-  }, [self, playing, revision, isBusy]);
+  }, [self, sharedRide, playing, revision, isBusy]);
 
   const pause = () => play(false);
   const open = (panel: Panel) => {
@@ -740,6 +745,11 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         </div>
       </header>
       <Stage
+        claimRide={() => {
+          const key = launchRide.current;
+          launchRide.current = null;
+          return id === first.id && key && /^[a-z0-9]{1,8}$/.test(key) ? key : null;
+        }}
         places={places}
         at={frame.info.at}
         paused={panel !== null}

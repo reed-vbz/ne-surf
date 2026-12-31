@@ -28,7 +28,7 @@ export async function copyText(text: string, host: HTMLElement = document.body):
   finally { field.remove(); }
 }
 
-async function shareLink(title: string, url: string): ReturnType<Platform["shareForecast"]> {
+export async function shareLink(title: string, url: string): ReturnType<Platform["shareForecast"]> {
   if (typeof navigator.share === "function") {
     try {
       await navigator.share({ title, url });

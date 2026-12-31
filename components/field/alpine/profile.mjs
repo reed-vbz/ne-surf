@@ -303,6 +303,7 @@ export function inspector({ frame, clear, stop, root, format, metric, track, tra
     fit,
     refine,
     stop: stopPlay,
+    section: () => index,
     release: () => {
       setFollow(false);
       setFly(false);

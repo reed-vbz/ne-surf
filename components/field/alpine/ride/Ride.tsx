@@ -1,0 +1,700 @@
+"use client";
+import { lazy, Suspense, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { shareRide, trailLink } from "@/lib/platform/ride";
+import { setupForRide } from "@/lib/rideLink";
+import { useAccount } from "@/lib/stars";
+import type { Unit } from "@/lib/units";
+import { elevationText } from "../../series";
+import { Guide } from "./Guide";
+import { player, type Player } from "./play";
+import { type Lease } from "./gl";
+import { clamp, radians } from "./course";
+import { fabrics } from "./uniform";
+import { Symbol as Glyph } from "./symbols";
+import { useLocker, type Locker } from "./locker";
+import ui from "./ride.module.css";
+
+type Props = {
+  courseKey?: string;
+  borrow: (host: HTMLElement) => Lease | null;
+  unit: Unit;
+  close: () => void;
+};
+const TrailMap = lazy(() => import("./TrailMap"));
+type ViewProps = { game: Player; locker: Locker; unit: Unit };
+function time(s: number) {
+  const tenths = Math.floor(s * 10);
+  return (
+    Math.floor(tenths / 600) +
+    ":" +
+    String(Math.floor(tenths / 10) % 60).padStart(2, "0") +
+    "." +
+    (tenths % 10)
+  );
+}
+function speed(mps: number, unit: Unit) {
+  return Math.round(mps * (unit === "ft" ? 2.236936 : 3.6));
+}
+const speedUnit = (unit: Unit) => (unit === "ft" ? "mph" : "km/h");
+
+function Shape({ game }: { game: Player }) {
+  const { points, line } = game.run.course;
+  const z = points.map((q) => q.z);
+  const min = Math.min(...z),
+    span = Math.max(1, Math.max(...z) - min);
+  const profile = Array.from(
+    { length: 100 },
+    (_, i) => i + " " + (28 - ((z[Math.round((i * (points.length - 1)) / 99)] - min) * 24) / span).toFixed(1),
+  ).join(" ");
+  return (
+    <div className={ui.shape}>
+      <svg viewBox="0 0 99 31" aria-hidden="true" preserveAspectRatio="none">
+        <path d={"M" + profile + " L99 31 L0 31Z"} fill="currentColor" opacity=".17" />
+        <path
+          d={"M" + profile}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <i style={{ left: (100 * game.run.s) / line.length + "%" }} />
+    </div>
+  );
+}
+
+function Suit({ game, locker, back }: ViewProps & { back: () => void }) {
+  const o = game.outfit;
+  const [area, adjust] = useState<keyof typeof fabrics>("shell");
+  const pick = (sport: typeof o.sport) => locker.equip({ ...o, sport });
+  return (
+    <>
+      <h2 className={ui.kitHeading}>Your rider</h2>
+      <div className={ui.tabs} role="group" aria-label="Equipment">
+        <button aria-pressed={o.sport === "ski"} onClick={() => pick("ski")}>
+          <Glyph name="ski" />
+          Skier
+        </button>
+        <button aria-pressed={o.sport === "board"} onClick={() => pick("board")}>
+          <Glyph name="board" />
+          Snowboarder
+        </button>
+      </div>
+      {o.sport === "board" && (
+        <div className={ui.tabs} role="group" aria-label="Stance">
+          {(["regular", "goofy"] as const).map((s) => (
+            <button key={s} aria-pressed={o.stance === s} onClick={() => locker.equip({ ...o, stance: s })}>
+              {s === "regular" ? "Left foot forward" : "Right foot forward"}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={ui.pieces}>
+        {(["shell", "pants", "helmet", "lens"] as const).map((key) => (
+          <button key={key} aria-pressed={area === key} onClick={() => adjust(key)}>
+            {key === "shell" ? "Jacket" : key === "lens" ? "Goggles" : key === "pants" ? "Pants" : "Helmet"}
+          </button>
+        ))}
+      </div>
+      <div className={ui.swatches}>
+        {fabrics[area].map(([label, dye], i) => (
+          <button
+            key={label}
+            title={label}
+            aria-label={label}
+            aria-pressed={o[area] === i}
+            onClick={() => locker.equip({ ...o, [area]: i })}
+          >
+            <i style={{ background: dye }} />
+          </button>
+        ))}
+      </div>
+      <div className={ui.controlRow + " " + ui.kitBottom}>
+        <button className={ui.icon} aria-label="Turn rider" onClick={game.rotate}>
+          <Glyph name="rotate" />
+        </button>
+        <button className={ui.primary} onClick={back}>
+          <Glyph name="tick" />
+          Done
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Launch({ game, locker, unit }: ViewProps) {
+  const { run: r, lines, outfit: o } = game;
+  const [atlas, showMap] = useState(false);
+  const { line, steepest, gates } = r.course;
+  const previous = locker.book?.bests.find(
+    (b) => b.course === line.key && b.sport === o.sport && b.mode === r.mode,
+  );
+  const start = () => {
+    locker.commit();
+    game.start();
+  };
+  return (
+    <>
+      {atlas && (
+        <Suspense fallback={<span role="status">Loading trail map…</span>}>
+          <TrailMap game={game} locker={locker} unit={unit} close={() => showMap(false)} />
+        </Suspense>
+      )}
+      <div className={ui.course}>
+        <div className={ui.courseLine}>
+          <label>
+            <span className={ui.eyebrow}>
+              <Glyph name="route" />
+              {line.practice ? "Practice only" : line.grade || "Mapped trail"} ·{" "}
+              {line.length < 14 ? "Short link" : lines.length + " " + (lines.length === 1 ? "line" : "lines")}
+            </span>
+            <span className={ui.trail}>
+              {line.label}
+              <Glyph name="down" />
+            </span>
+            <select
+              aria-label="Choose a trail to ride"
+              value={line.key}
+              onChange={(e) => game.pick(lines.find((l) => l.key === e.target.value)!)}
+            >
+              {lines.map((l) => (
+                <option key={l.key} value={l.key}>
+                  {l.label}
+                  {l.grade ? " · " + l.grade : ""}
+                  {l === game.top ? " · Summit start" : l.length < 14 ? " · Short link" : ""}
+                  {locker.book?.bests.some((b) => b.course === l.key) ? " · ✓" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!line.practice && (
+            <button className={ui.pill} aria-label="Browse trail map" onClick={() => showMap(true)}>
+              <Glyph name="map" />
+              <span>Map</span>
+            </button>
+          )}
+        </div>
+        <div className={ui.metrics}>
+          <span>
+            <strong>{elevationText(line.length, unit)}</strong>Length
+          </span>
+          <span>
+            <strong>{elevationText(line.drop, unit)}</strong>Drop
+          </span>
+          <span>
+            <strong>{Math.round(steepest / radians)}°</strong>Steepest
+          </span>
+          <Shape game={game} />
+        </div>
+      </div>
+      <div className={ui.tabs} aria-label="Ride mode" role="group">
+        <button aria-pressed={r.mode === "explore"} onClick={() => game.pick(line, "explore")}>
+          <Glyph name="summit" />
+          Explore
+        </button>
+        <button
+          aria-pressed={r.mode === "gates"}
+          disabled={!gates.length}
+          onClick={() => game.pick(line, "gates")}
+        >
+          <Glyph name="flag" />
+          Gates
+        </button>
+      </div>
+      <div className={ui.controlRow + " " + ui.description}>
+        <p>
+          {!gates.length
+            ? "Short connector. Pick the next run at the end."
+            : r.mode === "explore"
+              ? r.course.forks.length
+                ? "Follow the trail or take a turn at a junction."
+                : "Steer down the trail. Jump while turning for a 360°."
+              : "Thread " +
+                gates.length +
+                " " +
+                (gates.length === 1 ? "gate" : "gates") +
+                ". Chain clean turns for bonus points."}
+        </p>
+        {previous && (
+          <small className={ui.best}>
+            Best {r.mode === "explore" ? time(previous.timeMs / 1000) : previous.points}
+          </small>
+        )}
+      </div>
+      <div className={ui.controlRow}>
+        <div className={ui.tabs} role="group" aria-label="Sport">
+          <button
+            aria-label="Ski"
+            aria-pressed={o.sport === "ski"}
+            onClick={() => locker.equip({ ...o, sport: "ski" })}
+          >
+            <Glyph name="ski" />
+            Ski
+          </button>
+          <button
+            aria-label="Snowboard"
+            aria-pressed={o.sport === "board"}
+            onClick={() => locker.equip({ ...o, sport: "board" })}
+          >
+            <Glyph name="board" />
+            Board
+          </button>
+        </div>
+        <button className={ui.primary} onClick={start}>
+          Start ride
+          <Glyph name="play" />
+        </button>
+      </div>
+      <div className={ui.caption} data-practice={line.practice || undefined}>
+        {line.practice
+          ? "Simulation · No mapped runs here"
+          : "Simulation · OSM / 3DEP · Separate from ski log"}
+      </div>
+    </>
+  );
+}
+
+function ShareTrail({ game }: { game: Player }) {
+  const [status, set] = useState<"shared" | "copied" | "cancelled" | "failed" | null>(null);
+  const share = async () => {
+    try {
+      set(await shareRide(game.id, game.run.course.line.key));
+    } catch {
+      set("failed");
+    }
+  };
+  return (
+    <div className={ui.invite}>
+      <button className={ui.pill} onClick={share} aria-label="Share trail">
+        <Glyph name={status === "copied" ? "tick" : "share"} />
+        <span aria-live="polite">{status === "copied" ? "Copied" : "Share"}</span>
+      </button>
+      {status === "failed" && (
+        <input
+          aria-label="Trail link"
+          readOnly
+          onFocus={(e) => e.target.select()}
+          value={trailLink(game.id, game.run.course.line.key)}
+        />
+      )}
+    </div>
+  );
+}
+function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) {
+  const run = game.run,
+    paused = run.phase === "paused",
+    finish = run.phase === "finish";
+  const line = run.course.line;
+  const [suit, change] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  // Frame the whole rider between the header and the actual panel even
+  // after text wraps, the kit switches stance or a phone folds open.
+  useLayoutEffect(() => {
+    const panel = menu.current,
+      head = bar.current;
+    if (finish || paused || !panel || !head) return;
+    const root = panel.parentElement!;
+    const measure = () => {
+      const box = panel.getBoundingClientRect(),
+        title = head.getBoundingClientRect();
+      const { width, height } = root.getBoundingClientRect();
+      const portrait = width <= height * 0.96;
+      game.fit({
+        top: portrait ? title.bottom : Math.min(title.bottom, height * 0.19),
+        bottom: portrait ? box.top : height * (height <= 360 && suit ? 0.827 : 0.926),
+        left: title.left,
+        right: portrait ? title.right : box.left,
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    observer.observe(panel);
+    observer.observe(head);
+    measure();
+    return () => observer.disconnect();
+  }, [finish, paused, game, suit]);
+  const gear = () => {
+    locker.commit();
+    change(false);
+  };
+  const restart = () => {
+    game.pick(line);
+    game.start();
+  };
+  const name = locker.book?.name ?? "Rider";
+  return (
+    <div className={ui.setup} data-over={paused || finish || undefined}>
+      <div className={ui.bar} ref={bar}>
+        <button onClick={close} className={ui.pill} aria-label="Back to terrain">
+          <Glyph name="back" />
+          Terrain
+        </button>
+        <div className={ui.title}>
+          <small>Alpine ride</small>
+          <b>{game.name}</b>
+        </div>
+        {!paused && !finish ? (
+          <button
+            className={ui.pill}
+            onClick={() => (suit ? gear() : change(true))}
+            aria-label={suit ? "View trail" : "Customize rider"}
+          >
+            <Glyph name={suit ? "route" : "jacket"} />
+            {suit ? "Trail" : "Rider"}
+          </button>
+        ) : (
+          <ShareTrail game={game} />
+        )}
+      </div>
+      {!paused && !finish && (
+        <button
+          className={ui.pill + " " + ui.weather}
+          aria-label={"Change simulated light and snow. " + game.weather}
+          onClick={game.light}
+        >
+          <Glyph name={game.weather === "Sunset" ? "sunset" : game.weather === "Bluebird" ? "sun" : "snow"} />
+          <span>{game.weather}</span>
+        </button>
+      )}
+      <div className={ui.panel} ref={menu} data-suit={suit || undefined}>
+        <div className={ui.status}>
+          <span>{locker.book ? name : "Guest rider"}</span>
+          {locker.retry ? (
+            <button onClick={locker.flush}>{locker.message}</button>
+          ) : locker.message === "Guest ride" || locker.message === "Set up profile" ? (
+            <a href={setupForRide(game.id, line.key)}>Sign in to save ↗</a>
+          ) : (
+            <small>{locker.message}</small>
+          )}
+        </div>
+        {suit ? (
+          <Suit {...{ game, locker, unit }} back={gear} />
+        ) : paused || finish ? (
+          <>
+            <div>
+              <span className={ui.eyebrow}>{line.label}</span>
+              <h2>{paused ? "Paused" : locker.newBest ? "Personal best" : "Run complete"}</h2>
+            </div>
+            <div className={ui.metrics}>
+              <span>
+                <strong>{time(run.seconds)}</strong>Time
+              </span>
+              <span>
+                <strong>
+                  {speed(run.maxSpeed, unit)} {speedUnit(unit)}
+                </strong>
+                Top speed
+              </span>
+              <span>
+                <strong>{elevationText(run.s, unit)}</strong>Distance
+              </span>
+            </div>
+            {run.mode === "gates" && (
+              <div className={ui.recap}>
+                <b>{run.total} pts</b>
+                <span>
+                  {run.hits}/{run.course.gates.length} {run.course.gates.length === 1 ? "gate" : "gates"}
+                </span>
+                {finish && (
+                  <span aria-label={run.medals + " stars"}>
+                    {[1, 2, 3].map((n) => (
+                      <i key={n} data-lit={run.medals >= n}>
+                        <Glyph name="star" />
+                      </i>
+                    ))}
+                  </span>
+                )}
+              </div>
+            )}
+            {finish && run.mode === "gates" && (
+              <div className={ui.metrics}>
+                <span>
+                  <strong>{run.perfect}</strong>Perfect
+                </span>
+                <span>
+                  <strong>{run.bestChain}</strong>Best streak
+                </span>
+                <span>
+                  <strong>+{run.bonus}</strong>Speed bonus
+                </span>
+              </div>
+            )}
+            {paused ? (
+              <button className={ui.primary} onClick={game.resume}>
+                <Glyph name="play" />
+                Resume ride
+              </button>
+            ) : (
+              run.course.next.length > 0 && (
+                <>
+                  <small className={ui.eyebrow}>Nearby starts</small>
+                  <div className={ui.routes}>
+                    {run.course.next.slice(0, 4).map((l) => (
+                      <button key={l.key} onClick={() => game.pick(l)}>
+                        {l.label}
+                        <Glyph name="forward" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )
+            )}
+            <div className={ui.controlRow}>
+              <button className={ui.secondary} onClick={() => game.pick(line)}>
+                Change trail
+              </button>
+              <button className={finish ? ui.primary : ui.secondary} onClick={restart}>
+                <Glyph name="again" />
+                {paused ? "Restart" : "Ride again"}
+              </button>
+            </div>
+            <p>Simulated ride · Separate from your GPS ski log</p>
+          </>
+        ) : (
+          <Launch {...{ game, locker, unit }} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function HUD({ game, unit }: { game: Player; unit: Unit }) {
+  const r = game.run;
+  const { course: c } = r;
+  const split = game.fork();
+  const gates = r.mode === "gates";
+  const progress = clamp(r.s / c.line.length, 0, 1);
+  const at = c.sample(r.s);
+  const next = c.gates[r.gate];
+  const offset = next?.offset - r.offset;
+  return (
+    <>
+      <div className={ui.telemetry}>
+        <div className={ui.hudHeading}>
+          <small>
+            {gates ? "Gates" : "Explore"} · {game.name}
+          </small>
+          <b>{c.line.label}</b>
+          <i>
+            <span style={{ transform: "scaleX(" + progress + ")" }} />
+          </i>
+        </div>
+        <button
+          className={ui.icon}
+          aria-label={game.sounds.unavailable ? "Sound unavailable" : "Ride sounds"}
+          aria-pressed={game.sounds.enabled}
+          disabled={game.sounds.unavailable}
+          title="Wind and snow sounds (M)"
+          aria-keyshortcuts="M"
+          data-active={game.sounds.enabled || undefined}
+          onClick={game.sounds.toggle}
+        >
+          <Glyph name={game.sounds.enabled ? "sound" : "silent"} />
+        </button>
+        <button
+          className={ui.icon}
+          aria-label={["Wide camera", "Helmet camera", "Close camera"][game.lens]}
+          title={["Wide camera", "Helmet camera", "Close camera"][game.lens]}
+          data-active={game.lens !== 0 || undefined}
+          onClick={game.camera}
+        >
+          <Glyph name={game.lens === 2 ? "pov" : "view"} />
+        </button>
+        <button className={ui.icon} aria-label="Pause ride" aria-keyshortcuts="P Escape" onClick={game.pause}>
+          <Glyph name="pause" />
+        </button>
+      </div>
+      <div className={ui.dash}>
+        <div>
+          <strong>{speed(r.speed, unit)}</strong> {speedUnit(unit)}
+        </div>
+        <span>
+          {elevationText(at.z, unit)} · {Math.round(at.slope / radians)}°
+        </span>
+      </div>
+      <div className={ui.right}>
+        <div>
+          {gates ? (
+            <>
+              <strong>{r.total}</strong> pts
+            </>
+          ) : (
+            time(r.seconds)
+          )}
+        </div>
+        {gates ? (
+          <span>
+            {r.hits}/{c.gates.length} {c.gates.length === 1 ? "gate" : "gates"}
+          </span>
+        ) : (
+          <span>{elevationText(c.line.length - r.s, unit)} left</span>
+        )}
+      </div>
+      <Guide run={r} />
+      <div className={ui.notice} data-split={!!split || undefined}>
+        {r.phase === "riding" &&
+          (r.feedback > 0 ? (
+            <b data-good={r.good}>{r.toast}</b>
+          ) : gates && next ? (
+            <span>
+              {Math.abs(offset) < next.radius * 0.8 ? (
+                <Glyph name="tick" />
+              ) : (
+                <Glyph name={offset < 0 ? "back" : "forward"} />
+              )}{" "}
+              {elevationText(next.at - r.s, unit)}
+            </span>
+          ) : null)}
+        {split && (
+          <button
+            className={ui.pill}
+            aria-pressed={game.chosen === split.line}
+            onClick={() => game.branch(split.line)}
+          >
+            <Glyph name="route" />
+            <span>
+              {game.chosen === split.line ? "Joining " : "Take "}
+              {split.line.label}
+            </span>
+            <small>{elevationText(split.at - r.s, unit)}</small>
+            <kbd>E</kbd>
+          </button>
+        )}
+      </div>
+      {r.phase === "start" && <b className={ui.count}>{Math.ceil(r.countdown / 0.585)}</b>}
+      <div className={ui.controls}>
+        <div>
+          <button aria-label="Turn left" aria-keyshortcuts="ArrowLeft A" data-hold="left">
+            <Glyph name="back" />
+            <kbd>←</kbd>
+          </button>
+          <button aria-label="Turn right" aria-keyshortcuts="ArrowRight D" data-hold="right">
+            <Glyph name="forward" />
+            <kbd>→</kbd>
+          </button>
+        </div>
+        <div>
+          <button aria-label="Jump" aria-keyshortcuts="Space" data-hold="jump">
+            <Glyph name="hop" />
+            <small>Jump</small>
+            <kbd>Space</kbd>
+          </button>
+          <button aria-label="Brake" aria-keyshortcuts="ArrowDown S" data-hold="brake">
+            <Glyph name="brake" />
+            <small>Brake</small>
+            <kbd>↓</kbd>
+          </button>
+          <button aria-label="Tuck" aria-keyshortcuts="ArrowUp W" data-hold="tuck">
+            <Glyph name="tuck" />
+            <small>Tuck</small>
+            <kbd>↑</kbd>
+          </button>
+        </div>
+      </div>
+      {r.seconds < 7 && !split && !r.connected && (
+        <div className={ui.tip}>
+          <span>{r.seconds < 4 ? "Drag to turn · Hold tuck for speed" : "Jump while turning to spin"}</span>
+          <span>
+            {r.seconds < 4
+              ? "Arrows or WASD to ride · Space to jump · P to pause"
+              : "Jump while turning to spin · C changes camera"}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+type ActiveProps = Props & { binding?: string };
+function Active({ borrow, close, unit, binding, courseKey }: ActiveProps) {
+  const ref = useRef<HTMLDialogElement>(null),
+    surface = useRef<HTMLDivElement>(null);
+  const [game, setGame] = useState<Player | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [, changed] = useReducer((n) => n + 1, 0);
+  const locker = useLocker(binding, game);
+  const leave = () => {
+    locker.commit();
+    close();
+  };
+  const actions = useRef({ close: leave, finish: locker.finish });
+  useLayoutEffect(() => {
+    actions.current = { close: leave, finish: locker.finish };
+  });
+  useLayoutEffect(() => {
+    const box = ref.current!,
+      host = surface.current!;
+    box.showModal();
+    const lease = borrow(host);
+    let rider: Player | undefined;
+    let closed = false;
+    const fail = (err: unknown) => {
+      console.error("Alpine ride unavailable", err);
+      if (!closed) setFailed(true);
+    };
+    try {
+      if (!lease) throw Error("Terrain unavailable");
+      rider = player(
+        host,
+        box,
+        lease,
+        {
+          fail,
+          changed,
+          finish: (result) => actions.current.finish(result),
+          close: () => actions.current.close(),
+        },
+        courseKey,
+      );
+      setGame(rider);
+    } catch (e) {
+      fail(e);
+    }
+    return () => {
+      closed = true;
+      rider?.destroy();
+      lease?.release();
+      box.close();
+    };
+  }, [borrow, courseKey]);
+  const play = game && (game.run.phase === "riding" || game.run.phase === "start");
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Alpine Ride"
+      className={ui.game}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (game && play) game.pause();
+        else leave();
+      }}
+    >
+      <div
+        className={ui.hill}
+        tabIndex={-1}
+        ref={surface}
+        role="application"
+        aria-label="Ski trail. Steer with arrows or drag. Space jumps. P pauses."
+      />
+      {failed ? (
+        <div className={ui.panel} role="alert">
+          This device couldn’t draw the ride.
+          <button className={ui.primary} onClick={close}>
+            Back to terrain
+          </button>
+        </div>
+      ) : (
+        game && (play ? <HUD {...{ game, unit }} /> : <Info {...{ game, unit, locker }} close={leave} />)
+      )}
+    </dialog>
+  );
+}
+
+export default function Ride(props: Props): React.ReactElement {
+  const { user } = useAccount();
+  return createPortal(
+    <Active key={user?.binding || "guest"} {...props} binding={user?.binding} />,
+    document.body,
+  );
+}

@@ -26,8 +26,8 @@ create function pg_temp.member(k text) returns jsonb language sql stable as $$
   select jsonb_build_object('member_id',pg_temp.id(k))
 $$;
 
-select pg_temp.ok((select count(*)=20 and bool_and(relrowsecurity and relforcerowsecurity)
-  from pg_class where relnamespace='crew'::regnamespace and relkind='r'),'20 protected tables');
+select pg_temp.ok((select count(*)=22 and bool_and(relrowsecurity and relforcerowsecurity)
+  from pg_class where relnamespace='crew'::regnamespace and relkind='r'),'22 protected tables');
 select pg_temp.ok(not exists (
   select from pg_policies p cross join (values ('SELECT'),('INSERT'),('UPDATE'),('DELETE')) a(op)
   where p.schemaname='crew' and p.permissive='PERMISSIVE' and p.cmd in ('ALL',a.op)
@@ -55,6 +55,8 @@ select pg_temp.ok(not exists(select from pg_roles where rolname in ('anon','auth
   and has_function_privilege(rolname,'crew_api.request(text,text,jsonb)','EXECUTE')),'no default client grants');
 
 set local role ne_crew_gateway;
+select pg_temp.reject($q$select * from crew.ride_bests$q$,'42501');
+select pg_temp.reject($q$select * from crew.ride_profiles$q$,'42501');
 select pg_temp.reject($q$select * from crew.profiles$q$,'42501');
 select pg_temp.reject($q$select crew_api.request('bad','enroll','{}')$q$,'PT400');
 select pg_temp.reject($q$select pg_temp.call_member('a','me')$q$,'PT404');
@@ -67,6 +69,22 @@ select pg_temp.ok(nullif(current_setting('ne_crew.member_id',true),'') is null
   and nullif(current_setting('ne_crew.subject',true),'') is null,'gateway clears both bindings even within transaction');
 select pg_temp.ok(pg_temp.call_member('a','save-profile','{"display_name":"Alice"}') @>
   '{"live_location":false,"visibility":"private"}','profile defaults private, live location off');
+select pg_temp.ok(not exists(select from pg_roles where rolname in ('anon','authenticated','service_role')
+  and has_function_privilege(rolname,'crew_api.ride(text,text,jsonb)','EXECUTE')),'no direct game access');
+select pg_temp.reject($q$select crew_api.ride(repeat('a',64),'league-import','{}')$q$,'PT400');
+select pg_temp.reject($q$select crew_api.ride('p:'||repeat('a',64),'ride-load','{"mountain":"cannon-mountain-nh"}')$q$,'PT404');
+select crew_api.ride(repeat('a',64),'ride-equip',jsonb_build_object(
+ 'expected_actor',pg_temp.id('alice'),'mountain','cannon-mountain-nh','revision',0,
+ 'outfit','{"shell":1,"helmet":0,"pants":2,"lens":3,"sport":"ski","stance":"regular"}'::jsonb));
+select crew_api.ride(repeat('a',64),'ride-finish',jsonb_build_object(
+ 'expected_actor',pg_temp.id('alice'),'mountain','cannon-mountain-nh',
+ 'result','{"course":"1t0d5m8","sport":"ski","mode":"explore","timeMs":97890,"gates":0,"hits":0,"medals":0,"points":0}'::jsonb));
+select pg_temp.ok(crew_api.ride(repeat('a',64),'ride-export','{"section":"ride_profiles"}')->'items'->0->>'sport'='ski'
+ and crew_api.ride(repeat('a',64),'ride-export','{"section":"ride_bests"}')->'items'->0->>'course'='1t0d5m8'
+ and crew_api.ride(repeat('b',64),'ride-export','{"section":"ride_bests"}')->'items'='[]'::jsonb,
+ 'only the rider can export game data');
+select pg_temp.reject($q$select crew_api.ride(repeat('a',64),'ride-export','{"section":"activities"}')$q$,'PT400');
+select pg_temp.ok(nullif(current_setting('ne_crew.member_id',true),'') is null,'game releases transaction binding');
 select pg_temp.call_member('b','save-profile','{"display_name":"Bob","visibility":"friends"}');
 select set_config('crew_tests.group_id',pg_temp.call_member('a','create-crew','{"name":"Friends"}')->>'id',true);
 select pg_temp.reject($q$select pg_temp.call_member('a','invite-to-crew',
@@ -203,7 +221,13 @@ select pg_temp.ok(not has_table_privilege('ne_crew_runtime','crew.heatmap_cells'
 select pg_temp.reject($q$insert into crew.daily_activity_totals(member_id,local_date,sport)
   values(pg_temp.id('alice'),current_date,'ski')$q$,'42501');
 
+select pg_temp.ok(exists(select from crew.ride_bests) and exists(select from crew.ride_profiles),
+  'owner can read their private rider');
 select set_config('ne_crew.member_id',pg_temp.id('bob')::text,true);
+select pg_temp.ok(not exists(select from crew.ride_bests) and not exists(select from crew.ride_profiles),
+  'friends cannot read private game data');
+select pg_temp.reject($q$insert into crew.ride_profiles(member_id,sport,stance,shell,pants,helmet,lens)
+  values(pg_temp.id('alice'),'ski','regular',1,0,0,0)$q$,'42501');
 select pg_temp.ok(exists(select from crew.activities where id=pg_temp.id('activity'))
   and (select count(*)=1 from crew.activity_metrics where activity_id=pg_temp.id('activity'))
   and (select count(*)=1 from crew.activity_participants where status='accepted')

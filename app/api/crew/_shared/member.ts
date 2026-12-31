@@ -16,7 +16,7 @@ export const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Or
 
 // Even reads are POST-only: no coordinates, export filters or identity in URLs.
 // Authenticate anew on every request, including each private export page.
-export async function memberRequest(request: NextRequest, operation: Operation | Resource | "draft-key") {
+export async function memberRequest(request: NextRequest, operation: Operation | Resource | "draft-key" | "ride") {
   try {
     const production = process.env.VERCEL_ENV === "production";
     const scheme = production ? "https:" : request.nextUrl.protocol;
@@ -31,7 +31,7 @@ export async function memberRequest(request: NextRequest, operation: Operation |
     const token = request.cookies.get(sessionCookie(production))?.value;
     if (!token) throw new CrewError(401);
     // GPX import is bounded separately. Every other route retains the original limit.
-    const body = await readInput(request, operation === "leaderboards" ? maxRecordingBytes : 256 * 1024);
+    const body = await readInput(request, operation === "leaderboards" ? maxRecordingBytes : operation === "ride" ? 2048 : 256 * 1024);
     const principal = await verifyPrincipal(token, {
       production,
       accountSecret: process.env.NOREAST_ACCOUNT_SECRET ?? "",
@@ -59,6 +59,11 @@ export async function memberRequest(request: NextRequest, operation: Operation |
       token: process.env.NOREAST_CREW_GATEWAY_JWT,
       publishableKey: process.env.NOREAST_CREW_PUBLISHABLE_KEY,
     });
+    if (operation === "ride") {
+      const { rideService } = await import("@/lib/crew/ride.server");
+      const result = await rideService(db, subject, body, request.headers.get("X-NE-Profile"));
+      return Response.json(result, { headers });
+    }
     if (operation === "draft-key") {
       const mine = await crewRepository(db, subject).execute("me", {});
       if (!body || typeof body !== "object" || !("member" in body) || body.member !== mine.member_id)
