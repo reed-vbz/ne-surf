@@ -1,15 +1,79 @@
-import { clamp, mix, rad, camera, defaults, visible } from "./geo.mjs";
+import { clamp, mix, rad, camera, defaults, visible, turn } from "./geo.mjs";
 import { keepClear } from "./control.mjs";
 
 const horizontal = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+// Round a mapped corner for display only. Limit the quadratic's maximum
+// deviation from the two source chords to 1.15 m. Preserve endpoints and
+// never join neighboring paths. All measurements still use the raw survey.
+export function drawnPath(line, distances) {
+  if (line.length < 4) return line;
+  const result = [line[0], line[1]];
+  if (distances) distances.push(0);
+  let arc = 0;
+  for (let i = 2; i + 3 < line.length; i += 2) {
+    const x = line[i],
+      y = line[i + 1];
+    const ax = line[i - 2] - x,
+      ay = line[i - 1] - y;
+    const bx = line[i + 2] - x,
+      by = line[i + 3] - y;
+    const a = Math.hypot(ax, ay),
+      b = Math.hypot(bx, by);
+    arc += a;
+    if (!a || !b) continue;
+    const bend = clamp(-(ax * bx + ay * by) / (a * b), -1, 1);
+    if (bend < -0.48 || bend > 0.99985) {
+      result.push(x, y);
+      if (distances) distances.push(arc);
+      continue;
+    }
+    const reach = Math.min(0.43 * a, 0.43 * b, 17, 4.6 / Math.max(0.001, Math.sqrt(1 - bend * bend)));
+    const steps = Math.max(3, Math.ceil((reach * 2) / 2.5));
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps;
+      const u = (reach * (1 - t) ** 2) / a,
+        v = (reach * t * t) / b;
+      result.push(x + ax * u + bx * v, y + ay * u + by * v);
+      if (distances) distances.push(arc - a * u + b * v);
+    }
+  }
+  result.push(line.at(-2), line.at(-1));
+  if (distances) distances.push(arc + Math.hypot(line.at(-2) - line.at(-4), line.at(-1) - line.at(-3)));
+  return result;
+}
+
+// The profile ink and cursor should match the rounded GPU centerline even
+// under the closest chase camera. Retain each point's original distance so
+// easing a bend never shifts the profile, pitch, or timestamp of a run.
+export function traceRun(part, model) {
+  const distances = [];
+  const points = drawnPath(part.path.flat(), distances);
+  const count = clamp(Math.ceil(part.distance / 1.25), 36, 2048);
+  function at(d) {
+    let l = 0,
+      r = distances.length - 1;
+    while (l + 1 < r) {
+      const j = (l + r) >> 1;
+      if (distances[j] <= d) l = j;
+      else r = j;
+    }
+    const t = clamp((d - distances[l]) / (distances[r] - distances[l]), 0, 1);
+    const x = mix(points[l * 2], points[r * 2], t),
+      y = mix(points[l * 2 + 1], points[r * 2 + 1], t);
+    return [x, y, model.height(x, y)];
+  }
+  return { at, samples: Array.from({ length: count + 1 }, (_, j) => at((part.distance * j) / count)) };
+}
+
 // Subdivide only existing map segments. At inspection scale, a straight
 // chord between distant control points would float over gullies and ridges.
-export function trailSegments(m) {
+export function trailSegments(m, modeled = new Set()) {
   const segments = [];
   const add = (paths, lift) => {
-    for (const path of paths) {
-      const line = path.at(-1);
+    for (const [index, path] of paths.entries()) {
+      const kind = lift && modeled.has(index) ? 2 : lift;
+      const line = lift ? path.at(-1) : drawnPath(path.at(-1));
       for (let i = 2; i < line.length; i += 2) {
         const x = line[i - 2],
           y = line[i - 1],
@@ -22,7 +86,7 @@ export function trailSegments(m) {
             y + (dy * n) / count,
             x + (dx * (n + 1)) / count,
             y + (dy * (n + 1)) / count,
-            lift,
+            kind,
           );
         }
       }
@@ -112,7 +176,9 @@ export function sections(run, m) {
         }
         if (matches.length === 1) {
           const [j, b] = matches[0];
-          paths[i] = (side === 0 ? a.slice().reverse() : a).concat(b.slice(horizontal(end, b[0]) < 0.03 ? 1 : 0));
+          paths[i] = (side === 0 ? a.slice().reverse() : a).concat(
+            b.slice(horizontal(end, b[0]) < 0.03 ? 1 : 0),
+          );
           paths.splice(j, 1);
           found = true;
           break outer;
@@ -162,6 +228,41 @@ export function trailCamera(part, progress) {
   return { target: part.at(d), yaw, tilt: 41, distance: clamp(part.distance * 0.25, 145, 245) };
 }
 
+// A low pass follows just one connected section. Ease the *camera* around
+// bends, while the line, cursor and elevations stay at their surveyed points.
+// Use a section-local arc length to avoid jumping across disconnected runs.
+export function flightCamera(part, fraction, m, previous, elapsed) {
+  const d = clamp(fraction, 0, 1) * part.distance;
+  const span = clamp(0.095 * part.distance, 26, 68);
+  const a = part.at(d - span),
+    b = part.at(d + span * 0.96);
+  const bearing = Math.atan2(b[0] - a[0], b[1] - a[1]) / rad;
+  const time = clamp(elapsed, 0, 0.08);
+  const yaw = previous
+    ? previous.yaw + clamp(turn(previous.yaw, bearing) * (1 - Math.exp(-time * 5.5)), -time * 47, time * 47)
+    : bearing;
+  const x = Math.sin(yaw * rad),
+    y = Math.cos(yaw * rad);
+  const target = [0, 0, 0];
+  for (let j = -2; j <= 2; j++) {
+    const p = part.at(d + (j * 0.16 + 0.12) * span);
+    const w = (3 - Math.abs(j)) / 9;
+    for (let i = 0; i < 3; i++) target[i] += p[i] * w;
+  }
+  target[2] += 4.3;
+  const range = clamp(part.distance * 0.079, 62, 92);
+  // Account for the actual rise behind the rider, including raised banks
+  // across a switchback. Independent of forecast elevation selection.
+  let up = range * 0.325;
+  for (let j = 1; j <= 6; j++) {
+    const back = (range * j) / 6;
+    const z = m.height(target[0] - x * back, target[1] - y * back);
+    up = Math.max(up, z - target[2] + 27 + (5 * j) / 6);
+  }
+  const rise = previous ? mix(previous.rise, up, 1 - Math.exp(-time * 6.5)) : up;
+  return { target, yaw, tilt: Math.atan2(rise, range) / rad, distance: Math.hypot(rise, range), rise };
+}
+
 // Keep the entire selected line above the profile drawer, favouring
 // angles from which the descent isn't hidden behind a shoulder.
 export function followCam(part, m, w, h, chartHeight) {
@@ -179,9 +280,9 @@ export function followCam(part, m, w, h, chartHeight) {
   const first = points[0],
     last = points.at(-1);
   const bearing = Math.atan2(first[0] - last[0], first[1] - last[1]) / rad;
-  const top = h < 345 ? Math.min(86, h * 0.33) : mobile ? 121 : 86;
+  const top = h <= 250 ? Math.min(68, h * 0.33) : mobile ? Math.min(121, h * 0.37) : 86;
   const floor = h - Math.min(chartHeight + 22, h * 0.41);
-  const avail = Math.max(80, floor - top);
+  const avail = Math.max(58, floor - top);
   const off = h * (w < 620 ? 0.52 : 0.528),
     dy = off - (top + floor) / 2;
   const directions = [home.yaw, bearing - 34, bearing + 34, bearing - 58, bearing + 58, bearing];
@@ -210,7 +311,7 @@ export function followCam(part, m, w, h, chartHeight) {
           d <= 12 ||
           x < 16 ||
           x > w - 16 ||
-          y < 14 ||
+          y < (mobile ? top - 5 : 14) ||
           y > floor ||
           (x > w - 74 && y < 274) ||
           (x < 315 && y < 68) ||

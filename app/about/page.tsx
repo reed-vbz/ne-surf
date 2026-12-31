@@ -97,7 +97,22 @@ export default function About() {
             Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.
             Québec and WorldCover imagery are used under{" "}
             <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-            Winter coloring and sunlight are simulated. The daylight control approximates{" "}
+            Regional terrain also uses <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>{" "}
+            accessed December 30, 2026. Forest heights and clearings use a resampled model from{" "}
+            <a href="https://registry.opendata.aws/dataforgood-fb-forestsv2/">Meta and World Resources Institute (WRI), 2026,
+            Version 2 High Resolution Canopy Height Maps</a> (CHMv2, accessed December 30, 2026,{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Source imagery for CHM © 2016 Vantor.
+            The model estimates canopy height. Forest and water masks also use resampled{" "}
+            <a href="https://doi.org/10.5281/zenodo.7254221">Zanaga et al., ESA WorldCover 10 m 2021 v200</a>{" "}
+            (CC BY 4.0). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
+            processed by ESA WorldCover consortium. Building footprints and nearby road centerlines use{" "}
+            <a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://openmaptiles.org/">OpenMapTiles</a>.
+            Piste footprints, glade designations and aerial lift routes use{" "}
+            <a href="https://openskimap.org/">OpenSkiMap</a> and ©{" "}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
+            Individual trees, uncharted trail edges, winter coloring, building heights and finishes, road widths, lift supports,
+            carriers and lift motion are illustrative.
+            Check the resort for current conditions and lift status. The daylight control approximates{" "}
             <a href="https://gml.noaa.gov/grad/solcalc/solareqns.PDF">solar position</a>.
             Snowfall numbers come from the selected forecast period, independently of the archived imagery.
           </li>

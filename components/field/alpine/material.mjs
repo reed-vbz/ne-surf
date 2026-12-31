@@ -52,6 +52,30 @@ export function winterBrush() {
     result[i * 4 + 2] = 127.5 + dy * 372;
     result[i * 4 + 3] = 127.5 + random() * 255;
   }
+  // Store a seamless height brush for the distant treetops in alpha.
+  // Each crown has a rounded shoulder and an irregular boundary. These
+  // are material details only, sampled inside the measured forest mask.
+  const crowns = new Uint8Array(field.length);
+  for (let i = 0; i < 1536; i++) {
+    const x = (random() + 0.5) * side,
+      y = (random() + 0.5) * side;
+    const w = 3.72 + random() * 3.9,
+      h = w * (1 + random() * 0.51);
+    const peak = 180 + random() * 134;
+    const edge = Math.ceil(Math.max(w, h));
+    for (let a = -edge; a <= edge; a++)
+      for (let b = -edge; b <= edge; b++) {
+        const u = Math.floor(x) + a,
+          v = Math.floor(y) + b;
+        const d = ((u - x) / w) ** 2 + ((v - y) / h) ** 2;
+        if (d >= 1) continue;
+        const idx = (v & 255) * side + (u & 255);
+        const tone = (1 - d) * peak + random() * 35;
+        if (tone > crowns[idx]) crowns[idx] = Math.min(255, tone);
+      }
+  }
+  for (let i = 0; i < crowns.length; i++)
+    result[i * 4 + 3] = Math.round(0.88 * crowns[i] + 0.12 * result[i * 4 + 3]);
   pixels = new Uint8Array(result.buffer);
   return pixels;
 }

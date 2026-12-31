@@ -1,5 +1,8 @@
-import { parcel, photo } from "./load";
-import { placePatch, addPatch } from "./ridges.mjs";
+import clearings from "./clearings.json";
+import village from "./village.json";
+import { parcel, photo, landscape, skyline } from "./load";
+import { forestLayout } from "./grove.mjs";
+import { placePatch, addPatch, improveRange, overlook } from "./ridges.mjs";
 import { timeoutSignal } from "@/lib/abort";
 
 // Optional optical refinement. Request only a settled, quantized patch of
@@ -25,11 +28,51 @@ export function imagery(m, point) {
   return {
     key: x + "/" + y,
     box: [x, y, 480, 1024],
-    url: "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?" + args,
+    url:
+      "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?" + args,
   };
 }
 
-export function stream(m, renderer, light, changed) {
+// Fetch and decompress concurrently in the background, but don't swap a
+// survey under a user's fingers or upload several large textures on one
+// frame. The existing render loop drains this queue, with no idle timer.
+export function uploadQueue(busy, requestFrame = () => {}) {
+  const pending = [];
+  let closed = false,
+    used = false;
+  return {
+    /** @param {((view: unknown) => void) | null} [afterPaint] */
+    ready(afterPaint = null) {
+      if (closed) return false;
+      if (!afterPaint && !used && !pending.length && !busy()) {
+        used = true;
+        return true;
+      }
+      return new Promise((resolve) => {
+        pending.push({ resolve, afterPaint });
+        if (!busy()) requestFrame();
+      });
+    },
+    /** @param {unknown} [view] */
+    frame(view = null) {
+      used = false;
+      if (!pending.length || busy()) return false;
+      used = true;
+      const { resolve, afterPaint } = pending.shift();
+      afterPaint?.(view);
+      resolve(true);
+      return !!afterPaint || pending.length > 0;
+    },
+    dispose() {
+      closed = true;
+      for (const { resolve } of pending) resolve(false);
+      pending.length = 0;
+    },
+  };
+}
+
+export function stream(m, renderer, light, changed, isAerial, busy, overlookView, { requestFrame, capture }) {
+  const uploads = uploadQueue(busy, requestFrame);
   let timer,
     request,
     ready = null,
@@ -41,7 +84,127 @@ export function stream(m, renderer, light, changed) {
     requested = false,
     latest;
   const failed = new Set();
-  const saved = () => Boolean(navigator.connection?.saveData);
+  const saved = () =>
+    Boolean(navigator.connection?.saveData) || /(^|-)2g$/.test(navigator.connection?.effectiveType ?? "");
+  // Keep optional layers out of the path to the first frame. Requests
+  // share a cancellation scope and never replace a usable base survey.
+  const extras = new AbortController();
+  const { signal: extraSignal } = extras;
+  async function overlay(folder, available) {
+    if (!available.includes(m.id)) return null;
+    try {
+      const res = await fetch("/atlas/alpine/" + folder + "/" + m.id + ".json", {
+        signal: timeoutSignal(12000, extraSignal),
+        credentials: "omit",
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (dead || data.id !== m.id || m.frame.some((v, i) => Math.abs(v - data.frame[i]) > 1e-10))
+        return null;
+      return data;
+    } catch {
+      return null;
+    }
+  }
+  async function pistes() {
+    const [runs, buildings] = await Promise.all([
+      overlay("clearings", clearings),
+      overlay("village", village),
+    ]);
+    if ((!runs && !buildings) || !(await uploads.ready()) || dead) return;
+    try {
+      renderer.openings({ ...runs, structures: buildings?.structures, roads: buildings?.roads });
+      if (runs) changed("clearings");
+      if (buildings) changed("structures");
+    } catch {
+      // The original trail network remains available without either survey.
+    }
+  }
+  async function forest() {
+    try {
+      const res = await fetch("/atlas/alpine/canopy/" + m.id + ".webp", {
+        signal: timeoutSignal(18000, extraSignal),
+        credentials: "omit",
+      });
+      if (!res.ok || dead) return;
+      const side = forestLayout(m).local;
+      const data = await photo(await res.blob(), side, extraSignal);
+      if (!(await uploads.ready()) || dead) return;
+      renderer.woodland(data);
+      changed("forest");
+      const resAtlas = await fetch("/atlas/alpine/boughs.webp", {
+        signal: timeoutSignal(12000, extraSignal),
+        credentials: "omit",
+      });
+      if (!resAtlas.ok || dead) return;
+      const atlas = await photo(await resAtlas.blob(), 1152, extraSignal, 768);
+      if (!(await uploads.ready()) || dead) return;
+      renderer.branches(atlas);
+      changed("branches");
+    } catch {
+      // Imagery and mapped trails are still usable without forest data.
+    }
+  }
+  async function beyond() {
+    if (dead || saved() || document.hidden) return;
+    try {
+      const far = await skyline(m.frame, m.detail.span, timeoutSignal(22000, extraSignal));
+      if ((await uploads.ready()) && !dead && !saved()) {
+        renderer.skyline(far.canvas, far.width, far.offset);
+        changed("skyline");
+      }
+      far.canvas.width = far.canvas.height = 1;
+    } catch {
+      // The original skyline has no dependency on this optional ring.
+    }
+  }
+  async function horizon() {
+    if (dead || document.hidden || saved()) return;
+    try {
+      const region = await parcel({ ridge: true, frame: m.frame, span: m.detail.span }, extraSignal);
+      if (region.span !== m.range.span || region.size <= m.range.size || !(await uploads.ready()) || dead)
+        return;
+      renderer.landscape(region, light());
+      improveRange(m, region);
+      changed("horizon");
+      const side = renderer.coverSide();
+      if (!side || dead || saved()) return;
+      const image = await landscape(region, extraSignal, side);
+      if ((await uploads.ready()) && !dead) {
+        renderer.woodland(image, true);
+        changed("surroundings");
+      }
+      image.width = image.height = 1;
+    } catch {
+      // The 28/56 km overview stays in place. Never blank a working scene.
+    }
+  }
+  // A phone can be locked or backgrounded between first paint and any
+  // of these delayed requests. Retain only the unstarted jobs, and
+  // re-arm them on return without replaying a completed transfer.
+  const pending = new Map([
+    [pistes, 0],
+    [forest, 70],
+    [horizon, 820],
+    [beyond, 1760],
+  ]);
+  const queued = new Map();
+  function resume() {
+    if (dead || document.hidden || saved()) return;
+    for (const [job, delay] of pending) {
+      if (queued.has(job)) continue;
+      queued.set(
+        job,
+        window.setTimeout(() => {
+          queued.delete(job);
+          if (dead || document.hidden || saved()) return;
+          pending.delete(job);
+          void job();
+        }, delay),
+      );
+    }
+  }
+  resume();
   const localImage = () => ({ key: "close", box: m.optical, url: "/atlas/alpine/optical/" + m.id + ".webp" });
   async function refine(job) {
     if (dead || !job || ready === job.key || last === job.key || failed.has(job.key)) return;
@@ -54,8 +217,10 @@ export function stream(m, renderer, light, changed) {
       if (job.near) {
         const { tile } = await parcel({ id: job.key }, signal);
         const patch = placePatch(tile, m);
+        if (job.overlook && patch.span / patch.size >= m.range.span / m.range.size) return;
         patch.picture = await photo(tile.picture, tile.pixels, signal);
-        if (dead || signal.aborted) return;
+        const onPaint = job.overlook ? (view) => !signal.aborted && capture(view) : null;
+        if (!(await uploads.ready(onPaint)) || dead || signal.aborted) return;
         renderer.attach(patch, light());
         patch.picture = null;
         addPatch(m, patch);
@@ -70,7 +235,7 @@ export function stream(m, renderer, light, changed) {
         if (!res.ok) throw Error("Optional photograph unavailable");
         const [x, y, span, resolution] = job.box;
         const img = await photo(await res.blob(), resolution, signal);
-        if (dead || signal.aborted) return;
+        if (!(await uploads.ready()) || dead || signal.aborted) return;
         // Reject empty/no-coverage areas of the archive at international edges.
         if (remote) {
           const el = document.createElement("canvas");
@@ -90,7 +255,7 @@ export function stream(m, renderer, light, changed) {
         }
         renderer.optical(img, x, y, span);
       }
-      ready = job.key;
+      if (!job.near) ready = job.key;
       changed(job.near ? "ridge" : ready === "close" ? "local" : "optical");
     } catch {
       if (!signal.aborted) failed.add(job.key);
@@ -100,7 +265,7 @@ export function stream(m, renderer, light, changed) {
         request = null;
         // A single pinch can jump straight to trail scale. After the bundled
         // image loads, the same settled camera can qualify for a finer photo.
-        if (job.key === "close" && latest?.distance <= 410 && !dead) schedule(latest);
+        if (job.key === "close" && latest && !dead) schedule(latest);
       }
     }
   }
@@ -110,11 +275,12 @@ export function stream(m, renderer, light, changed) {
     survey = new AbortController();
     try {
       const { tile } = await parcel({ id: m.id, frame: m.frame, close: true }, survey.signal);
-      if (dead || !tile.core || tile.core.some((v, i) => v !== m.coreBox[i])) return;
+      if (!tile.core || tile.core.some((v, i) => v !== m.coreBox[i]) || !(await uploads.ready()) || dead)
+        return;
       const [x, y, span] = m.coreBox;
-      const patch = { x, y, span, size: tile.size, bytes: tile.bytes };
-      renderer.sharpen(patch, light());
+      const patch = { x, y, span, size: tile.size, bytes: tile.bytes, bounds: tile.bounds };
       addPatch(m, patch, true);
+      renderer.sharpen(patch, light());
       changed("survey");
     } catch {
       // The already loaded resort grid remains valid without this refinement.
@@ -125,7 +291,19 @@ export function stream(m, renderer, light, changed) {
     clearTimeout(timer);
     clearTimeout(surveyTimer);
     latest = cam;
-    if (dead || saved()) return;
+    if (dead) return;
+    // Only Aerial needs a remote summer photograph. Restore the registered
+    // local atlas on exit, including when the camera is outside its close patch.
+    const aerial = isAerial();
+    if (!aerial && ready && ready !== "close") {
+      renderer.optical(null);
+      ready = null;
+      changed("atlas");
+    }
+    if (saved()) {
+      request?.abort();
+      return;
+    }
     const [x, y] = cam.target;
     const c = m.coreBox;
     if (
@@ -139,20 +317,26 @@ export function stream(m, renderer, light, changed) {
     const radial = Math.max(Math.abs(x), Math.abs(y));
     let job;
     if (radial > m.detail.span * 0.428 && cam.distance < 10300) {
-      let best = Infinity;
+      let best = 3750,
+        nearest;
       for (const place of m.near) {
         const d = Math.hypot(place.x - x, place.y - y);
-        if (d < Math.min(best, 3750)) {
-          job = { key: place.id, near: true };
+        if (d < best) {
+          nearest = place;
           best = d;
         }
       }
-      if (job?.key === m.patch?.key) job = null;
+      // A minor peak can be part of a higher resolution neighbor. Keep
+      // that survey when it already covers the selected point.
+      const inside =
+        m.patch && Math.max(Math.abs(x - m.patch.x), Math.abs(y - m.patch.y)) < 0.39 * m.patch.span;
+      if (nearest && nearest.id !== m.patch?.key && (nearest.detailed || !inside))
+        job = { key: nearest.id, near: true };
     } else if (radial < m.detail.span * 0.44 && cam.distance < Math.min(m.detail.span * 0.42, 2600)) {
       const inside =
         m.optical && Math.max(Math.abs(m.optical[0] - x), Math.abs(m.optical[1] - y)) < m.optical[2] * 0.42;
       if (inside && !failed.has("close") && (!ready || cam.distance > 410)) job = localImage();
-      else if (m.photo === "NAIP" && cam.distance <= (inside ? 410 : 1120)) {
+      else if (aerial && m.photo === "NAIP" && cam.distance <= (inside ? 410 : 1120)) {
         job = imagery(m, cam.target);
         if (ready === job.key || last === job.key) return;
         if (lastRemote && performance.now() - lastRemote < 3200) {
@@ -161,17 +345,34 @@ export function stream(m, renderer, light, changed) {
         }
       }
     }
+    if (
+      !job &&
+      !m.patch &&
+      cam.distance >= 600 &&
+      cam.tilt <= 32 &&
+      navigator.connection?.effectiveType !== "3g"
+    ) {
+      const key = overlook(m, overlookView(cam));
+      if (key) job = { key, near: true, overlook: true };
+    }
     if (request && last !== job?.key) {
       request.abort();
       request = null;
       last = null;
     }
-    if (job) timer = setTimeout(() => refine(job), job.key === "close" ? 140 : 460);
+    if (job) timer = setTimeout(() => refine(job), job.key === "close" ? 140 : job.overlook ? 510 : 460);
   }
   return {
     schedule,
+    resume,
+    frame: uploads.frame,
     dispose() {
       dead = true;
+      uploads.dispose();
+      for (const timer of queued.values()) clearTimeout(timer);
+      queued.clear();
+      pending.clear();
+      extras.abort();
       clearTimeout(timer);
       clearTimeout(surveyTimer);
       request?.abort();

@@ -23,7 +23,21 @@
   outline-offset: -3px;
 }
 .a-stage[data-moving="true"] canvas.f-ink {
-  cursor: move;
+  cursor: grab;
+}
+.f-console .a-stage[data-moving="false"] canvas.f-ink {
+  cursor: ew-resize;
+}
+.f-console .a-stage canvas.f-ink:active {
+  cursor: grabbing;
+}
+/* Expand in the existing app frame. Keep the stage, canvas, forecast and
+   frame safe areas mounted, including the phone's bottom navigation. */
+.f-console.map-viewport:has(> .a-stage[data-wide]) {
+  grid-template: "map" minmax(0, 1fr) / minmax(0, 1fr);
+}
+.f-console:has(> .a-stage[data-wide]) > :is(.f-time, .f-header, .f-peek, .f-side, .f-collapse) {
+  display: none;
 }
 .a-stage .a-sky {
   position: absolute;
@@ -128,6 +142,98 @@
 .a-stage .a-head .a-camera {
   margin-left: auto;
 }
+.a-stage .a-head .a-layers,
+.a-stage .a-nav .a-atlas {
+  margin-left: auto;
+}
+.f-console .a-stage .a-head .a-size {
+  width: var(--step);
+  padding: 0;
+}
+.f-console .a-stage .a-atlas[aria-expanded="true"] {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.a-stage .a-hands button[aria-pressed="true"] i {
+  color: var(--orange);
+}
+.f-console .a-stage .a-nav .a-hands {
+  flex: none;
+}
+.f-console .a-stage .a-hands .a-lock {
+  width: var(--step);
+  border-left: var(--hair);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.f-console .a-stage .a-locator {
+  position: absolute;
+  width: 164px;
+  aspect-ratio: 1;
+  right: var(--inset);
+  top: calc(var(--inset) + 2 * var(--step) + 2 * var(--gap) + 2px);
+  border: 1px solid #a0b6c9a6;
+  background: var(--glass) center / cover;
+  border-radius: var(--curve);
+  box-shadow: 0 2px 10px #04132155;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+}
+.a-locator b {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  font: 650 11px/1 var(--numbers);
+  text-shadow: 0 1px 2px #000;
+}
+.a-stage .a-locator .a-plot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.a-stage .a-locator [data-role="bearing"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.a-stage .a-locator [data-role="bearing"] i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  left: -7px;
+  top: -7px;
+  background: var(--orange);
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px #102335c4;
+}
+.a-stage .a-locator [data-role="bearing"] i::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 9px;
+  left: -1.5px;
+  top: -13px;
+  background: var(--orange);
+  clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%);
+}
+.a-stage .a-locator [data-away] i {
+  background: var(--glass);
+}
+.a-stage .a-aim {
+  position: absolute;
+  top: -12px;
+  left: -12px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #18273588, inset 0 0 0 2px var(--orange);
+  pointer-events: none;
+  opacity: 0;
+}
 .a-stage .a-dial {
   display: flex;
 }
@@ -141,6 +247,9 @@
 }
 .a-stage .a-nav .a-trails {
   max-width: 210px;
+}
+.a-stage .a-nav .a-trails .a-trail-short {
+  display: none;
 }
 .a-stage .a-nav .a-menu.a-period {
   flex-shrink: 0;
@@ -253,6 +362,12 @@
   right: auto;
   bottom: auto;
   z-index: 3;
+}
+.a-stage[data-flyover] .a-pins {
+  visibility: hidden;
+}
+.a-stage[data-flyover] .a-explore {
+  color: var(--orange);
 }
 .a-stage .a-pins {
   inset: 0;
@@ -433,6 +548,14 @@
   stroke: var(--orange);
   stroke-width: 3px;
 }
+.a-stage[data-flying] .a-path path {
+  stroke-width: 4px;
+  opacity: .88;
+}
+.a-stage[data-flying] .a-path path:nth-child(n+2) {
+  stroke-width: 2px;
+  opacity: 1;
+}
 .a-stage .a-pointer {
   position: absolute;
   top: -7px;
@@ -497,6 +620,31 @@
 .a-stage .a-day button:first-of-type {
   background: #263743;
   color: var(--orange);
+}
+.f-console .a-stage .a-run [data-role="fly"] {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  font: 560 13px var(--display);
+  color: var(--ice-text);
+  background: #192936;
+  min-width: 64px;
+}
+.f-console .a-stage .a-run [data-role="fly"] svg {
+  width: 16px;
+  height: 16px;
+}
+.f-console .a-stage .a-run [data-role="fly"][aria-pressed="true"] {
+  color: var(--orange);
+  background: #ff965219;
+}
+@container (max-width: 359px) {
+  .f-console .a-stage .a-run [data-role="fly"] {
+    min-width: 40px;
+    padding: 0 5px;
+  }
+  .f-console .a-stage .a-run [data-role="fly"] i { display: none; }
 }
 .f-console .a-stage .a-run [data-role="follow"] {
   color: var(--ice-text);
@@ -631,6 +779,11 @@
     border-color: var(--orange);
   }
 }
+@container (min-width: 863px) {
+  .f-console .a-stage .a-layers {
+    margin-left: 0;
+  }
+}
 @container (max-width: 862px) {
   .f-console .a-stage .a-camera {
     display: none;
@@ -640,6 +793,12 @@
   }
   .a-stage .a-pin em {
     display: none;
+  }
+  .f-console .a-stage .a-hands button {
+    padding-inline: 9px;
+  }
+  .f-console .a-stage .a-light button {
+    padding-inline: 8px;
   }
   .a-stage .a-nav .a-trails {
     max-width: 172px;
@@ -651,6 +810,27 @@
   }
   .a-stage .a-nav .a-wind:not([hidden]) + .a-plane {
     left: 92px;
+  }
+}
+/* Keep both drag modes available when the trail graph or an inspection
+   takes the bottom row. Small viewports use the same two icons. */
+@container (max-width: 980px) {
+  .f-console .a-stage .a-nav .a-hands button {
+    width: var(--step);
+    padding: 0;
+  }
+  .f-console .a-stage .a-nav .a-hands button span {
+    display: none;
+  }
+}
+@container (max-width: 620px) {
+  .f-console .a-stage .a-nav .a-hands .a-lock {
+    display: none;
+  }
+}
+@container (max-width: 458px) {
+  .f-console .a-stage .a-nav .a-period:has(+ .a-hands) {
+    display: none;
   }
 }
 @container (max-width: 620px) or (max-height: 405px) {
@@ -681,14 +861,24 @@
     padding-inline: 9px;
     gap: 5px;
   }
-  .f-console .a-stage .a-head .a-layers {
+  .f-console .a-stage .a-head .a-layers,
+  .f-console .a-stage .a-nav .a-atlas {
     width: 44px;
     padding: 0;
   }
   .a-stage .a-head .a-layers span,
+  .a-stage .a-nav .a-atlas span,
   .f-console .a-stage .a-light,
-  .f-console .a-stage .a-key + .a-lock {
+  .f-console .a-stage .a-key + .a-hands {
     display: none;
+  }
+  .f-console .a-stage .a-hands button {
+    min-height: 42px;
+  }
+  .f-console .a-stage .a-locator {
+    top: 110px;
+    right: 9px;
+    width: 132px;
   }
   .a-stage .a-pin .label {
     gap: 5px;
@@ -743,7 +933,27 @@
     left: 83px;
   }
 }
-@container (max-width: 405px) {
+@container (min-width: 380px) and (max-width: 620px) and (min-height: 291px) {
+  .f-console .a-stage[data-trail="false"][data-panel="false"] .a-nav .a-atlas {
+    flex: none;
+    width: auto;
+    padding-inline: 7px;
+  }
+  .a-stage[data-trail="false"][data-panel="false"] .a-nav .a-atlas span {
+    display: inline;
+  }
+}
+@container (max-width: 462px) {
+  .f-console .a-stage .a-nav .a-trails {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .a-stage .a-nav .a-trails .a-trail-name {
+    display: none;
+  }
+  .a-stage .a-nav .a-trails .a-trail-short {
+    display: block;
+  }
   .a-stage .a-head .a-looks i {
     display: none;
   }
@@ -783,24 +993,60 @@
     gap: 3px;
   }
 }
-@container (max-height:438px) {
-  .f-console .a-stage .a-rail button[aria-label="Pan map"] {
+@container (max-height: 548px) {
+  .f-console .a-stage .a-locator {
+    right: 68px;
+    width: clamp(102px, 32cqh, 145px);
+  }
+}
+@container (min-height: 291px) and (max-height: 320px) {
+  .f-console .a-stage .a-rail button {
+    height: min(44px, calc((100cqh - 140px) / 4));
+    min-height: 37px;
+  }
+}
+@container (max-height: 350px) {
+  .f-console .a-stage[data-trail="true"] .a-locator {
+    width: clamp(68px, calc(100cqh - 238px), 105px);
+  }
+}
+@container (max-width: 365px) {
+  .f-console .a-stage .a-head .a-looks button,
+  .f-console .a-stage .a-nav .a-block {
+    font-size: 12px;
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .a-stage .a-looks button i,
+  .a-stage .a-nav .a-explore i {
     display: none;
   }
+}
+@container (max-height:438px) {
   .a-stage .a-pin[data-type="peak"] .label > svg {
     display: none;
   }
   .f-console .a-stage .a-run .a-run-title {
     padding: 0;
   }
-  .a-stage .a-run .a-run-title strong {
-    display: none;
-  }
   .a-stage :is(.a-run, .a-panel) {
     bottom: 24px;
   }
 }
 @container (max-height:290px) {
+  .f-console .a-stage .a-rail button[data-role="previous"] {
+    display: none;
+  }
+  .f-console .a-stage .a-locator {
+    top: 106px;
+    width: 86px;
+  }
+  .f-console .a-stage[data-trail="true"] .a-locator {
+    width: 74px;
+  }
+  .f-console .a-stage:has(.a-locator:not([hidden])) .a-run {
+    width: min(514px, calc(100% - 172px));
+  }
   .a-stage .a-nav {
     top: 57px;
   }
@@ -822,9 +1068,6 @@
   .a-stage .a-profile > span {
     width: 68px;
   }
-  .a-stage .a-run .a-run-title strong {
-    display: none;
-  }
   .a-stage .a-run .a-chart {
     height: 34px;
   }
@@ -836,13 +1079,16 @@
   }
 }
 @container (max-height:250px) and (min-width:490px) {
+  .f-console .a-stage .a-locator {
+    top: 60px;
+  }
   .a-stage .a-nav {
     top: 10px;
-    right: 66px;
+    right: 117px;
     left: auto;
-    max-width: calc(100% - 268px);
+    max-width: calc(100% - 320px);
   }
-  .f-console .a-stage .a-nav :is(.a-period, .a-explore i, .a-trails i) {
+  .f-console .a-stage .a-nav :is(.a-period, .a-explore i, .a-trails i, .a-hands) {
     display: none;
   }
   .a-stage .a-nav .a-trails {
@@ -858,6 +1104,10 @@
 /* In a small phone's landscape window the chart can be only 120px tall.
    Use one line for tools. Tilt, pan and the time window stay in Explore. */
 @container (max-height:214px) and (min-width:490px) {
+  .f-console .a-stage .a-locator,
+  .f-console .a-stage .a-nav .a-atlas {
+    display: none;
+  }
   .a-stage .a-head,
   .a-stage .a-nav {
     top: 5px;
@@ -870,8 +1120,8 @@
     display: none;
   }
   .a-stage .a-nav {
-    right: 184px;
-    max-width: calc(100% - 366px);
+    right: 234px;
+    max-width: calc(100% - 416px);
   }
   .f-console .a-stage .a-nav .a-dial {
     display: none;
@@ -883,7 +1133,7 @@
   .f-console .a-stage .a-rail,
   .f-console .a-stage:is([data-trail="true"], [data-panel="true"]) .a-rail {
     bottom: auto;
-    right: 56px;
+    right: 106px;
     top: 5px;
     flex-direction: row;
   }

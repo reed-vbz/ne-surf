@@ -12,12 +12,15 @@ external requests or API keys are needed for this audit.
 
 ```sh
 node_modules/.bin/tsx scripts/check-alpine.ts
-node_modules/.bin/vitest run lib/alpine.test.ts
+node_modules/.bin/vitest run lib/alpine*.test.ts
 ```
 
 The catalog audit decodes every packed asset, including its WebP. It checks
 coverage of all three stations, geographic registration, nonempty path segments,
-camera limits and the presence of a detailed survey for every ski area. Pass a list
+camera limits and the presence of a detailed survey for every ski area. It also checks
+all flight paths, tree coverage files, road and building geometry, cable clearance,
+the outer skyline, isolated elevation spikes, the registration of selected trails,
+and the terrain patch budget across screen sizes and summit bearings. Pass a list
 of IDs to check a subset. The full audit also rejects orphan assets. Run
 `node scripts/check-field-ui.mjs http://127.0.0.1:3000 --alpine` against a running
 forecast app for the browser interactions. Set CHROME_PATH or WEBKIT_PATH if needed.
@@ -64,6 +67,13 @@ python3 scripts/alpine/survey.py cores
 ALPINE_COG_RANGES=1 python3 scripts/alpine/sentinel.py
 python3 scripts/alpine/focus.py
 python3 scripts/alpine/bake.py range local
+python3 scripts/alpine/landcover.py
+python3 scripts/alpine/canopy.py
+python3 scripts/alpine/horizon.py
+python3 scripts/alpine/skyline.py
+python3 scripts/alpine/clearings.py "$ALPINE_CACHE/runs.geojson" "$ALPINE_CACHE/lifts.geojson"
+node scripts/alpine/village.mjs --download
+python3 scripts/alpine/boughs.py
 node_modules/.bin/tsx scripts/check-alpine.ts
 ```
 
@@ -71,6 +81,24 @@ For isolated repairs within a snapshot, bake.py also accepts individual mountain
 IDs. The supplements argument encodes only the additional ski fields and updates
 their index. Changes to geographic coverage also require the corresponding
 regional tiles. Public source mosaics and ski exports can change between builds.
+
+Run the second half of the sequence against the completed local and regional
+grids. Both land cover and terrain use the original frame of each catalog ID. The canopy cache holds clipped estimates, and the range
+cache holds model overviews and Mapzen source tiles. The land cover cache holds
+the ESA WorldCover 2021 v200 classes. To stage a replacement for verification,
+set CANOPY_OUT and RIDGE_OUT to **empty** directories outside public. The two
+encoders skip existing outputs. Copy verified outputs into the corresponding
+atlas directories as one version. The source cache stores no forecast data.
+
+The optional village step uses the vector tile reader, PBF decoder and earcut
+already locked by the map dependencies. It records the OpenFreeMap planet
+revision in the scratch directory, limits downloads to the vicinity of
+ski-area terminals, and caps the job at 3,000 tiles and 50 MB. Run without
+`--download` to regenerate from a complete cache. Commit both generated
+indexes in components/field/alpine with the corresponding JSON files. Verify
+renamed resort identifiers against both the archived resort and current
+name/terminal matches before changing the mapping. The viewer never downloads
+OpenSkiMap exports or OpenFreeMap source tiles for these details.
 
 ## Format and limits
 
@@ -84,10 +112,40 @@ regional tiles. Public source mosaics and ski exports can change between builds.
   preserves all three forecast coordinates, including in wider ski fields.
 - The close survey is clipped to valid coverage and requested on approach.
   The optical WebP covers the trail network's central footprint. At close range
-  an optional, rate-limited USGS image can sharpen an eligible US view.
+  an optional, rate-limited USGS image can sharpen an eligible US Aerial view.
+  Alpine and Contour stay on the local atlas, including during guided flights.
   Initial rendering never waits for that service. If a refinement is missing,
   the underlying survey stays in place. On reported data-saver connections
   the extra requests are skipped.
+- The optional ridge layer uses shared 768 × 768 grids at zoom 10, each with a
+  640 × 640 vegetation overview. The worker processes up to three requests at
+  once and keeps only the displayed area. The outer 160 km square uses
+  single-channel elevation at 8 m vertical increments for the skyline only.
+  The offline builder averages the four zoom-9 Mapzen samples in each
+  zoom-8 pixel footprint. It rechecks abrupt jumps against the median
+  of the corresponding zoom-11 region before encoding the PNG. Cropping
+  the mosaic retains its fractional origin in the projection.
+  It has no role in forecasts, hit tests, profile calculations or pan limits.
+- Terrain patches share an indexed, metre-aligned grid. Odd vertices
+  meet the next coarser grid along shared edges. The decoder bounds
+  small patches by elevation for conservative visibility checks.
+  Dragging can reduce pixel cost without changing the survey lattice.
+  After settling, a visible ridge can use the single neighboring survey
+  slot. Choosing a different destination retains priority. There is no
+  additional batch of local surveys on initial load.
+- Local and regional canopy pixels encode five levels per meter with zero
+  height at 30. Negative decoded values indicate water coverage. Height
+  estimates are blended with independent tree-cover classifications. The
+  renderer reuses one set of branch textures and varies crown density, height
+  and placement deterministically. Individual trees and their species are
+  illustrative. The original bare-earth elevation grid stays separate.
+- The terrain shader distinguishes mapped polygons, glades and centerlines.
+  A display-only curve stays near each surveyed polyline. Original linework
+  supplies run lengths and pitch. Only matched aerial lifts get animated
+  carriers. A flyover without a suitable lift follows the station elevations.
+  It does not imply a ski route. Building footprints and nearby roads are
+  mapped, while roof heights, materials, widths, lift supports, clearances
+  and motion are estimates. The motion stops when the scene is at rest.
 - Grid spacing is different from measurement accuracy. Terrain brightness,
   seasonal coloring and shadows are illustrative. A mapped line says nothing
   about current operations. Trail and point slopes are estimates. Keep these
@@ -102,4 +160,14 @@ or the regional terrain source. Canadian data contains information licensed
 under the Open Government Licence – Canada. Aerial sources are USDA NAIP via
 USGS, Québec MRNF and the ESA WorldCover consortium. The latter two are modified
 under CC BY 4.0. Piste and lift data are from OpenSkiMap and © OpenStreetMap
-contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright).
+contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). The village
+layer uses [OpenFreeMap](https://openfreemap.org/) planet 20261227_080001_pt,
+© OpenMapTiles and © OpenStreetMap contributors (ODbL 1.0).
+
+The forest model uses [Meta and WRI CHMv2](https://registry.opendata.aws/dataforgood-fb-forestsv2/),
+2026 Version 2 High Resolution Canopy Height Maps, accessed December 30, 2026,
+CC BY 4.0. Source imagery for CHM © 2016 Vantor. Heights were clipped, resampled
+and combined with tree cover and water from
+[Zanaga et al., ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221)
+(CC BY 4.0). © ESA WorldCover project 2021 / Contains modified Copernicus
+Sentinel data (2021) processed by ESA WorldCover consortium.

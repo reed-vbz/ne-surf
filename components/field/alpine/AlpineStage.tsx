@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Icon from "../../feed/Icon";
 import { Sheet } from "../Controls";
 import { mountSurface } from "./surface";
@@ -72,6 +72,16 @@ function RunProfile() {
           <button type="button" data-role="playRun" aria-label="Play trail">
             <Mark name="play" />
           </button>
+          <button
+            type="button"
+            data-role="fly"
+            aria-label="Fly trail"
+            aria-pressed="false"
+            title="Fly down this trail"
+          >
+            <Mark name="fly" />
+            <span>Fly</span>
+          </button>
           <div className="a-chart">
             <svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
               <path data-role="sectionFill" />
@@ -113,8 +123,15 @@ function Landscape(props: Props) {
   const [style, setStyle] = useState(0);
   const [pose, setPose] = useState("resort");
   const [orbit, setOrbit] = useState(false);
+  const [flying, setFlying] = useState(false);
   const [locked, lock] = useState(true);
-  const [pan, setPan] = useState(false);
+  const [pan, setPan] = useState(true);
+  const [expanded, widen] = useState(false);
+  const [mapMode, setMapMode] = useState<"closed" | "inset" | "fill">("closed");
+  const overview = mapMode !== "closed";
+  const wide = expanded || mapMode === "fill";
+  const shortMap = () => root.current && (root.current.clientWidth <= 620 || root.current.clientHeight < 350);
+  const overviewHelp = useId();
   const [peaks, setPeaks] = useState(true);
   const [stations, setStations] = useState(true);
   const [light, setLight] = useState(0);
@@ -141,6 +158,7 @@ function Landscape(props: Props) {
     settings: {
       style,
       pan,
+      overview,
       locked,
       light,
       sun,
@@ -191,6 +209,7 @@ function Landscape(props: Props) {
         initial.current.failed();
       },
       orbit: setOrbit,
+      flyover: setFlying,
       pose: setPose,
       inspection: inspect,
     });
@@ -205,12 +224,57 @@ function Landscape(props: Props) {
     engine.current?.update(info);
   });
   useEffect(() => {
+    if ((!wide && !overview) || explore || props.paused) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.target instanceof HTMLSelectElement) return;
+      if (overview) setMapMode("closed");
+      else widen(false);
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [wide, overview, explore, props.paused]);
+  useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) setMinute((v) => (v == null || v + 10 > sunPath.hi ? sunPath.lo : v + 10));
     }, 360);
     return () => window.clearInterval(timer);
   }, [playing, sunPath]);
+  const hands = (
+    <div className="a-group a-hands" data-block role="group" aria-label="Drag controls">
+      <button
+        type="button"
+        aria-label="Pan map"
+        aria-pressed={pan}
+        onClick={() => setPan(true)}
+        title="Drag to move. Tap a spot to center it."
+      >
+        <Mark name="move" /> <span>Move</span>
+      </button>
+      <button
+        type="button"
+        aria-label="Rotate map"
+        aria-pressed={!pan}
+        onClick={() => setPan(false)}
+        title="Drag to turn or twist two fingers"
+      >
+        <Mark name="orbit" /> <span>Rotate</span>
+      </button>
+      <button
+        type="button"
+        className="a-lock"
+        aria-pressed={locked}
+        aria-label={locked ? "Unlock tilt" : "Lock tilt"}
+        title={locked ? "Unlock tilt to look up or down" : "Lock tilt"}
+        onClick={() => {
+          if (locked) setPan(false);
+          lock(!locked);
+        }}
+      >
+        <Mark name={locked ? "lock" : "unlock"} />
+      </button>
+    </div>
+  );
   const viewButtons = views.map((name) => (
     <button
       type="button"
@@ -245,13 +309,16 @@ function Landscape(props: Props) {
         data-held={props.held}
         data-surface={surfaces[style]}
         data-trail={selected}
+        data-flyover={flying || undefined}
         data-panel={!!inspection || dayOpen}
         data-moving={pan}
+        data-wide={wide || undefined}
         aria-busy={!survey || props.isBusy}
       >
         <div className="a-sky" aria-hidden="true" />
         <div data-role="markers" className="a-pins" />
         <div className="a-pointer probe" hidden data-role="sample" />
+        <div className="a-aim" aria-hidden="true" data-role="focus" />
         <RunProfile />
         <div className="a-head">
           <div className="a-group a-looks" role="group" aria-label="Terrain style" data-block>
@@ -279,14 +346,28 @@ function Landscape(props: Props) {
             <Icon name="layers" />
             <span>Layers</span>
           </button>
+          <button
+            type="button"
+            data-block
+            className="a-block a-size"
+            aria-label={wide ? "Restore forecast" : "Expand terrain"}
+            title={wide ? "Restore forecast" : "Expand terrain"}
+            onClick={() => {
+              props.onPause();
+              if (mapMode === "fill" || (wide && shortMap())) setMapMode("closed");
+              widen(!wide);
+            }}
+          >
+            <Mark name={wide ? "shrink" : "expand"} />
+          </button>
         </div>
         <div className="a-nav">
           <button
             type="button"
             className="a-block a-explore"
-            onClick={control}
+            onClick={flying ? () => command("flyover") : control}
             data-block
-            aria-label="Explore mountain"
+            aria-label={flying ? "End mountain flyover" : "Explore mountain"}
             disabled={!survey}
           >
             <span className="a-dial" data-role="north">
@@ -295,13 +376,16 @@ function Landscape(props: Props) {
                 <path d="M9 1v13L1 18Z" fill="var(--orange)" />
               </svg>
             </span>
-            Explore
-            <Icon name="down" />
+            {flying ? "End flight" : "Explore"}
+            {flying ? <Mark name="pause" /> : <Icon name="down" />}
           </button>
           {options.length > 0 && paint.trails && (
             <label className="a-block a-menu a-trails" data-block>
               <Mark name="route" />
-              <span>{paint.selectedTrail || "All trails"}</span>
+              <span className="a-trail-name">{paint.selectedTrail || "All trails"}</span>
+              <span className="a-trail-short" aria-hidden="true">
+                Trails
+              </span>
               <Icon name="down" />
               <select
                 aria-label="Select ski trail"
@@ -332,11 +416,19 @@ function Landscape(props: Props) {
             >
               {spans.map((s) => (
                 <option key={s} value={s}>
-                  {{ day: "Local day", rolling: "Next 24 hr", week: "Full 7 days", elapsed: "Start to cursor" }[s]}
+                  {
+                    {
+                      day: "Local day",
+                      rolling: "Next 24 hr",
+                      week: "Full 7 days",
+                      elapsed: "Start to cursor",
+                    }[s]
+                  }
                 </option>
               ))}
             </select>
           </label>
+          {(selected || dayOpen || !!inspection) && hands}
           <span className="a-meta a-wind" data-role="wind" data-block hidden>
             <svg viewBox="0 0 18 20" fill="none">
               <path d="M9 1 16 17 9 14 2 17Z" fill="currentColor" />
@@ -348,7 +440,47 @@ function Landscape(props: Props) {
               {paint.plane === "ice" ? "Freeze" : "Snow line"} · {elevation(plane)}
             </span>
           )}
+          <button
+            type="button"
+            data-block
+            disabled={!survey}
+            className="a-block a-atlas"
+            aria-expanded={overview}
+            aria-label="Mountain overview"
+            title={overview ? "Hide overview" : "Jump to a spot on the overview"}
+            onClick={() => {
+              // Make space for the overview on a phone, and restore the
+              // user's original forecast layout as soon as it closes.
+              props.onPause();
+              setMapMode(overview ? "closed" : !wide && shortMap() ? "fill" : "inset");
+            }}
+          >
+            <Mark name={overview ? "close" : "bearing"} />
+            <span>Overview</span>
+          </button>
         </div>
+        <button
+          type="button"
+          hidden={!overview}
+          data-block
+          className="a-locator"
+          data-role="locator"
+          aria-label="Move viewpoint on overview"
+          aria-describedby={overviewHelp}
+          title="Tap a white dot to center on its elevation, or drag to move"
+        >
+          <span className="a-plot" aria-hidden="true">
+            <canvas width="1" height="1" />
+            <span data-role="bearing">
+              <i />
+            </span>
+          </span>
+          <b aria-hidden="true">N</b>
+        </button>
+        <span id={overviewHelp} hidden>
+          Tap a white dot to center on a forecast location or drag anywhere to move. Arrow keys move in small
+          steps. Enter centers on the mountain.
+        </span>
         <div className="a-rail a-group" data-block>
           <button type="button" aria-label="Zoom in" onClick={() => command("zoom", 0.66)}>
             <Mark name="plus" />
@@ -356,63 +488,61 @@ function Landscape(props: Props) {
           <button type="button" aria-label="Zoom out" onClick={() => command("zoom", 1.5)}>
             <Mark name="minus" />
           </button>
-          <button type="button" aria-label="Pan map" aria-pressed={pan} onClick={() => setPan(!pan)}>
-            <Mark name="move" />
+          <button
+            type="button"
+            data-role="previous"
+            aria-label="Previous view"
+            title="Previous view"
+            onClick={() => command("back")}
+          >
+            <Mark name="undo" />
           </button>
-          <button type="button" aria-label="Recenter on selected location" onClick={() => choosePose("Resort")}>
+          <button
+            type="button"
+            aria-label="Recenter on selected location"
+            onClick={() => choosePose("Resort")}
+          >
             <Mark name="focus" />
           </button>
         </div>
         {!selected && !dayOpen && !inspection && (
-          <>
-            <div className="a-foot">
-              {tint ? (
-                <button className="a-block a-key" data-block onClick={props.layers}>
-                  <span>
-                    {grade.name} {grade.units}
-                  </span>
-                  <span>
-                    {grade.colors.map((color, i) => (
-                      <span key={color} style={{ borderColor: "#" + color }}>
-                        {grade.labels[i]}
-                      </span>
-                    ))}
-                  </span>
-                </button>
-              ) : (
-                <div className="a-group a-light" data-block role="group" aria-label="Mountain lighting">
-                  {lights.map((name, i) => (
-                    <button type="button" key={name} onClick={() => lamp(i)} aria-pressed={!sun && light === i}>
-                      {i === 0 && <Mark name="sun" />}
-                      {name}
-                    </button>
+          <div className="a-foot">
+            {tint ? (
+              <button className="a-block a-key" data-block onClick={props.layers}>
+                <span>
+                  {grade.name} {grade.units}
+                </span>
+                <span>
+                  {grade.colors.map((color, i) => (
+                    <span key={color} style={{ borderColor: "#" + color }}>
+                      {grade.labels[i]}
+                    </span>
                   ))}
-                  <button
-                    type="button"
-                    aria-pressed={!!sun}
-                    onClick={() => {
-                      props.onPause();
-                      setMinute(when ?? sunPath.lo);
-                      setDayOpen(true);
-                    }}
-                  >
-                    Daylight
-                  </button>
-                </div>
-              )}
-              <button
-                type="button"
-                className="a-block a-lock"
-                data-block
-                aria-pressed={locked}
-                aria-label={locked ? "Unlock tilt" : "Lock tilt"}
-                onClick={() => lock(!locked)}
-              >
-                <Mark name={locked ? "lock" : "unlock"} />
-                {locked ? "Tilt locked" : "Free tilt"}
+                </span>
               </button>
-            </div>
-          </>
+            ) : (
+              <div className="a-group a-light" data-block role="group" aria-label="Mountain lighting">
+                {lights.map((name, i) => (
+                  <button type="button" key={name} onClick={() => lamp(i)} aria-pressed={!sun && light === i}>
+                    {i === 0 && <Mark name="sun" />}
+                    {name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-pressed={!!sun}
+                  onClick={() => {
+                    props.onPause();
+                    setMinute(when ?? sunPath.lo);
+                    setDayOpen(true);
+                  }}
+                >
+                  Daylight
+                </button>
+              </div>
+            )}
+            {hands}
+          </div>
         )}
         {!selected && dayOpen && (
           <div className="a-panel a-day" data-block>
@@ -461,6 +591,14 @@ function Landscape(props: Props) {
                     command("trace", e.target.valueAsNumber);
                   }}
                 />
+                <button
+                  type="button"
+                  aria-label={`Focus on ${bands[trace.level].toLowerCase()}`}
+                  title={`Move closer to the ${bands[trace.level].toLowerCase()} forecast point`}
+                  onClick={() => command("focus", trace.level)}
+                >
+                  <Mark name="focus" />
+                </button>
               </>
             )}
             {point && (
@@ -493,7 +631,12 @@ function Landscape(props: Props) {
             © OSM · {survey?.source ?? "Terrain"} · NOAA
           </button>
           {props.blended && (
-            <a data-credit="open-meteo" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">
+            <a
+              data-credit="open-meteo"
+              href="https://open-meteo.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Open-Meteo
             </a>
           )}
@@ -510,7 +653,12 @@ function Landscape(props: Props) {
               <button onClick={props.retry}>{props.error} · Retry</button>
             ) : (
               <span>
-                {!survey ? "Loading mountain" : props.held ? "Updating · showing " + props.time : "Updating snow"}…
+                {!survey
+                  ? "Loading mountain"
+                  : props.held
+                    ? "Updating · showing " + props.time
+                    : "Updating snow"}
+                …
               </span>
             )}
           </div>
@@ -548,21 +696,50 @@ function Landscape(props: Props) {
             ))}
           </div>
           <p>
-            Tap a level to trace its elevation. Forecast locations can differ from the highest point on the ground.
+            Select a level to trace its elevation. Use the target beside the slider to move closer to its
+            forecast point.
           </p>
           <div className="f-kicker">Camera · {paint.lift}× relief</div>
           <div className="f-segment">{viewButtons}</div>
+          {!selected && (
+            <button
+              className="f-row"
+              type="button"
+              onClick={() => {
+                show(false);
+                finishDay();
+                command("flyover");
+              }}
+            >
+              <span>Fly over mountain</span>
+              <small>Uphill to the ridgeline</small>
+              <Mark name="fly" />
+            </button>
+          )}
           <div className="f-segment a-move">
             {orbitButton}
-            <button onClick={() => setPan(!pan)} aria-pressed={pan}>
-              <Mark name="move" />
-              Pan
+            <button onClick={() => setPan(true)} aria-pressed={pan}>
+              Move
             </button>
-            <button onClick={() => lock(!locked)} aria-pressed={locked}>
+            <button onClick={() => setPan(false)} aria-pressed={!pan}>
+              Rotate
+            </button>
+            <button
+              onClick={() => {
+                if (locked) setPan(false);
+                lock(!locked);
+              }}
+              aria-pressed={locked}
+              aria-label={locked ? "Unlock tilt" : "Lock tilt"}
+            >
               <Mark name={locked ? "lock" : "unlock"} />
-              {locked ? "Tilt locked" : "Free tilt"}
+              Tilt
             </button>
           </div>
+          <p>
+            Tap to center. Drag to {pan ? "move" : "rotate"}. Pinch to zoom or twist to turn. On desktop,
+            right-drag to rotate.
+          </p>
           <button
             className="f-row"
             onClick={() => {
@@ -644,9 +821,10 @@ function Landscape(props: Props) {
               <div className="f-kicker">Terrain & imagery</div>
               <p>
                 {survey.source} · {Math.round((survey.span / survey.resolution) * 10) / 10} m grid spacing
-                {survey.closeSpacing ? " · " + survey.closeSpacing + " m close grid" : ""} · {survey.photo}. The
-                winter view illustrates light and terrain. Imagery is archival. Trail lines show mapped paths, not
-                operating status.
+                {survey.closeSpacing ? " · " + survey.closeSpacing + " m close grid" : ""} · {survey.photo}.
+                The winter scene combines archived aerial photos, land cover and estimated canopy heights with
+                mapped trails and buildings where available. Individual trees, trail widths, building details,
+                light, shadows and lift motion are simulated. Check the resort for current operations.
               </p>
               <p>
                 <a href="/about#alpine" target="_blank" rel="noopener noreferrer">

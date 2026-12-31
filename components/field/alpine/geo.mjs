@@ -20,16 +20,27 @@ export function sampler(spec, bytes) {
     return mix(mix(v(k), v(k + 1), u - a), mix(v(k + size), v(k + size + 1), u - a), w - b);
   };
 }
+function refined(base, patch, x, y) {
+  if (!patch) return base(x, y);
+  const u = x - patch.x,
+    v = y - patch.y;
+  const edge = Math.max(Math.abs(u), Math.abs(v)) / patch.span;
+  if (edge >= 0.492) return base(x, y);
+  const value = patch.sample(u, v);
+  return edge <= 0.393 ? value : mix(value, base(x, y), smooth((edge - 0.393) / 0.099));
+}
 export function ground(s, inside, outside) {
   const sample = sampler(s.detail, inside),
     world = sampler(s.range, outside);
-  return (x, y) => {
+  // Match ground() in the terrain shader. Each patch refines its own
+  // source before the local and regional surveys meet. Applying the
+  // patch after that join would blend the coarser height in twice.
+  return (x, y, layers = null) => {
     const f = Math.max(Math.abs(x), Math.abs(y)) / s.detail.span;
-    return f < 0.422
-      ? sample(x, y)
-      : f > 0.495
-        ? world(x, y)
-        : mix(sample(x, y), world(x, y), smooth((f - 0.422) / 0.073));
+    if (f >= 0.495) return refined(world, layers?.patch, x, y);
+    const local = refined(sample, layers?.core, x, y);
+    if (f <= 0.422) return local;
+    return mix(local, refined(world, layers?.patch, x, y), smooth((f - 0.422) / 0.073));
   };
 }
 export function camera(cam, w, h) {
@@ -53,7 +64,8 @@ export function camera(cam, w, h) {
   }
   function ray(x, y) {
     return forward.map(
-      (v, i) => (v + ((x - w * 0.5) / f) * right[i] + ((off - y) / f) * up[i]) / (i === 2 ? scale * scale : 1),
+      (v, i) =>
+        (v + ((x - w * 0.5) / f) * right[i] + ((off - y) / f) * up[i]) / (i === 2 ? scale * scale : 1),
     );
   }
   return { right, up, forward, eye, f, w, h, off, project, ray };
@@ -102,16 +114,42 @@ export function keepClear(cam, m) {
     tilt,
     distance,
   } = cam;
-  const d = distance * Math.cos(tilt * rad),
-    dx = d * Math.sin(yaw * rad),
-    dy = d * Math.cos(yaw * rad);
+  const d = distance * Math.cos(tilt * rad);
   const rise = (distance * Math.sin(tilt * rad)) / (cam.scale || 1);
-  let delta = 0;
-  for (let j = 1; j <= 24; j++) {
-    const k = j / 24;
-    const floor = m.height(x - k * dx, y - k * dy) + Math.min(distance * 0.055, 110) * k;
-    delta = Math.max(delta, floor - z - rise * k);
+  const margin = Math.min(distance * 0.055, 140);
+  function along(angle, clearance) {
+    const dx = d * Math.sin(angle * rad),
+      dy = d * Math.cos(angle * rad);
+    let amount = 0;
+    for (let j = 1; j <= 24; ++j) {
+      const k = j / 24;
+      amount = Math.max(amount, m.height(x - k * dx, y - k * dy) - z + (clearance - rise) * k);
+    }
+    return amount;
   }
+  // A succession of narrow spurs can make the highest obstruction swap
+  // every frame. Look a few degrees either way and follow a continuous
+  // cubic envelope. No temporal lag or dependence on the gesture speed.
+  // Keep the direct sight line as a hard floor for a sharp foreground lip.
+  const step = 5;
+  const index = Math.floor(yaw / step),
+    u = yaw / step - index,
+    v = 1 - u;
+  const a = along((index - 1) * step, margin),
+    b = along(index * step, margin);
+  const c = along((index + 1) * step, margin),
+    e = along((index + 2) * step, margin);
+  const arc =
+    (a * v * v * v +
+      b * (4 - 6 * u * u + 3 * u * u * u) +
+      c * (4 - 6 * v * v + 3 * v * v * v) +
+      e * u * u * u) /
+    6;
+  // Keep the wider clearance around modeled trees at trail scale. Far
+  // above a valley, let the arc handle headroom and use the direct probe
+  // only to catch actual clipping against an unusually narrow spur.
+  const guard = mix(0.36, 0.1, smooth((distance - 2100) / 1800));
+  const delta = Math.max(arc, along(yaw, margin * guard));
   return delta > 0 ? { ...cam, target: [x, y, z + delta] } : cam;
 }
 
@@ -162,7 +200,10 @@ export function defaults(m, w, h, view = "resort") {
   if (view === "range")
     return {
       ...cfg,
-      distance: Math.min(m.range.span * 0.334, Math.max(m.detail.span * 0.98, (m.near[0]?.d || 0) * 1.37, 5400)),
+      distance: Math.min(
+        m.range.span * 0.334,
+        Math.max(m.detail.span * 0.98, (m.near[0]?.d || 0) * 1.37, 5400),
+      ),
     };
   if (view === "summit") return { ...cfg, distance: Math.max(280, m.extent * 0.49) };
   // Small portrait phones have only a narrow band between the two tool
@@ -251,8 +292,8 @@ export function defaults(m, w, h, view = "resort") {
   }
   return best;
 }
-export function blendCam(a, b, t) {
-  const v = smooth(t);
+export function blendCam(a, b, t, easeOut = false) {
+  const v = easeOut ? 1 - (1 - t) ** 3 : smooth(t);
   return {
     yaw: a.yaw + turn(a.yaw, b.yaw) * v,
     tilt: mix(a.tilt, b.tilt, v),
@@ -284,7 +325,10 @@ export function indexTerrain(m) {
   let extent = Math.max(highs[0] - lows[0], highs[1] - lows[1]);
   if (network.length <= 3) {
     extent = Math.max(extent, m.detail.span * 0.4);
-    network.push([center[0] + extent / 2, center[1], center[2]], [center[0] - extent / 2, center[1], center[2]]);
+    network.push(
+      [center[0] + extent / 2, center[1], center[2]],
+      [center[0] - extent / 2, center[1], center[2]],
+    );
   }
   for (const p of m.near) p.at = [p.x, p.y, m.height(p.x, p.y)];
   return Object.assign(m, { network, extent, center, tracks: runs });
