@@ -611,7 +611,8 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                       {windowLabel(rollingStart, rollingStart + 24 * HOUR_MS, localZone)} local</>
                     )
                   ) : (
-                    "Local temperature and wind at the selected hour."
+                    place.mountain ? "Regional forecast. Exposed summits can be windier." :
+                      "Regional temperature and wind at the model hour."
                   )}
                 </p>
                 {time !== now && (

@@ -16,6 +16,8 @@ import { toggleStar, useStars } from "@/lib/stars";
 import { kmBetween } from "@/lib/useLiveBuoys";
 import { RADAR_STALE_MIN, useRadar } from "@/lib/useRadar";
 import { loadPast } from "../mountains/mountainLoad";
+import { useMountainWeather } from "../mountains/useMountainWeather";
+import { higherSummitsForecast, pointHourAt } from "@/lib/mountainWeather";
 import { latestDepth, snowSamplingNote, type MountainPast } from "../mountains/mountainData";
 import type { Place } from "../feed/model";
 import Icon from "../feed/Icon";
@@ -212,7 +214,7 @@ function Snow(p: TelemetryProps) {
         Freezing level
       </Fact>
       <Fact icon="wind" value={sample ? Math.round(sample.speed) + " kt " + direction(sample.dir) : "—"}>
-        10 m wind
+        10 m grid wind
       </Fact>
       {sample && (
         <Fact icon="gauge" value={Math.round(sample.pressure) + " hPa"}>
@@ -302,7 +304,39 @@ export function Details(p: TelemetryProps) {
   );
 }
 
-export function Receipt(p: TelemetryProps) {
+// Only mounted when the skier opens Sources. The atmosphere uses discrete
+// model steps, so match the agency forecast to the actual wind field time.
+function MountainWind({ p, now }: { p: TelemetryProps; now: number }) {
+  const { place, weather, local, unit } = p;
+  const result = useMountainWeather(place.mountain ?? null);
+  const wx = result.state === "ok" ? result.data : null;
+  const grid = sampleWeather(weather, place);
+  const at = grid && weather ? weather.time : p.at;
+  const hour = wx && pointHourAt(wx, at, now);
+  const summit = higherSummitsForecast(place.id);
+  const speed = grid ? Math.round(Math.hypot(grid.u, grid.v) * 2.23694) : null;
+  return (
+    <>
+      <div className="f-kicker">Wind · {local.stamp(at)} {local.zone(at)}</div>
+      <Fact icon="wind" value={speed === null ? "—" : speed && grid ? direction(grid.dir) + " " + speed + " mph" : "Calm"}>
+        Regional grid
+      </Fact>
+      {result.state === "loading" ? <p role="status">Checking local wind…</p> :
+        <Fact icon="peak" value={hour?.wind ? [hour.windDir, hour.wind].filter(Boolean).join(" ") : "—"}>
+          {wx?.source === "nws" ? "NWS point" : wx ? "ECCC town" : "Local forecast"}
+        </Fact>}
+      <p>
+        {wx && <><a href={wx.page} target="_blank" rel="noopener noreferrer">{wx.sourceWord}</a>
+          {wx.elevM != null && " · grid elevation " + elevationText(wx.elevM, unit)}.{" "}</>}
+        {wx && !hour?.wind && "No local wind forecast for this hour. "}
+        Exposed summits can be much windier than the forecast below them.
+        {summit && <> <a href={summit} target="_blank" rel="noopener noreferrer">Higher Summits Forecast ↗</a></>}
+      </p>
+    </>
+  );
+}
+
+export function Receipt(p: TelemetryProps & { now: number }) {
   const { place, unit, level, at, local, index, snow, data, wave } = p;
   const series = snow && place.mountain ? snowPointSeries(snow, place.id) : null;
   const u = metric(unit);
@@ -369,6 +403,7 @@ export function Receipt(p: TelemetryProps) {
               the indicated interval.
             </p>
           )}
+          {place.mountain && <MountainWind p={p} now={p.now} />}
           <div className="f-kicker">
             {names[level]} · estimated range · {u}
           </div>
