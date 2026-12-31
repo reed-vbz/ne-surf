@@ -37,11 +37,11 @@ html:has(.ne-welcome[open]) { overflow:hidden }
 .ne-welcome .nesurf-key {height:24px;vertical-align:middle;border-radius:4px;font-weight:580}
 .ne-welcome .nesurf-key svg {color:var(--orange)}
 .ne-welcome .ne-welcome-note {font-size:13px;margin:0 0 12px}
-.ne-welcome button {width:100%;min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;cursor:pointer;font:520 15px var(--display)}
+.ne-welcome :is(button, a.ne-welcome-skip) {width:100%;min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:6px;cursor:pointer;font:520 15px var(--display)}
 .ne-welcome-action {background:var(--orange);color:#0b1014;margin-top:18px}
-.ne-welcome-skip {color:#becdda;background:transparent}
+.ne-welcome-skip {color:#becdda;background:transparent;text-decoration:none}
 .ne-welcome-skip span {color:var(--orange)}
-.ne-welcome button:focus-visible {outline:2px solid #a6daff;outline-offset:1px}
+.ne-welcome :is(button, a.ne-welcome-skip):focus-visible {outline:2px solid #a6daff;outline-offset:1px}
 .ne-welcome input {width:100%;padding:8px;margin-top:10px;background:#0d1118}
 @media(max-height:700px),(max-width:360px){
   .ne-welcome section {padding:16px 16px 8px}
