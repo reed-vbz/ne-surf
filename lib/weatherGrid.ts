@@ -4,6 +4,9 @@ export interface WeatherGrid { west: number; south: number; res: number; nlat: n
 export interface Weather {
   frames: WeatherFrame[];
   generated?: number;
+  /** Expire independently of the user's selected forecast hour. */
+  expires?: number;
+  hourlyThrough?: number;
   bounds: [number, number, number, number];
   grid: WeatherGrid;
   /** F → colour stops, as the worker paints them */
@@ -15,14 +18,18 @@ export interface WeatherPlanes { grid: WeatherGrid; temp: Int8Array; u: Int8Arra
 
 const HOUR = 3_600_000;
 
-/** The frame showing at `t`: the newest at or before it, while it is no further back than the frames' own spacing allows (3 h);
- *  -1 before the first frame or past the last one. */
+/** Feed, Storm and the weather map must agree, including during a run change.
+ * Between coarse frames the label names the earlier valid time. Do not
+ * extrapolate before/after a run, or across absent hourly/three-hour steps. */
 export function weatherFrameAt(w: Weather | null, t: number): number {
   if (!w || !w.frames.length || !Number.isFinite(t)) return -1;
-  let i = -1;
-  for (let k = 0; k < w.frames.length; k++) { if (w.frames[k].t <= t) i = k; else break; }
-  if (i < 0) return t >= w.frames[0].t - HOUR ? 0 : -1;       // up to an hour before the first: the first
-  return t - w.frames[i].t <= 3 * HOUR ? i : -1;
+  const frames = w.frames;
+  if (t < frames[0].t || t > frames[frames.length - 1].t) return -1;
+  let i = 0;
+  while (i + 1 < frames.length && frames[i + 1].t <= t) i++;
+  const time = frames[i].t;
+  const interval = w.hourlyThrough !== undefined && time < w.hourlyThrough ? HOUR : 3 * HOUR;
+  return t - time < interval ? i : -1;
 }
 
 /** Bilinear in one plane at (lon, lat); null off the grid. */
