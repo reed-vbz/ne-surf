@@ -80,8 +80,14 @@ try {
   assert.deepEqual(JSON.parse(await saved()), ["rye-rocks-nh"]);
   member = null;
 
+  // The regional explorer owns device location. The surf field's
+  // crosshair recenters the selected break without requesting GPS.
   await go("/?map=1&face=surf&spot=rye-rocks-nh");
-  const locate = page.getByRole("button", { name: /^(Near me|Show where I am)$/ }).first();
+  await press(page.getByRole("button", { name: "Recenter on selected location" }));
+  assert.equal(await page.evaluate(() => window.located), undefined);
+  await go("/?map=1&face=weather");
+  await press(page.getByRole("button", { name: "Map layers", exact: true }));
+  const locate = page.getByRole("button", { name: "Find my location" });
   await locate.waitFor();
   assert.equal(await page.evaluate(() => window.located), undefined);
   await press(locate);

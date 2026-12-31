@@ -118,7 +118,7 @@ async function check(label, expected = []) {
       )
         continue;
       const scope = a.closest(
-        ".f-header,.forecast-home header,.modal > .head,.phone-dock,.a-head,.a-nav,.a-foot,.a-rail,.a-run,.a-panel,.a-locator,.f-toolbar,.f-bottom-tools,.f-zoom,.f-peek,.f-timehead,.f-sheet header,.f-overlay,.report-nav,.ex-header,.ex-toolbar,.ex-tools,.ex-modal header",
+        ".f-header,.forecast-home header,.forecast-home .relief-open,.modal > .head,.phone-dock,.a-head,.a-nav,.a-foot,.a-rail,.a-run,.a-panel,.a-locator,.f-toolbar,.f-bottom-tools,.f-zoom,.f-peek,.f-timehead,.f-sheet header,.f-overlay,.report-nav,.ex-header,.ex-toolbar,.ex-tools,.ex-modal header",
       );
       if (!scope || a.closest(".f-days") || a.closest("[aria-hidden=true]")) continue;
       const title = a.getAttribute("aria-label") || a.textContent?.trim()?.slice(0, 26) || a.className;
@@ -151,6 +151,11 @@ async function check(label, expected = []) {
     return { issues, w: innerWidth, h: innerHeight, stage: document.querySelector(".f-stage")?.clientHeight };
   });
   for (const name of expected) if (!(await button(name).isVisible())) result.issues.push("missing " + name);
+  if (label === "feed" || label === "surf-feed") {
+    const name = label === "feed" ? "Explore mountain in 3D" : "Explore seafloor in 3D";
+    const link = p.getByRole("link", { name, exact: true });
+    if (!(await link.isVisible())) result.issues.push("missing " + name);
+  }
   if (size.width !== result.w) result.issues.push("viewport " + result.w);
   if (result.issues.length) errors.add(tag + ": " + result.issues.join(", "));
   console.log(tag, result.stage ?? "", result.issues.join(", "));
@@ -285,6 +290,8 @@ async function journeys() {
   }
   await visit("/crew", ".forecast-home header");
   await sweep("crew", [], short);
+  await visit("/?place=rye-rocks-nh&mode=surf", ".forecast-home a.relief-open");
+  await sweep("surf-feed", ["Open map", "Find a place"]);
   await visit("/?place=cannon-mountain-nh&mode=weather", ".forecast-home .hero .loc");
   await sweep("weather", ["Open map", "Find a place"], short);
   await touch("Open map");
@@ -304,6 +311,7 @@ async function mapChecks() {
   p.on("request", onRequest);
   await p.goto(new URL("/?place=cannon-mountain-nh", origin).href, { waitUntil: "domcontentloaded" });
   await p.locator(".forecast-home .hero .loc").waitFor();
+  await p.locator(".forecast-home a.relief-open").waitFor();
   await sweep("feed", ["Open map", "Find a place"]);
   p.off("request", onRequest);
   assert.deepEqual([...new Set(art)], ["/atlas/alpine/feed/cannon-mountain-nh.webp"]);

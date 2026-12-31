@@ -1052,6 +1052,23 @@
     font-size: 12px;
   }
 }
+/* With two columns the forecast and the sidebar occupy row two.
+   Keep the 3D shortcut next to its image on short landscape windows. */
+@media (min-width: 821px) and (max-height: 700px) {
+  .forecast-home .layout:has(.relief-open) {
+    grid-template-rows: auto max-content auto;
+  }
+  .forecast-home .layout .hero + a.relief-open {
+    grid-area: 2 / 1;
+    margin: 0;
+  }
+  .forecast-home .layout:has(.relief-open) .forecast {
+    grid-area: 3 / 1;
+  }
+  .forecast-home .layout:has(.relief-open) .ne-side {
+    grid-area: 2 / 2 / 4;
+  }
+}
 @media (max-width: 820px) {
   .forecast-home .wrap {
     width: min(660px, 94%);
