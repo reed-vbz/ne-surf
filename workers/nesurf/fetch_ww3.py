@@ -29,7 +29,9 @@ Output (public/cache/ww3/):
 from __future__ import annotations
 
 import argparse
+import gzip
 import logging
+import struct
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -50,6 +52,8 @@ NOMADS_FILTER = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfswave.pl"
 NOMADS_BASE = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod"
 AWS_BASE = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
 GRID = "atlocn.0p16"
+CHART = BBox(south=35, north=50, west=-78, east=-55)
+CHART_SHAPE = (91, 139)
 
 # GRIB2 abbreviations used by NOMADS' filter (var_XXX=on) ...
 NOMADS_VARS = ["HTSGW", "PERPW", "DIRPW", "WVHGT", "WVPER", "WVDIR", "SWELL", "SWPER", "SWDIR", "WIND", "WDIR"]
@@ -230,6 +234,40 @@ def sample_spots(spots, lat, lon, fields) -> dict[str, dict[str, Any]]:
     return out
 
 
+def chart_frame(cycle, hour, lat, lon, fields):
+    """Only the two chart fields, same cycle and native 1/6° Atlantic grid.
+    North first, centimetres and centiseconds. No nearest-wet extrapolation.
+    Refuse partial axes rather than stretching a coastal frame over the region.
+    """
+    h, w = CHART_SHAPE
+    if (len(lat) != h or len(lon) != w or
+            not np.allclose(lat, np.linspace(CHART.south, CHART.north, h), atol=.0001, rtol=0) or
+            not np.allclose(lon, np.linspace(CHART.west, CHART.east, w), atol=.0001, rtol=0)):
+        return None
+    payload = bytearray(struct.pack("<4sIIHH", b"NEW1", int(cycle.timestamp()),
+                                    int((cycle + timedelta(hours=hour)).timestamp()), w, h))
+    for name in ("hs", "tp"):
+        a = fields.get(name)
+        if a is None or a.shape != CHART_SHAPE:
+            return None
+        wet = np.isfinite(a) & (a >= 0) & (a < 655.345)
+        if not wet.any():
+            return None
+        encoded = np.where(wet, np.rint(a * 100), 65535).astype("<u2")
+        payload.extend(encoded[::-1].tobytes())
+    return gzip.compress(payload, compresslevel=4, mtime=0)
+
+
+def coastal_subset(lat, lon, fields, bbox):
+    """Preserve the existing offshore sample, calibration and buoy domains."""
+    def indices(axis, lo, hi):
+        tol = float(np.median(np.diff(axis))) / 2 if len(axis) > 1 else 1e-6
+        return np.where((axis >= lo - tol) & (axis <= hi + tol))[0]
+    rows = indices(lat, bbox.south, bbox.north)
+    cols = indices(lon, bbox.west, bbox.east)
+    return lat[rows], lon[cols], {name: a[np.ix_(rows, cols)] for name, a in fields.items()}
+
+
 def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bbox: BBox, pause: float) -> Path:
     session = make_session()
     if cycle is None:
@@ -241,6 +279,7 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
     steps_dir.mkdir(parents=True, exist_ok=True)
 
     index_steps = []
+    regional = source == "aws" and bbox == NE_BBOX
     series: dict[str, list[dict[str, Any]]] = {s["id"]: [] for s in spots}
     buoy_targets = [{"id": b, "offshore_sample_point": {"lat": la, "lon": lo}} for b, (la, lo) in BUOY_POSITIONS.items()]
     buoy_series: dict[str, list[dict[str, Any]]] = {b: [] for b in BUOY_POSITIONS}
@@ -248,13 +287,23 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
 
     for k, fh in enumerate(hours):
         raw = fetch_step(session, source, cycle, fh, bbox)
-        msgs = decode_grib_messages(raw, bbox=bbox)
+        # AWS already returned the whole grid. Retain both products from one decode.
+        msgs = decode_grib_messages(raw, bbox=CHART if regional else bbox)
         lat, lon, valid, fields = messages_to_fields(msgs)
         expected = (cycle + timedelta(hours=fh)).strftime("%Y-%m-%dT%H:%M:%SZ")
         if valid != expected:
             raise ValueError(f"Wrong GFS-Wave step for f{fh:03d}: {valid}, expected {expected}")
         # wave model directions are "from"; sanity-check the arrays are on our clipped grid
         assert fields["hs"].shape == (len(lat), len(lon)), fields["hs"].shape
+
+        if regional:
+            image = chart_frame(cycle, fh, lat, lon, fields)
+            if image is not None:
+                (steps_dir / f"f{fh:03d}.bin").write_bytes(image)
+            else:
+                regional = False
+                log.warning("Incomplete Atlantic chart grid. Keeping native coastal coverage.")
+            lat, lon, fields = coastal_subset(lat, lon, fields, bbox)
 
         n = write_json(steps_dir / f"f{fh:03d}.json", {
             "hour": fh, "valid_time": valid,
@@ -279,6 +328,7 @@ def run(cycle: datetime | None, hours: list[int], source: str, out_dir: Path, bb
         "lat": lat, "lon": lon, "shape": [len(lat), len(lon)], "order": "row-major [lat][lon], lat ascending, lon ascending",
         "direction_convention": "degrees true, direction waves/wind come FROM",
         "fields": FIELD_META, "steps": index_steps,
+        **({"regional": "NEW1"} if regional and index_steps else {}),
     }, ndigits=4)
 
     write_json(out_dir / "spots.json", {

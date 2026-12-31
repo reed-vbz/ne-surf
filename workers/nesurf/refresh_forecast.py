@@ -42,6 +42,15 @@ def validate_coastal(root,ww):
         with Image.open(root/'wavefield'/step['file']) as im:assert im.size==tuple(wf['shape'][::-1])
     assert (root/'wavefield/geometry.png').is_file(),'Incomplete coastal field'
 
+def validate_wave_chart(path,cycle,valid):
+    import gzip,struct
+    payload=gzip.decompress(path.read_bytes())
+    def epoch(time):
+        return int(datetime.fromisoformat(time.replace('Z','+00:00')).timestamp())
+    if (len(payload)!=16+139*91*4 or
+            struct.unpack_from('<4sIIHH',payload)!=(b'NEW1',epoch(cycle),epoch(valid),139,91)):
+        raise ValueError(f'Wrong Atlantic wave chart for {valid}')
+
 def validate_models(root):
     ww=read(root/'ww3/index.json'); chart=read(root/'swell-chart/index.json')
     assert ww['cycle']==chart['cycle']==read(root/'ww3/spots.json')['cycle'],'Mixed model cycles'
@@ -49,6 +58,8 @@ def validate_models(root):
     assert covers_ladder(ww)(chart),'Offshore forecast hours do not match regional hours'
     for step in ww['steps']:
         value=read(root/'ww3'/step['file']);assert value['valid_time']==step['valid_time']
+        if ww.get('regional')=='NEW1':
+            validate_wave_chart((root/'ww3'/step['file']).with_suffix('.bin'),ww['cycle'],step['valid_time'])
     for step in chart['steps']:
         path=root/'swell-chart'/step['file'];data=read(path)
         assert len(data['cells'])==data['shape'][0]*data['shape'][1]

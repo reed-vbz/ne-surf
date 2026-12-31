@@ -7,7 +7,7 @@ export interface GridIndex {
   cycle: string; generated_at: string; lat: number[]; lon: number[]; shape: [number, number];
   steps: Array<{ hour: number; valid_time: string; file: string }>;
 }
-export interface Ww3Index extends GridIndex { model: string; grid: string }
+export interface Ww3Index extends GridIndex { model: string; grid: string; regional?: "NEW1" }
 export interface Ww3Step { hour: number; valid_time: string; fields: Record<string, Flat> }
 export interface Ww3SpotRecord {
   hour: number; valid_time: string; cell?: { lat: number; lon: number; snap_km: number };

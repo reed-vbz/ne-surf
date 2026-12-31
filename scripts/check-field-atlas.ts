@@ -1,6 +1,6 @@
 /** Exhaustively verify the static, non-forecast assets using browser decoders. */
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import { parseMountains } from "../lib/mountains";
 import { SPOTS } from "../lib/spots";
@@ -10,9 +10,37 @@ const read = (id: string, k: number) => {
   const raw = gunzipSync(readFileSync("public/atlas/field/" + id + ".bin"));
   return unpack(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, k);
 };
+// Regional detail is decorative. It must stay within the terrain atlas
+// and must never become another full-size forecast on a phone.
+const waterBytes = readFileSync("public/atlas/field/water.json");
+const water = JSON.parse(waterBytes.toString()) as import("../components/field/assets").Waterways;
+const lighting = readFileSync("public/atlas/field/relief.webp");
+assert.equal(lighting.toString("ascii", 8, 16), "WEBPVP8 ");
+assert.equal(lighting.readUInt16LE(26) & 16383, 2048);
+assert.equal(lighting.readUInt16LE(28) & 16383, 1824);
+assert(gzipSync(waterBytes).byteLength + lighting.byteLength < 350 * 1024);
 const places = parseMountains(JSON.parse(readFileSync("public/data/mountains.json", "utf8")));
 const { head, values } = read("northeast", 1);
 assert.equal(head.w * head.h, values.length);
+const [west, north, east, south] = head.bounds;
+for (const segments of [water.rivers, water.lakes, water.coast]) {
+  assert(segments.length > 0);
+  for (const path of segments) {
+    assert(path.length > 1);
+    for (const [x, y] of path) {
+      assert(x >= west && x <= east && y >= north - .001 && y <= south + .001);
+    }
+  }
+}
+// A clipped land polygon must never draw a one-degree tile seam as coastline.
+for (const path of water.coast) {
+  for (let n = 1; n < path.length; n++) {
+    const [x, y] = path[n], [u, v] = path[n - 1];
+    assert(!(x === u && Number.isInteger(x) && Math.abs(y - v) > .08), "artificial meridian in coastline");
+    const lat = -180 / Math.PI * Math.atan(Math.sinh(y * Math.PI / 180));
+    assert(!(y === v && Math.abs(lat - Math.round(lat)) < .0005 && Math.abs(x - u) > .1), "artificial parallel in coastline");
+  }
+}
 assert(values.some((n) => n < 0) && values.some((n) => n > 1000));
 const overview = read("overview", 1);
 assert.deepEqual(overview.head.bounds, head.bounds);

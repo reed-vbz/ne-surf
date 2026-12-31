@@ -28,15 +28,22 @@ export function paperMap(
   const [l, t, b, s] = base.bounds,
     colors = colorTable(p),
     stops = layers[p.layer].stops;
-  const land = [31, 48, 62],
-    ocean = [9, 27, 42];
+  const land = [20, 31, 41],
+    ocean = [6, 17, 29],
+    relief = [48, 68, 78],
+    shelf = [13, 28, 36];
+  const stepX = base.w, lastRow = (base.h - 1) * stepX;
+  const skipDry = ["snow", "rate", "type"].includes(p.layer);
+  const marine = ["sea", "period", "depth"].includes(p.layer);
+  const terrestrial = ["snow", "rate", "line"].includes(p.layer);
   for (let j = 0; j < h; j++) {
     const y = v.y + (((j + 0.5) / h - 0.5) * v.h) / v.scale;
     const lat = latOf(y);
     const index = clamp(Math.floor(((y - t) / (s - t)) * base.h), 0, base.h - 1) * base.w;
     for (let i = 0; i < w; i++) {
       const x = v.x + (((i + 0.5) / w - 0.5) * v.w) / v.scale;
-      const k = index + clamp(Math.floor(((x - l) / (b - l)) * base.w), 0, base.w - 1);
+      const column = clamp(Math.floor(((x - l) / (b - l)) * base.w), 0, base.w - 1);
+      const k = index + column;
       const z = base.values[k],
         a = 4 * (j * w + i);
       let val = p.layer === "depth" && z < 0 ? -z : -1;
@@ -50,15 +57,20 @@ export function paperMap(
       const dark = z < 0 ? ocean : land;
       const ink =
         val >= p.threshold &&
-        !(val === 0 && ["snow", "rate", "type"].includes(p.layer)) &&
-        !(z >= 0 && ["sea", "period", "depth"].includes(p.layer)) &&
-        !(z < 0 && ["snow", "rate", "line"].includes(p.layer));
+        !(val === 0 && skipDry) && !(z >= 0 && marine) && !(z < 0 && terrestrial);
       let bin = 0;
       while (bin < stops.length - 1 && val >= stops[bin + 1]) bin++;
       const rgb = colors[p.layer === "type" ? Math.round(val) - 1 : bin];
-      const shade = clamp((z - (base.values[k - 1] ?? z)) / 620, -0.46, 0.46) + 1;
-      for (let j = 0; j < 3; j++)
-        data.data[a + j] = shade * (ink && rgb ? dark[j] * (1 - p.alpha) + rgb[j] * p.alpha : dark[j]);
+      const dx = base.values[column < stepX - 1 ? k + 1 : k] - base.values[column > 0 ? k - 1 : k];
+      const dy = base.values[index < lastRow ? k + stepX : k] - base.values[index ? k - stepX : k];
+      const shade = clamp((.8 * dx + .6 * dy) / (base.w > 720 ? 400 : 610), -.65, .7);
+      const level = z < 0 ? clamp(1 + z / 345, 0, 1) : clamp(z / 1500, 0, 1);
+      const fill = z < 0 ? shelf : relief;
+      for (let channel = 0; channel < 3; channel++) {
+        const baseColor = (dark[channel] + level * fill[channel]) * (1 + shade);
+        const field = ink && rgb ? rgb[channel] * (1 + shade * (z < 0 ? .1 : .37)) : baseColor;
+        data.data[a + channel] = baseColor + (field - baseColor) * p.alpha;
+      }
       data.data[a + 3] = 255;
     }
   }

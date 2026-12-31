@@ -15,7 +15,7 @@ export type Request =
   | { kind: "snow"; start: Edge; end: Edge; hours: number; grid: Footprint }
   | { kind: "line"; step: File; unit: number; grid: Footprint }
   | { kind: "met"; step: File; lead: number; grid: Footprint }
-  | { kind: "sea"; step: File; grid: Footprint; layer: "hs" | "tp"; reverse: boolean };
+  | { kind: "sea"; step: File; regional?: string; grid: Footprint; layer: "hs" | "tp"; reverse: boolean };
 
 export function snowRequest(
   index: SnowIndex | null,
@@ -94,6 +94,8 @@ export function seaRequest(index: Ww3Index | undefined, base: string, at: number
   return {
     kind: "sea",
     step,
+    regional: index.regional === "NEW1" && /^steps\/f\d{3}\.json$/.test(f.file)
+      ? step.url.replace(/\.json$/, ".bin") : undefined,
     layer: layer === "sea" ? "hs" : "tp",
     reverse: lat[0] < lat[h - 1],
     grid: {
@@ -107,11 +109,11 @@ export function seaRequest(index: Ww3Index | undefined, base: string, at: number
   };
 }
 
-export function decodePlane(buf: ArrayBuffer, magic: "NEA1" | "NES1" | "NSL1", file: File, grid: Footprint) {
+export function decodePlane(buf: ArrayBuffer, magic: "NEA1" | "NES1" | "NSL1" | "NEW1", file: File, grid: Footprint) {
   const h = new DataView(buf);
   const cells = grid.w * grid.h;
   if (
-    buf.byteLength !== 16 + cells * (magic === "NEA1" ? 10 : magic === "NES1" ? 2 : 1) ||
+    buf.byteLength !== 16 + cells * (magic === "NEA1" ? 10 : magic === "NEW1" ? 4 : magic === "NES1" ? 2 : 1) ||
     String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== magic ||
     h.getUint32(4, true) * 1000 !== file.cycle ||
     h.getUint32(8, true) * 1000 !== file.time ||
@@ -121,9 +123,20 @@ export function decodePlane(buf: ArrayBuffer, magic: "NEA1" | "NES1" | "NSL1", f
     throw Error("Field does not match its run");
   return magic === "NEA1"
     ? new Int16Array(buf, 16)
-    : magic === "NES1"
+    : magic === "NES1" || magic === "NEW1"
       ? new Uint16Array(buf, 16)
       : new Uint8Array(buf, 16);
+}
+
+// NOAA Atlantic grid, north first. NEW1 stores native wave heights and peak
+// periods only. The coastal JSON continues to feed the break forecasts.
+export const regionalSea = { w: 139, h: 91, west: -78, east: -55, north: 50, south: 35 } as const;
+export function decodeRegionalSea(buf: ArrayBuffer, file: File, layer: "hs" | "tp"): Raster {
+  const data = decodePlane(buf, "NEW1", file, regionalSea);
+  const count = regionalSea.w * regionalSea.h;
+  const offset = layer === "hs" ? 0 : count;
+  const values = Float32Array.from(data.subarray(offset, offset + count), (n) => n === 65535 ? missing : n / 100);
+  return { ...regionalSea, values };
 }
 
 export function elapsedRaster(r: Extract<Request, { kind: "snow" }>, get: (file: File) => Uint16Array): Raster {

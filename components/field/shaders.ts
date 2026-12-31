@@ -49,6 +49,8 @@ export const regional =
  uniform bool details;
  uniform vec4 detailRect;
  uniform sampler2D detail;
+ uniform sampler2D lightField;
+ uniform bool hasLight;
  vec2 gradient(vec2 q,vec2 tap) {
   return vec2(texture(detail,q+vec2(tap.x,0)).r-texture(detail,q-vec2(tap.x,0)).r,
               texture(detail,q+vec2(0,tap.y)).r-texture(detail,q-vec2(0,tap.y)).r);
@@ -86,13 +88,23 @@ export const regional =
   vec2 fine=zoom?gradient(q,stepSize):difference(p,pixel);
   vec2 broad=zoom?gradient(q,stepSize*3.6):difference(p,pixel*3.6);
   float metres=111320.*cos(radians(lat))*(zoom?stepSize.x*detailRect.z:pixel.x*(bounds.z-bounds.x));
-  vec2 slope=(fine+.25*broad)/max(45.,metres*.88);
-  float shade=clamp(dot(normalize(vec3(-slope,1)),normalize(vec3(-.68,-.54,.46))),-1.,1.);
-  float height=smoothstep(0.,1250.,h);
-  float line=edge(h/(metres<85.?50.:200.),.72);
-  vec3 ocean=mix(vec3(.020,.058,.090),vec3(.055,.120,.168),uv.y*.52+uv.x*.48);
-  vec3 base=vec3(.080,.118,.148)+.20*height+.12*(shade-.38);
+  // Shade in geographic space. The light field is prefiltered at regional
+  // scales. Close views take all their gradients from the local survey.
+  vec2 slope=(fine+.24*broad)/max(48.,metres*.72);
+  float directional=dot(normalize(vec3(-slope,1)),normalize(vec3(-.72,-.55,.44)));
+  float nearLight=clamp((directional-.44)*1.53,-.95,.82);
+  float regionalLight=hasLight?(texture(lightField,p).r-.502)*2.06:nearLight;
+  float shade=mix(nearLight,regionalLight,zoom?0.:.78);
+  float height=sqrt(clamp(h/1520.,0.,1.));
   float sea=1.-smoothstep(-.6,.6,h);
+  float line=edge(h/(metres<85.?50.:200.),.78);
+  float indexLine=edge(h/(metres<85.?200.:500.),1.);
+  float shelf=1.-smoothstep(0.,370.,-h);
+  vec3 ocean=mix(vec3(.017,.045,.079),vec3(.048,.121,.175),shelf);
+  ocean+=vec3(.020,.057,.076)*(1.-smoothstep(0.,75.,-h))+.039*shade;
+  vec3 base=mix(vec3(.068,.100,.134),vec3(.267,.382,.467),height*height);
+  base+=vec3(.14,.175,.19)*shade+vec3(.058,.046,.033)*max(0.,shade);
+  base=mix(base,vec3(.68,.81,.87),smoothstep(930.,2050.,h)*.37);
   vec3 color=mix(base,ocean,sea);
   float support=1.;
   float f;
@@ -103,7 +115,7 @@ export const regional =
   if(channel==8){ f=max(0.,-h);inside=true; }
   bool water=channel>=8 && channel<=10;
   float floorValue=channel<=1?.0001:channel==2?.5:0.;
-  float mag=clamp((shade-.40)*.78,-.68,.55);
+  float mag=shade*mix(.38,.095,sea);
   float contour=0.;
   for(int i=1;i<6;i++){
     float d=abs(breaks[i]-f)/max(.000001,fwidth(f));
@@ -117,15 +129,19 @@ export const regional =
    if(water)a*=sea;
    else if(channel==4)a*=1.-sea;
    else a*=1.-sea*.40;
-   color=mix(color,c*(.85+mag+height*.14),a);
+   // Keep shelf relief subtle under offshore values.
+   color=mix(color,c*(.95+mag+height*.06),a);
    if(lines&&channel!=2)color=mix(color,vec3(.89,.96,1.),.36*contour*a);
   }
-  if(lines)color+=max(h/800.,0.)*.064*line;
-  if(lines && water && h<0.)color+=.075*edge(h/(metres<160.?10.:50.),.95);
-  float coast=1.-smoothstep(0.,.8,abs(h)/max(fwidth(h),0.001));
-  color=mix(color,vec3(.65,.81,.9),coast*.70);
-  color*=1.-.23*pow(length(uv-.5)*1.6,2.);
-  color+=grain(gl_FragCoord.xy)*.012;
+  float depthLine=edge(h/(metres<160.?10.:50.),.8);
+  float shelfEdge=edge(h/200.,.98);
+  if(lines){
+    color+=smoothstep(12.,240.,h)*(.033*line+.061*indexLine);
+    color+=sea*smoothstep(2.,22.,-h)*(.042*depthLine+.050*shelfEdge)*(water?1.:.57);
+  }
+  float coast=1.-smoothstep(0.,.83,abs(h)/max(fwidth(h),0.001));
+  color=mix(color,vec3(.63,.82,.91),coast*(zoom?.83:.52));
+  color*=1.-.18*dot(uv-.5,uv-.5);
   frag=vec4(color,1.);
  }`;
 
