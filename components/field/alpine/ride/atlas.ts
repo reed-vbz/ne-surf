@@ -1,14 +1,14 @@
-import { clamp, type Line } from "./course";
+import { clamp, type Line, type Lift, type XYZ } from "./course";
 
 // Track space is in local metres with north positive. Keep the axes at
 // the same scale on narrow phones and wide displays.
-export function mapFrame(lines: Line[], width: number, height: number) {
+export function mapFrame(lines: Line[], width: number, height: number, terminals: XYZ[] = []) {
   let minX = Infinity,
     maxX = -Infinity,
     minY = Infinity,
     maxY = -Infinity;
-  for (const line of lines)
-    for (const [x, y] of line.path) {
+  for (const path of [...lines.map((line) => line.path), terminals])
+    for (const [x, y] of path) {
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minY = Math.min(minY, y);
@@ -29,6 +29,16 @@ export function mapFrame(lines: Line[], width: number, height: number) {
       y - (v - height * 0.5) / scale,
     ],
   };
+}
+
+// A second tap cycles through terminals that overlap at this map scale.
+export function liftAt(lifts: Lift[], x: number, y: number, reach: number, current?: Lift) {
+  const distance = (lift: Lift) => Math.hypot(x - lift.start[0], y - lift.start[1]);
+  const close = lifts.filter((l) => distance(l) <= reach).sort((a, b) => distance(a) - distance(b));
+  if (!close.length) return null;
+  const near = close.filter((l) => distance(l) <= distance(close[0]) + reach * 0.38);
+  const index = near.findIndex((l) => l === current);
+  return near[(index + 1) % near.length];
 }
 
 // A finger needn't hit a vertex. Test the full segment and allow nearby

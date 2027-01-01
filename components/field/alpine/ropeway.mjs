@@ -123,6 +123,19 @@ void main(){
   projectModel(p,tint);
 }`;
 
+// Free steering or a filmed drop-in can pass directly through a tower.
+// Keep the line of sight clear only in the game, including helmet view.
+export function blocksRider({ eye, rider, clearRider }, x, y) {
+  if (!clearRider) return false;
+  const rx = x - rider[0],
+    ry = y - rider[1];
+  if (Math.abs(rx) > 16 || Math.abs(ry) > 16) return false;
+  const dx = eye[0] - rider[0],
+    dy = eye[1] - rider[1];
+  const t = clamp((rx * dx + ry * dy) / Math.max(0.001, dx * dx + dy * dy), 0, 1);
+  return (rx - t * dx) ** 2 + (ry - t * dy) ** 2 < 1.35 ** 2;
+}
+
 // One dynamically filled buffer for all visible supports,
 // cables and empty carriers. The clock only advances during interaction.
 export function lifts(g, link) {
@@ -193,9 +206,11 @@ export function lifts(g, link) {
         if (Math.hypot(a.x - ex, a.y - ey) > d + 1100) continue;
         const support = (n, t) => {
           const [x, y, z] = at(t, 0);
-          bar([x, y, n.foot - 1.6], [x, y, z - 0.3], 0.52, 0.52, steel);
+          if (!blocksRider(params, x, y)) {
+            bar([x, y, n.foot - 1.6], [x, y, z - 0.3], 0.52, 0.52, steel);
+            bar([x, y, z - 2], [x, y, z - 1.73], 0.57, 0.57, amber);
+          }
           bar(at(t, -gap - 0.36), at(t, gap + 0.36), 0.39, 0.34, steel);
-          bar([x, y, z - 2], [x, y, z - 1.73], 0.57, 0.57, amber);
           for (const s of [-1, 1]) {
             const [u, v] = at(t, s * gap);
             bar(

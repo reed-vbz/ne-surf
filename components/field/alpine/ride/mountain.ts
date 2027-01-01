@@ -1,4 +1,5 @@
 import { clamp, courseFor, mix, turn, type Course, type Line, type Sample, type Survey } from "./course";
+import { Descents, sectionAt } from "./descent";
 
 // Survey-space metres. Index complete segments (including the middles of
 // long crossing runs), independent of which trail was selected at the top.
@@ -12,6 +13,7 @@ export class Mountain {
   private grid = new Map<number, Segment[]>();
   private cache = new Map<Line, Course>();
   readonly limit: number;
+  readonly descents: Descents;
 
   constructor(
     readonly model: Survey,
@@ -33,6 +35,15 @@ export class Mountain {
           }
       }
     }
+    this.descents = new Descents(this);
+    for (const { start, bottom } of this.descents.lifts)
+      extent = Math.max(
+        extent,
+        Math.abs(start[0]),
+        Math.abs(start[1]),
+        Math.abs(bottom[0]),
+        Math.abs(bottom[1]),
+      );
     this.limit = Math.max(extent + 180, model.detail.span * 0.49);
   }
 
@@ -56,10 +67,10 @@ export class Mountain {
       }
   }
 
-  nearest(p: Sample, prefer?: Line, avoid?: Line, radius = 18): Match | null {
+  nearest(p: Sample, prefer?: Line, avoid?: Line, radius = 18, along?: number): Match | null {
     let result: Match | null = null;
     let best = Infinity;
-    this.visit(p.x, p.y, radius, ({ line, i }) => {
+    const consider = (line: Line, i: number) => {
       if (line === avoid) return;
       const a = line.path[i - 1],
         b = line.path[i];
@@ -81,14 +92,24 @@ export class Mountain {
       if (rank >= best) return;
       best = rank;
       result = { line, s, offset: (x * dy - y * dx) / len, gap, alignment };
-    });
+    };
+    // The combined route is not in the resort index. Compare the small
+    // section around the skier to the real alternatives. Searching the whole
+    // descent could jump to a different switchback at the same intersection.
+    if (prefer && along !== undefined) {
+      const step = prefer.length / (prefer.path.length - 1);
+      const a = Math.max(1, Math.floor((along - radius) / step));
+      const b = Math.min(prefer.path.length - 1, Math.ceil((along + radius) / step) + 1);
+      for (let i = a; i <= b; i++) consider(prefer, i);
+    }
+    this.visit(p.x, p.y, radius, ({ line, i }) => consider(line, i));
     return result;
   }
 }
 
 // Continuous Explore simulation. The trail is an optional guide for a
-// neutral stick. Only the world-space velocity advances the skier after
-// they steer. Changing the trail underfoot never moves the camera or feet.
+// neutral stick. A carve uses world-space velocity, and a neutral rider
+// can ease back into the guide. Changing trails never teleports the skier.
 export class Glide {
   position: Sample;
   s: number;
@@ -97,10 +118,12 @@ export class Glide {
   bank = 0;
   full: boolean;
   private guided = true;
+  private blend?: { x: number; y: number; yaw: number; length: number; left: number };
   private heading: number;
   private seeking = 0;
   private settle = 0;
   private intent = 0;
+  private steeringArc = 0;
   private traverse = false;
   private origin = 0;
   private check = 0;
@@ -117,7 +140,7 @@ export class Glide {
     this.position = course.sample(start);
     this.heading = bearing(this.position);
     this.startZ = this.position.z;
-    this.full = start === 0;
+    this.full = start === 0 && !(course.descent && "kind" in course.descent.start);
   }
 
   get vertical() {
@@ -131,9 +154,11 @@ export class Glide {
   private join(line: Line, s: number) {
     this.full = false;
     this.guided = false;
-    this.previous = this.course.line;
+    this.blend = undefined;
+    this.previous = sectionAt(this.course, this.s)?.line ?? this.course.line;
     this.traverse = false;
-    this.course = this.mountain.course(line);
+    this.steeringArc = 0;
+    this.course = this.mountain.descents.course(line);
     this.lastS = this.s = s;
     this.settle = 0.65;
     const v = this.course.sample(s);
@@ -147,13 +172,19 @@ export class Glide {
     this.intent = 0;
   }
 
+  private match(radius = 18, avoid?: Line) {
+    const { course, s } = this;
+    return this.mountain.nearest(this.position, course.line, avoid, radius, course.descent ? s : undefined);
+  }
+
   // An explicit recovery action only. Never award a timed run after a reset.
   recover() {
     this.full = false;
-    const near = this.mountain.nearest(this.position, this.course.line, undefined, 90);
+    const near = this.match(90);
     if (near && near.line !== this.course.line) this.join(near.line, near.s);
     this.lastS = this.s = clamp(near?.s ?? this.s, 0, Math.max(0, this.course.line.length - 4));
     this.guided = true;
+    this.blend = undefined;
     this.traverse = false;
     this.position = this.course.sample(this.s);
     this.heading = bearing(this.position);
@@ -166,8 +197,12 @@ export class Glide {
     const distance = speed * Math.cos(p.slope) * dt;
     const manual = Math.abs(steer) > 0.025;
     if (manual && !airborne) {
-      if (!this.intent) this.origin = this.heading;
+      if (!this.intent) {
+        this.origin = this.heading;
+        this.steeringArc = 0;
+      }
       this.guided = false;
+      this.blend = undefined;
       this.seeking = 0;
       this.intent = 0.33;
     } else this.intent = Math.max(0, this.intent - dt);
@@ -175,6 +210,25 @@ export class Glide {
       this.lastS = this.s = Math.min(c.line.length, this.s + distance);
       this.position = c.sample(this.s);
       this.heading = bearing(this.position);
+      const blend = this.blend;
+      if (blend) {
+        // Decay the remaining position and heading error over snow distance.
+        // A stopped rider stays put. New steering interrupts immediately.
+        blend.left = Math.max(0, blend.left - distance);
+        const t = blend.left / blend.length;
+        const f = t * t * (3 - 2 * t);
+        const q = this.position;
+        q.x += blend.x * f;
+        q.y += blend.y * f;
+        q.z = this.mountain.model.height(q.x, q.y);
+        this.heading += blend.yaw * f;
+        q.dx = Math.sin(this.heading);
+        q.dy = Math.cos(this.heading);
+        this.gap = Math.hypot(blend.x, blend.y) * f;
+        this.offset = (blend.x * q.dy - blend.y * q.dx) * f;
+        this.bank = f ? this.bank * Math.exp(-dt * 9) : 0;
+        if (!f) this.blend = undefined;
+      }
       return this.s >= c.line.length;
     }
 
@@ -184,7 +238,16 @@ export class Glide {
     // A committed turn is a request to traverse. Do not pull the rider
     // back to the old centerline the moment they release the stick.
     const crossing = turn(bearing(target), this.heading);
-    if (this.intent && this.gap > 1 && Math.abs(crossing) > 0.81 && Math.sin(crossing) * this.offset > 0)
+    // A hairpin moves the look-ahead target across the slope even after a
+    // short tap. Only count the turn the rider made, never the guide's
+    // correction after lifting their thumb, as intent to leave the route.
+    if (
+      this.intent &&
+      Math.abs(this.steeringArc) > Math.PI / 6 &&
+      this.gap > 1 &&
+      Math.abs(crossing) > 0.81 &&
+      Math.sin(crossing) * this.offset > 0
+    )
       this.traverse = true;
     if (
       this.traverse &&
@@ -211,9 +274,12 @@ export class Glide {
     // spinning in circles. Releasing and carving again starts a new arc.
     const arc = turn(this.origin, this.heading) * Math.sign(lean);
     const control = 1 - clamp((arc - 0.98) / 0.53, 0, 1);
-    const rate = (lean * turnRate * control + guide * neutral) * (airborne ? 0.08 : 1);
+    const userRate = lean * turnRate * control;
+    const rate = (userRate + guide * neutral) * (airborne ? 0.08 : 1);
     this.bank = mix(this.bank, clamp(rate / 1.55, -1, 1), 1 - Math.exp(-dt * 9));
-    this.heading += rate * dt * clamp(speed * 0.5, 0, 1);
+    const travel = dt * clamp(speed * 0.5, 0, 1);
+    if (this.intent && !airborne) this.steeringArc += userRate * travel;
+    this.heading += rate * travel;
     const dx = Math.sin(this.heading),
       dy = Math.cos(this.heading);
     const x = p.x + dx * distance,
@@ -231,7 +297,7 @@ export class Glide {
     this.check -= dt;
     if (this.check <= 0) {
       this.check = 0.045;
-      const match = this.mountain.nearest(this.position, c.line, this.settle > 0 ? this.previous : undefined);
+      const match = this.match(18, this.settle > 0 ? this.previous : undefined);
       if (
         match &&
         match.line !== c.line &&
@@ -249,6 +315,24 @@ export class Glide {
         this.offset = match.offset;
         if (this.s - this.lastS > 4 || this.gap > c.width + 2) this.full = false;
         this.lastS = this.s;
+        // A small correction must not disable downhill assistance for the
+        // rest of the mountain. Rejoin only after the turn is over and the
+        // rider is already pointing along the piste, never during a traverse.
+        if (!this.intent && !this.traverse && !this.seeking && !airborne && this.gap < c.width) {
+          const centre = c.sample(this.s);
+          const yaw = turn(bearing(centre), this.heading);
+          const dx = x - centre.x,
+            dy = y - centre.y;
+          const gap = Math.hypot(dx, dy);
+          // The index follows surveyed corners while the camera guide rounds
+          // them. Allow that small difference only if the raw match is
+          // inside the piste and we are already pointing downhill.
+          if (gap < c.width + 2 && Math.abs(yaw) < 0.65) {
+            const length = Math.max(10, gap * 7);
+            this.blend = { x: dx, y: dy, yaw, length, left: length };
+            this.guided = true;
+          }
+        }
       } else {
         const where = c.sample(this.s);
         this.gap = Math.hypot(x - where.x, y - where.y);

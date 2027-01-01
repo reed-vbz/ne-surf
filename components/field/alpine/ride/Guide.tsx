@@ -163,7 +163,7 @@ export function Guide({ run }: { run: Downhill }) {
           <path d="M0 -6 4 4 0 2 -4 4Z" fill="var(--orange)" stroke="#ffe1cb" strokeWidth=".65" />
         </g>
       </svg>
-      <small>{close ? "Ahead" : "Trail"}</small>
+      <small>{close ? "Ahead" : c.descent?.base ? "To base" : "Trail"}</small>
     </button>
   );
 }
