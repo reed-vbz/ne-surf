@@ -189,6 +189,19 @@ in vec4 pigment;
 out vec4 color;
 void main(){color=pigment;}`;
 
+// A moving eye is low enough to see individual terrain triangles. Recover
+// the slope from survey neighbours at a fixed ground spacing per vertex.
+// No extra per-pixel height fetches and no change to the simulation's DEM.
+const rideNormal = `
+ if(horizonMix<1.){
+   float localStep=mix(spans.x/sizes.x,coreBox.z/coreSize,weightCore(xy));
+   float remoteStep=mix(spans.y/sizes.y,ridgeBox.z/ridgeSize,tileWeight(xy));
+   vec2 r=vec2(max(2.45,mix(localStep,remoteStep,blend(xy))*.88),0.);
+   vec2 grad=vec2(ground(xy+r)-ground(xy-r),ground(xy+r.yx)-ground(xy-r.yx))/(2.*r.x);
+   farData.xy=mix(grad,farData.xy,horizonMix);
+ }
+`;
+
 export function terrainVertex(ride = false) {
   return common +
   `
@@ -234,6 +247,7 @@ void main(){
     elevation=mix(elevation,z-drop,horizonMix);
     farData=vec4(grad,horizonMix,z);
  }
+${ride ? rideNormal : ""}
  world=vec3(xy,elevation);
  vec3 v=world-eye;
  float z=dot(v,dir);

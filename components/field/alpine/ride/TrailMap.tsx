@@ -276,6 +276,18 @@ export default function TrailMap({ game, locker, unit, close }: Props) {
           </small>
         </div>
         <button
+          className={ui.secondary + " " + ui.mapFly}
+          aria-label="Fly over selected trail"
+          onClick={() => {
+            game.pick(selected);
+            close();
+            game.fly();
+          }}
+        >
+          <Glyph name="flight" />
+          <span>Fly over</span>
+        </button>
+        <button
           className={ui.primary}
           onClick={() => {
             game.pick(selected);

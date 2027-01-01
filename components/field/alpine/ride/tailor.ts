@@ -139,6 +139,17 @@ export function sew(board: boolean) {
     stick([q * 0.046, 0.148, 0.399], [q * 0.043, 0.152, 0.383], 0.004, steel);
     stick([q * 0.042, -0.149, -0.025], [q * 0.035, -0.152, 0.281], 0.003, 4);
   }
+  // Reflective yoke, curved waist seams and contrasting taped zipper.
+  // Attached to the shell joint, with no extra draw call during a turn.
+  for (const q of [-1, 1]) {
+    stick([q * 0.029, -0.152, 0.305], [q * 0.125, -0.12, 0.312], 0.006, 5, 0.33);
+    stick([q * 0.125, -0.12, 0.312], [q * 0.187, -0.07, 0.347], 0.006, 5, 0.33);
+    stick([q * 0.133, -0.105, 0.28], [q * 0.1, -0.124, 0.148], 0.004, 4);
+    stick([q * 0.1, -0.125, 0.148], [q * 0.151, -0.112, -0.003], 0.004, 4);
+    stick([q * 0.138, -0.105, -0.026], [q * 0.008, -0.173, -0.033], 0.004, 7, 0.25);
+  }
+  stick([-0.078, -0.15, 0.061], [0.083, -0.15, 0.061], 0.005, ink);
+  stick([0.069, -0.149, 0.061], [0.071, -0.152, 0.039], 0.006, 6);
   // Small geometric summit patch on the back.
   stick([-0.062, -0.145, 0.192], [0, -0.154, 0.271], 0.009, 6);
   stick([0, -0.154, 0.271], [0.055, -0.145, 0.192], 0.009, 6);
@@ -213,7 +224,7 @@ export function sew(board: boolean) {
     ],
     [3],
     1,
-    20,
+    32,
     false,
     1.22,
   );
@@ -342,6 +353,8 @@ export function sew(board: boolean) {
       0,
       14,
     );
+    band(0.123, 0.098, 0.1, 0.024, carbon, 0, 0, 0.15, 14);
+    band(0.125, 0.099, 0.101, 0.007, 5, 0, 0, 0.2, 14);
     bone = side + 2;
     loft(
       [
@@ -357,6 +370,10 @@ export function sew(board: boolean) {
       0,
       14,
     );
+    // Bonded thigh pocket and low-profile pull.
+    const outer = side === B.left ? -1 : 1;
+    stick([outer * 0.088, -0.062, 0.13], [outer * 0.093, -0.05, 0.271], 0.007, carbon);
+    stick([outer * 0.093, -0.05, 0.271], [outer * 0.09, -0.057, 0.239], 0.005, steel, 0.48);
     bone = side + 3;
     loft(
       [

@@ -10,6 +10,7 @@ import { parseMountains } from "../lib/mountains";
 import { mountainPlaces } from "../components/feed/model";
 import { mountain, unpack as field, origin } from "../components/field/assets";
 import { unpack, tileBounds, type Region, type Tile } from "../components/field/alpine/decode";
+import { forestLayout } from "../components/field/alpine/grove.mjs";
 import { model } from "../components/field/alpine/load";
 import { defaults, camera, sampler } from "../components/field/alpine/geo.mjs";
 import { limits, keepClear } from "../components/field/alpine/control.mjs";
@@ -30,6 +31,7 @@ import { contains, outlines } from "./alpine/site-geometry.mjs";
 const dir = "public/atlas/alpine/";
 const sizes = new Map<string, number>();
 const upgrades: number[] = [];
+const forestCover: number[] = [];
 const totals = {
   basins: 0,
   basinBearings: 0,
@@ -132,7 +134,26 @@ async function one(p: (typeof catalog)[number]) {
   const chm = read(footprint);
   const n = data.core ? Math.min(2048, Math.max(768, Math.ceil(t.span / 2.8 / 64) * 64)) : 512;
   assert(chm.byteLength < 900000, id + " canopy budget");
-  await validatePhoto(chm, n, id);
+  // Ride uses the same fifth-metre height field as the terrain map.
+  // Validate actual pixels too. A blank tile can still be a valid WebP.
+  const { data: heights, info } = await sharp(chm, { failOn: "error" })
+    .extractChannel(0)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert(info.width === n && info.height === n && info.channels === 1, id + " canopy registration");
+  let covered = 0,
+    min = 255,
+    max = 0;
+  for (let i = 0; i < heights.length; i++) {
+    const h = heights[i];
+    min = Math.min(min, h);
+    max = Math.max(max, h);
+    if (h >= 36) covered++;
+  }
+  assert(min < max && covered > 0, id + " missing canopy data");
+  const fraction = (100 * covered) / heights.length;
+  forestCover.push(fraction);
+  if (args.length) console.log(id, "survey cells with canopy >=1.2 m", fraction.toFixed(1) + "%");
   used.add(footprint);
   totals.canopies++;
   let afterFirst = chm.byteLength;
@@ -300,6 +321,15 @@ async function one(p: (typeof catalog)[number]) {
     span: tiles.width,
   };
   const shape = model(t, p, catalog, data, region);
+  // A valid WebP can still be rejected or sampled out of bounds by the
+  // browser. Check the live packing formula on minimum and standard GPUs.
+  for (const limit of [2048, 4096]) {
+    const atlas = forestLayout(shape, limit);
+    assert.equal(atlas.local, info.width, id + " canopy decoder size");
+    assert(atlas.width <= limit && atlas.height <= limit, id + " packed canopy budget");
+    assert.equal(Math.round(atlas.near[0] * atlas.width), info.width, id + " canopy east");
+    assert.equal(Math.round(atlas.near[1] * atlas.height), info.height, id + " canopy south");
+  }
   if (m.page && id !== "big-snow-american-dream-nj") {
     assert(shape.basin, id + " missing survey flag");
     const tile = await decode("basin", id);
@@ -540,6 +570,14 @@ async function main() {
     [0.5, 0.95, 1].map((q) => sizes[Math.max(0, Math.ceil(q * sizes.length) - 1)]),
   );
   assert.equal(failures.length, 0, failures.length + " incomplete mountains");
+  assert.equal(forestCover.length, selections.length);
+  forestCover.sort((a, b) => a - b);
+  console.log(
+    "Canopy coverage, % of survey cells >=1.2 m (min / median / max)",
+    [forestCover[0], forestCover[Math.floor(forestCover.length / 2)], forestCover.at(-1)].map((v) =>
+      v?.toFixed(1),
+    ),
+  );
   if (!args.length) {
     for (const f of [
       "local",

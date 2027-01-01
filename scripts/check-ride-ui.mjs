@@ -113,7 +113,7 @@ async function check(tag, poses) {
         const cv = dialog.querySelector("canvas");
         if (!cv || cv.width * cv.height < 100000 || cv.getContext("webgl2")?.getError() !== 0)
           issues.push("render");
-        for (const control of dialog.querySelectorAll("a,select,button")) {
+        for (const control of dialog.querySelectorAll('a,select,button,input[type="range"]')) {
           const rect = control.getBoundingClientRect();
           if (!rect.width || !rect.height) continue;
           const name = control.ariaLabel || control.textContent.trim().slice(0, 25);
@@ -186,11 +186,39 @@ try {
   assert(await box.evaluate((el) => el.querySelector("canvas") === window.ridingCanvas));
   assert.equal(await select.inputValue(), "1t0d5m8");
   await check("start", dims);
+  await hit("Fly over");
+  await hit("Pause flyover");
+  const seek = box.getByRole("slider", { name: "Flyover position" });
+  await seek.fill("383");
+  assert.equal(await seek.inputValue(), "383");
+  await hit("Flyover speed 1×");
+  await button("Flyover speed 2×").waitFor();
+  await check("preview", dims);
+  await p.locator('[data-forest="canopy"][data-trees="modeled"]').first().waitFor({ state: "attached" });
+  await hit("Ride from here");
+  await button("Pause ride").waitFor();
+  await p.waitForTimeout(1720);
+  await p.keyboard.down("ArrowRight");
+  await p.waitForTimeout(710);
+  await p.keyboard.up("ArrowRight");
+  await hit("Pause ride");
+  await check("recover", dims);
+  await hit("Return to trail");
+  await hit("Pause ride");
+  await hit("Change trail");
+  await select.waitFor();
   await hit("Browse trail map");
   const trailMap = box.getByRole("dialog", { name: "Trail map" });
   await trailMap.getByRole("searchbox").fill("Banshee");
   await activate(trailMap.getByRole("button", { name: /Banshee/ }).first());
   await hit("Fit selected trail");
+  await hit("Fly over selected trail");
+  await hit("Back to trail");
+  assert.notEqual(await select.inputValue(), "1t0d5m8");
+  await select.selectOption("1t0d5m8");
+  await hit("Browse trail map");
+  await trailMap.getByRole("searchbox").fill("Banshee");
+  await activate(trailMap.getByRole("button", { name: /Banshee/ }).first());
   await hit("Use trail");
   assert.notEqual(await select.inputValue(), "1t0d5m8");
   await select.selectOption("1t0d5m8");
@@ -250,6 +278,7 @@ try {
   await box.getByText("Run complete", { exact: true }).waitFor({ timeout: 60000 });
   assert.match(await box.innerText(), /1\/1 gate/);
   await photo("finished");
+  await check("results", dims);
   await hit("Change trail");
   await hit("Back to terrain");
   await p.waitForTimeout(450);
@@ -258,7 +287,7 @@ try {
   console.log(
     "PASS",
     screens,
-    "layouts, one GL context, customization, controls, sharing, Fly, trail selection and a completed gate run",
+    "layouts, one GL context, customization, canopy, flyover, drop-in, controls, recovery, sharing, Fly, trail selection and a completed gate run",
   );
 } catch (error) {
   await photo("failure").catch(() => {});

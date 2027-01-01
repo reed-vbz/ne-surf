@@ -1450,3 +1450,135 @@
     font-size: 10.5px;
   }
 }
+
+/* The launch panel keeps the same vertical footprint in both orientations. */
+.tuning, .flightBar {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.tuning {
+  grid-template-columns: 1.12fr 1fr;
+  container-type: inline-size;
+}
+.tuning .tabs {
+  min-width: 0;
+}
+.tuning button {
+  min-width: 0;
+  padding: 0 3px;
+  gap: 4px;
+}
+.tuning button svg {
+  width: 17px;
+}
+@container (max-width: 359px) {
+  .tuning button svg { display: none; }
+  .tuning button { font-size: 13px; }
+}
+.flightBar {
+  position: absolute;
+  left: var(--left);
+  right: var(--right);
+  bottom: var(--bottom);
+  margin: auto;
+  width: min(490px, calc(100% - var(--left) - var(--right)));
+  padding: 14px 16px 12px;
+  background: var(--dark);
+  border: 1px solid var(--hair);
+  box-shadow: var(--card-shadow);
+  border-radius: 10px;
+  gap: 0;
+}
+.flightBar input {
+  width: 100%;
+  height: 44px;
+  margin: -4px 0 2px;
+  accent-color: var(--orange);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.actions, .altitude {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.altitude {
+  justify-content: space-between;
+  font: 520 12px var(--numbers);
+  color: var(--ice-text);
+}
+.actions .primary {
+  flex: 1;
+  min-height: 46px;
+}
+@media (max-height: 460px) {
+  .flightBar {
+    width: min(780px, calc(100% - var(--left) - var(--right)));
+    padding: 8px;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+  .actions { grid-column: 2; grid-row: 1 / 3; }
+  .altitude { font-size: 11px; }
+  .flightBar input { margin-bottom: -7px; }
+}
+@media (max-width: 525px) {
+  .mapFly span { display: none; }
+  .game .mapFly { min-width: 44px; padding: 0; }
+}
+@media (max-width: 344px), (max-height: 372px) {
+  .game .actions .primary { font-size: 14px; padding-inline: 8px; }
+  .actions .primary svg { display: none; }
+  .flightBar { padding-inline: 10px; }
+  .tuning button { font-size: 12px; }
+}
+
+.runSummary,
+.runActions {
+  display: contents;
+}
+
+/* On short landscape phones keep the resume and recovery buttons in
+   reach together. Preserve the same reading and keyboard order. */
+@media (max-height: 485px) and (min-width: 510px) and (orientation: landscape) {
+  .setup[data-over] .panel {
+    width: min(100%, 710px);
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+    column-gap: clamp(12px, 2vw, 22px);
+    row-gap: 7px;
+    padding: 11px 14px;
+  }
+  .setup[data-over] .status,
+  .setup[data-over] .panel > p {
+    grid-column: 1 / -1;
+  }
+  .runSummary,
+  .runActions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 8px;
+  }
+  .runSummary .recap { padding: 5px 0; gap: 4px; }
+  .runSummary .eyebrow { overflow-wrap: anywhere; }
+  .runActions .controlRow { gap: 6px; }
+  .runActions .controlRow button,
+  .runActions .routes button {
+    padding-inline: 6px;
+    min-height: 44px;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .runActions .routes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .runActions .routes button { overflow-wrap: anywhere; font-size: 12px; }
+  .runActions .routes svg { flex-shrink: 0; width: 14px; }
+  .setup[data-over] .panel > p { font-size: 12px; }
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .setup[data-over] .panel { padding: 8px 10px; row-gap: 5px; }
+  .runSummary, .runActions { gap: 5px; }
+  .runSummary .metrics strong, .runSummary .recap b { font-size: 15px; }
+  .runSummary .metrics span { font-size: 11px; }
+}

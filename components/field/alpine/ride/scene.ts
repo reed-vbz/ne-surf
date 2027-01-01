@@ -15,7 +15,7 @@ function drift(kit: Kit) {
       cameraUniforms +
       project +
       `
- uniform float clock, trail, size;
+ uniform float clock, trail, size, edge, pitch;
  uniform vec3 rider;
  uniform vec2 ahead;
  out float density;
@@ -26,9 +26,10 @@ function drift(kit: Kit) {
    float t=fract(clock*(2.4+rnd*2.)+rnd);
    float across=hash(id+131.)*2.-1.;
    float y=-(rnd*.4+t*trail*3.);
-   float x=(.15+t*.84*trail)*sign(across)+across*t*.5;
+   float spray=sign(across-edge*.68);
+   float x=(.13+t*.77*trail)*spray+across*t*.36-edge*t*.81*trail;
    vec2 pos=vec2(x* ahead.y+y*ahead.x,-x*ahead.x+y*ahead.y);
-   vec3 point=rider+vec3(pos,.04+t*(1.-t)*rnd*trail*2.15);
+   vec3 point=rider+vec3(pos,.052-y*sin(pitch)+t*(1.-t)*rnd*trail*(2.2+abs(edge)*.7));
    gl_Position=project(point);
    gl_PointSize=clamp((.5+hash(3.*id)*4.7)*size*(1.-t*.27),1.,32.);
    density=(1.-t)*trail;
@@ -44,12 +45,12 @@ function drift(kit: Kit) {
  `,
   );
   return (u: Uniforms, r: Downhill, ratio: number) => {
-    const trail = clamp((0.29 + Math.abs(r.lean) * 0.83 + r.brake * 0.76 + r.load) * r.speed * 0.105, 0, 1);
+    const trail = clamp((0.235 + Math.abs(r.edge) * 0.89 + r.brake * 0.76 + r.load) * r.speed * 0.105, 0, 1);
     if (trail < 0.04 || r.jump > 0.18) return;
     g.enable(g.BLEND);
     g.depthMask(false);
     g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
-    draw({ ...u, trail, size: ratio });
+    draw({ ...u, trail, size: ratio, edge: r.edge, pitch: r.position.slope });
     g.drawArrays(g.POINTS, 0, 240);
     g.depthMask(true);
     g.disable(g.BLEND);
@@ -63,7 +64,7 @@ export function gameScene(lease: Lease) {
   const canvas = g.canvas as HTMLCanvasElement;
   const kit = new Kit(g);
   try {
-    const hill = winter(kit, lease.model),
+    const hill = winter(kit, lease.surface.branches),
       avatar = athlete(kit),
       posts = flags(kit),
       powder = drift(kit),
@@ -93,7 +94,6 @@ export function gameScene(lease: Lease) {
         if (g.isContextLost() || !w || !h) return;
         if (course !== run.course) {
           course = run.course;
-          hill.route(course);
           if (!run.connected || !source) source = course.points[0];
         }
         if (moving && dt > 0) {
@@ -112,7 +112,14 @@ export function gameScene(lease: Lease) {
           }
           clock += dt;
         }
-        const { view, p, riderAngle, dive, roll, helmet } = camera(run, w, h, dt, spin, lens, fitting);
+        const {
+          view,
+          p,
+          riderAngle,
+          dive,
+          roll,
+          hideBody: helmet,
+        } = camera(run, w, h, dt, spin, lens, fitting);
         const { eye, forward, up, right, off, f } = view;
         const budget = compact ? [460000, 695000, 1150000, 2100000] : [870000, 1530000, 2592000, 3840 * 2160];
         const cap = moving ? budget[quality] : compact ? 3000000 : 3840 * 2160;
@@ -141,11 +148,13 @@ export function gameScene(lease: Lease) {
           ahead: [p.dx, p.dy],
           terrainDistance: 8,
         };
-        hill.draw(view, u, paint, quality === 0 && moving);
+        hill.draw(view, u, paint, quality === 0 && moving, run);
         scenery(u, moving, quality > 0 || !moving);
         posts(u, run, p);
-        avatar(u, run, p, o, riderAngle, dive, roll, Math.sin(clock * 2.5));
-        if (!helmet) powder(u, run, d);
+        if (!run.flight) {
+          avatar(u, run, p, o, riderAngle, dive, roll, Math.sin(clock * 2.5));
+          if (!helmet) powder(u, run, d);
+        }
         snow(u, d, quality === 0 && moving);
       },
       destroy: () => kit.free(),

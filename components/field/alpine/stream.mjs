@@ -57,7 +57,7 @@ export function uploadQueue(busy, requestFrame = () => {}) {
     frame(view = null, decorationOnly = false) {
       used = false;
       if (!pending.length || (!decorationOnly && busy())) return false;
-      // A parked game can paint village and canopy assets. Never change
+      // A ride can paint village and canopy assets. Never change
       // heights, the terrain mesh or the active flight's view during a ride.
       const index = decorationOnly ? pending.findIndex(job => job.decoration && !job.afterPaint) : 0;
       if (index < 0) return false;
@@ -125,29 +125,53 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       // The original trail network remains available without either survey.
     }
   }
-  async function forest() {
+  // A dropped connection on the first ride should not leave this mountain
+  // on the photographic fallback. Retry just the missing image once via
+  // the same visibility, Data Saver and disposal gates as the initial job.
+  const retried = new Set();
+  async function forestImage(path, width, height, retry) {
     try {
-      const res = await fetch("/atlas/alpine/canopy/" + m.id + ".webp", {
-        signal: timeoutSignal(18000, extraSignal),
+      const res = await fetch("/atlas/alpine/" + path, {
+        signal: timeoutSignal(width === height ? 18000 : 12000, extraSignal),
         credentials: "omit",
+        cache: retried.has(path) ? "reload" : "default",
       });
-      if (!res.ok || dead) return;
-      const side = forestLayout(m).local;
-      const data = await photo(await res.blob(), side, extraSignal);
-      if (!(await uploads.ready(null, true)) || dead) return;
+      if (dead) return null;
+      if (!res.ok) {
+        if (res.status < 500 && res.status !== 408) return null;
+        throw Error("Forest asset unavailable");
+      }
+      return await photo(await res.blob(), width, extraSignal, height);
+    } catch {
+      if (!dead && !retried.has(path)) {
+        retried.add(path);
+        pending.set(retry, 1250);
+        resume();
+      }
+      return null;
+    }
+  }
+  async function forest() {
+    const side = forestLayout(m).local;
+    const data = await forestImage("canopy/" + m.id + ".webp", side, side, forest);
+    if (!data || !(await uploads.ready(null, true)) || dead) return;
+    try {
       renderer.woodland(data);
       changed("forest");
-      const resAtlas = await fetch("/atlas/alpine/boughs.webp", {
-        signal: timeoutSignal(12000, extraSignal),
-        credentials: "omit",
-      });
-      if (!resAtlas.ok || dead) return;
-      const atlas = await photo(await resAtlas.blob(), 1152, extraSignal, 768);
-      if (!(await uploads.ready(null, true)) || dead) return;
+      pending.set(boughs, 0);
+      resume();
+    } catch {
+      // Imagery and mapped trails are still usable without forest data.
+    }
+  }
+  async function boughs() {
+    const atlas = await forestImage("boughs.webp", 1152, 768, boughs);
+    if (!atlas || !(await uploads.ready(null, true)) || dead) return;
+    try {
       renderer.branches(atlas);
       changed("branches");
     } catch {
-      // Imagery and mapped trails are still usable without forest data.
+      // Retain the canopy heights and simpler silhouettes on limited GPUs.
     }
   }
   async function beyond() {
@@ -163,23 +187,36 @@ export function stream(m, renderer, light, changed, isAerial, busy, overlookView
       // The original skyline has no dependency on this optional ring.
     }
   }
+  // The distant trees have the same registration as the initial range.
+  // They can finish during a ride, even while the higher resolution
+  // ground survey has to wait for the user to give up the controls.
+  async function surroundingForest(region) {
+    const side = renderer.coverSide();
+    if (!side || dead || saved()) return;
+    try {
+      const image = await landscape(region, extraSignal, side);
+      try {
+        if ((await uploads.ready(null, true)) && !dead) {
+          renderer.woodland(image, true);
+          changed("surroundings");
+        }
+      } finally {
+        image.width = image.height = 1;
+      }
+    } catch {
+      // Retain the range photography if the optional canopy is incomplete.
+    }
+  }
   async function horizon() {
     if (dead || document.hidden || saved()) return;
     try {
       const region = await parcel({ ridge: true, frame: m.frame, span: m.detail.span }, extraSignal);
-      if (region.span !== m.range.span || region.size <= m.range.size || !(await uploads.ready()) || dead)
-        return;
+      if (region.span !== m.range.span || region.size <= m.range.size || dead) return;
+      void surroundingForest(region);
+      if (!(await uploads.ready()) || dead) return;
       renderer.landscape(region, light());
       improveRange(m, region);
       changed("horizon");
-      const side = renderer.coverSide();
-      if (!side || dead || saved()) return;
-      const image = await landscape(region, extraSignal, side);
-      if ((await uploads.ready()) && !dead) {
-        renderer.woodland(image, true);
-        changed("surroundings");
-      }
-      image.width = image.height = 1;
     } catch {
       // The 28/56 km overview stays in place. Never blank a working scene.
     }

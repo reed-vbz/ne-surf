@@ -1,5 +1,7 @@
 import { medalCount } from "@/lib/crew/rider";
-import { type Course, clamp, mix } from "./course";
+import { type Course, clamp, mix, type Line } from "./course";
+import { Glide, type Mountain } from "./mountain";
+import type { Flight } from "./flight";
 
 export type Sport = "ski" | "board";
 export type Mode = "explore" | "gates";
@@ -50,9 +52,51 @@ export class Downhill {
   private onEdge = false;
   private spinDir = 0;
   private duration = 0;
-  constructor(readonly course: Course) {}
+  glide?: Glide;
+  flight?: Flight;
+  dropIn = false;
+  cameraReset = 0;
+  constructor(
+    public course: Course,
+    readonly mountain?: Mountain,
+  ) {}
+  get position() {
+    return this.glide?.position ?? this.course.sample(this.s, this.offset);
+  }
+  get edge() {
+    return this.glide ? clamp(this.lean * 0.58 + this.glide.bank * 0.52, -1, 1) : this.lean;
+  }
+  get eligible() {
+    return (
+      (!this.glide || this.glide.full) &&
+      Math.round(this.seconds * 1000) >= Math.floor((this.course.line.length * 1000) / 26)
+    );
+  }
+  junction(line: Line) {
+    if (!this.glide || this.phase !== "riding") return;
+    this.glide.follow(line);
+    this.joined();
+  }
+  private joined() {
+    const g = this.glide!;
+    this.connected = true;
+    this.course = g.course;
+    this.s = g.s;
+    this.offset = g.offset;
+    this.notice(g.course.line.name);
+  }
+  recover() {
+    if (!this.glide || this.mode !== "explore" || this.phase !== "paused") return;
+    this.glide.recover();
+    this.cameraReset++;
+    this.joined();
+    this.speed = 3;
+    this.load = this.lean = this.lateral = this.airborne = this.jump = this.spin = this.brake = this.tuck = 0;
+    this.notice("Back on trail");
+  }
   start(skip = false) {
     this.input = still();
+    if (this.mode === "explore" && this.mountain) this.glide = new Glide(this.mountain, this.course, this.s);
     this.speed = skip ? 6 : 2.4;
     this.countdown = skip ? 0 : 1.75;
     this.phase = skip ? "riding" : "start";
@@ -123,17 +167,20 @@ export class Downhill {
     this.feedback = Math.max(0, this.feedback - 1 / HZ);
     const steer = clamp(i.steer, -1, 1);
     const board = this.sport === "board";
-    this.lean = response(this.lean, steer, board ? 6.9 : 8.8);
+    const reverse = this.lean * steer < 0;
+    this.lean = response(this.lean, steer, reverse ? 15 : board ? 8.4 : 10.7);
     this.brake = response(this.brake, +i.brake, 11);
     this.tuck = response(this.tuck, +(i.tuck && !i.brake), 6);
-    const p = c.sample(this.s);
+    const p = this.position;
     // Gravity, tuck drag and edge loss. On short flats the rider pushes
     // with poles/a skate. A continuous brake still brings them to a stop.
-    const edge = Math.abs(this.offset) / c.width;
+    const edge = this.glide ? 0 : Math.abs(this.offset) / c.width;
+    const powder = this.glide ? clamp((this.glide.gap - c.width) / 8, 0, 1) : 0;
     const resistance = (0.018 - 0.008 * this.tuck) * this.speed * this.speed;
     const push = clamp((7.2 - this.speed) / 2.7, 0, 1) * (1 - this.brake);
     const drive = 9.81 * Math.sin(p.slope) + push * 5.5;
-    const loss = (0.44 + this.lean ** 2 * 1.23 + Math.max(0, edge - 0.79) * 19) * (1 - this.tuck * 0.19);
+    const loss =
+      (0.44 + 1.15 * powder + this.edge ** 2 * 1.23 + Math.max(0, edge - 0.79) * 19) * (1 - this.tuck * 0.19);
     // Help the rider skate off a bank even where a surveyed trail rolls
     // briefly uphill. A deliberate braking input always takes priority.
     const free = drive - (loss + resistance);
@@ -142,11 +189,11 @@ export class Downhill {
     const accel = airborne ? -0.7 : Math.max(free, assist, skate) - this.brake * 16;
     this.speed = clamp(this.speed + accel / HZ, 0, 26);
     this.maxSpeed = Math.max(this.speed, this.maxSpeed);
-    const sideMax = Math.min(7.2, this.speed * 0.7) * (1 - this.tuck * 0.32);
+    const sideMax = this.glide ? 0 : Math.min(7.2, this.speed * 0.7) * (1 - this.tuck * 0.32);
     this.lateral = response(this.lateral, this.lean * sideMax, airborne ? 0.9 : board ? 4.5 : 5.8);
     const previous = this.offset;
-    this.offset = clamp(this.offset + this.lateral / HZ, -c.width, c.width);
-    const bank = Math.abs(this.offset) >= c.width;
+    if (!this.glide) this.offset = clamp(this.offset + this.lateral / HZ, -c.width, c.width);
+    const bank = !this.glide && Math.abs(this.offset) >= c.width;
     if (bank) {
       this.lateral = 0;
       if (!this.onEdge) {
@@ -174,10 +221,21 @@ export class Downhill {
         if (this.spinDir && edge < 0.92) this.notice("360° landed");
       }
     }
+    this.tracking += this.speed / HZ;
+    if (this.glide) {
+      const done = this.glide.move(1 / HZ, this.speed, steer, this.lean, airborne, board);
+      this.s = this.glide.s;
+      this.offset = this.glide.offset;
+      if (c !== this.glide.course) this.joined();
+      if (done) {
+        this.phase = "finish";
+        this.input = still();
+      }
+      return;
+    }
     const before = this.s;
     const velocity = Math.max(0, this.speed * this.speed - this.lateral * this.lateral);
     this.s = Math.min(c.line.length, this.s + (Math.sqrt(velocity) * Math.cos(p.slope)) / HZ);
-    this.tracking += this.speed / HZ;
     const gate = c.gates[this.gate];
     if (gate && this.mode === "gates" && this.s >= gate.at) {
       const f = clamp((gate.at - before) / Math.max(this.s - before, 0.00001), 0, 1);

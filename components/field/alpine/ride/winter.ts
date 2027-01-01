@@ -1,7 +1,7 @@
 import { common, screen, terrainVertex } from "../shade.mjs";
-import { type Course, type Survey, type XYZ } from "./course";
+import type { Downhill } from "./physics";
 import { header, cameraUniforms, type Kit, type Uniforms, type View } from "./gl";
-import { grove } from "./woodland";
+import { grove, landCover } from "./woodland";
 
 const air = `
 uniform sampler2D powder;
@@ -42,69 +42,55 @@ void main(){
 }
 `;
 
-// Red is the current run. Green keeps other pistes and lift cuts visible.
-// The separate mask is a simulation material and never modifies the atlas.
-export const masks = `
-uniform sampler2D lanesRide;
-uniform vec3 laneBox;
-vec2 piste(vec2 pos){
- vec2 uv=(pos-laneBox.xy)/laneBox.z*vec2(1.,-1.);
- return texture(lanesRide,uv+.5).rg*(1.-smoothstep(.47,.498,max(abs(uv.x),abs(uv.y))));
-}
-`;
-
 const snowFragment =
   common +
   air +
-  masks +
+  landCover +
   `
 in vec3 world;
 in vec4 farData;
 in float distanceZ;
 uniform vec3 rider;
-uniform sampler2D lanes;
-uniform vec3 pathBox;
 uniform vec2 ahead;
-uniform sampler2D tree;
-uniform sampler2D woods;
-uniform vec2 woodNear;
-uniform sampler2D canopy;
-uniform float canopySize;
+uniform sampler2D winterMaterial;
 out vec4 outputColor;
 void main(){
  vec2 p=world.xy;
  float d=distanceZ;
  vec2 relative=p-rider.xy;
  vec3 v=normalize(world-eye);
- vec3 n=normalize(cross(dFdx(world),dFdy(world)));
- if(n.z<0.)n=-n;
- vec2 local=chart(p,spans.x);
- float nearWorld=1.-smoothstep(.414,.486,rangeOf(p)/spans.x);
- vec3 valley=mix(texture(woods,chart(p,spans.y)).rgb,texture(tree,local).rgb,nearWorld);
- float forestMix=smoothstep(.17,.56,1.-valley.g)*.87;
- if(canopySize>.5&&nearWorld>.02){
-   float trees=texture(canopy,local*woodNear).r;
-   forestMix=mix(forestMix,smoothstep(.085,.54,trees),nearWorld*.78);
- }
- vec2 lane=piste(p);
+ vec3 n=normalize(vec3(-farData.xy,1.));
+ // Stay registered with the crowns, including over the treeline,
+ // parking areas, water and actual islands between the mapped runs.
+ float footprint=max(length(dFdx(p)),length(dFdy(p)));
+ float lod=clamp(log2(max(.1,footprint*canopySize/spans.x)),0.,6.);
+ float heightM=canopyMeters(p,lod);
+ float dwarf=smoothstep(780.,1240.,world.z);
+ float forestMix=smoothstep(mix(1.42,.58,dwarf),mix(4.42,2.99,dwarf),heightM);
  float r=grain(p*.00069), detail=grain(p*.0038);
- vec2 area=chart(p-pathBox.xy,pathBox.z);
- vec4 plot=texture(lanes,area);
- float facility=1.-smoothstep(.485,.50,rangeOf(area-.5));
- float road=(1.-plot.a)*facility;
- float cover=max(max(lane.r,lane.g),facility*plot.b);
- float clearing=smoothstep(.14,.82,cover+.22*(detail-.5));
+ vec4 plot=parcelAt(p);
+ float road=1.-plot.a;
+ vec2 lane=vec2(max(plot.r,plot.b),plot.g);
+ float cover=max(lane.r,lane.g);
+ float clearing=max(smoothstep(.55,.92,plot.b),max(plot.r*.75,plot.g));
  float wild=forestMix*(1.-clearing);
+ vec4 brush=texture(winterMaterial,p/112.)-.5;
+ vec2 toward=normalize(sun.xy);
+ float canopyLight=clamp(-dot(brush.gb,toward)*.75+brush.r*.64,-.48,.48);
  float sunlit=clamp(dot(sun,n),0.,1.);
  vec3 snow=mix(vec3(.506,.617,.774),vec3(.966,.961,.933),smoothstep(-.18,.92,sunlit));
- vec3 fir=mix(vec3(.086,.182,.253),vec3(.412,.583,.68),.14+.52*sunlit+.27*r);
+ vec3 fir=mix(vec3(.064,.135,.201),vec3(.469,.605,.69),clamp(.13+.42*sunlit+.18*r+canopyLight,0.,1.));
  float rough=.32*(detail-.5)+.18*(r-.5);
  float rocky=(1.-smoothstep(.14,.48,n.z));
  vec3 land=mix(snow,fir,clamp(wild*1.13+rocky*.76,0.,1.));
  land*=1.+rough*(.18+wild)+.32*(sunlit-.52)*wild;
- // At close range the tree crowns are geometry. Expose the snow between them.
+ // Show real snow between nearby trunks, continuous canopy beyond
+ // the geometry budget, and a soft floor shadow beneath the crowns.
  float near=1.-smoothstep(36.,155.,d);
- vec3 c=mix(land,snow*mix(.785,1.,clearing),near);
+ float floorMix=1.-smoothstep(16.,96.,d);
+ vec3 under=snow*mix(1.,.684+.19*canopyLight,wild);
+ vec3 c=mix(land,under,floorMix);
+ c=mix(c,vec3(.413,.558,.686)*(.83+.28*sunlit),1.-smoothstep(-4.6,-1.39,heightM));
  float lint=grain(p*.011);
  c=mix(c,vec3(.35,.412,.499)*(.82+.21*sunlit+.25*lint),
     .78*road*(1.-lane.r)*(1.-smoothstep(1350.,2800.,d)));
@@ -141,10 +127,9 @@ void main(){
 }
 `;
 
-export function winter(kit: Kit, survey: Survey) {
+export function winter(kit: Kit, branches: () => WebGLTexture | null) {
   const sky = kit.program(screen, skyFragment);
   const terrain = kit.program(terrainVertex(true), snowFragment);
-  const upload = kit.texture(17);
   const snow = kit.texture(19, true);
   const noise = new ImageData(256, 256);
   let seed = 7789;
@@ -154,58 +139,34 @@ export function winter(kit: Kit, survey: Survey) {
     noise.data[i + 3] = 255;
   }
   snow(noise);
-  const forest = grove(kit);
-  let laneBox: XYZ = [0, 0, 1];
-  const texture = document.createElement("canvas");
-  const brush = texture.getContext("2d", { alpha: false })!;
-  function route(c: Course) {
-    const xs = c.points.map((q) => q.x),
-      ys = c.points.map((q) => q.y);
-    const u = Math.min(...xs),
-      v = Math.min(...ys),
-      w = Math.max(...xs),
-      h = Math.max(...ys);
-    const span = Math.max(650, w - u + 510, h - v + 510);
-    const size = span > 1450 ? 2048 : 1024;
-    const scale = size / span;
-    laneBox = [(u + w) / 2, (v + h) / 2, span];
-    texture.width = texture.height = size;
-    brush.translate(size / 2, size / 2);
-    brush.scale(scale, -scale);
-    brush.translate(-laneBox[0], -laneBox[1]);
-    brush.lineJoin = brush.lineCap = "round";
-    brush.strokeStyle = "#00ff00";
-    brush.lineWidth = 14;
-    function stroke(line: number[]) {
-      brush.beginPath();
-      brush.moveTo(line[0], line[1]);
-      for (let j = 2; j < line.length; j += 2) brush.lineTo(line[j], line[j + 1]);
-      brush.stroke();
-    }
-    for (const [, , line] of survey.runs) stroke(line);
-    for (const [, line] of survey.lifts) stroke(line);
-    const active = c.points.flatMap((q) => [q.x, q.y]);
-    for (const [extra, color] of [
-      [5, "#380000"],
-      [3, "#8c0000"],
-      [2, "#bf0000"],
-      [1, "#ff0000"],
-    ] as const) {
-      brush.strokeStyle = color;
-      brush.lineWidth = (c.width + extra) * 2;
-      stroke(active);
-    }
-    upload(texture);
-    texture.width = texture.height = 1;
-  }
+  const forest = grove(kit, branches);
+  const slalom = new Float32Array(12);
+  const practiceLine = new Float32Array(4);
   function draw(
     view: View,
     params: Uniforms,
     paint: (v: View, u: Uniforms, render: (u: Uniforms) => void) => void,
     low: boolean,
+    run: Downhill,
   ) {
     const g = kit.g;
-    Object.assign(params, { laneBox, lanesRide: 17, powder: 19 });
+    // Reuse the geographic masks. No per-course drawing surface, copies
+    // of the resort, or new texture uploads when switching trails.
+    const { line, gates } = run.course;
+    if (line.practice) {
+      practiceLine[0] = line.start[0];
+      practiceLine[1] = line.start[1];
+      practiceLine[2] = line.end[0] - line.start[0];
+      practiceLine[3] = line.end[1] - line.start[1];
+    } else practiceLine.fill(0);
+    const from = Math.max(0, run.gate - 1);
+    const gateCount = run.mode === "gates" && !run.flight ? Math.min(6, gates.length - from) : 0;
+    for (let j = 0; j < gateCount; j++) {
+      const { point } = gates[j + from];
+      slalom[j * 2] = point.x;
+      slalom[2 * j + 1] = point.y;
+    }
+    Object.assign(params, { practiceLine, gateCount, slalom, powder: 19, jumpHeight: run.jump });
     g.disable(g.DEPTH_TEST);
     g.disable(g.BLEND);
     g.disable(g.CULL_FACE);
@@ -216,7 +177,7 @@ export function winter(kit: Kit, survey: Survey) {
     g.enable(g.DEPTH_TEST);
     g.depthFunc(g.LEQUAL);
     paint(view, params, terrain);
-    forest(params, low);
+    forest(params, low, !!run.flight);
   }
-  return { route, draw };
+  return { draw };
 }
