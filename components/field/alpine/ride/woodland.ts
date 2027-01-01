@@ -93,6 +93,7 @@ uniform vec2 woodNear,woodFar;
 uniform float canopySize,forestShift;
 uniform vec3 pathBox;
 uniform vec4 practiceLine,practiceNext;
+uniform vec4 stationExit[5];
 float opticalHeight(vec3 rgb,float correction){
  float l=dot(rgb,vec3(.26,.62,.12));
  float pond=(1.-smoothstep(.095,.18,l))*smoothstep(-.01,.03,rgb.b-rgb.r);
@@ -131,6 +132,20 @@ vec4 parcelAt(vec2 p){
  vec4 parcel=vec4(0.,0.,0.,1.);
  if(rangeOf(uv-.5)<.5)parcel=textureLod(lanes,uv,0.);
  parcel.b=max(parcel.b,max(runout(p,practiceLine),runout(p,practiceNext)));
+ // Bound this small game-only clearing to the arrival area. Use the
+ // same mask for the snow surface, the trees and their cast shadows.
+ vec4 pad=stationExit[0];
+ vec2 local=p-pad.xy;
+ if(dot(local,local)<3600.){
+   float snow=1.-smoothstep(pad.z,pad.z+1.5,length(local));
+   for(int i=1;i<5;i++){
+     vec4 segment=stationExit[i];
+     vec2 q=p-segment.xy;
+     float t=clamp(dot(q,segment.zw)/max(.001,dot(segment.zw,segment.zw)),0.,1.);
+     snow=max(snow,1.-smoothstep(pad.w,pad.w+1.5,length(q-segment.zw*t)));
+   }
+   parcel.b=max(parcel.b,snow);
+ }
  return parcel;
 }
 `;

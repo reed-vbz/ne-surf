@@ -157,6 +157,8 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
   const slalom = new Float32Array(12);
   const practiceLine = new Float32Array(4);
   const practiceNext = new Float32Array(4);
+  let exit: Float32Array;
+  let prepared: Downhill["course"] | undefined;
   function draw(
     view: View,
     params: Uniforms,
@@ -168,6 +170,12 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
     // Reuse the geographic masks. No per-course drawing surface, copies
     // of the resort, or new texture uploads when switching trails.
     const { line, gates, descent } = run.course;
+    if (prepared !== run.course) {
+      // A trail cut can end short of a terminal. Register the landing and
+      // exit to this course once. Turning the camera never moves the trees.
+      prepared = run.course;
+      exit = run.landing();
+    }
     practiceLine.fill(0);
     practiceNext.fill(0);
     if (line.practice && !descent) {
@@ -203,6 +211,7 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
       slalom[2 * j + 1] = point.y;
     }
     Object.assign(params, {
+      stationExit: exit,
       practiceLine,
       practiceNext,
       gateCount,

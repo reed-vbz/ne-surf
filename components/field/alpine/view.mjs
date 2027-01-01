@@ -655,6 +655,7 @@ export function renderer(canvas) {
     // Ride borrows the same context, survey textures and immutable terrain
     // mesh. Its transient materials are released before chart drawing resumes.
     ridingSurface() {
+      let local;
       return {
         g, max, params,
         // The ride borrows the existing branch atlas just like the canopy.
@@ -663,10 +664,20 @@ export function renderer(canvas) {
         paint(view, uniforms, paint) {
           mesh.render(view, uniforms, paint, true, scene);
         },
-        scenery(uniforms, moving, shadows) {
+        scenery(uniforms, moving, shadows, departure) {
           if (buildings.length) village.draw(uniforms, shadows);
-          if (towers && ropes.length)
-            towers.draw(ropes, uniforms, uniforms.clock * 1000, moving, shadows);
+          // A deep link can beat the optional scenery download. The
+          // verified start carries everything needed for its own chair.
+          if (departure && !towers) towers = lifts(g, link);
+          let lines = ropes;
+          if (departure && !ropes.length) {
+            const { index, cabin } = departure.station;
+            if (local?.index !== index)
+              local = { index, lines: [ropeway(scene, [index, cabin ? "gondola" : "chair_lift"])].filter(Boolean) };
+            lines = local.lines;
+          }
+          if (towers && (lines.length || departure))
+            towers.draw(lines, uniforms, uniforms.clock * 1000, moving, shadows, departure);
         },
         restore() {
           g.bindVertexArray(null);

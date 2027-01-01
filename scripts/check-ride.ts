@@ -1,6 +1,6 @@
 /**
  * Offline check of the same terrain assets used by the game.
- * Run tsx scripts/check-ride.ts, passing --catalog when replacing trail data.
+ * Refresh --stations then --catalog when replacing trail data.
  * Only compact course IDs + lengths are needed by the private server.
  */
 import assert from "node:assert/strict";
@@ -16,7 +16,11 @@ import { Mountain } from "../components/field/alpine/ride/mountain";
 import { overhead } from "../components/field/alpine/ride/flight";
 import { linesAt, type Start, type Survey } from "../components/field/alpine/ride/course";
 import { Downhill } from "../components/field/alpine/ride/physics";
+import { chase } from "../components/field/alpine/ride/camera";
+import { rideStart } from "../components/field/alpine/ride/descent";
+import { UNLOAD_SECONDS } from "../components/field/alpine/ride/unload";
 import { minimumRideMs, RIDE_MAX_MPS } from "../lib/crew/rider";
+import { skiStations } from "./ride-stations";
 
 const dir = "public/atlas/";
 const catalog = mountainPlaces(
@@ -28,6 +32,24 @@ const quickly = process.argv.includes("--quick");
 const testTurns = process.argv.includes("--steering");
 const only = process.argv.slice(2).filter((x) => !x.startsWith("--"));
 const path = "lib/crew/ride-trails.json";
+const stationPath = "components/field/alpine/resort-stations.json";
+const stationIndex: Record<string, number[]> = {};
+const rebuildStations = process.argv.includes("--stations");
+// Mirror the fully clear part of the shader mask in woodland.ts. The
+// clearing stays fixed in the survey as a skier and camera go through it.
+function room(strip: Float32Array, { x, y }: { x: number; y: number }) {
+  let margin = strip[2] - Math.hypot(x - strip[0], y - strip[1]);
+  for (let j = 4; j < strip.length; j += 4) {
+    const a = x - strip[j],
+      b = y - strip[j + 1],
+      dx = strip[j + 2],
+      dy = strip[j + 3];
+    const t = Math.min(1, Math.max(0, (a * dx + b * dy) / Math.max(0.001, dx * dx + dy * dy)));
+    margin = Math.max(margin, strip[3] - Math.hypot(a - dx * t, b - dy * t));
+  }
+  return margin;
+}
+
 // The scenic lift models stream after the launch menu. Keep a tiny, synchronous
 // index of the verified terminal pairs, without fetching every valley polygon.
 const liftIndex = "components/field/alpine/ride/airlifts.json";
@@ -69,9 +91,45 @@ const survey = async (p: (typeof catalog)[number]) => {
     hi: tile.hi,
     span: tileBounds(t.frame, t.span).width,
   };
-  return model(t, p, [], tile, region) as Survey;
+  const s = model(t, p, [], tile, region) as Survey;
+  const { lines, top } = linesAt(s);
+  const terrain = new Mountain(s, lines);
+  if (p.mountain?.kind === "ski") {
+    const hint = head.at[2].map((v, i) => (v / 65535 - 0.5) * t.span * (i ? -1 : 1));
+    const pins = skiStations(s, lines, terrain.descents.lifts, hint);
+    if (pins) {
+      const [x, y, scale] = t.frame;
+      // Absolute Mercator billionths also locate these points on the secondary field.
+      stationIndex[id] = pins.flatMap(([u, v]) => [
+        Math.round((x + (u * scale) / t.span) * 1e9),
+        Math.round((y - (v * scale) / t.span) * 1e9),
+      ]);
+      if (!rebuildStations) {
+        const [high, mid, low] = pins;
+        if (high[2] - low[2] > 4) {
+          assert(Math.abs(mid[2] - (high[2] + low[2]) / 2) < 1, id + " mid elevation");
+          assert(high[2] > mid[2] && mid[2] > low[2], id + " elevation order");
+        }
+        for (const [i, point] of pins.entries()) {
+          const [a, b] = s.stations[i].at;
+          assert(Math.hypot(point[0] - a, point[1] - b) < 0.04, id + " station " + i);
+        }
+      }
+    }
+  }
+  return { s, lines, top, terrain };
 };
 async function main() {
+  if (rebuildStations) {
+    assert(!only.length, "Regenerate stations for the whole atlas");
+    for (const p of catalog) if (p.mountain?.kind === "ski") await survey(p);
+    const rows = Object.keys(stationIndex)
+      .sort()
+      .map((id) => '  "' + id + '": ' + JSON.stringify(stationIndex[id]));
+    writeFileSync(stationPath, "{\n" + rows.join(",\n") + "\n}\n");
+    console.log(rows.length, "ski-area station sets");
+    return;
+  }
   if (!only.length) checkLifts();
   const output: Record<string, Record<string, number>> = {};
   const check = {
@@ -92,6 +150,7 @@ async function main() {
     linked: 0,
     chairlifts: 0,
     liftStarts: 0,
+    unloads: 0,
     steeredLiftFinishes: 0,
     buttonTurns: 0,
     liftSites: 0,
@@ -104,10 +163,20 @@ async function main() {
   for (const p of catalog) {
     const id = p.id;
     if (only.length && !only.includes(id)) continue;
-    const s = await survey(p);
-    const { lines, top } = linesAt(s);
+    const { s, lines, top, terrain } = await survey(p);
     assert.ok(lines.length && lines.includes(top), id);
-    const terrain = new Mountain(s, lines);
+    const { lifts } = terrain.descents;
+    const summit = s.stations[0].at;
+    const launch = rideStart(summit, lifts, lines, top, "1");
+    const terminal = lifts.find(({ start }) => Math.hypot(start[0] - summit[0], start[1] - summit[1]) < 1);
+    assert.equal(launch, terminal ?? lifts[0] ?? top, id + " summit launch");
+    if (id === "bretton-woods-ski-area-nh") {
+      assert.equal(launch.label, "Rosebrook Summit Express Quad");
+      assert.equal(terminal, launch);
+      const base = lifts.find((l) => l.label === "Skyway Gondola")!.bottom;
+      const [x, y] = s.stations[2].at;
+      assert(Math.hypot(x - base[0], y - base[1]) < 1, "Bretton Woods valley station");
+    }
     check.sites++;
     check.practice += +top.practice;
     check.courses += lines.length;
@@ -142,6 +211,29 @@ async function main() {
           start.start[2] >= start.bottom[2] && descent && start.key.length === 8,
           label + " top terminal",
         );
+        const rider = new Downhill(route, terrain);
+        const strip = rider.landing();
+        for (let j = 0; j <= 48; j++)
+          assert(room(strip, route.sample(j / 2)) > 2, label + " tree clearance at handoff");
+        const camera = chase(s);
+        const frame = () => camera(rider, 382, 580, UNLOAD_SECONDS / 110, 0, 0);
+        let last = frame();
+        assert(last.departure?.station.index === start.index && last.departure.progress === 0, label);
+        assert(Math.hypot(last.p.x - start.start[0], last.p.y - start.start[1]) < 4, label + " arrival");
+        rider.start();
+        for (let i = 0; i < 112 && rider.phase === "start"; i++) {
+          rider.update(UNLOAD_SECONDS / 110);
+          const view = frame();
+          const { x, y, z } = view.p;
+          const [u, v, h] = view.view.eye;
+          assert(h > s.height(u, v) && z >= s.height(x, y) - 0.01, label + " unload terrain");
+          assert(room(strip, view.p) > 2.5, label + " tree clearance on ramp");
+          assert(Math.cos(view.riderAngle - last.riderAngle) > 0.94, label + " smooth turn");
+          assert(Math.hypot(x - last.p.x, y - last.p.y, z - last.p.z) < 0.65, label + " continuous unload");
+          last = view;
+        }
+        assert(rider.phase === "riding" && !rider.unloading && rider.seconds === 0 && rider.s === 0, label);
+        check.unloads++;
       }
       if (descent) {
         assert.equal(descent.start, start);
@@ -320,6 +412,11 @@ async function main() {
   assert.equal(check.sites, only.length || catalog.length);
   assert.equal(problems.length, 0, problems.slice(0, 8).join(", "));
   if (only.length) return;
+  assert.deepEqual(
+    JSON.parse(readFileSync(stationPath, "utf8")),
+    stationIndex,
+    "Run check-ride.ts --stations",
+  );
   const entries = Object.keys(output)
     .sort()
     .map((k) => "  " + JSON.stringify(k) + ": " + JSON.stringify(output[k]));

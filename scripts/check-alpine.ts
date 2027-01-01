@@ -392,9 +392,14 @@ async function one(p: (typeof catalog)[number]) {
     assert.equal(band.m, m[key][2]);
     const coord = origin(t, ...(m[key].slice(0, 2) as [number, number]));
     assert(
-      Math.abs(band.at[0] / t.span + 0.5 - coord[0]) < 0.00002 &&
-        Math.abs(0.5 - band.at[1] / t.span - coord[1]) < 0.00002,
-      id,
+      coord.every((v, j) => Math.abs(v - t.at[i][j] / 65535) < 0.00002),
+      id + " forecast sample " + key,
+    );
+    const pin = t.skiPins ? t.skiPins[i].map((v) => v / 65535) : coord;
+    assert(
+      Math.abs(band.at[0] / t.span + 0.5 - pin[0]) < 0.00002 &&
+        Math.abs(0.5 - band.at[1] / t.span - pin[1]) < 0.00002,
+      id + " display pin " + key,
     );
     assert(band.at.every(Number.isFinite), id + " placement");
   }

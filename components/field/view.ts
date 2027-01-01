@@ -58,9 +58,10 @@ export function zoom(v: Flat, start: Point, end: Point, factor: number): Pan {
   return { x: a - (end[0] - v.w / 2) / scale, y: b - (end[1] - v.h / 2) / scale, scale };
 }
 export function aim(m: Terrain, preset: number, facing = 0): Camera {
-  const [u, v] = m.at[0];
+  const pins = m.skiPins ?? m.at;
+  const [u, v] = pins[0];
   const summit = elevation(m, u / 65535, v / 65535);
-  const [bx, by] = m.at.at(-1)!;
+  const [bx, by] = pins.at(-1)!;
   const base = elevation(m, bx / 65535, by / 65535);
   const back = Math.atan2(u - bx, by - v) / rad;
   if (m.water) {

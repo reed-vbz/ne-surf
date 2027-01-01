@@ -256,8 +256,9 @@ export function renderer(canvas: HTMLCanvasElement, redraw: () => void) {
     u.int("showRuns", paint.trails && !!m.runs.length);
     u.int("showLifts", paint.lifts && !!m.lifts.length);
     u.int("section", false);
-    const base = m.at.at(-1)!;
-    const sun = Math.atan2(m.at[0][0] - base[0], base[1] - m.at[0][1]) + 41 * rad;
+    const pins = m.skiPins ?? m.at;
+    const base = pins.at(-1)!;
+    const sun = Math.atan2(pins[0][0] - base[0], base[1] - pins[0][1]) + 41 * rad;
     u.xyz("light", -0.76 * Math.cos(sun) + 0.42 * Math.sin(sun), -0.76 * Math.sin(sun) - 0.42 * Math.cos(sun), 0.49);
     const height = paint.plane === "ice" ? slice.ice : slice.line;
     const sliceOn = !m.water && paint.plane !== "off" && height != null && height >= m.min && height <= m.max;

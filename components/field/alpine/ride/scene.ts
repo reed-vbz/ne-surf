@@ -77,6 +77,7 @@ export function gameScene(lease: Lease) {
           riderAngle,
           dive,
           roll,
+          departure,
           hideBody: helmet,
         } = camera(run, w, h, dt, spin, lens, fitting);
         const { eye, forward, up, right, off, f } = view;
@@ -123,10 +124,10 @@ export function gameScene(lease: Lease) {
           terrainDistance: 8,
         };
         hill.draw(view, u, paint, quality === 0 && moving, run);
-        scenery(u, moving, quality > 0 || !moving);
+        scenery(u, moving, quality > 0 || !moving, departure);
         posts(u, run, p, riderAngle, roll);
         if (!run.flight) {
-          avatar(u, run, p, o, riderAngle, dive, roll, Math.sin(clock * 2.5));
+          avatar(u, run, p, o, riderAngle, dive, roll, Math.sin(clock * 2.5), departure?.seated);
           if (!reduced.matches && active) powder(u, run, p, riderAngle, continuous, quality === 0);
         }
         saveProjection(previousClip, view);

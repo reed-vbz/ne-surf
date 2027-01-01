@@ -193,10 +193,122 @@ export function lifts(g, link) {
       bar(p(0, -w, -2.53), p(0, w, -2.53), 0.75, 0.15, dark);
     }
   }
-  function draw(lines, params, now, moving, shadows) {
+  // Detailed carrier only for the selected terminal, in the same instanced
+  // pass as the distant chairs. The seat and athlete share one paused clock.
+  function occupied({ station, cable, liftBar, p: feet }, line) {
+    const { dx, dy, side, gap, cabin } = station;
+    // A cabin waits at the platform while the rider clears its open door.
+    if (cabin) cable = Math.min(0, cable);
+    const wheel = clamp((cable - 0.43) / gap, 0, Math.PI);
+    const c = Math.cos(wheel),
+      s = Math.sin(wheel);
+    const along = Math.min(cable - 0.43, 0) + gap * s - Math.max(0, cable - 0.43 - Math.PI * gap);
+    const across = side * gap * c;
+    const x = station.x + dx * along + dy * across;
+    const y = station.y + dy * along - dx * across;
+    const z = cable < 0 ? feet.z : station.platform;
+    const u = dx * c - dy * side * s,
+      v = dy * c + dx * side * s;
+    const at = (f, r, h) => [x + u * f + v * r, y + v * f - u * r, z + h];
+    const cross = (a, b, w, h, color) => bar(at(...a), at(...b), w, h, color, Math.atan2(v, u));
+    const beam = (f, h, r, depth, height, color) => cross([f, -r, h], [f, r, h], depth, height, color);
+    // Follow the real last span including its sag and terminal headroom.
+    // The grip runs up the cable, around the wheel and down the other side.
+    const span = line?.legs.at(-1);
+    const cableZ = span?.at(clamp(1 + Math.min(0, along) / span.d, 0, 1), 0)[2];
+    const rail = Math.max(2.48, (cableZ ?? station.z + (cabin ? 4.6 : 3.65)) - z);
+    const mount = ((span?.gap ?? gap) - gap) * side;
+    cross([-0.31, mount, rail], [0.31, mount, rail], 0.16, 0.17, dark);
+    if (span) {
+      const wheelAt = (angle) =>
+        span
+          .at(1, span.gap * Math.cos(angle))
+          .map((val, i) => (i === 2 ? val : val + (i ? dy : dx) * span.gap * Math.sin(angle)));
+      let last = wheelAt(0);
+      for (let step = 1; step <= 14; step++) {
+        const next = wheelAt((step * Math.PI) / 14);
+        bar(last, next, 0.115, 0.115, dark);
+        last = next;
+      }
+    }
+    if (cabin) {
+      // Open upper-station doors. Keep the central opening and skis clear.
+      const { ramp } = station;
+      for (let i = 1; i < ramp.length; i++) {
+        const [a, b, h] = ramp[i - 1],
+          [e, f, k] = ramp[i];
+        const length = Math.hypot(e - a, f - b);
+        if (length < 0.001) continue;
+        // Overlap the planks on the outside of each turn, including the
+        // approach to a tight switchback on a sidehill.
+        const right = (f - b) / length,
+          north = (a - e) / length;
+        const point = (t, w, down) => [
+          mix(a, e, t) + right * w,
+          mix(b, f, t) + north * w,
+          mix(h, k, t) - down,
+        ];
+        const lap = Math.min(0.85, 0.17 / length);
+        const head = i === 1 ? 0 : -lap,
+          tail = i + 1 === ramp.length ? 1 : 1 + lap;
+        bar(point(head, 0, 0.096), point(tail, 0, 0.096), 2.16, 0.17, silver);
+        for (const edge of [-1.08, 1.08]) {
+          bar(point(head, edge, 0.16), point(tail, edge, 0.16), 0.095, 0.31, steel);
+          bar(point(head, edge, 0.014), point(tail, edge, 0.014), 0.082, 0.035, amber);
+          if (i % 5 === 1) bar(point(0, edge, 0.21), point(0, edge, 3.6), 0.115, 0.115, steel);
+        }
+      }
+      cross([0, mount, rail], [0, 0, 2.21], 0.12, 0.12, steel);
+      beam(0, 2.23, 1.24, 2.24, 0.16, ice);
+      beam(0, -0.08, 1.22, 2.16, 0.16, steel);
+      beam(-1, 0.31, 1.16, 0.125, 0.62, amber);
+      beam(-1, 0.79, 1.16, 0.085, 0.36, glass);
+      beam(-0.78, 0.4, 1.08, 0.37, 0.13, dark);
+      beam(-0.92, 0.72, 1.08, 0.105, 0.44, dark);
+      beam(-1, 0.98, 1.16, 0.076, 0.066, silver);
+      beam(-1, 1.99, 1.16, 0.084, 0.31, glass);
+      for (const r of [-0.43, 0.43]) cross([-1, r, 0.94], [-1, r, 2.14], 0.052, 0.052, steel);
+      for (const f of [0.82, 0.92, 1.02]) beam(f, 0.004, 1.11, 0.045, 0.012, silver);
+      for (const r of [-1.16, 1.16]) {
+        cross([-1, r, 0.31], [0.79, r, 0.31], 0.09, 0.62, amber);
+        cross([-1, r, 0.76], [0.79, r, 0.76], 0.075, 0.28, glass);
+        cross([-1, r, 0.91], [0.79, r, 0.91], 0.085, 0.056, silver);
+        cross([-1, r, 2], [0.79, r, 2], 0.075, 0.32, dark);
+        for (const f of [-1, -0.26, 0.79]) cross([f, r, 0], [f, r, 2.18], 0.08, 0.08, silver);
+      }
+      return;
+    }
+    cross([0.03, mount, rail], [-0.28, 0, 2.13], 0.082, 0.09, silver);
+    beam(-0.28, 2.13, 0.996, 0.078, 0.076, silver);
+    beam(-0.04, 0.364, 1, 0.55, 0.095, steel);
+    beam(-0.29, 0.747, 0.993, 0.105, 0.59, steel);
+    beam(-0.281, 1.03, 1, 0.119, 0.039, amber);
+    // Padded seat sections, backrests, side rails and pivoting safety bar.
+    for (const r of [-0.663, 0, 0.663]) {
+      cross([-0.025, r - 0.318, 0.449], [-0.025, r + 0.318, 0.449], 0.54, 0.106, dark);
+      cross([-0.218, r - 0.319, 0.775], [-0.218, r + 0.319, 0.775], 0.091, 0.397, dark);
+    }
+    const theta = -0.16 + 1.93 * liftBar;
+    const a = -0.28 + 0.94 * Math.cos(theta),
+      h = 1.071 + 0.94 * Math.sin(theta);
+    for (const r of [-0.982, 0.982]) {
+      cross([-0.28, r, 0.34], [-0.28, r, 2.15], 0.057, 0.06, silver);
+      cross([-0.28, r, 1.071], [a, r, h], 0.048, 0.05, steel);
+      cross([-0.28, r, 0.36], [0.21, r, 0.36], 0.069, 0.059, silver);
+      cross([-0.28, r, 1.01], [-0.28, r, 1.13], 0.098, 0.096, dark);
+    }
+    beam(a, h, 1.01, 0.053, 0.059, amber);
+    for (const r of [-0.67, 0, 0.67]) cross([a, r - 0.186, h], [a, r + 0.186, h], 0.07, 0.075, dark);
+  }
+  function draw(lines, params, now, moving, shadows, departure) {
     if (moving && last) clock += Math.min(80, Math.max(0, now - last)) / 1000;
     last = moving ? now : 0;
     pos = 0;
+    if (departure)
+      occupied(
+        departure,
+        lines.find((line) => line.index === departure.station.index),
+      );
     const [ex, ey] = params.eye;
     for (const line of lines) {
       const interval = line.length / line.count;
@@ -239,6 +351,7 @@ export function lifts(g, link) {
           const offset = side === 1 ? shift : interval - shift;
           for (let s = Math.ceil((a.s - offset) / interval) * interval + offset; s < b.s; s += interval) {
             if (s < 2 || s > line.length - 2) continue;
+            if (departure && line.index === departure.station.index && s > line.length - 15) continue;
             carrier(leg, line, (s - a.s) / d, side);
           }
         }

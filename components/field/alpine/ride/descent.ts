@@ -46,6 +46,25 @@ export function liftTops(m: Survey, codes: string = (airlifts as Record<string, 
   return lifts.sort((a, b) => b.start[2] - a.start[2] || a.index - b.index);
 }
 
+// Explicit shared links and the inspected trail keep their own starts. The
+// general Ride action means the summit terminal, or the highest aerial when
+// the last pitch is a hike. Never substitute a tower for a named trail.
+export function rideStart(
+  summit: number[],
+  lifts: Lift[],
+  lines: Line[],
+  top: Line,
+  key?: string,
+  selected?: string | null,
+  part = 0,
+): Start {
+  const choice = key
+    ? (lines.find((l) => l.key === key) ?? lifts.find((l) => l.key === key))
+    : lines.find((l) => l.name === selected && l.part === part);
+  if (choice && key !== "1") return choice;
+  return lifts.find((l) => gap(l.start, summit) < 1) ?? lifts[0] ?? top;
+}
+
 type Entry = { line: Line; i: number; distance: number };
 type Link = { next: Entry; penalty: number; end: XYZ };
 const stem = (s: string) =>
@@ -285,9 +304,8 @@ export class Descents {
     return false;
   }
 
-  // The surveyed point is the centre of a steel lift support. Keep that pin
-  // on the map, but unload a few metres along the actual descent. Allow room
-  // for skis and the chase camera, including where two terminals sit together.
+  // The chair animation starts on the cable at the terminal. Hand off
+  // control on the descent clear of supports, including paired stations.
   private unload(path: XYZ[], step: number) {
     const limit = Math.min(Math.floor(30 / step), Math.floor((path.length - 1) / 4));
     let best = 0,

@@ -221,8 +221,13 @@ async function fullDescent(lift = false) {
   assert.match(await select.locator("option:checked").textContent(), lift ? /^Zoomer Triple/ : /^Avalanche/);
   await hit("Explore");
   if (!desktop) await hit("Snowboard");
+  if (lift) await photo("lift-seated");
   await hit("Start ride");
   await button("Pause ride").waitFor();
+  if (lift) {
+    assert.match(await box.innerText(), /Unloading/i);
+    await photo("lift-unload");
+  }
   const session = !desktop && !WEBKIT_PATH ? await p.context().newCDPSession(p) : null;
   if (session) {
     const b = await box.locator('[data-hold="tuck"]').boundingBox();
@@ -407,7 +412,8 @@ try {
   await hit("Ride from summit");
   await select.waitFor();
   assert(await box.evaluate((el) => el.querySelector("canvas") === window.ridingCanvas));
-  assert.equal(await select.inputValue(), "1t0d5m8");
+  assert.equal(await select.inputValue(), "l1jhvlhv");
+  assert.match(await select.locator("option:checked").textContent(), /^Cannonball Quad/);
   await check("start", dims);
   await liftPicker();
   await hit("Fly over");

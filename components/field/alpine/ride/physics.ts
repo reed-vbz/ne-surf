@@ -3,6 +3,7 @@ import { type Course, clamp, mix, type Line } from "./course";
 import { Glide, type Mountain } from "./mountain";
 import { sectionAt } from "./descent";
 import type { Flight } from "./flight";
+import { landingStrip, prepareUnload, UNLOAD_SECONDS } from "./unload";
 
 export type Sport = "ski" | "board";
 export type Mode = "explore" | "gates";
@@ -58,10 +59,23 @@ export class Downhill {
   flight?: Flight;
   dropIn = false;
   cameraReset = 0;
+  private readonly terminal;
   constructor(
     public course: Course,
     readonly mountain?: Mountain,
-  ) {}
+  ) {
+    this.terminal = mountain && prepareUnload(mountain.model, course);
+  }
+  get unloading() {
+    return !!this.terminal && !this.dropIn && !this.flight && (this.phase === "ready" || this.countdown > 0);
+  }
+  landing() {
+    return landingStrip(this.course, this.terminal?.turn);
+  }
+  get departure() {
+    if (!this.unloading) return;
+    return this.terminal!.at(this.phase === "ready" ? 0 : UNLOAD_SECONDS - this.countdown);
+  }
   get position() {
     return this.glide?.position ?? this.course.sample(this.s, this.offset);
   }
@@ -100,7 +114,7 @@ export class Downhill {
     this.notice(g.course.line.name);
   }
   recover() {
-    if (!this.glide || this.mode !== "explore" || this.phase !== "paused") return;
+    if (!this.glide || this.mode !== "explore" || this.phase !== "paused" || this.unloading) return;
     this.glide.recover();
     this.cameraReset++;
     this.joined();
@@ -115,7 +129,7 @@ export class Downhill {
       this.glide = new Glide(this.mountain, this.course, this.s);
     }
     this.speed = skip ? 6 : 2.4;
-    this.countdown = skip ? 0 : 1.75;
+    this.countdown = skip ? 0 : this.terminal && !this.dropIn ? UNLOAD_SECONDS : 1.75;
     this.phase = skip ? "riding" : "start";
   }
   inherit(previous: Downhill) {

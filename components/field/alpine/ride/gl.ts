@@ -19,7 +19,12 @@ export type Lease = {
     params: Uniforms;
     branches: () => WebGLTexture | null;
     paint: (v: View, u: Uniforms, paint: Apply) => void;
-    scenery: (u: Uniforms, moving: boolean, shadows: boolean) => void;
+    scenery: (
+      u: Uniforms,
+      moving: boolean,
+      shadows: boolean,
+      departure?: import("./unload").Departure,
+    ) => void;
     restore: () => void;
   };
   onScenery: (notify: () => void) => void;
