@@ -19,6 +19,7 @@
  * re-running renderSubLayers for every tile. With snow off the snow block is skipped on a uniform and the land renders
  * exactly as before (all five snow samplers still get 1×1 placeholders).
  */
+import { film } from "@/components/field/optics.mjs";
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
 import { TileLayer, _Tileset2D as Tileset2D } from "@deck.gl/geo-layers";
 import { capZoom, coarsenSmallTiles, parentsFirst, type TileIndex } from "@/lib/terrainTiles";
@@ -161,6 +162,9 @@ const FS_FILTER = /* glsl */ `{
   float gain = 0.59 + 0.47 * clamp(lam, -0.2, 1.0) + 0.15 * fillLight;
   vec3 rgb = base * shade * (gain + 0.38 * shoulder)
            + terrain.highlight.rgb * (light * 0.205 + rim * fillLight * 0.065 + max(0.0, shoulder) * 0.12);
+
+  // Apply the shared display curve before the snow field and contour ink.
+  rgb = printLight(rgb, 0.22);
 
   // snow mode (snowShader.ts): skipped on the uniform snow.on when off; lakes below still paint over snow
 ${SNOW_FS_APPLY}
@@ -375,7 +379,7 @@ export class StylizedTerrainTile extends SimpleMeshLayer<unknown, TileProps> {
   static defaultProps = { ...SimpleMeshLayer.defaultProps, elevation: null, water: null, waterSize: 0, depth: null, depthSize: 0, depthXform: [0, 0, 1], tileM: 1e5, lineAlpha: 1, palette: LAND_PALETTES.sage, tileBounds: [0, 0, 1, 1], maxLift: Infinity, snow: false } as unknown as typeof SimpleMeshLayer.defaultProps;
   getShaders() {
     const s = super.getShaders();
-    return { ...s, modules: [...s.modules, terrainUniforms, reliefUniforms, snowUniforms], inject: { ...(s.inject ?? {}), "vs:#decl": VS_DECL, "vs:DECKGL_FILTER_SIZE": VS_SIZE, "fs:#decl": ELEV_GLSL + LAKE_GLSL + SNOW_FS_DECL, "fs:DECKGL_FILTER_COLOR": FS_FILTER } };
+    return { ...s, modules: [...s.modules, terrainUniforms, reliefUniforms, snowUniforms], inject: { ...(s.inject ?? {}), "vs:#decl": VS_DECL, "vs:DECKGL_FILTER_SIZE": VS_SIZE, "fs:#decl": film + ELEV_GLSL + LAKE_GLSL + SNOW_FS_DECL, "fs:DECKGL_FILTER_COLOR": FS_FILTER } };
   }
   // The elevation texture is made here, not through the mesh layer's `texture` prop: deck builds a full mip chain for every
   // image texture (9 levels per tile, on the main thread as tiles stream in while panning), and elevation is only ever

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CrewError, type CrewDatabase } from "./database";
 import type { VerifiedSubject } from "./identity";
 import { id, place } from "./models";
-import { gateCount, medalCount, type RiderProfile } from "./rider";
+import { gateCount, medalCount, minimumRideMs, type RiderProfile } from "./rider";
 import catalog from "./ride-trails.json";
 
 // This file only enters the Ride route's server bundle. Keys and lengths
@@ -71,10 +71,7 @@ export async function rideService(
       lines = routes[data.mountain];
     if (!Object.hasOwn(lines, b.course)) throw new CrewError(400);
     const distance = lines[b.course];
-    if (
-      b.timeMs < Math.floor((1000 * distance) / 26) ||
-      (b.mode === "gates" && b.gates !== gateCount(distance))
-    )
+    if (b.timeMs < minimumRideMs(distance) || (b.mode === "gates" && b.gates !== gateCount(distance)))
       throw new CrewError(400);
   }
   const row = await db.request(

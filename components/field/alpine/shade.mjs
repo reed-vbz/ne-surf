@@ -1,4 +1,5 @@
 import { layers } from "../layers";
+import { atmosphere, film, material, powderLight } from "../optics.mjs";
 import { side, joinStart } from "./mesh.mjs";
 
 // Use the same breakpoints as the field chart. The aspect ramp wraps back to north.
@@ -101,6 +102,8 @@ void main(){
 }`;
 export const sky =
   common +
+  film +
+  atmosphere +
   `
 uniform sampler2D winterMaterial;
 in vec2 uv;
@@ -127,7 +130,11 @@ void main(){
    result+=vec3(1.,.916,.751)*corona;
    result=mix(result,vec3(1.,1.,.979),1.-smoothstep(radius-.00062,radius+.00062,radiansFromSun));
  }
- color=vec4(result+(noise(gl_FragCoord.xy)-.5)*.009,1.);
+ if(style==0){
+  float air=airAmount(12500.*max(v.z,0.),eye.z,.32);
+  result=printLight(mix(result,airLight(result,dot(v,sun),warmth),air),.4);
+ }
+ color=vec4(result+(noise(gl_FragCoord.xy)-.5)*.006,1.);
 }`;
 // Traced only on scene and light changes. Sample uphill towards the light
 // over the combined surfaces, covering the near woods and the next ridge.
@@ -256,8 +263,42 @@ ${ride ? rideNormal : ""}
 }`;
 }
 export const relief = terrainVertex();
+// A planar reflection in the *surface* of each mapped lake. Trace the
+// reflected eye ray against the elevation maps in survey metres. The soft
+// intersection cone gets wider with distance. No full reflected scene.
+export const lakes = `
+uniform float opticalDetail;
+vec3 lakeLight(vec3 surface,vec3 incident,vec3 sky,float sunlit){
+ vec3 ray=reflect(incident,vec3(0.,0.,1.));
+ float grazing=clamp(ray.z,0.,1.);
+ float visibility=1.;
+ vec3 mirror=vec3(0.);
+ if(opticalDetail>0. && grazing<.72){
+  float span=33.;
+  for(int i=0;i<8;i++){
+   vec3 hit=surface+ray*span;
+   if(rangeOf(hit.xy)>.49*spans.y || visibility<.025)break;
+   float rise=ground(hit.xy)-hit.z;
+   float block=smoothstep(0.,2.1+span*.038,rise);
+   vec3 bank=mix(vec3(.077,.135,.172),vec3(.42,.52,.6),smoothstep(640.,1500.,hit.z));
+   mirror+=bank*visibility*block;
+   visibility*=1.-block;
+   span*=2.04;
+  }
+ }
+ float f=.024+.94*fifth(1.-grazing);
+ vec3 body=vec3(.039,.153,.217)+sunlit*vec3(.072,.104,.132);
+ vec3 gloss=directLight(vec3(0.),vec3(0.,0.,1.),-incident,sun,.27,0.,.021);
+ return mix(body,mirror+sky*visibility,.13+.75*f)+sunlit*min(gloss,.29);
+}
+`;
 export const paint =
   common +
+  material +
+  film +
+  atmosphere +
+  powderLight +
+  lakes +
   `
 in vec3 world;
 in float distanceZ;
@@ -350,6 +391,9 @@ void main(){
   }
   float fade=max(air,smoothstep(.383,.498,rangeOf(pos)/max(outerSpan,1.)));
   distantColor=mix(base,horizon(v),fade);
+  if(style==0){
+   distantColor=printLight(mix(base,airLight(horizon(v),dot(v,sun),warmth),fade),.28);
+  }
   distantColor+=(noise(gl_FragCoord.xy)-.5)*.006;
   if(farData.z>=.9999){
    color=vec4(distantColor,1.);
@@ -518,7 +562,10 @@ void main(){
   vec3 snowSun=mix(vec3(.872,.934,.988),vec3(.997,.898,.798),warmth);
   snowSun+=vec3(.141,.166,.182)*(facingLight-.52);
   vec3 piste=mix(blue,snowSun,sunlit);
-  piste+=vec3(.080,.082,.069)*(1.-sunlit)*smoothstep(-.6,.08,exposure);
+  float facingEye=max(0.,dot(n,-v));
+  float lightBehind=pow(max(0.,dot(v,sun)),3.)*(1.-shade);
+  piste+=snowScatter(exposure,facingEye,.31+.13*grain,lightBehind)*(.85-.48*sunlit);
+  piste+=vec3(.056,.043,.018)*(1.-sunlit)*smoothstep(-.6,.08,exposure);
   piste+=crests*.20+.069*micro+(.019*grain+.023*needles);
   // Catch grazing light on the snow. World-space grain stays in place
   // as the viewer turns. Keep photographed edges visible in the shade.
@@ -527,8 +574,8 @@ void main(){
    vec2 drift=pos*vec2(.017,.061)+.003*brush.r;
    vec4 driftMap=texture(winterMaterial,drift);
    vec3 flake=normalize(n+vec3((driftMap.gb-.5)*vec2(.028,.081),0.));
-   float gleam=pow(max(0.,dot(normalize(sun-v),flake)),78.);
-   piste+=closeSnow*((driftMap.r-.5)*.047+sunlit*(.115*gleam+.061*(driftMap.a-.35)-.058*dot(driftMap.gb-.5,toward)));
+   vec3 glint=directLight(vec3(0.),flake,-v,sun,.36+.18*driftMap.r,0.,.033);
+   piste+=closeSnow*((driftMap.r-.5)*.047+sunlit*(min(glint,.145)+.061*(driftMap.a-.35)-.058*dot(driftMap.gb-.5,toward)));
   }
   // Cool shade at measured tree lines. The snow texture is illustrative.
   // It never widens a glade or changes the height/forecast samplers.
@@ -613,7 +660,7 @@ void main(){
   road*=1.-smoothstep(.08,.45,max(glyph.r,glyph.b));
   vec3 roadbed=mix(vec3(.179,.269,.36),vec3(.449,.482,.493),sunlit)+.073*micro+.024*grain;
   c=mix(c,roadbed,.923*smoothstep(.11,.83,road));
-  c=mix(c,vec3(.039,.174,.255)+vec3(.09,.11,.128)*sunlit,water);
+  if(water>.015)c=mix(c,lakeLight(vec3(pos,h),v,horizon(v),sunlit),water);
  }else if(style==1){
   vec3 land=clamp((tex-.32)*1.24+.29,0.,1.);
   land*=vec3(.825,1.,.978);
@@ -634,6 +681,7 @@ void main(){
  vec3 fill=style==2?vec3(.052,.118,.158):vec3(.032,.062,.083);
  c+=detail*(1.-sunlit)*fill*(1.-smoothstep(.075,.40,c.g));
  if(style==2)c=max(c,vec3(.017,.051,.091));
+ if(style==0)c=printLight(c,.36);
  // The snow estimate uses the three forecast stations for this resort only.
  // Do not extrapolate onto adjacent ridges, or turn missing values into zero.
  if(field==1&&min(min(snowfall.x,snowfall.y),snowfall.z)>=0.){
@@ -696,16 +744,14 @@ void main(){
  if(style==0){
   float q=farDist/spans.y;
   float valley=1.-smoothstep(170.,940.,h);
-  float air=1.-exp(-q*(1.45+1.47*valley));
+  float air=airAmount(world.z-eye.z,eye.z,q*(1.58+1.23*valley));
   c=mix(c,vec3(.215,.425,.681),.55*air);
   c*=mix(vec3(1.),vec3(.712,.865,1.05),smoothstep(.011,.27,q)*.81);
   fog=air*.48;
-  // A soft shoulder avoids clipping the snow on a sun-facing ridge.
-  vec3 hot=max(c-.835,vec3(0.));
-  c=min(c,vec3(.835))+.165*(1.-exp(-hot/.165));
  }
  if(outerSpan<=0.)fog=max(fog,smoothstep(.405,.495,rangeOf(pos)/spans.y));
  vec3 fogColor=horizon(v);
+ if(style==0)fogColor=airLight(fogColor,dot(v,sun),warmth);
  c=mix(c,fogColor,min(1.,fog));
  c+=vec3(noise(gl_FragCoord.xy)-.5)*.008;
  color=vec4(mix(c,distantColor,farData.z),1.);

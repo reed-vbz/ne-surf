@@ -32,6 +32,8 @@
 import { TextLayer } from "@deck.gl/layers";
 import { CollisionFilterExtension, type CollisionFilterExtensionProps } from "@deck.gl/extensions";
 import type { PickingInfo, WebMercatorViewport } from "@deck.gl/core";
+import { shortMountainName } from "@/lib/mountainLabel";
+export { shortMountainName };
 import type { Mountain } from "@/lib/mountains";
 import { snowPointValue, type SnowPoints } from "@/lib/snow";
 import { dateFmt, usNumber } from "@/lib/fmt";
@@ -46,23 +48,6 @@ export { formatSnowInches, SNOW_CHIP_ZERO_IN, SNOW_RAMP_BREAKS, snowChipColor, s
  *  merge = one mark per mountain: its camera mark where it has cameras, a summit dot where it has none, the chip only with snow. */
 export type SnowChipStyle = "zeros" | "hide" | "names" | "dash" | "merge" | "poi";
 export const SNOW_CHIP_STYLES: readonly SnowChipStyle[] = ["zeros", "hide", "names", "dash", "merge", "poi"];
-
-/** The map label of a mountain: the catalogue name without the resort boilerplate ("Loon Mountain Resort" → "Loon",
- *  "Bretton Woods Ski Area" → "Bretton Woods", "Kanc Recreation Area" → "Kanc", "Crotched Mountain Ski & Ride" → "Crotched");
- *  a name with ";" or "," keeps its first part; plain mountain names ("Cannon Mountain", "Mount Washington") stay whole. */
-export function shortMountainName(name: string): string {
-  let s = name.split(/[;,]/)[0].trim();
-  for (let i = 0; i < 3; i++) {
-    const t = s.replace(/\s+(?:Recreation Area|Outing Club|Ski Hill|Ski Tow|Rope Tow|Ski Slopes|Ski Bowl)$/i, "")
-      .replace(/\s+(?:Mountain\s+)?(?:Ski\s+(?:&\s+Ride\s*)?(?:Resort|Area|Center|Centre)?|Resort|Area|Center|Centre)$/i, "")
-      .replace(/\s+at\s+.+$/i, "").trim();
-    if (t === s || t.length < 3) break;
-    s = t;
-  }
-  // "Blue", "Elk", "Loon" alone say nothing: a short single word that lost its "Mountain" keeps it
-  if (!s.includes(" ") && s.length <= 4 && /\sMountain\b/i.test(name)) s = `${s} Mountain`;
-  return s;
-}
 
 /** Collision group of the chips (their own, so chips and town/lake names never suppress each other). */
 export const SNOW_CHIP_GROUP = "snow-chips";

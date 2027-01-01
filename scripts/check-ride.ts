@@ -16,6 +16,7 @@ import { Mountain } from "../components/field/alpine/ride/mountain";
 import { overhead } from "../components/field/alpine/ride/flight";
 import { linesAt, type Survey } from "../components/field/alpine/ride/course";
 import { Downhill } from "../components/field/alpine/ride/physics";
+import { minimumRideMs, RIDE_MAX_MPS } from "../lib/crew/rider";
 
 const dir = "public/atlas/";
 const catalog = mountainPlaces(
@@ -65,6 +66,7 @@ async function main() {
     completed: 0,
     flyoverPositions: 0,
     explore: 0,
+    fullTuckAtLimit: 0,
     practice: 0,
   };
   const problems: string[] = [];
@@ -129,7 +131,9 @@ async function main() {
         run.phase !== "finish" ||
         run.s !== line.length ||
         run.gate !== c.gates.length ||
-        run.maxSpeed > 26 ||
+        !run.eligible ||
+        run.maxSpeed > RIDE_MAX_MPS ||
+        Math.round(run.seconds * 1000) < minimumRideMs(available[line.key]) ||
         run.total > 316 * run.hits
       )
         problems.push(label);
@@ -141,6 +145,15 @@ async function main() {
       while (free.phase === "riding" && free.seconds < max) free.update(0.1);
       assert(free.phase === "finish" && free.s === line.length && free.eligible, label + " neutral finish");
       assert(Number.isFinite(free.position.z) && free.course === c, label + " neutral path");
+      assert(
+        free.maxSpeed <= RIDE_MAX_MPS &&
+          Math.round(free.seconds * 1000) >= minimumRideMs(available[line.key]),
+        label + " speed ceiling",
+      );
+      if (free.maxSpeed === RIDE_MAX_MPS) {
+        check.fullTuckAtLimit++;
+        if (only.length) console.log("65 mph", label, line.key, Math.round(free.seconds * 1000));
+      }
       check.explore++;
     }
     output[id] = available;

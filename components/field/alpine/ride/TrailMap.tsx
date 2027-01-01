@@ -193,7 +193,7 @@ export default function TrailMap({ game, locker, unit, close }: Props) {
     >
       <header>
         <div>
-          <span className={ui.eyebrow}>{game.name}</span>
+          <span className={ui.eyebrow} title={game.name}>{game.label}</span>
           <h2>Trail map</h2>
         </div>
         <button

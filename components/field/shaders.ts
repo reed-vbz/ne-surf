@@ -1,3 +1,5 @@
+import { atmosphere, film, material, powderLight } from "./optics.mjs";
+
 // Regional Mercator and local metre-space passes share an elevation sampler and isoline antialiasing.
 export const screenVertex = `#version 300 es
  precision highp float;
@@ -42,6 +44,7 @@ export const regional =
   `#version 300 es
  ` +
   shared +
+  film +
   `
  uniform vec4 bounds;
  uniform vec4 geoRect;
@@ -105,7 +108,12 @@ export const regional =
   vec3 base=mix(vec3(.068,.100,.134),vec3(.267,.382,.467),height*height);
   base+=vec3(.14,.175,.19)*shade+vec3(.058,.046,.033)*max(0.,shade);
   base=mix(base,vec3(.68,.81,.87),smoothstep(930.,2050.,h)*.37);
-  vec3 color=mix(base,ocean,sea);
+  // Light the chart substrate only. Keep every model lookup, palette
+  // breakpoint, place marker and contour in its own display colours.
+  vec3 substrate=mix(base,ocean,sea);
+  float ridge=clamp(length(broad-3.6*fine)/max(metres*6.,1.),0.,1.);
+  substrate+=vec3(.025,.033,.039)*ridge*shade;
+  vec3 color=printLight(substrate,.24);
   float support=1.;
   float f;
   if(channel==0||channel==1||channel==4||channel==9||channel==10) f=fieldAt(sampleAt,size,support);
@@ -185,6 +193,10 @@ export const meshFrag =
   `#version 300 es
  ` +
   shared +
+  film +
+  atmosphere +
+  material +
+  powderLight +
   `
  in float depth;
  in float z;
@@ -206,6 +218,34 @@ export const meshFrag =
  uniform float cut;
  uniform vec3 light;
  uniform vec3 waterColor;
+ uniform vec2 center;
+ uniform vec4 angles;
+ uniform vec3 relief;
+ // Intersect the actual seabed-to-camera ray with sea level. Trace the
+ // mirror ray in the same vertically scaled space as the shoreline.
+ // No per-frame texture, offscreen map or invented wave observations.
+ vec3 oceanSurface(vec3 seabed,vec3 view,float seaHeight){
+  float elevation=max(.001,view.z);
+  vec2 hit=uv+view.xy*(seaHeight/elevation);
+  if(elevation<=.01 || max(abs(hit.x-.5),abs(hit.y-.5))>.5)return seabed;
+  vec3 ray=reflect(-view,vec3(0.,0.,1.));
+  float cover=0.;
+  if(elevation<.78){
+   float dist=.003;
+   for(int i=0;i<6;i++){
+    vec2 q=hit+dist*ray.xy;
+    if(max(abs(q.x-.5),abs(q.y-.5))>.5)break;
+    float ridge=textureLod(dem,q,0.).r*relief.y-ray.z*dist;
+    cover=max(cover,smoothstep(.0,.0008+dist*.057,ridge));
+    dist*=2.3;
+   }
+  }
+  vec3 sky=mix(vec3(.272,.5,.624),vec3(.045,.095,.155),smoothstep(.02,.86,ray.z));
+  vec3 reflection=mix(sky,vec3(.047,.101,.143),cover);
+  float fresnel=.021+.96*fifth(1.-min(elevation,1.));
+  vec3 key=directLight(vec3(0.),vec3(0.,0.,1.),view,normalize(light),.36,0.,.021);
+  return mix(seabed,reflection,min(.18,fresnel))+(1.-cover)*min(key,.044);
+ }
  float rampHeight(float a,float b,float x){return clamp((x-a)/max(1.,b-a),0.,1.);}
  vec2 slopeAt(vec2 p,float stepPixels){
   vec2 dx=vec2(pixel.x,0)*stepPixels;
@@ -230,6 +270,8 @@ export const meshFrag =
   float grade=degrees(atan(length(slope)));
   vec3 norm=normalize(vec3(-slope*(coast?clamp(exaggeration,4.,26.):2.10),1.));
   float intensity=dot(norm,light);
+  vec3 toEye=normalize(vec3(center-uv+vec2(-angles.y,angles.x)*angles.w/relief.z,
+                     angles.z/relief.z-(z-relief.x)*relief.y));
   float ao=0.;
   // Restore the full ambient shadow pass as soon as the camera settles.
   if(!moving)for(int i=1;i<5;i++){
@@ -243,10 +285,13 @@ export const meshFrag =
   vec3 fresh=ramp(total);
   float ice=.49*upper+.33*smoothstep(.7,1.,intensity);
   vec3 rock=mix(vec3(.103,.157,.190),vec3(.46,.56,.61),upper);
+  rock=printLight(rock,.27);
+  if(!coast && channel!=6 && channel!=7)
+    rock+=upper*snowScatter(intensity,dot(norm,toEye),.2,max(0.,-dot(toEye,light)));
   vec3 surface=mix(rock,mix(fresh,vec3(.79,.923,1.),ice),opacity*step(max(.025,cut),total)*(.46+upper*.41));
   if(coast){
     float amt=max(0.,-h);
-    rock=vec3(.041,.126,.185);
+    rock=vec3(.041,.126,.185)+vec3(.04,.105,.093)*exp(-amt*.055);
     surface=mix(rock,ramp(amt),opacity*step(cut,amt));
   }
   if(channel==6){
@@ -261,7 +306,9 @@ export const meshFrag =
   float major=edge(h/(coast?10.:100.),1.0);
   if(coast){
     float shore=1.-smoothstep(0.,.65,abs(h+.4)/max(fwidth(h),.01));
-    c=mix(c,vec3(.09,.137,.164),smoothstep(-.6,-.05,h));
+    if(h<-.25 && channel!=6 && channel!=7)c=oceanSurface(c,toEye,-z*relief.y);
+    vec3 bank=directLight(vec3(.074,.147,.185),norm,toEye,normalize(light),.81,0.,.034);
+    c=mix(c,vec3(.066,.115,.139)+min(bank,.105),smoothstep(-.6,-.05,h));
     c=mix(c,vec3(.79,.945,.99),.85*shore);
   }
   if(lines){
@@ -282,7 +329,7 @@ export const meshFrag =
   if(showLifts)c+=vec3(.08,.075,.050)*path.b;
   float haze=smoothstep(0.,.58,-depth);
   float rim=smoothstep(.39,.50,max(abs(uv.x-.5),abs(uv.y-.5)));
-  c=mix(c,vec3(.135,.238,.303),haze*.60);
+  c=mix(c,airLight(vec3(.135,.238,.303),-dot(toEye,light),0.),haze*.60);
   c=mix(c,vec3(.026,.063,.097),rim*.86);
   c+=grain(gl_FragCoord.xy)*.015;
   frag=vec4(c,1.);

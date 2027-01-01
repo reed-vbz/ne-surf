@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { shareRide, trailLink } from "@/lib/platform/ride";
 import { setupForRide } from "@/lib/rideLink";
 import { useAccount } from "@/lib/stars";
+import { RIDE_MAX_MPS } from "@/lib/crew/rider";
 import type { Unit } from "@/lib/units";
 import { elevationText } from "../../series";
 import { Guide } from "./Guide";
@@ -37,6 +38,7 @@ function speed(mps: number, unit: Unit) {
   return Math.round(mps * (unit === "ft" ? 2.236936 : 3.6));
 }
 const speedUnit = (unit: Unit) => (unit === "ft" ? "mph" : "km/h");
+const speedLimit = (unit: Unit) => `${speed(RIDE_MAX_MPS, unit)} ${speedUnit(unit)}`;
 
 function Shape({ game }: { game: Player }) {
   const { points, line } = game.run.course;
@@ -345,7 +347,7 @@ function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) 
         </button>
         <div className={ui.title}>
           <small>Alpine ride</small>
-          <b>{game.name}</b>
+          <b title={game.name}>{game.label}</b>
         </div>
         {!paused && !finish ? (
           <button
@@ -507,8 +509,10 @@ function Flyover({ game, locker, unit }: ViewProps) {
     <>
       <div className={ui.telemetry}>
         <div className={ui.hudHeading}>
-          <small>Fly over · {game.name}</small>
-          <b>{line.label}</b>
+          <small title={game.name}>
+            Fly over <span>· {game.label}</span>
+          </small>
+          <b title={line.label}>{line.label}</b>
         </div>
         <button className={ui.pill} onClick={() => game.scout("exit")} aria-label="Back to trail">
           <Glyph name="back" /> Back
@@ -570,105 +574,121 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
   const progress = clamp(r.s / c.line.length, 0, 1);
   const at = r.position;
   const free = r.glide && !r.glide.onTrail;
+  const tuckTip = !gates && c.steepest > 25 * radians && c.line.length >= 180;
   const next = c.gates[r.gate];
   const offset = next?.offset - r.offset;
   return (
     <>
-      <div className={ui.telemetry}>
-        <div className={ui.hudHeading}>
-          <small>
-            {gates ? "Gates" : "Explore"} · {game.name}
-          </small>
-          <b>{free ? "Open terrain" : c.line.label}</b>
-          <i>
-            <span style={{ transform: "scaleX(" + progress + ")" }} />
-          </i>
+      <div className={ui.instruments}>
+        <div className={ui.telemetry}>
+          <div className={ui.hudHeading}>
+            <small title={game.name}>
+              {gates ? "Gates" : "Explore"} <span>· {game.label}</span>
+            </small>
+            <b title={free ? undefined : c.line.label}>{free ? "Open terrain" : c.line.label}</b>
+            <i>
+              <span style={{ transform: "scaleX(" + progress + ")" }} />
+            </i>
+          </div>
+          <div className={ui.cameraTools} role="group" aria-label="Sound and camera">
+            <button
+              className={ui.icon}
+              aria-label={game.sounds.unavailable ? "Sound unavailable" : "Ride sounds"}
+              aria-pressed={game.sounds.enabled}
+              disabled={game.sounds.unavailable}
+              title="Wind and snow sounds (M)"
+              aria-keyshortcuts="M"
+              data-active={game.sounds.enabled || undefined}
+              onClick={game.sounds.toggle}
+            >
+              <Glyph name={game.sounds.enabled ? "sound" : "silent"} />
+            </button>
+            <button
+              className={ui.icon}
+              aria-label={["Wide camera", "Helmet camera", "Close camera"][game.lens]}
+              title={["Wide camera", "Helmet camera", "Close camera"][game.lens]}
+              data-active={game.lens !== 0 || undefined}
+              onClick={game.camera}
+            >
+              <Glyph name={game.lens === 2 ? "pov" : "view"} />
+            </button>
+          </div>
+          <button
+            className={ui.icon}
+            aria-label="Pause ride"
+            aria-keyshortcuts="P Escape"
+            onClick={game.pause}
+          >
+            <Glyph name="pause" />
+          </button>
         </div>
-        <button
-          className={ui.icon}
-          aria-label={game.sounds.unavailable ? "Sound unavailable" : "Ride sounds"}
-          aria-pressed={game.sounds.enabled}
-          disabled={game.sounds.unavailable}
-          title="Wind and snow sounds (M)"
-          aria-keyshortcuts="M"
-          data-active={game.sounds.enabled || undefined}
-          onClick={game.sounds.toggle}
-        >
-          <Glyph name={game.sounds.enabled ? "sound" : "silent"} />
-        </button>
-        <button
-          className={ui.icon}
-          aria-label={["Wide camera", "Helmet camera", "Close camera"][game.lens]}
-          title={["Wide camera", "Helmet camera", "Close camera"][game.lens]}
-          data-active={game.lens !== 0 || undefined}
-          onClick={game.camera}
-        >
-          <Glyph name={game.lens === 2 ? "pov" : "view"} />
-        </button>
-        <button className={ui.icon} aria-label="Pause ride" aria-keyshortcuts="P Escape" onClick={game.pause}>
-          <Glyph name="pause" />
-        </button>
-      </div>
-      <div className={ui.dash}>
-        <div>
-          <strong>{speed(r.speed, unit)}</strong> {speedUnit(unit)}
+        <div className={ui.readings}>
+          <div className={ui.dash} data-limit={r.speed >= RIDE_MAX_MPS || undefined}>
+            <div>
+              <strong>{speed(r.speed, unit)}</strong> {speedUnit(unit)}
+            </div>
+            <span>
+              {elevationText(at.z, unit)} · {Math.round(at.slope / radians)}°
+            </span>
+            <i
+              aria-hidden="true"
+              style={{ transform: `scaleX(${r.speed / RIDE_MAX_MPS})`, opacity: r.tuck }}
+            />
+          </div>
+          <div className={ui.right}>
+            <div>
+              {gates ? (
+                <>
+                  <strong>{r.total}</strong> pts
+                </>
+              ) : (
+                time(r.seconds)
+              )}
+            </div>
+            {gates ? (
+              <span>
+                {r.hits}/{c.gates.length} {c.gates.length === 1 ? "gate" : "gates"}
+              </span>
+            ) : (
+              <span>
+                {free || r.connected
+                  ? elevationText(r.tracking, unit) + " ridden"
+                  : elevationText(c.line.length - r.s, unit) + " left"}
+              </span>
+            )}
+          </div>
         </div>
-        <span>
-          {elevationText(at.z, unit)} · {Math.round(at.slope / radians)}°
-        </span>
-      </div>
-      <div className={ui.right}>
-        <div>
-          {gates ? (
-            <>
-              <strong>{r.total}</strong> pts
-            </>
-          ) : (
-            time(r.seconds)
+        <Guide run={r} />
+        <div className={ui.notice} data-split={!!split || undefined}>
+          {r.phase === "riding" &&
+            (r.feedback > 0 ? (
+              <b data-good={r.good}>{r.toast}</b>
+            ) : gates && next ? (
+              <span>
+                {Math.abs(offset) < next.radius * 0.8 ? (
+                  <Glyph name="tick" />
+                ) : (
+                  <Glyph name={offset < 0 ? "back" : "forward"} />
+                )}{" "}
+                {elevationText(next.at - r.s, unit)}
+              </span>
+            ) : null)}
+          {split && (
+            <button
+              className={ui.pill}
+              aria-pressed={game.chosen === split.line}
+              onClick={() => game.branch(split.line)}
+            >
+              <Glyph name="route" />
+              <span>
+                {game.chosen === split.line ? "Joining " : "Take "}
+                {split.line.label}
+              </span>
+              <small>{elevationText(split.at - r.s, unit)}</small>
+              <kbd>E</kbd>
+            </button>
           )}
         </div>
-        {gates ? (
-          <span>
-            {r.hits}/{c.gates.length} {c.gates.length === 1 ? "gate" : "gates"}
-          </span>
-        ) : (
-          <span>
-            {free || r.connected
-              ? elevationText(r.tracking, unit) + " ridden"
-              : elevationText(c.line.length - r.s, unit) + " left"}
-          </span>
-        )}
-      </div>
-      <Guide run={r} />
-      <div className={ui.notice} data-split={!!split || undefined}>
-        {r.phase === "riding" &&
-          (r.feedback > 0 ? (
-            <b data-good={r.good}>{r.toast}</b>
-          ) : gates && next ? (
-            <span>
-              {Math.abs(offset) < next.radius * 0.8 ? (
-                <Glyph name="tick" />
-              ) : (
-                <Glyph name={offset < 0 ? "back" : "forward"} />
-              )}{" "}
-              {elevationText(next.at - r.s, unit)}
-            </span>
-          ) : null)}
-        {split && (
-          <button
-            className={ui.pill}
-            aria-pressed={game.chosen === split.line}
-            onClick={() => game.branch(split.line)}
-          >
-            <Glyph name="route" />
-            <span>
-              {game.chosen === split.line ? "Joining " : "Take "}
-              {split.line.label}
-            </span>
-            <small>{elevationText(split.at - r.s, unit)}</small>
-            <kbd>E</kbd>
-          </button>
-        )}
       </div>
       {r.phase === "start" && <b className={ui.count}>{Math.ceil(r.countdown / 0.585)}</b>}
       <div className={ui.controls}>
@@ -693,7 +713,12 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
             <small>Brake</small>
             <kbd>↓</kbd>
           </button>
-          <button aria-label="Tuck" aria-keyshortcuts="ArrowUp W" data-hold="tuck">
+          <button
+            aria-label="Tuck"
+            aria-keyshortcuts="ArrowUp W"
+            data-hold="tuck"
+            title={`Hold to tuck · Up to ${speedLimit(unit)} on sustained steep slopes`}
+          >
             <Glyph name="tuck" />
             <small>Tuck</small>
             <kbd>↑</kbd>
@@ -703,12 +728,18 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
       {r.seconds < 7 && !split && !r.connected && (
         <div className={ui.tip}>
           <span>
-            {r.seconds < 4 ? "Drag to steer · Up to tuck · Down to brake" : "Jump while turning to spin"}
+            {r.seconds < 4
+              ? "Drag to steer · Up to tuck · Down to brake"
+              : tuckTip
+                ? `Hold Tuck on long steeps · Up to ${speedLimit(unit)}`
+                : "Jump while turning to spin"}
           </span>
           <span>
             {r.seconds < 4
               ? "Arrows or WASD to ride · Space to jump · P to pause"
-              : "Jump while turning to spin · C changes camera"}
+              : tuckTip
+                ? `Hold ↑ or W on long steeps · Up to ${speedLimit(unit)}`
+                : "Jump while turning to spin · C changes camera"}
           </span>
         </div>
       )}

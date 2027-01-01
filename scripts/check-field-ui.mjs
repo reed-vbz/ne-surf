@@ -95,8 +95,6 @@ async function ready(p) {
 function layout() {
   const $ = (s) => Array.from(document.querySelectorAll(s)).filter((e) => e.offsetWidth && e.offsetHeight);
   const records = [];
-  const allow = (a, b) =>
-    (a.closest(".f-peek") && b.closest(".f-collapse")) || (b.closest(".f-peek") && a.closest(".f-collapse"));
   if (
     document.scrollingElement.scrollWidth > innerWidth + 1 ||
     document.scrollingElement.scrollHeight > innerHeight + 1
@@ -113,7 +111,7 @@ function layout() {
           r = n.getBoundingClientRect();
         return r.top >= box.top && r.bottom <= box.bottom;
       })
-    : $(".f-console :is(button,a,select,input):not(.f-side *,.f-days *,.f-status *,.f-collapse)");
+    : $(".f-console :is(button,a,select,input):not(.f-side *,.f-days *,.f-status *)");
   function name(e) {
     return (e.className || e.getAttribute("aria-label") || e.innerText || e.tagName).toString().trim().slice(0, 26);
   }
@@ -136,7 +134,7 @@ function layout() {
     if (a.tagName !== "SELECT" && a.scrollWidth > a.clientWidth + 1)
       records.push(["clip", name(a), a.scrollWidth - a.clientWidth]);
     for (let b of nodes.slice(i + 1)) {
-      if (allow(a, b) || a.contains(b) || b.contains(a)) continue;
+      if (a.contains(b) || b.contains(a)) continue;
       const s = b.getBoundingClientRect();
       if (
         Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 &&
@@ -352,6 +350,8 @@ async function gestures(p, view) {
     for (const pinch of [false, true]) {
       await canvas.evaluate((el) => {
         const stage = el.parentElement.querySelector("canvas");
+        const anchors = [...el.closest(".f-stage").querySelectorAll(".a-anchor")];
+        const poses = new Set();
         const d = { frames: [], delays: [], active: true, n: 0, widths: new Set() };
         const move = (e) => {
           d.n++;
@@ -361,6 +361,7 @@ async function gestures(p, view) {
         function tick(t) {
           if (!d.active) return;
           d.widths.add(stage.width);
+          if (anchors.length) poses.add(anchors.map((a) => a.style.transform).join("|"));
           if (d.last) d.frames.push(t - d.last);
           d.last = t;
           requestAnimationFrame(tick);
@@ -373,7 +374,7 @@ async function gestures(p, view) {
             const v = values.sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1];
             return Math.round(v * 10) / 10;
           };
-          return { events: d.n, widths: [...d.widths], frameMs: p95(d.frames), inputMs: p95(d.delays) };
+          return { events: d.n, widths: [...d.widths], poses: poses.size, frameMs: p95(d.frames), inputMs: p95(d.delays) };
         };
       });
       const points = (t) => pinch
@@ -388,8 +389,14 @@ async function gestures(p, view) {
       const stats = await canvas.evaluate((el) => el.endMeasurement());
       await send("touchEnd", []);
       console.log(view, pinch ? "pinch" : "drag", "p95", stats);
-      assert(stats.events > 24 && stats.widths.some((w) => w < pixels));
+      assert(stats.events > 24);
+      assert(stats.widths.length && stats.widths.every((w) => w > 0 && w <= pixels));
+      // Alpine can stay at native density while moving. Verify actual
+      // reprojection of surveyed anchors in both rotate and zoom gestures.
+      if (view === "3D terrain") assert(stats.poses > 8, "Mountain anchors did not move");
+      else assert(stats.widths.some((w) => w < pixels));
       assert(Number.isFinite(stats.frameMs) && Number.isFinite(stats.inputMs));
+      await p.waitForFunction((w) => document.querySelector(".f-stage canvas")?.width === w, pixels, { timeout: 3000 });
       await ready(p);
       assert.equal(await resolution(), pixels);
       assert.equal(await clock(), at);

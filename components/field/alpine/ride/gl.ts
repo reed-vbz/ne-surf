@@ -128,7 +128,7 @@ export class Kit {
       g.generateMipmap(g.TEXTURE_2D);
     };
   }
-  buffer(layout: number[], data: Float32Array, dynamic = false) {
+  buffer(layout: number[], data: Float32Array, dynamic = false, subset?: Uint16Array) {
     const g = this.g,
       b = g.createBuffer(),
       vao = g.createVertexArray();
@@ -147,6 +147,13 @@ export class Kit {
       g.vertexAttribPointer(i, dim, g.FLOAT, false, stride * 4, off * 4);
       off += dim;
     });
+    if (subset) {
+      const indices = g.createBuffer();
+      if (!indices) throw Error("Index buffer unavailable");
+      this.disposal.push(() => g.deleteBuffer(indices));
+      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, indices);
+      g.bufferData(g.ELEMENT_ARRAY_BUFFER, subset, g.STATIC_DRAW);
+    }
     g.bindVertexArray(null);
     g.bindBuffer(g.ARRAY_BUFFER, null);
     return {
@@ -158,6 +165,12 @@ export class Kit {
       draw(count = data.length / stride) {
         g.bindVertexArray(vao);
         g.drawArrays(g.TRIANGLES, 0, count);
+        g.bindVertexArray(null);
+      },
+      instances(n: number) {
+        if (!subset?.length) return;
+        g.bindVertexArray(vao);
+        g.drawElementsInstanced(g.TRIANGLES, subset.length, g.UNSIGNED_SHORT, 0, n);
         g.bindVertexArray(null);
       },
     };
@@ -176,3 +189,17 @@ vec4 project(vec3 world){
 }
 `;
 export const header = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+
+// Same clip transform as project(), saved only for the short shutter of
+// moving equipment and loose snow. Never copy or blend entire frames.
+export function saveProjection(m: Float32Array, view: View) {
+  const { right, up, forward, eye, w, h, off, f } = view;
+  for (let i = 0; i < 3; i++) {
+    m[4 * i] = (right[i] * 2 * f) / w;
+    m[4 * i + 1] = (up[i] * 2 * f) / h + (1 - (2 * off) / h) * forward[i];
+    m[4 * i + 2] = 1.000009 * forward[i];
+    m[4 * i + 3] = forward[i];
+  }
+  for (let k = 0; k < 4; k++)
+    m[12 + k] = (k === 2 ? -1.1 : 0) - eye[0] * m[k] - eye[1] * m[k + 4] - eye[2] * m[k + 8];
+}

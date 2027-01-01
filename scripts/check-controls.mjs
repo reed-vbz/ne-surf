@@ -15,6 +15,31 @@ try {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/api/account", r => r.fulfill({ json: { name: null } }));
+  // Run with a populated forecast cache. A guest opening an inland link
+  // should only pay for the coastal models after choosing Surf.
+  if (process.argv.includes("--coastal")) {
+    const data = [];
+    const observe = request => {
+      const path = new URL(request.url()).pathname;
+      if (/\/(?:tides|ww3)\//.test(path)) data.push(path);
+    };
+    page.on("request", observe);
+    const reading = mode => page.waitForFunction(face => {
+      const value = document.querySelector(`.forecast-home[data-mode="${face}"] .hero .number`);
+      return value && /\d|Flat/.test(value.textContent);
+    }, mode);
+    for (const face of ["snow", "weather"]) {
+      await page.goto(new URL(`/?place=cannon-mountain-nh&mode=${face}`, base).href, { waitUntil: "domcontentloaded" });
+      await reading(face);
+      assert.deepEqual(data, [], face + " loaded coastal models before selecting Surf");
+    }
+    await page.locator('.phone-dock [data-face="surf"]').tap();
+    await reading("surf");
+    assert(data.some(path => path.includes("/ww3/")));
+    assert(data.some(path => path.includes("/tides/")));
+    page.off("request", observe);
+    console.log("Passed inland cold loads and on-demand switch to Surf.");
+  }
   await page.goto(new URL("/?place=rye-rocks-nh&mode=surf", base).href, { waitUntil: "domcontentloaded" });
   const star = page.locator(".hero .heart");
   const dock = page.locator(".phone-dock");

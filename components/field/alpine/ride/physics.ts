@@ -1,4 +1,4 @@
-import { medalCount } from "@/lib/crew/rider";
+import { medalCount, minimumRideMs, RIDE_MAX_MPS } from "@/lib/crew/rider";
 import { type Course, clamp, mix, type Line } from "./course";
 import { Glide, type Mountain } from "./mountain";
 import type { Flight } from "./flight";
@@ -69,7 +69,7 @@ export class Downhill {
   get eligible() {
     return (
       (!this.glide || this.glide.full) &&
-      Math.round(this.seconds * 1000) >= Math.floor((this.course.line.length * 1000) / 26)
+      Math.round(this.seconds * 1000) >= minimumRideMs(this.course.line.length)
     );
   }
   junction(line: Line) {
@@ -105,7 +105,8 @@ export class Downhill {
     this.connected = true;
     this.sport = previous.sport;
     this.start(true);
-    this.speed = Math.min(previous.speed, 14);
+    this.speed = Math.min(previous.speed, RIDE_MAX_MPS);
+    this.maxSpeed = this.speed;
     this.lean = previous.lean;
     this.brake = previous.brake;
     this.tuck = previous.tuck;
@@ -176,18 +177,23 @@ export class Downhill {
     // with poles/a skate. A continuous brake still brings them to a stop.
     const edge = this.glide ? 0 : Math.abs(this.offset) / c.width;
     const powder = this.glide ? clamp((this.glide.gap - c.width) / 8, 0, 1) : 0;
-    const resistance = (0.018 - 0.008 * this.tuck) * this.speed * this.speed;
+    // Balancing for the game: a full straight tuck needs a sustained
+    // pitch above ~25 degrees to reach 65 mph. Gravity still supplies
+    // the acceleration. A committed carve opens up the rider's stance.
+    const edgeLoad = this.edge ** 2;
+    const streamlined = this.tuck * (1 - 0.42 * edgeLoad);
+    const resistance = mix(0.018, 0.00455, streamlined) * this.speed * this.speed;
     const push = clamp((7.2 - this.speed) / 2.7, 0, 1) * (1 - this.brake);
     const drive = 9.81 * Math.sin(p.slope) + push * 5.5;
     const loss =
-      (0.44 + 1.15 * powder + this.edge ** 2 * 1.23 + Math.max(0, edge - 0.79) * 19) * (1 - this.tuck * 0.19);
+      (0.44 + 1.15 * powder + edgeLoad * 1.23 + Math.max(0, edge - 0.79) * 19) * (1 - this.tuck * 0.19);
     // Help the rider skate off a bank even where a surveyed trail rolls
     // briefly uphill. A deliberate braking input always takes priority.
     const free = drive - (loss + resistance);
     const assist = bankRecovery(edge, this.speed) * (1 - this.brake);
     const skate = (3.2 - this.speed) * (1 - this.brake);
     const accel = airborne ? -0.7 : Math.max(free, assist, skate) - this.brake * 16;
-    this.speed = clamp(this.speed + accel / HZ, 0, 26);
+    this.speed = clamp(this.speed + accel / HZ, 0, RIDE_MAX_MPS);
     this.maxSpeed = Math.max(this.speed, this.maxSpeed);
     const sideMax = this.glide ? 0 : Math.min(7.2, this.speed * 0.7) * (1 - this.tuck * 0.32);
     this.lateral = response(this.lateral, this.lean * sideMax, airborne ? 0.9 : board ? 4.5 : 5.8);

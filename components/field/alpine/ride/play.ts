@@ -1,4 +1,5 @@
 import { type Outfit, defaultKit, type PersonalBest } from "@/lib/crew/rider";
+import { shortMountainName } from "@/lib/mountainLabel";
 import type { Lease } from "./gl";
 import { type Mode, Downhill, still } from "./physics";
 import { clamp, linesAt, type Line } from "./course";
@@ -90,6 +91,7 @@ export function player(
     }
     run.input.steer = clamp(+pressed.has("right") - +pressed.has("left") + drag, -1, 1);
     run.input.brake = pressed.has("brake");
+    if (run.input.brake) pressed.delete("tuck");
     run.input.tuck = pressed.has("tuck");
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-hold]")) {
       button.toggleAttribute("data-held", pressed.has(button.dataset.hold!));
@@ -428,6 +430,7 @@ export function player(
     top,
     model,
     name: model.name,
+    label: shortMountainName(model.name),
     id: model.id,
     pick,
     fly,
