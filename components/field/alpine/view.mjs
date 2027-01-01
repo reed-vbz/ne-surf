@@ -656,6 +656,9 @@ export function renderer(canvas) {
     ridingSurface() {
       return {
         g, max, params,
+        // The ride borrows the existing branch atlas just like the canopy.
+        // Resolve it on demand since streaming can finish after a deep link.
+        branches: () => bough,
         paint(view, uniforms, paint) {
           mesh.render(view, uniforms, paint, true, scene);
         },

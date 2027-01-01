@@ -20,6 +20,55 @@ export function forestLayout(m, max = 4096) {
   };
 }
 
+// The chart and Alpine Ride must put the same clumps of trees in the
+// same survey coordinates. Only the visible radius varies with the lens.
+export const treeSpacing = 2.86;
+export const planting = `
+const float spacing = ${treeSpacing};
+const float standSpacing = 7.93;
+vec3 hash(vec2 p){
+ vec3 q=fract(vec3(p.xyx)*vec3(.1631,.1327,.1487));
+ q+=dot(q,q.yzx+31.32);
+ return fract((q.xxy+q.yzz)*q.zyx);
+}
+vec2 treeRoot(vec2 cell,vec3 rng,float pitch){
+ vec2 drift=vec2(sin(cell.y*.437+cell.x*.227),sin(cell.x*.358-cell.y*.197));
+ return (cell+.5+1.49*(rng.xy-.5)+drift*.68)*pitch;
+}
+// Close trees have two crossing branch planes plus pitched crown tiers.
+// This geometry is rooted in survey space, independent of the camera.
+bool growBranches(int id,float az,float width,float top,float decid,
+  inout vec3 point,out vec2 p,out float sky,out float shine,out float layer,out bool crown){
+  layer=1.;
+  crown=false;
+  if(id<12){
+   int corner=id%6;
+   p=vec2(corner==1||corner>=4?1.:0.,corner==2||corner==3||corner==5?1.:0.);
+   float a=az+float(id/6)*1.5707963;
+   vec2 across=vec2(cos(a),sin(a));
+   point.xy+=across*(p.x-.5)*width;
+   point.z+=top*(p.y*1.06-.025);
+   shine=(p.x-.5)*dot(across,sun.xy);
+   sky=p.y;
+  }else{
+   // Three evergreen crown tiers. Bare hardwoods have one rounded crown.
+   int row=(id-12)/12;
+   if(decid>.5&&row!=1)return false;
+   float t=float(row);
+   float theta=float((id%12)/3+max(id%3-1,0))*1.5707963+az+t*1.87;
+   vec2 rim=1.365*vec2(cos(theta),sin(theta))*step(.5,float(id%3));
+   p=rim*.5+.5;
+   point.xy+=rim*width*.5*(decid>.5?1.:.98-.24*t);
+   sky=decid>.5?.88-.24*length(rim):.48+.173*t-(.214-.042*t)*length(rim);
+   point.z+=top*sky;
+   layer=.90+.049*t;
+   shine=dot(rim,sun.xy)*.36;
+   crown=true;
+  }
+  return true;
+}
+`;
+
 // Anchored to the same east/north grid at every zoom. Canopy heights drive
 // presence and scale, not an invented treeline. Within a few dozen metres,
 // add two planes of branches and three pitched whorls around each trunk.
@@ -27,6 +76,7 @@ export function forestLayout(m, max = 4096) {
 // shaded, geographically registered forest in the ground shader.
 export const treeVertex =
   common +
+  planting +
   `
 uniform sampler2D canopy;
 uniform sampler2D lanes;
@@ -42,25 +92,18 @@ out vec2 uv;
 out vec2 extent;
 out vec3 illumination;
 flat out vec3 tree;
-const float spacing = 2.86;
-vec3 hash(vec2 p){
- vec3 q=fract(vec3(p.xyx)*vec3(.1631,.1327,.1487));
- q+=dot(q,q.yzx+31.32);
- return fract((q.xxy+q.yzz)*q.zyx);
-}
 void main(){
  gl_Position=vec4(-2.,-2.,0.,1.);
  int i=gl_InstanceID;
  int side=int(grove.z);
  bool stand=pass==3;
- float pitch=stand?7.93:spacing;
+ float pitch=stand?standSpacing:spacing;
  vec2 cell=floor(grove.xy/pitch)+vec2(i%side-side/2,i/side-side/2);
  vec3 rng=hash(cell);
  // Break up the underlying sampling grid in both directions. A second
  // much broader, stable displacement gives stand boundaries irregular
  // spacing without swimming through the underlying crown map.
- vec2 drift=vec2(sin(cell.y*.437+cell.x*.227),sin(cell.x*.358-cell.y*.197));
- vec2 root=(cell+.5+1.49*(rng.xy-.5)+drift*.68)*pitch;
+ vec2 root=treeRoot(cell,rng,pitch);
  float d=length(root-centerXY);
  float radius=reach*spacing*.5;
  float edge=length(root-grove.xy)/(.49*grove.z*pitch);
@@ -143,31 +186,7 @@ void main(){
   sky=p.y;
  }else{
   visible*=q;
-  int id=gl_VertexID;
-  if(id<12){
-   int corner=id%6;
-   p=vec2(corner==1||corner>=4?1.:0.,corner==2||corner==3||corner==5?1.:0.);
-   float a=az+float(id/6)*1.5707963;
-   vec2 across=vec2(cos(a),sin(a));
-   point.xy+=across*(p.x-.5)*width;
-   point.z+=top*(p.y*1.06-.025);
-   shine=(p.x-.5)*dot(across,sun.xy);
-   sky=p.y;
-  }else{
-   // Three evergreen crown tiers. Bare hardwoods have one rounded crown.
-   int row=(id-12)/12;
-   if(decid>.5&&row!=1)return;
-   float t=float(row);
-   float theta=float((id%12)/3+max(id%3-1,0))*1.5707963+az+t*1.87;
-   vec2 rim=1.365*vec2(cos(theta),sin(theta))*step(.5,float(id%3));
-   p=rim*.5+.5;
-   point.xy+=rim*width*.5*(decid>.5?1.:.98-.24*t);
-   sky=decid>.5?.88-.24*length(rim):.48+.173*t-(.214-.042*t)*length(rim);
-   point.z+=top*sky;
-   layer=.90+.049*t;
-   shine=dot(rim,sun.xy)*.36;
-   crown=true;
-  }
+  if(!growBranches(gl_VertexID,az,width,top,decid,point,p,sky,shine,layer,crown))return;
  }
  extent=p-.5;
  uv=vec2((kind+p.x)/6.,(stand?4.-p.y:crown?2.+p.y:(1.-p.y)*2.)/4.);

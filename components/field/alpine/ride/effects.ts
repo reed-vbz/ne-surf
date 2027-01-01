@@ -55,7 +55,15 @@ function start(c: AudioContext) {
       const now = c.currentTime;
       if (run.phase !== "riding" || now < next) return;
       next = now + 0.035;
-      const m = mixFor(run);
+      const m = mixFor({
+        speed: run.speed,
+        brake: run.brake,
+        tuck: run.tuck,
+        lean: run.edge,
+        airborne: run.airborne,
+        load: run.load,
+        sport: run.sport,
+      });
       air.volume.setTargetAtTime(m.wind, now, 0.14);
       air.hz.setTargetAtTime(m.windHz, now, 0.1);
       edge.volume.setTargetAtTime(m.cut, now, 0.041);

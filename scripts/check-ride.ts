@@ -12,7 +12,9 @@ import { mountain, unpack as field } from "../components/field/assets";
 import { unpack, tileBounds } from "../components/field/alpine/decode";
 import { model } from "../components/field/alpine/load";
 import supplemental from "../components/field/alpine/pistes.json";
-import { courseFor, linesAt, type Survey } from "../components/field/alpine/ride/course";
+import { Mountain } from "../components/field/alpine/ride/mountain";
+import { overhead } from "../components/field/alpine/ride/flight";
+import { linesAt, type Survey } from "../components/field/alpine/ride/course";
 import { Downhill } from "../components/field/alpine/ride/physics";
 
 const dir = "public/atlas/";
@@ -61,6 +63,9 @@ async function main() {
     maxLines: 0,
     short: 0,
     completed: 0,
+    flyoverPositions: 0,
+    explore: 0,
+    practice: 0,
   };
   const problems: string[] = [];
   for (const p of catalog) {
@@ -69,7 +74,9 @@ async function main() {
     const s = await survey(p);
     const { lines, top } = linesAt(s);
     assert.ok(lines.length && lines.includes(top), id);
+    const terrain = new Mountain(s, lines);
     check.sites++;
+    check.practice += +top.practice;
     check.courses += lines.length;
     check.maxLines = Math.max(lines.length, check.maxLines);
     if (p.mountain?.kind === "ski") check.resorts++;
@@ -81,7 +88,20 @@ async function main() {
     for (const line of lines) {
       const label = id + " " + line.label;
       assert.ok(!Object.hasOwn(available, line.key), label);
-      const c = courseFor(line, s, lines);
+      const c = terrain.course(line);
+      for (const at of [0, 0.25, 0.5, 0.75, 1]) {
+        const sample = c.sample(line.length * at);
+        const view = overhead(c, s, line.length * at, 390, 844);
+        assert(
+          view.eye.every(Number.isFinite) && view.eye[2] > s.height(view.eye[0], view.eye[1]),
+          label + " flight",
+        );
+        assert(Math.max(Math.abs(sample.x), Math.abs(sample.y)) < terrain.limit, label + " extent");
+        // The full trail network must be reachable from a local search,
+        // including long, sparse practice lines on unmapped peaks.
+        assert(terrain.nearest(sample, line), label + " spatial index");
+        check.flyoverPositions++;
+      }
       assert.ok(line.length > 0 && line.drop >= -0.0001 && Number.isFinite(c.steepest), label);
       available[line.key] = Math.max(1, Math.floor(line.length));
       for (const sample of [...c.points, ...c.gates.map((g) => g.point)]) {
@@ -98,7 +118,7 @@ async function main() {
         console.log(line.key, line.label, Math.round(first.at), first.line.label, first.line.key);
       }
       if (quickly) continue;
-      const run = new Downhill(c);
+      const run = new Downhill(c, terrain);
       run.mode = c.gates.length ? "gates" : "explore";
       run.sport = check.completed % 2 ? "ski" : "board";
       run.start(true);
@@ -114,6 +134,14 @@ async function main() {
       )
         problems.push(label);
       else check.completed++;
+      const free = new Downhill(c, terrain);
+      free.sport = run.sport;
+      free.start(true);
+      free.input.tuck = true;
+      while (free.phase === "riding" && free.seconds < max) free.update(0.1);
+      assert(free.phase === "finish" && free.s === line.length && free.eligible, label + " neutral finish");
+      assert(Number.isFinite(free.position.z) && free.course === c, label + " neutral path");
+      check.explore++;
     }
     output[id] = available;
     if (only.length)

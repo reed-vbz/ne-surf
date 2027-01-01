@@ -17,6 +17,7 @@ export type Lease = {
     g: GL;
     max: number;
     params: Uniforms;
+    branches: () => WebGLTexture | null;
     paint: (v: View, u: Uniforms, paint: Apply) => void;
     scenery: (u: Uniforms, moving: boolean, shadows: boolean) => void;
     restore: () => void;

@@ -44,7 +44,7 @@ function setup(connection = {}) {
     optical: [0, 0, 3200, 1024],
     height: () => 500,
   };
-  const renderer = { attach: vi.fn(), optical: vi.fn() };
+  const renderer = { attach: vi.fn(), optical: vi.fn(), woodland: vi.fn(), branches: vi.fn() };
   const tiles = stream(
     map,
     renderer,
@@ -96,4 +96,54 @@ it("honors data saver and discards a queued survey when leaving terrain", async 
   tiles.dispose();
   await vi.advanceTimersByTimeAsync(50);
   expect(renderer.attach).not.toHaveBeenCalled();
+});
+
+it("recovers one interrupted download per forest layer without reloading the mountain", async () => {
+  const { renderer, tiles } = setup();
+  const requests: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    const name = String(url).split("/").pop()!;
+    const repeat = requests.includes(name);
+    requests.push(name);
+    return new Response(null, { status: repeat ? 200 : 503 });
+  });
+  await vi.advanceTimersByTimeAsync(400);
+  expect(requests).toEqual(["test.webp"]);
+  expect(renderer.woodland).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1000);
+  // Moving riders can receive decorations while a geometry swap is waiting.
+  tiles.frame(null, true);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(renderer.woodland).toHaveBeenCalledOnce();
+  expect(requests).toEqual(["test.webp", "test.webp", "boughs.webp"]);
+  await vi.advanceTimersByTimeAsync(1300);
+  tiles.frame(null, true);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(renderer.branches).toHaveBeenCalledOnce();
+  expect(renderer.woodland).toHaveBeenCalledOnce();
+  expect(requests).toEqual(["test.webp", "test.webp", "boughs.webp", "boughs.webp"]);
+  expect(renderer.attach).not.toHaveBeenCalled();
+  tiles.dispose();
+});
+
+it("bounds forest retries, respects data saver, and cancels a retry on exit", async () => {
+  const connection = { saveData: false };
+  const { tiles } = setup(connection);
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Interrupted"));
+  await vi.advanceTimersByTimeAsync(200);
+  connection.saveData = true;
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  connection.saveData = false;
+  tiles.resume();
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  tiles.dispose();
+
+  const next = setup();
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Interrupted"));
+  await vi.advanceTimersByTimeAsync(200);
+  next.tiles.dispose();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

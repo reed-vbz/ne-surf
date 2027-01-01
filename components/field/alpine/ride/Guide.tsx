@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import type { Course, Sample } from "./course";
+import type { Course, Sample, Line } from "./course";
 import type { Downhill } from "./physics";
+import type { Mountain } from "./mountain";
 import ui from "./ride.module.css";
 
 // North stays up. Rebuild the whole line only when the trail changes.
@@ -25,11 +26,33 @@ function route(c: Course) {
       .join(" ");
   return { path, pos, end: pos(p[p.length - 1]), start: pos(p[0]) };
 }
+// Static geometry in local metres. Only the SVG transform changes as
+// the player turns. Re-index after 40 m of travel, not every HUD tick.
+function roads(mountain: Mountain | undefined, x: number, y: number, c: Course) {
+  if (!mountain) return "";
+  const seen = new Map<Line, Set<number>>();
+  mountain.visit(x, y, 248, ({ line, i }) => {
+    if (line === c.line) return;
+    let parts = seen.get(line);
+    if (!parts) seen.set(line, (parts = new Set()));
+    parts.add(i);
+  });
+  const point = ([u, v]: number[]) => (u - x).toFixed(1) + "," + (y - v).toFixed(1) + " ";
+  let path = "";
+  for (const [line, spans] of seen) {
+    let last = -1;
+    for (const i of Array.from(spans).sort((a, b) => a - b)) {
+      if (last !== i - 1) path += "M" + point(line.path[i - 1]);
+      path += point(line.path[i]);
+      last = i;
+    }
+  }
+  return path;
+}
 function preview(run: Downhill) {
   const c = run.course,
-    here = c.sample(run.s);
-  const ref = c.sample(run.s + 19);
-  const angle = Math.atan2(ref.x - here.x, ref.y - here.y);
+    here = run.position;
+  const angle = Math.atan2(here.dx, here.dy);
   const s = Math.sin(angle),
     cs = Math.cos(angle);
   const scale = 0.51;
@@ -52,12 +75,18 @@ function preview(run: Downhill) {
 }
 
 export function Guide({ run }: { run: Downhill }) {
-  const [close, change] = useState(false);
+  const [override, change] = useState<boolean | null>(null);
+  const close = override ?? (!!run.glide && (run.connected || run.glide.gap > 5 || !run.glide.full));
   const c = run.course;
   const full = useMemo(() => route(c), [c]);
   const { pos, start, end, path } = close ? preview(run) : full;
-  const here = c.sample(run.s, close ? run.offset : 0);
-  const face = close ? 0 : (Math.atan2(here.dx, here.dy) * 180) / Math.PI;
+  const here = run.position;
+  const tileX = Math.round(here.x / 40) * 40,
+    tileY = Math.round(here.y / 40) * 40;
+  const mountain = close && run.glide ? run.mountain : undefined;
+  const network = useMemo(() => roads(mountain, tileX, tileY, c), [mountain, tileX, tileY, c]);
+  const heading = (Math.atan2(here.dx, here.dy) * 180) / Math.PI;
+  const face = close ? 0 : heading;
   const upcoming =
     run.mode === "gates"
       ? c.gates.slice(run.gate, run.gate + 4).map((g) => g.point)
@@ -79,6 +108,17 @@ export function Guide({ run }: { run: Downhill }) {
           d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"
           fill="none"
         />
+        {network && (
+          <path
+            d={network}
+            stroke="#8caec7"
+            strokeWidth="3.6"
+            strokeLinecap="round"
+            opacity=".84"
+            fill="none"
+            transform={`translate(50 81) rotate(${-heading}) scale(.51) translate(${tileX - here.x} ${here.y - tileY})`}
+          />
+        )}
         <path
           d={path}
           strokeWidth={close ? 10 : 5}

@@ -1,7 +1,10 @@
 import { type Outfit, defaultKit, type PersonalBest } from "@/lib/crew/rider";
 import type { Lease } from "./gl";
 import { type Mode, Downhill, still } from "./physics";
-import { clamp, courseFor, linesAt, type Line } from "./course";
+import { clamp, linesAt, type Line } from "./course";
+import { Mountain } from "./mountain";
+import { Flight } from "./flight";
+import { analog, type Finger } from "./stick";
 import type { Fitting } from "./camera";
 import { scenes, type Weather } from "./weather";
 import { effects } from "./effects";
@@ -39,12 +42,12 @@ export function player(
       : courseKey
         ? (lines.find((l) => l.key === courseKey) ?? top)
         : (lines.find((l) => l.name === selected && l.part === part) ?? top);
+  const mountain = new Mountain(model, lines);
   const scene = gameScene(lease);
   const sounds = effects(emit);
   const keys = new Set<string>();
-  const pointers = new Map<number, { action: string; x: number; from: number }>();
-  let drag = 0,
-    spin = 0,
+  const pointers = new Map<number, Finger>();
+  let spin = 0,
     targetSpin = 0,
     raf = 0,
     last = 0,
@@ -54,7 +57,7 @@ export function player(
   let w = container.clientWidth,
     h = container.clientHeight;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let run = new Downhill(courseFor(initial, model, lines));
+  let run = new Downhill(mountain.course(initial), mountain);
   let fitting: Fitting | undefined;
   let outfit = defaultKit;
   let weather: Weather = "Bluebird";
@@ -72,14 +75,19 @@ export function player(
   function clear() {
     keys.clear();
     pointers.clear();
-    drag = 0;
     run.input = still();
     root.querySelectorAll("[data-held]").forEach((el) => el.removeAttribute("data-held"));
   }
   function input() {
     const pressed = new Set<string>();
     for (const key of keys) pressed.add(bindings[key]);
-    for (const { action } of pointers.values()) pressed.add(action);
+    let drag = 0;
+    for (const { action, turn, throttle } of pointers.values()) {
+      if (action === "drag") {
+        if (Math.abs(turn) >= Math.abs(drag)) drag = turn;
+        if (throttle) pressed.add(throttle > 0 ? "tuck" : "brake");
+      } else pressed.add(action);
+    }
     run.input.steer = clamp(+pressed.has("right") - +pressed.has("left") + drag, -1, 1);
     run.input.brake = pressed.has("brake");
     run.input.tuck = pressed.has("tuck");
@@ -92,13 +100,45 @@ export function player(
     targetSpin = spin = 0;
     chosen = null;
     best = null;
-    run = new Downhill(
-      !run.connected && run.course.line === line ? run.course : courseFor(line, model, lines),
-    );
+    run = new Downhill(mountain.course(line), mountain);
     run.mode = run.course.gates.length ? mode : "explore";
     run.sport = outfit.sport;
     last = 0;
     emit();
+  }
+  function fly() {
+    clear();
+    sounds.quiet();
+    run.flight = new Flight(run.course, reduced);
+    last = 0;
+    container.focus({ preventScroll: true });
+    emit();
+  }
+  function scout(action: "toggle" | "speed" | "exit" | number) {
+    const f = run.flight;
+    if (!f) return;
+    if (action === "exit") {
+      pick(run.course.line);
+      return;
+    }
+    if (action === "toggle") f.toggle();
+    else if (action === "speed") f.rate = f.rate === 1 ? 2 : f.rate === 2 ? 0.5 : 1;
+    else f.seek(action);
+    run.s = f.distance;
+    last = 0;
+    emit();
+  }
+  function drop() {
+    const f = run.flight;
+    if (!f) return;
+    // A drop partway down is always a free ride. The finish action
+    // launches a complete run from the top with the previous settings.
+    const fromHere = f.distance > 0 && f.course.line.length - f.distance > 3;
+    run.s = fromHere ? f.distance : 0;
+    if (fromHere) run.mode = "explore";
+    run.dropIn = fromHere || f.distance === 0;
+    run.flight = undefined;
+    start();
   }
   function start() {
     clear();
@@ -106,12 +146,14 @@ export function player(
     targetSpin = spin;
     sounds.wake();
     run.start(reduced);
+    if (run.dropIn && !reduced) run.countdown = 1.16;
     last = 0;
     container.focus({ preventScroll: true });
     emit();
   }
   function pause() {
     clear();
+    if (run.flight) run.flight.playing = false;
     sounds.quiet();
     run.pause();
     last = 0;
@@ -137,7 +179,7 @@ export function player(
     return run.phase === "riding" || run.phase === "start";
   }
   function fork() {
-    if (run.mode === "explore")
+    if (run.mode === "explore" && run.glide?.onTrail)
       return run.course.forks.find((f) => f.at - run.s > 0 && f.at - run.s < Math.max(52, run.speed * 5));
   }
   function branch(line: Line) {
@@ -150,50 +192,53 @@ export function player(
     try {
       const dt = last ? Math.max(0, (t - last) / 1000) : 0;
       last = t;
-      if (active() && dt > 1.5) pause();
+      if ((active() || run.flight?.playing) && dt > 1.5) pause();
       const state = run.phase;
       const next = chosen && fork();
-      run.update(dt);
-      if (next && next.line === chosen && run.s >= next.at) {
-        const before = run;
-        const entry = before.course.sample(before.s, before.offset);
-        run = new Downhill(courseFor(next.line, model, lines, entry));
-        run.inherit(before);
-        // Do not release a held thumb, brake or key at a trail junction.
+      const prior = run.course;
+      const wasFlying = run.flight?.playing;
+      if (run.flight) {
+        run.flight.update(dt);
+        run.s = run.flight.distance;
+      } else run.update(dt);
+      if (next && next.line === chosen && run.s >= next.at && run.course === prior && run.glide?.onTrail) {
+        run.junction(next.line);
         chosen = null;
-        input();
-        emit();
       }
+      if (run.course !== prior || !next) chosen = null;
       if (lease.surface.g.isContextLost()) throw Error("Drawing context unavailable");
       const done = state === "riding" && run.phase === "finish";
       const shifting = Math.abs(targetSpin - spin) > 0.004;
       if (shifting) spin += (targetSpin - spin) * (reduced ? 1 : 1 - Math.exp(-dt * 13));
       else spin = targetSpin;
-      const motion = active() || shifting || pointers.size > 0;
+      const motion = active() || !!run.flight?.playing || shifting || pointers.size > 0;
       scene.draw(run, outfit, dt, spin, lens, w, h, motion, weather, fitting);
       sounds.tick(run);
       if (done) {
         clear();
         sounds.quiet();
-        best = {
-          course: run.course.line.key,
-          sport: run.sport,
-          mode: run.mode,
-          points: run.total,
-          medals: run.medals,
-          gates: run.mode === "gates" ? run.course.gates.length : 0,
-          hits: run.hits,
-          timeMs: Math.max(1, Math.round(run.seconds * 1000)),
-        };
-        events.finish(best);
+        best = run.eligible
+          ? {
+              course: run.course.line.key,
+              sport: run.sport,
+              mode: run.mode,
+              points: run.total,
+              medals: run.medals,
+              gates: run.mode === "gates" ? run.course.gates.length : 0,
+              hits: run.hits,
+              timeMs: Math.max(1, Math.round(run.seconds * 1000)),
+            }
+          : null;
+        if (best) events.finish(best);
       }
-      if (run.phase !== state || t - hud >= 84) {
+      if (run.phase !== state || run.course !== prior || run.flight?.playing !== wasFlying || t - hud >= 80) {
         hud = t;
         events.changed();
       }
       // Keep geometry frozen in motion. A deep link can start before
       // trees and lift stations arrive. Drain one safe upload per frame.
-      if (active() || shifting || lease.decorate()) invalidate();
+      const decoration = lease.decorate();
+      if (active() || run.flight?.playing || shifting || decoration) invalidate();
       else last = 0;
     } catch (e) {
       sounds.destroy();
@@ -204,7 +249,6 @@ export function player(
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
     pointers.delete(e.pointerId);
-    if (prev.action === "drag") drag = 0;
     input();
     invalidate();
   }
@@ -212,14 +256,14 @@ export function player(
     "pointerdown",
     (e) => {
       const el = e.target as HTMLElement;
-      if (e.button !== 0) return;
+      if (e.button !== 0 || run.flight) return;
       const control = el.closest<HTMLElement>("[data-hold]");
       if (!control && el !== container) return;
       if (!active() && !(run.phase === "ready" && !control)) return;
       e.preventDefault();
       const action = control?.dataset.hold || "drag";
       (control || container).setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { action, x: e.clientX, from: spin });
+      pointers.set(e.pointerId, { action, x: e.clientX, y: e.clientY, from: spin, turn: 0, throttle: 0 });
       if (action === "jump") run.input.jump = true;
       input();
       invalidate();
@@ -257,7 +301,7 @@ export function player(
         targetSpin = spin = p.from + dx / Math.max(52, w * 0.15);
         invalidate();
       } else {
-        drag = clamp(dx / Math.min(85, w * 0.15), -1, 1);
+        analog(p, e.clientX, e.clientY, w, h);
         input();
       }
     },
@@ -285,6 +329,14 @@ export function player(
         root.querySelector("dialog[open]")
       )
         return;
+      if (run.flight) {
+        if (e.code === "Escape" || e.code === "KeyP" || (e.code === "Space" && e.target === container)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat) scout(e.code === "Escape" ? "exit" : "toggle");
+        }
+        return;
+      }
       if (e.code === "Escape" || e.code === "KeyP") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -329,7 +381,7 @@ export function player(
     keyboard,
   );
   const background = () => {
-    if (active()) pause();
+    if (active() || run.flight?.playing) pause();
     else clear();
   };
   window.addEventListener("blur", background, opts);
@@ -378,6 +430,13 @@ export function player(
     name: model.name,
     id: model.id,
     pick,
+    fly,
+    scout,
+    drop,
+    recover() {
+      run.recover();
+      resume();
+    },
     start,
     pause,
     resume,
