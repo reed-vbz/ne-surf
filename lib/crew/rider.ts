@@ -1,4 +1,8 @@
 // Cosmetic choices only. Game results do not describe real activities.
+// The same SI ceiling governs movement and the shortest plausible finish.
+export const RIDE_MAX_MPS = 65 * 0.44704;
+export const minimumRideMs = (metres: number) => Math.floor((1000 * metres) / RIDE_MAX_MPS);
+
 export type Outfit = {
   sport: "ski" | "board";
   shell: number;

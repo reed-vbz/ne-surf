@@ -3,19 +3,13 @@ import { loadMountains } from "@/lib/mountains";
 import { useFieldWorker } from "@/components/field/useField";
 import { primeSnow } from "@/lib/useSnowPoints";
 import { useForecastData } from "@/lib/useForecastData";
+import { readStars } from "@/lib/stars";
+import { spotById } from "@/lib/spots";
 import ForecastFrame from "@/components/feed/ForecastFrame";
 import { MapEntry, type Launch } from "@/components/feed/MapEntry";
 import { Suspense, useCallback, useEffect, useState, type ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-const FeedHome = dynamic(() => import("@/components/feed/FeedHome"), {
-  ssr: false,
-  loading: () => (
-    <div className="grid h-full place-items-center bg-[#0b0e11] text-[#ebf2fa]" role="status">
-      Nor’easter
-    </div>
-  ),
-});
 
 const MapExperience = dynamic(() => import("./MapExperience"), {
   ssr: false,
@@ -26,28 +20,40 @@ const MapExperience = dynamic(() => import("./MapExperience"), {
   ),
 });
 
-type Chart = typeof import("@/components/field/FieldConsole").default;
-
-// A warm chart can arrive hundreds of milliseconds before the parent
-// Suspense fallback is released. Mount as soon as this chunk is ready.
-// Keep the chart, its stylesheet and its renderer off the ordinary feed.
-function FieldConsole(props: ComponentProps<Chart>) {
-  const [Console, show] = useState<Chart | null>(null);
+const loadFeed = () => import("@/components/feed/FeedHome");
+const loadConsole = () => import("@/components/field/FieldConsole");
+// The feed and chart have separate client chunks. Mount as soon as each
+// is ready, without waiting for a second Suspense reveal on a warm load.
+function useScreen<T>(load: () => Promise<{ default: T }>) {
+  const [screen, show] = useState<T | null>(null);
   const [failed, fail] = useState(false);
   useEffect(() => {
     let active = true;
-    import("@/components/field/FieldConsole").then(
+    load().then(
       (bundle) => { if (active) show(() => bundle.default); },
       () => { if (active) fail(true); },
     );
     return () => { active = false; };
-  }, []);
-  if (Console) return <Console {...props} />;
+  }, [load]);
+  return { screen, failed };
+}
+
+function Opening({ failed, label }: { failed: boolean; label: string }) {
   return (
     <div className="grid h-dvh place-items-center bg-[#0b1015]" role="status">
-      {failed ? <button onClick={() => window.location.reload()}>Retry opening forecast</button> : "Opening forecast…"}
+      {failed ? <button onClick={() => window.location.reload()}>Retry opening forecast</button> : label}
     </div>
   );
+}
+
+function FeedHome(props: ComponentProps<typeof import("@/components/feed/FeedHome").default>) {
+  const { screen: Feed, failed } = useScreen(loadFeed);
+  return Feed ? <Feed {...props} /> : <Opening failed={failed} label="Nor’easter" />;
+}
+
+function FieldConsole(props: ComponentProps<typeof import("@/components/field/FieldConsole").default>) {
+  const { screen: Console, failed } = useScreen(loadConsole);
+  return Console ? <Console {...props} /> : <Opening failed={failed} label="Opening forecast…" />;
 }
 
 function Start() {
@@ -85,19 +91,25 @@ function Start() {
     "ocean",
     "chart",
   ].some((k) => query.has(k));
-  // A mountain deep link should never wait for coastal forcing, 29 breaks
-  // or a batch of tide stations. Keep an already open feed's run intact.
+  // Resolve the initial place once. Subsequent feed selections request
+  // coastal data on demand without restarting the publication clock.
+  const [landing] = useState(() => {
+    if (map || query.get("mode") === "weather") return null;
+    return spotById(query.get("place") || readStars()[0] || "rye-rocks-nh")?.tide.station_id ?? "snow";
+  });
   const snowOnly = map && !specialty && (query.has("m") || query.has("snow") || query.get("face")==="snow");
+  const snowFeed = !map && landing === "snow";
+  const station = landing && landing !== "snow" ? landing : undefined;
   useFieldWorker(map && !specialty);
   useEffect(() => {
-    if (!map || specialty || launch) return;
+    if (specialty || launch) return;
     void loadMountains().catch(() => {}); // usePlaces handles retries and missing data
-    if (snowOnly) return primeSnow();
-  }, [map, specialty, launch, snowOnly]);
-  const data = useForecastData(!snowOnly || !!launch || surfRequested);
+    if (snowOnly || snowFeed) return primeSnow();
+  }, [specialty, launch, snowOnly, snowFeed]);
+  const data = useForecastData(!!station || surfRequested || (map && !snowOnly), station);
   const feed = (!map || launch) && (
     <div inert={map} style={map ? {top: -(launch?.scroll ?? 0)} : undefined} className={map ? "atlas-origin" : undefined}>
-      <FeedHome data={data} launch={setLaunch} />
+      <FeedHome data={data} launch={setLaunch} needSurf={needSurf} />
     </div>
   );
   return (

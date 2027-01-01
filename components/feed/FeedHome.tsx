@@ -27,6 +27,7 @@ import { clockLabel, dayLabel, localDayKey, windowLabel } from "../mountains/mou
 import { coast, feedDays, feedHour, firstSnowWindow, snowDay, snowfall, type Place } from "./model";
 import { usePlaces, useSnowPoints, useFeedWeather } from "./useLocalData";
 import type { SnowDays } from "@/lib/mountainBrowser";
+import { mountainTitle } from "@/lib/mountainLabel";
 import Picker, { Star, type Panel } from "./Picker";
 import MapInset from "./MapInset";
 import Signal from "./Signal";
@@ -49,7 +50,11 @@ function useFeedDays(now: number, link: number, zone: string | undefined, surf: 
 function nearest(times: number[], time: number) {
   return times.reduce((a, b) => (Math.abs(b - time) < Math.abs(a - time) ? b : a));
 }
-export default function FeedHome({ data, launch }: { data: LoadedData; launch: (view: Launch) => void }) {
+export default function FeedHome({ data, launch, needSurf }: {
+  data: LoadedData;
+  launch: (view: Launch) => void;
+  needSurf: () => void;
+}) {
   const params = useSearchParams();
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000) * 60000);
   useEffect(() => {
@@ -113,6 +118,11 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const wet = mode === "surf",
     icy = mode === "snow",
     wx = mode === "weather";
+  // A saved break needs its reading even when the main card is inland.
+  const coastal = wet || saved.some((item) => item.spot);
+  useEffect(() => {
+    if (coastal) needSurf();
+  }, [coastal, needSurf]);
   const { snow, index: snowIndex, failed: snowFailed } = useSnowPoints(icy || stars.some((id) => !coastIds.has(id)));
   const zone = icy ? place.mountain?.tz ?? "America/New_York" : undefined;
   const start = icy ? clockStart(minute, snow?.origin) : minute;
@@ -170,7 +180,12 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
   const swell = useSwellPanel(wet ? place.spot?.id : undefined);
   const daily = useMemo(() => points && byDay(points, place.spot?.location)
     .filter(group => days.some(d => dayKeyOf(d[0]) === group.day)), [points, place, days]);
-  const point = (p: Place, t: number) => forecasts.get(p.id)?.find((q) => Date.parse(q.valid_time) === t);
+  // The graph, comparisons and picker all access the same model hours.
+  // Index them once per publication instead of re-parsing every previous
+  // timestamp on each move of the forecast cursor.
+  const byHour = useMemo(() => new Map(Array.from(forecasts, ([id, rows]) =>
+    [id, new Map(rows.map(row => [Date.parse(row.valid_time), row]))])), [forecasts]);
+  const point = (p: Place, t: number) => byHour.get(p.id)?.get(t);
   const selectedPoint = point(place,time);
   const p = selectedPoint?.result.available === false ? undefined : selectedPoint,
     dom = p?.result.dominant,
@@ -230,7 +245,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
       ? !snow && !snowFailed
       : !weather.failed && (weather.loading || (!!frame && planes === undefined));
   const source = [
-    data.ww3 ? "Wave model run · " + forecastTime(data.ww3.index.cycle) : "Wave model unavailable",
+    coastal ? data.ww3 ? "Wave model run · " + forecastTime(data.ww3.index.cycle) : "Wave model unavailable" : "",
     p && wet ? (p.result.faceBasis === "local" ? "Break-specific estimate" : p.result.faceBasis === "beach" ? "Regional beach estimate" : "Regional estimate") : "",
     snow ? "Snow forecast starts " + forecastTime(snow.origin) : "",
     icy ? "Daily totals follow local midnight. Rates average new snow over the model interval shown. The 24-hour total starts now or at the first covered hour, as labeled." : "",
@@ -435,12 +450,13 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
               </div>
               <div className="loc">
                 <button onClick={() => open(icy ? "mountains" : "find")}>
-                  <span className="place">
-                    {icy && !place.mountain ? "Mountains" : place.name}
+                  <span className="place" title={place.name}>
+                    {icy && !place.mountain ? "Mountains" : place.mountain ? mountainTitle(place.name) : place.name}
                     <Icon name="down" />
                   </span>
                   <span className="subtitle">
-                    {place.id === "mcintyre-ski-area-nh" ? "Manchester · NH" : place.region} &nbsp; / &nbsp; {icy ? snowDate(place, time) + " · Local" : dateTime}
+                    <span>{place.id === "mcintyre-ski-area-nh" ? "Manchester · NH" : place.region}</span>
+                    <span>{icy ? snowDate(place, time) + " · Local" : dateTime}</span>
                   </span>
                 </button>
                 {!mapOnly && <Star place={place} />}
@@ -453,7 +469,7 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
                   {number}
                   {number !== "—" && number !== "Flat" && <small>{suffix}</small>}
                 </div>
-                {range && <span className="surf-model-range">{range}</span>}
+                {wet && <span className="surf-model-range" aria-hidden={!range}>{range}</span>}
                 <div className="heroDesc">
                   {number === "—" ? (
                     pending ? (
@@ -518,7 +534,12 @@ export default function FeedHome({ data, launch }: { data: LoadedData; launch: (
             {!wx && <ExplorerLink id={place.id} surf={wet} at={time} onOpen={storeView}
               anchor={clockStart(minute,icy?snow?.origin:undefined)} revision={wet?data.revision:snow?.run}/>}
             <section className="paper forecast">
-              {wet && place.spot && daily ? (
+              {wet && pending && !daily?.length ? (
+                <div className="outlook-pending" aria-busy="true">
+                  <h2>Surf forecast</h2>
+                  <span className="sub">Loading daily conditions…</span>
+                </div>
+              ) : wet && place.spot && daily ? (
                 <SurfOutlook spot={place.spot} groups={daily} time={time} from={now} unit={unit}
                   onPick={t => { setCarry(false); pick(t); swell.show(swell.metric ?? "Overview", "day"); }} />
               ) : (

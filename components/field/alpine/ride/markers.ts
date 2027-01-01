@@ -1,5 +1,6 @@
-import { type Course, type Sample, type XYZ, clamp } from "./course";
+import { type Course, type Sample, type XYZ } from "./course";
 import { type Kit, project, header, cameraUniforms, add, color, type Uniforms } from "./gl";
+import { grooves } from "./tracks";
 import type { Downhill } from "./physics";
 
 const vs =
@@ -10,7 +11,7 @@ const vs =
 layout(location=0)in vec3 p;
 layout(location=1)in vec4 cloth;
 layout(location=2)in float mark;
-uniform float clock, progress;
+uniform float clock;
 out vec4 tint;
 void main(){
  vec3 at=p;
@@ -137,46 +138,8 @@ export function flags(kit: Kit) {
       }
     if (to >= c.line.length) finish(c);
   }
-  const track: Array<{ p: Sample; at: number; size: number }> = [];
-  let last = 0;
-  let reset = 0;
-  function tracks(run: Downhill, p: Sample) {
-    const distance = run.tracking;
-    if (!distance || distance < last || reset !== run.cameraReset) {
-      track.length = 0;
-      reset = run.cameraReset;
-      last = distance;
-    }
-    if (distance - last > 0.43) {
-      track.push({ p, at: distance, size: run.jump > 0.1 ? 0 : 1 });
-      last = distance;
-      if (track.length > 58) track.shift();
-    }
-    for (let j = 1; j < track.length; j++) {
-      const a = track[j - 1],
-        b = track[j];
-      if (!a.size || !b.size) continue;
-      for (const q of run.sport === "ski" ? [-0.157, 0.157] : [0]) {
-        const half = q ? 0.048 : 0.125;
-        const appendPoint = (v: Sample, offset: number, s: number) => {
-          const x = q + offset * half;
-          append(
-            [v.x + x * v.dy, v.y - x * v.dx, v.z + 0.033],
-            dark,
-            (0.27 + 0.17 * Math.abs(run.edge)) * clamp(1 - (distance - s) / 25, 0, 1),
-            0,
-          );
-        };
-        appendPoint(a.p, 1, a.at);
-        appendPoint(b.p, 1, b.at);
-        appendPoint(b.p, -1, b.at);
-        appendPoint(b.p, -1, b.at);
-        appendPoint(a.p, -1, a.at);
-        appendPoint(a.p, 1, a.at);
-      }
-    }
-  }
-  return (params: Uniforms, run: Downhill, p: Sample) => {
+  const tracks = grooves(kit);
+  return (params: Uniforms, run: Downhill, p: Sample, yaw: number, bank: number) => {
     num = 0;
     if (!run.glide || run.glide.gap < 35) markers(run.course, run);
     if (run.flight) {
@@ -243,12 +206,13 @@ export function flags(kit: Kit) {
           }
         }
       }
-    } else tracks(run, p);
-    mesh.upload(num / 8);
+    }
+    if (num) mesh.upload(num / 8);
     g.enable(g.BLEND);
     g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+    if (!run.flight) tracks(params, run, p, yaw, bank);
     draw(params);
-    mesh.draw(num / 8);
+    if (num) mesh.draw(num / 8);
     g.disable(g.BLEND);
   };
 }

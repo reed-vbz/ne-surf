@@ -3,6 +3,7 @@ import type { Place } from "./model";
 import { openStorm } from "@/lib/stormLink";
 import Icon from "./Icon";
 import { relief } from "@/lib/atlasRelief";
+import { shortMountainName } from "@/lib/mountainLabel";
 import towns from "@/public/data/terrain/towns.json";
 
 // Web Mercator, at 240 drawing units per degree of longitude. basin.svg is
@@ -182,7 +183,7 @@ export default function MapInset({
             <path d="M8 1V13L15 17Z" fill="#728794" />
           </svg>
         </span>
-        <span className="miniLabel">{place.name}</span>
+        <span className="miniLabel" title={place.name}>{place.mountain ? shortMountainName(place.name) : place.name}</span>
         <span className="expand">
           Open map <Icon name="expand" />
         </span>

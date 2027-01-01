@@ -19,7 +19,8 @@ Only complete runs are eligible for personal records. Switching trails, leaving 
 | Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
 | Turn | Drag across snow or hold either direction | A / D or left / right |
-| Accelerate or brake | Drag up or down, or hold Tuck or Brake | W / S or up / down |
+| Tuck | Hold Tuck or drag up | Hold W or ↑ |
+| Brake | Hold Brake or drag down | Hold S or ↓ |
 | Jump or spin | Tap Jump, holding a turn for a 360 | Space |
 | Join or cancel a branch | Tap the offered turn | E |
 | Chase, wide, helmet views | Camera | C |
@@ -28,9 +29,13 @@ Only complete runs are eligible for personal records. Switching trails, leaving 
 | Play or pause the flight | Play or Pause | P |
 | Return from the flight | Back | Escape |
 
+For a speed run, choose **Cannon Mountain → Avalanche → Explore**. Hold Tuck from the start and let the rider follow the fall line. Both skis and boards can reach **65 mph** (about 105 km/h) on a sustained pitch above roughly 25°. The bar under the speed readout shows the build-up in a tuck. The speed turns orange at the limit. Short pitches may end before the rider builds enough speed. Turning adds drag, and Brake always takes priority over Tuck.
+
 Tap the small map to switch between a north-up overview and upcoming turns. Pause or finish to share a public trail link. A game link opens directly, including on a first mobile visit. Ordinary forecast installation prompts still apply.
 
 ## Data boundaries
+
+Rider joints follow the boots and hand targets. Tracks and spray stay in mountain coordinates. The renderer limits their history and reuses GPU buffers. Reduced motion disables the extra spray and the motion blur on moving gear. The same in-game speed ceiling bounds the simulation and the server's minimum completion time.
 
 The existing mountain survey provides the elevation model, trail geometry and mapped lifts. The scene reuses the terrain renderer’s WebGL surface and returns it to the chart on exit. Speed, gates, grooming, light and snowfall are simulated. Unmapped locations offer a labeled practice slope. A simulated run conveys no information about real access, obstacles or open/closed status.
 
@@ -59,4 +64,6 @@ For local browser checks pass the running local origin. Use the installed Chrome
 node scripts/check-ride-ui.mjs http://127.0.0.1:3000
 node scripts/check-ride-ui.mjs http://127.0.0.1:3000 --insets
 node scripts/check-ride-ui.mjs http://127.0.0.1:3000 --desktop
+node scripts/check-ride-ui.mjs http://127.0.0.1:3000 --tuck
+node scripts/check-ride-ui.mjs http://127.0.0.1:3000 --desktop --tuck
 ```

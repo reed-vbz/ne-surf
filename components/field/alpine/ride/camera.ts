@@ -1,3 +1,4 @@
+import { RIDE_MAX_MPS } from "@/lib/crew/rider";
 import { clamp, mix, turn, type Sample, type Survey, type XYZ } from "./course";
 import type { Downhill } from "./physics";
 import { blendView, overhead } from "./flight";
@@ -91,7 +92,7 @@ export function chase(m: Survey) {
       : Infinity;
     const focal = mix(
       Math.min(maxFocal, h * (portrait ? 0.713 : 1.016)),
-      h * (portrait ? 0.74 : 0.862) * (1 - run.tuck * 0.037 - clamp(run.speed / 26, 0, 1) * 0.038),
+      h * (portrait ? 0.74 : 0.862) * (1 - run.tuck * 0.037 - clamp(run.speed / RIDE_MAX_MPS, 0, 1) * 0.045),
       entered,
     );
     const centerY = frame ? (frame.top + frame.bottom) / 2 : portrait ? h * 0.315 : h * 0.515;

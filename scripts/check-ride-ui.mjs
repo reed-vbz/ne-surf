@@ -1,5 +1,5 @@
 // Local, signed-out WebGL journey. For the data checks run scripts/check-ride.ts.
-// node scripts/check-ride-ui.mjs http://127.0.0.1:3000 [--desktop | --insets]
+// node scripts/check-ride-ui.mjs http://127.0.0.1:3000 [--desktop | --insets] [--tuck]
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import { chromium, webkit } from "playwright-core";
@@ -8,6 +8,7 @@ const origin = new URL(process.argv[2] || "http://127.0.0.1:3000");
 assert(["127.0.0.1", "localhost"].includes(origin.hostname));
 const desktop = process.argv.includes("--desktop");
 const margins = process.argv.includes("--insets");
+const tuckRun = process.argv.includes("--tuck");
 const { WEBKIT_PATH, CHROME_PATH, PROOF_DIR } = process.env;
 const browser = WEBKIT_PATH
   ? await webkit.launch({ executablePath: WEBKIT_PATH })
@@ -113,6 +114,7 @@ async function check(tag, poses) {
         const cv = dialog.querySelector("canvas");
         if (!cv || cv.width * cv.height < 100000 || cv.getContext("webgl2")?.getError() !== 0)
           issues.push("render");
+        const buttons = [];
         for (const control of dialog.querySelectorAll('a,select,button,input[type="range"]')) {
           const rect = control.getBoundingClientRect();
           if (!rect.width || !rect.height) continue;
@@ -122,6 +124,15 @@ async function check(tag, poses) {
             rect.top + rect.height * 0.5,
           );
           if (!control.contains(center)) issues.push(name + " covered");
+          for (const [peer, other] of buttons) {
+            if (control.contains(peer) || peer.contains(control)) continue;
+            if (
+              Math.min(rect.right, other.right) - Math.max(rect.left, other.left) > 2 &&
+              Math.min(rect.bottom, other.bottom) - Math.max(rect.top, other.top) > 2
+            )
+              issues.push(name + " overlaps " + (peer.ariaLabel || peer.textContent.trim().slice(0, 25)));
+          }
+          buttons.push([control, rect]);
           if (
             rect.right > innerWidth - safe.right + 1 ||
             rect.left < safe.left - 1 ||
@@ -168,9 +179,47 @@ async function touchControls() {
     await send("touchMove", [left, tuck], ["left", "tuck"]);
     await send("touchStart", [left, tuck, await point("jump", 3)], ["left", "tuck", "jump"]);
     await send("touchCancel", [], []);
+    await send("touchStart", [tuck], ["tuck"]);
+    await send("touchStart", [tuck, await point("brake", 3)], ["brake"]);
+    await send("touchCancel", [], []);
   } finally {
     await session.detach();
   }
+}
+// Optional real-time regression on a surveyed pitch, from the starting
+// gate through a held tuck and the finish. No time or state injection.
+async function fullDescent() {
+  await p.setViewportSize({ width: w, height: h });
+  await p.goto(url.href + "&ride=32fpqo", { waitUntil: "domcontentloaded" });
+  await button("Start ride").waitFor();
+  assert.match(await select.locator("option:checked").textContent(), /^Avalanche/);
+  await hit("Explore");
+  if (!desktop) await hit("Snowboard");
+  await hit("Start ride");
+  await button("Pause ride").waitFor();
+  const session = !desktop && !WEBKIT_PATH ? await p.context().newCDPSession(p) : null;
+  if (session) {
+    const b = await box.locator('[data-hold="tuck"]').boundingBox();
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ id: 1, x: b.x + b.width / 2, y: b.y + b.height / 2 }],
+    });
+  } else await p.keyboard.down("ArrowUp");
+  try {
+    const limit = box.locator('[data-limit="true"]');
+    await limit.waitFor({ timeout: 60000 });
+    assert.match(await limit.innerText(), /65 mph/);
+    await photo("full-tuck");
+    await box.getByText("Run complete", { exact: true }).waitFor({ timeout: 60000 });
+    assert.match(await box.innerText(), /65 mph\s+Top speed/i);
+    await photo("personal-top-speed");
+  } finally {
+    if (session) {
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await session.detach();
+    } else await p.keyboard.up("ArrowUp");
+  }
+  console.log("PASS 65 mph on Avalanche", desktop ? "ski" : "snowboard", session ? "touch" : "keyboard");
 }
 try {
   await p.goto(url.href, { waitUntil: "domcontentloaded", timeout: 60000 });
@@ -240,6 +289,14 @@ try {
   await hit("Start ride");
   await button("Pause ride").waitFor();
   await p.waitForTimeout(2500);
+  await p.keyboard.down("ArrowUp");
+  await box.locator('[data-hold="tuck"][data-held]').waitFor();
+  await p.keyboard.down("ArrowDown");
+  await box.locator('[data-hold="brake"][data-held]').waitFor();
+  assert.equal(await box.locator('[data-hold="tuck"][data-held]').count(), 0);
+  await p.keyboard.up("ArrowDown");
+  await box.locator('[data-hold="tuck"][data-held]').waitFor();
+  await p.keyboard.up("ArrowUp");
   if (!WEBKIT_PATH && !desktop && !margins) await touchControls();
   await check("gates", dims);
   await hit("Show upcoming turns");
@@ -283,6 +340,7 @@ try {
   await hit("Back to terrain");
   await p.waitForTimeout(450);
   assert(await atlas.evaluate((c) => c === window.ridingCanvas && c.getContext("webgl2").getError() === 0));
+  if (tuckRun) await fullDescent();
   assert.deepEqual(errors, []);
   console.log(
     "PASS",

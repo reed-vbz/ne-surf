@@ -19,6 +19,7 @@
 import { BitmapLayer, type BitmapLayerProps } from "@deck.gl/layers";
 import { TileLayer } from "@deck.gl/geo-layers";
 import { MaskExtension } from "@deck.gl/extensions";
+import { film } from "@/components/field/optics.mjs";
 import { CACHE_BASE } from "@/lib/cache";
 
 /** The tiles: served by the site locally; in production from the data host (tiles/seafloor beside the published data, uploaded
@@ -54,6 +55,7 @@ const seafloorUniforms = { name: "seafloor", vs: block, fs: block, uniformTypes:
 const FS = /* glsl */ `#version 300 es
 #define SHADER_NAME seafloor-fragment-shader
 precision highp float;
+${film}
 uniform sampler2D bitmapTexture;
 in vec2 vTexCoord;
 in vec2 vTexPos;
@@ -111,7 +113,8 @@ void main(void) {
   vec3 L = vec3(sin(az) * cos(alt), cos(az) * cos(alt), sin(alt));
   float lambert = max(dot(n, L), 0.0) / sin(alt);           // 1 on flat ground
   float shade = clamp(mix(1.0, lambert, 0.72), 0.60, 1.34);
-  vec3 rgb = tint(depth) * shade;
+  // Grade only lit seabed. The relief overlay remains a neutral multiplier.
+  vec3 rgb = printLight(tint(depth) * shade, 0.18);
 
   // isobaths: the chart levels close in, the ocean levels far out, cross-faded over zoom 8.5-9.5
   float fw = max(fwidth(depth), 1e-3);

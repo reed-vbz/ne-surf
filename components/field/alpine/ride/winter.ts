@@ -1,4 +1,5 @@
-import { common, screen, terrainVertex } from "../shade.mjs";
+import { common, screen, terrainVertex, lakes } from "../shade.mjs";
+import { atmosphere, film, material, powderLight } from "../../optics.mjs";
 import type { Downhill } from "./physics";
 import { header, cameraUniforms, type Kit, type Uniforms, type View } from "./gl";
 import { grove, landCover } from "./woodland";
@@ -22,6 +23,8 @@ vec3 glow(vec3 ray){
 const skyFragment =
   header +
   cameraUniforms +
+  film +
+  atmosphere +
   air +
   `
 in vec2 uv;
@@ -38,12 +41,19 @@ void main(){
  c=mix(c,vec3(1.,.755,.464),.45*pow(s,17.)*amber);
  c+=vec3(1.,.786,.522)*(.113*pow(s,18.)+.19*pow(s,285.)+.32*pow(s,2300.))*(1.-flurry);
  c+=smoothstep(.99977,.99987,s)*(1.-flurry);
- outputColor=vec4(c,1.);
+ float scatter=airAmount(11500.*max(0.,v.z),eye.z,.29+.33*amber);
+ c=mix(c,airLight(c,s,amber),scatter*(1.-flurry));
+ outputColor=vec4(printLight(c,.56),1.);
 }
 `;
 
 const snowFragment =
   common +
+  film +
+  material +
+  powderLight +
+  atmosphere +
+  lakes +
   air +
   landCover +
   `
@@ -90,7 +100,8 @@ void main(){
  float floorMix=1.-smoothstep(16.,96.,d);
  vec3 under=snow*mix(1.,.684+.19*canopyLight,wild);
  vec3 c=mix(land,under,floorMix);
- c=mix(c,vec3(.413,.558,.686)*(.83+.28*sunlit),1.-smoothstep(-4.6,-1.39,heightM));
+ float pond=1.-smoothstep(-4.6,-1.39,heightM);
+ if(pond>.015)c=mix(c,lakeLight(world,v,glow(reflect(v,vec3(0.,0.,1.))),sunlit),pond);
  float lint=grain(p*.011);
  c=mix(c,vec3(.35,.412,.499)*(.82+.21*sunlit+.25*lint),
     .78*road*(1.-lane.r)*(1.-smoothstep(1350.,2800.,d)));
@@ -102,13 +113,15 @@ void main(){
    float fine=grain(p*.066)-.5;
    float ridge=sin(stripe)*.021*(1.-smoothstep(.4,3.,fwidth(stripe)));
    float edge=smoothstep(.14,.45,cover)*(1.-smoothstep(.45,.94,cover));
-   float shimmer=pow(max(0.,dot(reflect(v,n),sun)),9.);
+   float behind=pow(max(0.,dot(v,sun)),4.);
+   vec3 scatter=snowScatter(dot(n,sun),dot(-v,n),.18+.21*edge+.084*fine,behind);
+   vec3 sparkle=directLight(vec3(0.),n,-v,sun,.45-.14*fine,0.,.032);
    float rib=grain(vec2(p.x*.013,p.y*.0043))-.5;
    float track=smoothstep(.17,.95,lane.r)*near;
    c+=vec3(.016,.031,.049)*track;
    c+=near*((.047*fine+rough*.20+.045*rib)+ridge*lane.r);
    c+=track*vec3(.022,.026,.038)*(lint-.54);
-   c+=vec3(.82,.89,1.)*shimmer*near*(.1+.055*fine);
+   c+=near*(1.-pond)*(1.-road)*(mix(.87,.29,sunlit)*scatter+min(sparkle,.126)*(1.-flurry));
    c-=vec3(.12,.085,.036)*near*edge;
    float grainSlope=dot(p,vec2(.6,-.8));
    c+=near*.021*sin(grainSlope*.56+r*2.)*smoothstep(0.,1.,1.-cover);
@@ -119,11 +132,12 @@ void main(){
  vec3 sunset=mix(c*vec3(.714,.782,.987)+vec3(.033,.007,.024),c*vec3(1.18,.936,.817),smoothstep(.012,.49,sunlit));
  c=mix(c,sunset,amber);
  c=mix(c,c*vec3(.776,.83,.88)+vec3(.059,.064,.09),flurry);
- float aerial=1.-exp(-(.000085+flurry*.0032+amber*.000067)*max(d-43.,0.));
+ float aerial=airAmount(world.z-eye.z,eye.z,(.000082+flurry*.0029+amber*.000052)*max(d-30.,0.));
  vec3 haze=glow(v);
- haze=mix(haze,vec3(.584,.493,.593),amber*.52);
+ haze=mix(airLight(haze,dot(v,sun),amber),haze,flurry);
+ haze=mix(haze,vec3(.584,.493,.593),amber*.46);
  c=mix(c,haze,clamp(aerial*.94+.05*farData.z,0.,.98));
- outputColor=vec4(c,1.);
+ outputColor=vec4(printLight(c,.42),1.);
 }
 `;
 
@@ -166,7 +180,14 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
       slalom[j * 2] = point.x;
       slalom[2 * j + 1] = point.y;
     }
-    Object.assign(params, { practiceLine, gateCount, slalom, powder: 19, jumpHeight: run.jump });
+    Object.assign(params, {
+      practiceLine,
+      gateCount,
+      slalom,
+      powder: 19,
+      jumpHeight: run.jump,
+      opticalDetail: low ? 0 : 1,
+    });
     g.disable(g.DEPTH_TEST);
     g.disable(g.BLEND);
     g.disable(g.CULL_FACE);

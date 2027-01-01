@@ -328,10 +328,13 @@
   gap: 6px;
   align-items: flex-start;
   text-align: left;
-  max-width: 80%;
+  min-width: 0;
+  max-width: calc(100% - 54px);
 }
 .forecast-home .place {
   display: flex;
+  overflow-wrap: anywhere;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
   font-size: clamp(26px, 2.35vw, 34px);
@@ -341,15 +344,26 @@
   text-shadow: 0 2px 12px #0d131b;
 }
 .forecast-home .place svg {
+  flex: none;
   color: #c2cfd9;
   width: 19px;
   height: 19px;
 }
 .forecast-home .subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   font: 440 12px/1.4 var(--numbers);
   color: #aebdca;
   letter-spacing: 0.01em;
   text-transform: uppercase;
+}
+.forecast-home .subtitle span + span {
+  white-space: nowrap;
+}
+.forecast-home .subtitle span + span::before {
+  content: "/";
+  margin-right: 10px;
 }
 .forecast-home .heart {
   width: 42px;
@@ -412,6 +426,28 @@
   flex-wrap: wrap;
   margin-top: 7px;
   text-shadow: 0 1px 5px #10171e;
+}
+.forecast-home:is([data-mode="surf"], [data-mode="snow"]) .heroDesc {
+  min-height: 24px;
+}
+/* Reserve the model spread and grade row before the first station responds.
+   A single-model reading uses the same space without an empty label. */
+.forecast-home .surf-model-range {
+  min-height: 1.3em;
+}
+.forecast-home .outlook-pending {
+  min-height: 305px;
+  background: repeating-linear-gradient(90deg, #ffffff04 0 105px, transparent 105px 108px)
+    0 54px / 100% 158px no-repeat;
+}
+.forecast-home .outlook-pending h2 {
+  display: flex;
+  align-items: center;
+  min-height: 54px;
+}
+.forecast-home .outlook-pending .sub {
+  display: block;
+  padding: 18px 12px;
 }
 .forecast-home .heroDesc svg {
   color: #b5cadd;
@@ -1085,7 +1121,21 @@
   }
   .forecast-home .region {
     order: 1;
-    flex-basis: 190px;
+    flex-basis: 196px;
+  }
+  /* Lift the reticle and its label together, clear of the two controls.
+     Overscan the map equally at both ends so the pin stays on the site. */
+  .forecast-home .miniMap .cartography {
+    top: calc(50% - 10px);
+    min-height: calc(100% + 20px);
+  }
+  .forecast-home .region .miniLabel {
+    top: calc(50% + 6px);
+    line-height: 1.2;
+    max-width: 90%;
+  }
+  .forecast-home .layout .hero + a.relief-open {
+    margin-block: 0;
   }
   .forecast-home .forecast {
     order: 2;
@@ -1232,9 +1282,6 @@
   .forecast-home .layout {
     gap: 10px;
   }
-  .forecast-home .region {
-    flex-basis: 183px;
-  }
   .forecast-home .expand {
     right: 10px;
     bottom: 10px;
@@ -1243,9 +1290,7 @@
     padding: 0 10px;
   }
   .forecast-home .miniLabel {
-    font-size: 11px;
-    top: calc(50% + 16px);
-    max-width: 70%;
+    font-size: 12px;
   }
   .forecast-home .miniHeading {
     font-size: 10px;
@@ -1322,6 +1367,13 @@
   }
 }
 @media (max-width: 370px) {
+  .forecast-home .subtitle {
+    column-gap: 6px;
+    letter-spacing: 0;
+  }
+  .forecast-home .subtitle span + span::before {
+    margin-right: 6px;
+  }
   .forecast-home .wrap {
     padding: 0 8px;
   }
@@ -1549,7 +1601,14 @@
 .forecast-home .region .expand { min-height:40px; }
 @media(max-width:743px){
   .forecast-home .region .storm-entry { bottom:10px; left:10px; padding:0 9px; font-size:12px; }
-  .forecast-home .region .miniCredit { top:37px; }
+  .forecast-home .region .miniCredit { top:34px; left:14px; }
+}
+@media (max-height: 650px) {
+  .forecast-home dialog {
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    scroll-padding-top: 58px;
+  }
+  .forecast-home .modal > .head { min-height: 56px; }
 }
 
 .forecast-home .mountain-pending {

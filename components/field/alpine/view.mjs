@@ -584,6 +584,7 @@ export function renderer(canvas) {
               : 183
           : 0,
       style: state.style,
+      opticalDetail: motionScale < 0.67 && moving ? 0 : 1,
       shadowMix: q,
       showPath: [+p.trails, +p.lifts, state.trail ? 1 : 0],
       terrainDistance: state.cam.distance,

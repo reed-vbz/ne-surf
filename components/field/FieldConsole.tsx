@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { isRideLaunch } from "@/lib/rideLink";
+import { mountainTitle } from "@/lib/mountainLabel";
 import { surfInputsPending } from "@/lib/surfValidity";
 import type { LoadedData } from "@/lib/useForecastData";
 import { forecastFor, usesEcmwf } from "@/lib/forecast";
@@ -781,10 +782,10 @@ function Console({ data, first, places, link, missing, needSurf }: Ready) {
         <Details {...frame.info} />
       </aside>
       <section className="f-peek" aria-label="Location and forecast" {...gesture}>
-        <button onClick={() => open("pick")} className="f-name">
+        <button onClick={() => open("pick")} className="f-name" title={place.name} aria-label={place.name}>
           <span className="f-kicker">{place.region}</span>
           <strong>
-            {place.name} <Icon name="down" />
+            {surf ? place.name : mountainTitle(place.name)} <Icon name="down" />
           </strong>
         </button>
         <button className="f-peek-stat" aria-label="Local readings" onClick={() => open("detail")}>

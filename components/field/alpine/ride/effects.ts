@@ -1,4 +1,5 @@
 import { clamp } from "./course";
+import { RIDE_MAX_MPS } from "@/lib/crew/rider";
 import type { Downhill } from "./physics";
 
 type Motion = Pick<Downhill, "speed" | "brake" | "tuck" | "lean" | "airborne" | "load" | "sport">;
@@ -10,7 +11,7 @@ export function mixFor(r: Motion) {
     edge = clamp(0.8 * Math.abs(r.lean) + r.brake, 0, 1);
   const contact = r.airborne > 0 ? 0 : Math.min(1, v * 6);
   return {
-    windHz: 360 + v * 540,
+    windHz: 360 + 540 * (clamp(r.speed, 0, RIDE_MAX_MPS) / 22),
     wind: (0.01 + 0.44 * v * v) * (1 - 0.2 * r.tuck),
     cutHz: (r.sport === "board" ? 970 : 1310) + 1260 * v + 650 * edge,
     cut: contact * (0.023 + v * 0.022 + edge * 0.19 + 0.14 * r.load),

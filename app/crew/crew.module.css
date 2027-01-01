@@ -461,6 +461,7 @@
 }
 .shell .events button {
   color: var(--ink);
+  min-width: 44px;
   min-height: 44px;
   font: 500 14px var(--display);
 }
@@ -555,6 +556,7 @@
   padding-right: 30px;
 }
 .shell .head button:global(.link) {
+  min-width: 44px;
   min-height: 44px;
 }
 .shell .form.form {

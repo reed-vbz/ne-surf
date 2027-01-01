@@ -1323,7 +1323,9 @@ body:has(.f-console) {
     align-items: center;
     min-height: 70px;
     border-top: 1px solid var(--axis);
-    padding: 12px var(--pad) 8px;
+    /* A dedicated drag strip leaves both the credits above and the
+       location buttons below fully tappable, even with long names. */
+    padding: 24px var(--pad) 5px;
     background: #0e171f;
     touch-action: none;
     user-select: none;
@@ -1331,7 +1333,7 @@ body:has(.f-console) {
   }
   .f-peek button {
     touch-action: none;
-    min-height: 48px;
+    min-height: 44px;
   }
   .f-name strong {
     font-size: 20px;
@@ -1368,11 +1370,10 @@ body:has(.f-console) {
     place-self: start center;
     display: grid;
     place-items: center;
-    height: 28px;
-    width: 72px;
+    height: 24px;
+    width: 96px;
     z-index: 2;
     position: relative;
-    top: -9px;
     touch-action: none;
   }
   .f-collapse i {
@@ -1515,7 +1516,7 @@ body:has(.f-console) {
     gap: 0;
   }
   .f-cursor button {
-    min-height: 0;
+    min-height: 25px;
   }
   .f-cursor time {
     font-size: 15px;
@@ -1525,7 +1526,7 @@ body:has(.f-console) {
   }
   .f-cursor .f-jump {
     font-size: 11px;
-    min-height: 0;
+    min-height: 25px;
     line-height: 1.5;
     text-align: right;
   }
@@ -1636,7 +1637,7 @@ body:has(.f-console) {
   }
   .f-peek {
     min-height: 58px;
-    padding-block: 9px 3px;
+    padding-block: 24px 2px;
   }
   .f-timehead {
     min-height: 52px;
@@ -1736,6 +1737,10 @@ body:has(.f-console) {
   }
   .f-peek {
     display: flex;
+  }
+  .f-peek .f-name,
+  .f-peek .f-peek-stat {
+    min-height: 36px;
   }
 }
 @media (max-height: 550px) and (max-width: 1080px) {
@@ -1923,9 +1928,9 @@ body:has(.f-console) {
   .f-peek {
     align-content: center;
     justify-content: start;
-    padding-block: 10px 4px;
+    padding-block: 24px 2px;
     border-right: 1px solid var(--axis);
-    gap: 4px;
+    gap: 0;
   }
   .f-peek .f-name,
   .f-peek .f-peek-stat {
@@ -1952,7 +1957,7 @@ body:has(.f-console) {
     gap: 0;
   }
   .f-timehead .f-cursor button {
-    min-height: 0;
+    min-height: 24px;
   }
   .f-timehead .f-cursor time {
     font-size: 14px;
@@ -1973,7 +1978,10 @@ body:has(.f-console) {
   }
   .f-console[data-expand="true"] .f-peek {
     justify-content: space-between;
-    padding: 10px 14px;
+    padding: 24px 14px 4px;
+  }
+  .f-console[data-expand="true"] .f-peek button {
+    min-height: 40px;
   }
 }
 @media (min-width: 520px) and (max-width: 600px) and (max-height: 650px) {
