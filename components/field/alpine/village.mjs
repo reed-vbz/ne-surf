@@ -3,7 +3,7 @@ import { objectLight } from "./shade.mjs";
 // Extrude the original roof polygons, including courtyards. Heights in the
 // vector source are display estimates. Sit each wall just below grade and
 // keep a level roof as the finer DEM arrives. Never flatten the survey.
-export function structures(m, buildings) {
+export function structures(m, buildings, ranges) {
   const vertices = [];
   for (const [height, uv, holes, tris] of buildings) {
     const xy = [],
@@ -17,6 +17,17 @@ export function structures(m, buildings) {
     const low = Math.min(...levels),
       high = Math.max(...levels);
     if (!Number.isFinite(low + high) || high - low > Math.max(height * 1.64, 14)) continue;
+    if (ranges) {
+      const east = xy.map(([x]) => x),
+        north = xy.map(([, y]) => y);
+      ranges.push({
+        first: vertices.length / 8,
+        x0: Math.min(...east),
+        x1: Math.max(...east),
+        y0: Math.min(...north),
+        y1: Math.max(...north),
+      });
+    }
     const roof = Math.max(high + 1.65, levels.reduce((n, z) => n + z, 0) / levels.length + height);
     const tint = 0.5 + 0.5 * Math.sin(uv[0] * 7.13 + uv[1] * 9.59);
     // Only place a small ridge on single, nearly rectangular footprints.
@@ -164,7 +175,33 @@ void main(){
  color=vec4(c,1.);
 }`;
 
+// A mapped lift terminal can itself be a building. Its roof and walls
+// would enclose the camera. Keep the original building on the map and
+// in flyovers. In game, omit just the structures on the unload or sight
+// line, including their shadows, without rebuilding the village mesh.
+export function blocksExit(b, x, y, u, v, pad) {
+  return (
+    Math.max(x, u) >= b.x0 - pad &&
+    Math.min(x, u) <= b.x1 + pad &&
+    Math.max(y, v) >= b.y0 - pad &&
+    Math.min(y, v) <= b.y1 + pad
+  );
+}
+
+export function blocksLanding(b, pad) {
+  if (blocksExit(b, pad[0], pad[1], pad[0], pad[1], pad[2])) return true;
+  if (!blocksExit(b, pad[0], pad[1], pad[0], pad[1], 60)) return false;
+  for (let j = 4; j < pad.length; j += 4) {
+    const x = pad[j],
+      y = pad[j + 1];
+    if (blocksExit(b, x, y, x + pad[j + 2], y + pad[j + 3], pad[3])) return true;
+  }
+  return false;
+}
+
 export function lodges(g, link) {
+  const ranges = [];
+  const visible = [];
   const bindProgram = link(vertex, finish);
   const vao = g.createVertexArray();
   const buffer = g.createBuffer();
@@ -179,7 +216,8 @@ export function lodges(g, link) {
   g.bindVertexArray(null);
   return {
     place(m, buildings) {
-      const data = structures(m, buildings);
+      ranges.length = 0;
+      const data = structures(m, buildings, ranges);
       count = data.length / 8;
       g.bindBuffer(g.ARRAY_BUFFER, buffer);
       g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW);
@@ -187,18 +225,34 @@ export function lodges(g, link) {
     },
     draw(params, shadows) {
       if (!count) return;
+      visible.length = 0;
+      let from = 0;
+      if (params.clearRider) {
+        const { rider, eye, stationExit: pad } = params;
+        for (let i = 0; i < ranges.length; i++) {
+          const b = ranges[i];
+          if (!blocksExit(b, rider[0], rider[1], eye[0], eye[1], 2.2) && !blocksLanding(b, pad)) continue;
+          if (b.first > from) visible.push(from, b.first - from);
+          from = ranges[i + 1]?.first ?? count;
+        }
+      }
+      if (from < count) visible.push(from, count - from);
+      if (!visible.length) return;
+      function paint() {
+        for (let j = 0; j < visible.length; j += 2) g.drawArrays(g.TRIANGLES, visible[j], visible[j + 1]);
+      }
       g.bindVertexArray(vao);
       if (shadows) {
         g.depthMask(false);
         g.enable(g.BLEND);
         g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
         bindProgram({ ...params, casting: true });
-        g.drawArrays(g.TRIANGLES, 0, count);
+        paint();
         g.depthMask(true);
         g.disable(g.BLEND);
       }
       bindProgram({ ...params, casting: false });
-      g.drawArrays(g.TRIANGLES, 0, count);
+      paint();
       g.bindVertexArray(null);
     },
     dispose() {

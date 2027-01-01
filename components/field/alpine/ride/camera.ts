@@ -30,41 +30,73 @@ export function chase(m: Survey) {
     fitting?: Fitting,
   ) {
     const c = run.course,
-      p = run.position;
+      departure = run.departure,
+      p = departure?.p ?? run.position;
     const fresh = last !== run || reset !== run.cameraReset;
     reset = run.cameraReset;
     last = run;
     const ready = run.phase === "ready";
-    const entered = run.dropIn ? 1 : ready ? 0 : run.countdown > 0 ? ease((1.75 - run.countdown) / 1.25) : 1;
+    const entered = departure
+      ? ease(departure.progress * 1.52)
+      : run.dropIn
+        ? 1
+        : ready
+          ? 0
+          : run.countdown > 0
+            ? ease((1.75 - run.countdown) / 1.25)
+            : 1;
     const onMenu = 1 - entered;
     const a = c.sample(run.s - 6),
       b = c.sample(run.s + clamp(12 + run.speed * 0.85, 12, 32));
     const lineHeading = Math.atan2(b.x - a.x, b.y - a.y);
     const face = bearing(p);
     const riding = !!run.glide;
-    const viewGoal = riding
-      ? face + run.edge * 0.09
-      : lineHeading + clamp(turn(lineHeading, face), -0.52, 0.52) * 0.38;
+    const viewGoal = departure
+      ? bearing(c.points[0])
+      : riding
+        ? face + run.edge * 0.09
+        : lineHeading + clamp(turn(lineHeading, face), -0.52, 0.52) * 0.38;
     const lerp = (k: number) => (fresh || ready ? 1 : 1 - Math.exp(-dt * k));
     yaw += turn(yaw, viewGoal) * lerp(riding ? 8.2 : 6.45);
     const skid = Math.atan2(run.lateral, Math.max(4, run.speed));
-    angle +=
+    const correction =
       turn(angle, face + skid * 0.74 + run.edge * 0.11 + (riding ? run.brake * 0.24 * run.edge : 0)) *
       lerp(13);
-    const slope = riding ? p.slope : Math.atan2(a.z - b.z, Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)));
+    // Some landings turn almost 180 degrees. Rotate the skis progressively
+    // through a tight hairpin and keep the same filter at control handoff.
+    angle += departure && !ready && !fresh ? clamp(correction, -5.5 * dt, 5.5 * dt) : correction;
+    const slope =
+      departure || riding ? p.slope : Math.atan2(a.z - b.z, Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)));
     tilt = mix(tilt, clamp(slope, -0.18, 0.89), lerp(4.3));
     const portrait = w < h * 0.96;
     const compact = h < 460;
     wide = mix(wide, +(lens === 1), lerp(8));
     const distance = mix(6.25, 10.9, wide);
-    const follow = mix(portrait ? 3.1 : 3.76, distance + 0.068 * run.speed, entered);
-    const heading = yaw + (riding ? 0 : clamp(-run.offset * 0.019, -0.15, 0.15) * entered);
+    const follow = mix(
+      departure ? (portrait ? 3.64 : 4.16) : portrait ? 3.1 : 3.76,
+      distance + 0.068 * run.speed,
+      entered,
+    );
+    let heading = yaw + (riding ? 0 : clamp(-run.offset * 0.019, -0.15, 0.15) * entered);
+    if (departure) {
+      // Orbit the whole occupied lift in the fitting room. Leave the
+      // athlete planted on the cushion, then follow them down the ramp.
+      const { dx, dy, side } = departure.station;
+      const arrival = Math.atan2(dx, dy) + Math.PI + side * 0.65;
+      heading =
+        arrival + turn(arrival, yaw) * ease((departure.progress - 0.1) / 0.86) - turn(0, spin) * onMenu;
+    }
     const right: XYZ = [Math.cos(heading), -Math.sin(heading), 0];
     const ahead: XYZ = [Math.sin(heading), Math.cos(heading), 0];
     const groundAngle = clamp(tilt, -0.15, 0.88);
     const above = mix(0.11, mix(0.312, 0.48, wide) + run.brake * 0.036, entered);
     const back = follow * Math.cos(groundAngle + above);
-    const body: XYZ = [p.x, p.y, p.z + 0.84 + run.jump * 0.24];
+    const seat = departure?.seated ?? 0;
+    const body: XYZ = [
+      p.x - p.dx * 0.32 * seat,
+      p.y - p.dy * 0.32 * seat,
+      p.z + 0.84 - 0.17 * seat + run.jump * 0.24,
+    ];
     const xy = add(body, ahead, -back);
     // Keep both the camera and the line of sight above abrupt relief.
     let floor = body[2] + follow * Math.sin(groundAngle + above);
@@ -105,8 +137,8 @@ export function chase(m: Survey) {
     let view: View = { eye: xy, right: unit(cross(aim, up)), up, forward: aim, w, h, off, f: focal };
     // Optional eye-level scouting view. Follow the trail ahead without
     // inheriting an airborne spin, a steep cross-slope or head bob.
-    helmetMix = mix(helmetMix, +(lens === 2 && entered >= 1), lerp(10.5));
-    const helmet = lens === 2 && entered >= 1;
+    const helmet = lens === 2 && entered >= 1 && !departure;
+    helmetMix = mix(helmetMix, +helmet, lerp(10.5));
     if (helmetMix > 0.01) {
       const lead = heading + clamp(turn(heading, face), -0.92, 0.92) * 0.42 + run.lean * 0.105;
       const pitch = clamp(tilt + 0.112, -0.025, 0.897);
@@ -135,27 +167,34 @@ export function chase(m: Survey) {
       const flight = overhead(c, m, run.s, w, h);
       view = run.flight ? flight : blendView(flight, view, ease(1 - run.countdown / 1.16));
     }
-    const riderAngle = angle + turn(angle, yaw + Math.PI - 0.57 + spin) * onMenu + run.spin;
+    const riderAngle = departure
+      ? angle
+      : angle + turn(angle, yaw + Math.PI - 0.57 + spin) * onMenu + run.spin;
     const slopeX = (m.height(p.x + 0.64, p.y) - m.height(p.x - 0.64, p.y)) / 1.28;
     const slopeY = (m.height(p.x, p.y + 0.64) - m.height(p.x, p.y - 0.64)) / 1.28;
-    const dive = clamp(
-      Math.atan(-slopeX * Math.sin(riderAngle) - slopeY * Math.cos(riderAngle)),
-      -0.72,
-      0.84,
+    const deck = departure?.station.cabin ? 1 - ease((departure.progress - 0.47) / 0.17) : 0;
+    const dive = mix(
+      clamp(Math.atan(-slopeX * Math.sin(riderAngle) - slopeY * Math.cos(riderAngle)), -0.72, 0.84),
+      p.slope,
+      deck,
     );
-    const roll = clamp(Math.atan(slopeX * Math.cos(riderAngle) - slopeY * Math.sin(riderAngle)), -0.55, 0.55);
+    const roll =
+      (1 - deck) *
+      clamp(Math.atan(slopeX * Math.cos(riderAngle) - slopeY * Math.sin(riderAngle)), -0.55, 0.55);
     const airborne = clamp(2 * run.jump, 0, 1);
-    slopePitch = mix(slopePitch, dive, lerp(22));
-    slopeRoll = mix(slopeRoll, roll, lerp(20));
+    const grounded = departure ? ease((departure.progress - 0.25) / 0.15) : 1;
+    slopePitch = mix(slopePitch, dive * grounded, lerp(22));
+    slopeRoll = mix(slopeRoll, roll * grounded, lerp(20));
     return {
       view,
+      departure,
       shift,
       p,
       helmet,
       hideBody: helmetMix > 0.78,
       riderAngle,
-      dive: mix(clamp(slopePitch, dive - 0.085, dive + 0.085), 0.045, airborne),
-      roll: mix(clamp(slopeRoll, roll - 0.08, roll + 0.08), 0.14 * run.edge, airborne),
+      dive: mix(clamp(slopePitch, dive * grounded - 0.085, dive * grounded + 0.085), 0.045, airborne),
+      roll: mix(clamp(slopeRoll, roll * grounded - 0.08, roll * grounded + 0.08), 0.14 * run.edge, airborne),
     };
   };
 }

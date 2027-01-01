@@ -266,23 +266,25 @@ function Launch({ game, locker, unit }: ViewProps) {
       </div>
       <div className={ui.controlRow + " " + ui.description}>
         <p>
-          {descent
-            ? count > 1
-              ? count + " trail sections. Steer or follow the route."
-              : lift
-                ? "Start at the top. Steer onto any trail."
+          {lift
+            ? launch.kind === "Chairlift"
+              ? "Unload from the chair, then steer onto any trail."
+              : "Exit at the upper station and choose your line."
+            : descent
+              ? count > 1
+                ? count + " trail sections. Steer or follow the route."
                 : "Steer or follow the route downhill."
-            : !gates.length
-              ? "Short connector. Pick the next run at the end."
-              : r.mode === "explore"
-                ? line.practice
-                  ? "Steer anywhere on the practice slope."
-                  : "Steer onto any trail. Release to follow your line."
-                : "Thread " +
-                  gates.length +
-                  " " +
-                  (gates.length === 1 ? "gate" : "gates") +
-                  ". Chain clean turns for bonus points."}
+              : !gates.length
+                ? "Short connector. Pick the next run at the end."
+                : r.mode === "explore"
+                  ? line.practice
+                    ? "Steer anywhere on the practice slope."
+                    : "Steer onto any trail. Release to follow your line."
+                  : "Thread " +
+                    gates.length +
+                    " " +
+                    (gates.length === 1 ? "gate" : "gates") +
+                    ". Chain clean turns for bonus points."}
         </p>
         {previous && (
           <small className={ui.best}>
@@ -513,7 +515,7 @@ function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) 
             <div className={ui.runActions}>
               {paused ? (
                 <div className={ui.controlRow}>
-                  {run.glide && (
+                  {run.glide && !run.unloading && (
                     <button className={ui.secondary} onClick={game.recover}>
                       Return to trail
                     </button>
@@ -633,10 +635,16 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
   const split = game.fork();
   const gates = r.mode === "gates";
   const progress = clamp(r.s / c.line.length, 0, 1);
-  const at = r.position;
+  const at = r.departure?.p ?? r.position;
   const free = r.glide && !r.glide.onTrail;
   const section = r.section;
-  const trail = free ? "Open terrain" : section ? (section.line?.label ?? "Simulated link") : c.line.label;
+  const trail = r.unloading
+    ? game.launch.label
+    : free
+      ? "Open terrain"
+      : section
+        ? (section.line?.label ?? "Simulated link")
+        : c.line.label;
   const tuckTip = !gates && c.steepest > 25 * radians && c.line.length >= 180;
   const next = c.gates[r.gate];
   const offset = next?.offset - r.offset;
@@ -646,7 +654,7 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
         <div className={ui.telemetry}>
           <div className={ui.hudHeading}>
             <small title={game.name}>
-              {gates ? "Gates" : "Explore"} <span>· {game.label}</span>
+              {r.unloading ? "Unloading" : gates ? "Gates" : "Explore"} <span>· {game.label}</span>
             </small>
             <b title={trail}>{trail}</b>
             <i>
@@ -753,7 +761,7 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
           )}
         </div>
       </div>
-      {r.phase === "start" && <b className={ui.count}>{Math.ceil(r.countdown / 0.585)}</b>}
+      {r.phase === "start" && !r.unloading && <b className={ui.count}>{Math.ceil(r.countdown / 0.585)}</b>}
       <div className={ui.controls}>
         <div>
           <button aria-label="Turn left" aria-keyshortcuts="ArrowLeft A" data-hold="left">

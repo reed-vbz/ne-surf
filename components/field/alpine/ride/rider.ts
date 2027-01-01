@@ -169,6 +169,7 @@ export function rig() {
     tilt: number,
     bank: number,
     idle: number,
+    seated = 0,
   ) {
     const { sin, cos } = Math;
     const right: XYZ = [cos(angle), -sin(angle), 0];
@@ -236,18 +237,21 @@ export function rig() {
     const pitch = clamp(tilt, -0.33, 0.65);
     const hip: XYZ = [
       lean * (board ? 0.25 : 0.29) + 0.14 * bank,
-      -0.083 - 0.091 * tuck - pitch * 0.22,
-      (board ? 0.86 : 0.923) - compression,
+      mix(-0.083 - 0.091 * tuck - pitch * 0.22, -0.43, seated),
+      mix((board ? 0.86 : 0.923) - compression, 0.58, seated),
     ];
-    const facing = board ? lead * 1.03 : 0;
+    // Sit square on the chair. Both board bindings rotate with the board
+    // as the rider stands and points the leading foot down the exit.
+    const facing = board ? lead * 1.03 * (1 - seated) : 0;
+    const boardYaw = board ? (-lead * seated * Math.PI) / 2 : 0;
     // Solve from planted boots before positioning the torso. Lower the
     // pelvis a little when the outside leg reaches full extension in a turn.
     const legs = [-1, 1].map((s) => {
       const i = s === -1 ? B.left : B.right;
       const foot: XYZ = board
-        ? [0, -s * lead * 0.281, 0]
+        ? [-sin(boardYaw) * s * lead * 0.281, -cos(boardYaw) * s * lead * 0.281, 0]
         : [s * (0.158 + 0.089 * run.brake + grip * 0.014), s * (lean * 0.097 - gait * 0.093), 0];
-      const yaw = board ? lead * 1.49 + s * 0.19 : s * (-0.195 * run.brake + 0.012);
+      const yaw = board ? boardYaw + lead * 1.49 + s * 0.19 : s * (-0.195 * run.brake + 0.012);
       const boot = rotate(i, foot, yaw, 0, lean * (board ? 0.025 : 0.28));
       const shin = boot(0, -0.023, 0.204);
       const socket = add(hip, [cos(facing) * s, -sin(facing) * s, 0], 0.096);
@@ -272,7 +276,7 @@ export function rig() {
       0.026 + 0.23 * tuck - 0.104 * aero - pitch * 0.75,
       0.11 * lean - 0.56 * bank,
     );
-    rotate(B.base, [0, 0, 0], 0, 0, lean * 0.35);
+    rotate(B.base, [0, 0, 0], boardYaw, 0, lean * 0.35);
     for (const { s, i, shin, socket, yaw } of legs) {
       socket[2] = hip[2];
       const bend: XYZ = board ? [sin(yaw), cos(yaw) - s * lead * 0.16, 0] : [0.31 * lean + 0.084 * s, 1, 0];
@@ -299,6 +303,9 @@ export function rig() {
         gripTarget[1] = mix(gripTarget[1], hip[1] + 0.695, aero);
         gripTarget[2] = mix(gripTarget[2], hip[2] + 0.286, aero);
       }
+      gripTarget[0] = mix(gripTarget[0], s * 0.31, seated);
+      gripTarget[1] = mix(gripTarget[1], 0.024, seated);
+      gripTarget[2] = mix(gripTarget[2], 0.762, seated);
       const elbowOut = sub(torso(s * (0.4 - 0.133 * aero), -0.21 - 0.16 * tuck, 0.18), shoulder);
       elbowOut[2] -= 0.62 * aero;
       const { joint: elbow, end: hand } = solveLimb(shoulder, gripTarget, elbowOut, 0.312, 0.245);
@@ -311,8 +318,8 @@ export function rig() {
           hand,
           add(hand, [
             s * (0.166 + grip * 0.108 + 0.143 * aero),
-            mix(-0.55 - 0.29 * tuck + plant * 0.78 - jump * 0.26, -0.94, aero),
-            mix(-0.805 + 0.169 * tuck - plant * 0.43 + jump * 0.26, -0.145, aero),
+            mix(mix(-0.55 - 0.29 * tuck + plant * 0.78 - jump * 0.26, -0.94, aero), 0.77, seated),
+            mix(mix(-0.805 + 0.169 * tuck - plant * 0.43 + jump * 0.26, -0.145, aero), -0.57, seated),
           ]),
           1,
         );
@@ -340,6 +347,7 @@ export function athlete(kit: Kit) {
     tilt: number,
     bank: number,
     idle: number,
+    seated = 0,
   ) => {
     const gear = o.sport === "board" ? (board ??= equipment(kit, true)) : ski;
     const key = [o.shell, o.pants, o.helmet, o.lens].join("/");
@@ -347,7 +355,7 @@ export function athlete(kit: Kit) {
       dye = scheme(o);
       last = key;
     }
-    const bones = pose(run, p, o, angle, tilt, bank, idle);
+    const bones = pose(run, p, o, angle, tilt, bank, idle, seated);
     if (!params.flurry) {
       program({ ...params, dye, bones, shade: 1 });
       gear.draw();

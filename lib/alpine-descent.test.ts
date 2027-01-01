@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { liftAt, mapFrame } from "@/components/field/alpine/ride/atlas";
 import { linesAt, type Survey } from "@/components/field/alpine/ride/course";
-import { Descents, liftTops, sectionAt } from "@/components/field/alpine/ride/descent";
+import { Descents, liftTops, rideStart, sectionAt } from "@/components/field/alpine/ride/descent";
 import { Mountain } from "@/components/field/alpine/ride/mountain";
 import { Downhill } from "@/components/field/alpine/ride/physics";
+import { prepareUnload, UNLOAD_SECONDS } from "@/components/field/alpine/ride/unload";
+import { skiStations } from "@/scripts/ride-stations";
+import { blocksExit } from "@/components/field/alpine/village.mjs";
 import { ridePath, isRideLaunch, setupForRide, resumeTrail } from "@/lib/rideLink";
 import { blocksRider } from "@/components/field/alpine/ropeway.mjs";
 
@@ -40,6 +43,99 @@ function advance(run: Downhill, metres = Infinity) {
 }
 
 describe("Lift starts and continuous Explore", () => {
+  it("anchors a multi-stage hill to its summit chair, real mid piste and separate valley lift", () => {
+    const { model, lines } = resort([
+      ["Upper", [0, 0, 80, 350, 80, 420, 0, 460]],
+      ["Lower", [0, 460, 0, 780]],
+    ]);
+    model.lifts = [
+      ["Upper Quad", [0, 460, 0, 0]],
+      ["Valley Express", [0, 460, 0, 780]],
+    ];
+    const lifts = liftTops(model, "CC");
+    const pins = skiStations(model, lines, lifts, [0, 780])!;
+    expect(pins[0]).toEqual(lifts[0].start);
+    expect(pins[2]).toEqual(lifts[1].bottom);
+    expect(pins[1][0]).toBeCloseTo(80, 0);
+    expect(pins[1][1]).toBeCloseTo(390, 0);
+    expect(pins[1][2]).toBeCloseTo((pins[0][2] + pins[2][2]) / 2, 0);
+    model.lifts = [];
+    expect(skiStations(model, [], [], [0, 780])).toBeUndefined();
+  });
+
+  it("starts at the summit lift unless the rider picked a particular trail or another lift", () => {
+    const { model, lines, top, lifts } = resort();
+    const summit = model.stations[0].at;
+    const requested = lines.find((l) => l.name === "Lower")!;
+    expect(rideStart(summit, lifts, lines, top, "1", requested.name)).toBe(lifts[0]);
+    expect(rideStart(summit, lifts, lines, top, lifts[1].key)).toBe(lifts[1]);
+    expect(rideStart(summit, lifts, lines, top, requested.key)).toBe(requested);
+    expect(rideStart(summit, lifts, lines, top, undefined, requested.name, requested.part)).toBe(requested);
+    expect(rideStart(summit, [], lines, top, "1")).toBe(top);
+    expect(rideStart(lifts[1].start, lifts, lines, top, "1")).toBe(lifts[1]);
+  });
+
+  it.each(["ski", "board"] as const)("unloads the %s without teleporting or starting the clock", (sport) => {
+    const { model, plan, terrain, lifts } = resort();
+    const course = plan.course(lifts[0]);
+    const run = new Downhill(course, terrain);
+    run.sport = sport;
+    const seated = run.departure!;
+    expect(seated.seated).toBe(1);
+    expect(seated.liftBar).toBe(0);
+    expect(seated.p.dy).toBeCloseTo(-1);
+    expect(seated.station.index).toBe(lifts[0].index);
+    run.start();
+    for (let i = 0; i < 9; i++) run.update(0.1);
+    expect(run.departure!.liftBar).toBe(1);
+    run.pause();
+    const stopped = run.departure;
+    run.recover();
+    run.update(0.1);
+    expect(run.departure).toEqual(stopped);
+    run.resume();
+    for (let i = 0; i < 40 && run.phase === "start"; i++) run.update(0.1);
+    expect(run.phase).toBe("riding");
+    expect(run.departure).toBeUndefined();
+    expect(run.seconds).toBe(0);
+    expect(run.s).toBe(0);
+    expect(run.eligible).toBe(false);
+    const end = prepareUnload(model, course)!.at(UNLOAD_SECONDS).p;
+    expect(run.position.x).toBeCloseTo(end.x);
+    expect(run.position.y).toBeCloseTo(end.y);
+    advance(run);
+    expect(run.reachedBase).toBe(true);
+    expect(run.split).toBeUndefined();
+  });
+
+  it("handles reverse-mapped cables and cabins, while drop-ins and reduced motion skip the chair", () => {
+    const { model, terrain, lifts, plan } = resort();
+    const route = plan.course(lifts[1]);
+    expect(prepareUnload(model, route)!.at(0).p.dy).toBeCloseTo(-1);
+    const gondola = liftTops(model, "G")[0];
+    const cabin = new Descents(terrain, [gondola]).course(gondola);
+    const arrival = prepareUnload(model, cabin)!.at(0);
+    expect(arrival.station.cabin).toBe(true);
+    expect(arrival.seated).toBe(0);
+    const reduced = new Downhill(route, terrain);
+    reduced.start(true);
+    expect(reduced.phase).toBe("riding");
+    expect(reduced.departure).toBeUndefined();
+    const drop = new Downhill(route, terrain);
+    drop.dropIn = true;
+    drop.s = 50;
+    drop.start();
+    expect(drop.departure).toBeUndefined();
+    expect(drop.position.y).toBeCloseTo(route.sample(50).y);
+  });
+
+  it("clips the obstructing terminal but keeps neighbouring lodges", () => {
+    const terminal = { x0: -2, x1: 2, y0: 3, y1: 7 };
+    expect(blocksExit(terminal, 0, 0, 0, 10, 1)).toBe(true);
+    expect(blocksExit(terminal, 0, 0, 0, 0, 8.6)).toBe(true);
+    expect(blocksExit(terminal, 6, 7, 8, 2, 2)).toBe(false);
+  });
+
   it("uses actual upper terminals, ignores unverified surface lifts, and keeps the public link stable", () => {
     const { model, lifts } = resort();
     expect(lifts.map((l) => l.label)).toEqual(["Peak Quad", "Mid Double"]);

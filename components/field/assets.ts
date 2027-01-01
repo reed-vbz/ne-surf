@@ -1,5 +1,6 @@
 import { clamp, mix, rad, warp } from "./layers";
 import type { DepthTile } from "@/lib/refraction";
+import stations from "./alpine/resort-stations.json";
 
 export type Point = [number, number];
 export type Bounds = [number, number, number, number];
@@ -10,6 +11,7 @@ export type Terrain = {
   frame: [number, number, number];
   size: number;
   at: Point[];
+  skiPins?: Point[];
   heights: Float32Array;
   min: number;
   max: number;
@@ -118,6 +120,10 @@ export function coastline(position: Position, head: Header, values: Float32Array
   };
 }
 
+// Display coordinates only. Preserve the forecast's level IDs, sample
+// locations and elevations. Both the base field and Alpine use this frame.
+export const resortStations = (id: string) => (stations as Record<string, number[]>)[id];
+
 export function mountain(
   head: Header,
   heights: Float32Array,
@@ -145,5 +151,15 @@ export function mountain(
       }
     }
   }
-  return { id, source, frame, span, at, lifts, heights, size, min, max, runs, coverage };
+  const pins = resortStations(id);
+  const anchors =
+    pins?.length === 6
+      ? at.map((_, i): Point => [
+          (0.5 + (pins[2 * i] / 1e9 - frame[0]) / frame[2]) * 65535,
+          (0.5 + (pins[2 * i + 1] / 1e9 - frame[1]) / frame[2]) * 65535,
+        ])
+      : undefined;
+  const inside = anchors?.every(([u, v]) => u >= 0 && u <= 65535 && v >= 0 && v <= 65535);
+  const skiPins = inside ? anchors : undefined;
+  return { id, source, frame, span, at, skiPins, lifts, heights, size, min, max, runs, coverage };
 }

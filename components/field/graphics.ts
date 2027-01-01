@@ -502,7 +502,7 @@ export function anchors(c: Pen, v: Perspective, m: Terrain, s: Scene, reserved: 
   const a = layout(c, v, reserved);
   const order = m.water ? [0] : [s.level, ...[0, 1, 2].filter((k) => k !== s.level)];
   for (const i of order) {
-    const [x, y] = m.at[i].map((n) => n / 65535);
+    const [x, y] = (m.skiPins ?? m.at)[i].map((n) => n / 65535);
     const z = elevation(m, x, y);
     if (!m.water && v.hidden(x, y, z)) continue;
     const [value, height] = s.labels[i];

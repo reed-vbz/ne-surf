@@ -4,6 +4,7 @@ import type { Lease } from "./gl";
 import { type Mode, Downhill, still } from "./physics";
 import { clamp, linesAt, type Line, type Start } from "./course";
 import { Mountain } from "./mountain";
+import { rideStart } from "./descent";
 import { Flight } from "./flight";
 import { analog, type Finger } from "./stick";
 import type { Fitting } from "./camera";
@@ -40,12 +41,7 @@ export function player(
   const mountain = new Mountain(model, lines);
   const { descents } = mountain;
   const { lifts } = descents;
-  let launch: Start =
-    courseKey === "1"
-      ? top
-      : courseKey
-        ? (lines.find((l) => l.key === courseKey) ?? lifts.find((l) => l.key === courseKey) ?? top)
-        : (lines.find((l) => l.name === selected && l.part === part) ?? top);
+  let launch = rideStart(model.stations[0].at, lifts, lines, top, courseKey, selected, part);
   const scene = gameScene(lease);
   const sounds = effects(emit);
   const keys = new Set<string>();
@@ -147,7 +143,7 @@ export function player(
       run.mode = "explore";
       run.course = descents.course(launch);
     }
-    run.dropIn = fromHere || f.distance === 0;
+    run.dropIn = fromHere || (f.distance === 0 && !("kind" in launch));
     run.flight = undefined;
     start();
   }

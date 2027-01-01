@@ -1,5 +1,5 @@
 import type { Parcel, Request, RidgeRequest, Tile, Region } from "./decode";
-import type { Terrain } from "../assets";
+import { resortStations, type Terrain } from "../assets";
 import type { Place } from "../../feed/model";
 import { ground, indexTerrain } from "./geo.mjs";
 
@@ -157,15 +157,17 @@ export function model(t: Terrain, place: Place, places: Place[], tile: Tile, reg
   const range = { size: region.size, span: region.span, lo: region.lo, hi: region.hi, bounds: region.bounds };
   const height = ground({ detail, range }, tile.bytes, region.bytes);
   const stations = (["summit", "mid", "base"] as const).map((name, i) => {
-    const [x, y] = convert(t.at[i]);
+    const [x, y] = convert((t.skiPins ?? t.at)[i]);
     return { name, at: [x, y, height(x, y)], m: p[name][2] };
   });
   const near = [];
   for (const { mountain: q } of places) {
     if (!q || q.id === p.id) continue;
     const [lon, lat] = q.summit;
-    const x = ((lon + 180) / 360 - cx) * world;
-    const y = (cy - (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * world;
+    const pin = resortStations(q.id);
+    const x = ((pin ? pin[0] / 1e9 : (lon + 180) / 360) - cx) * world;
+    const north = pin ? pin[1] / 1e9 : (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
+    const y = (cy - north) * world;
     const d = Math.hypot(x, y);
     if (d > range.span * 0.39 || d < 500 || Math.hypot(x - stations[0].at[0], y - stations[0].at[1]) < 220)
       continue;
