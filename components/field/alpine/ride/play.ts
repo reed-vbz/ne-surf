@@ -1,8 +1,8 @@
-import { type Outfit, defaultKit, type PersonalBest } from "@/lib/crew/rider";
+import { type Outfit, defaultKit, gateCount, type PersonalBest } from "@/lib/crew/rider";
 import { shortMountainName } from "@/lib/mountainLabel";
 import type { Lease } from "./gl";
 import { type Mode, Downhill, still } from "./physics";
-import { clamp, linesAt, type Line } from "./course";
+import { clamp, linesAt, type Line, type Start } from "./course";
 import { Mountain } from "./mountain";
 import { Flight } from "./flight";
 import { analog, type Finger } from "./stick";
@@ -37,13 +37,15 @@ export function player(
 ) {
   const { model, selected, part } = lease;
   const { lines, top } = linesAt(model);
-  const initial =
+  const mountain = new Mountain(model, lines);
+  const { descents } = mountain;
+  const { lifts } = descents;
+  let launch: Start =
     courseKey === "1"
       ? top
       : courseKey
-        ? (lines.find((l) => l.key === courseKey) ?? top)
+        ? (lines.find((l) => l.key === courseKey) ?? lifts.find((l) => l.key === courseKey) ?? top)
         : (lines.find((l) => l.name === selected && l.part === part) ?? top);
-  const mountain = new Mountain(model, lines);
   const scene = gameScene(lease);
   const sounds = effects(emit);
   const keys = new Set<string>();
@@ -56,9 +58,11 @@ export function player(
     lens = 0,
     disposed = false;
   let w = container.clientWidth,
-    h = container.clientHeight;
+    h = container.clientHeight,
+    controlWidth = w,
+    controlHeight = h;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let run = new Downhill(mountain.course(initial), mountain);
+  let run = new Downhill(descents.course(launch), mountain);
   let fitting: Fitting | undefined;
   let outfit = defaultKit;
   let weather: Weather = "Bluebird";
@@ -97,13 +101,15 @@ export function player(
       button.toggleAttribute("data-held", pressed.has(button.dataset.hold!));
     }
   }
-  function pick(line: Line, mode: Mode = run.mode) {
+  function pick(start: Start, mode: Mode = run.mode) {
     clear();
     targetSpin = spin = 0;
     chosen = null;
     best = null;
-    run = new Downhill(mountain.course(line), mountain);
-    run.mode = run.course.gates.length ? mode : "explore";
+    launch = start;
+    const race = mode === "gates" && !("kind" in start) && gateCount(start.length) > 0;
+    run = new Downhill(race ? mountain.course(start) : descents.course(start), mountain);
+    run.mode = race ? "gates" : "explore";
     run.sport = outfit.sport;
     last = 0;
     emit();
@@ -120,7 +126,7 @@ export function player(
     const f = run.flight;
     if (!f) return;
     if (action === "exit") {
-      pick(run.course.line);
+      pick(launch);
       return;
     }
     if (action === "toggle") f.toggle();
@@ -137,7 +143,10 @@ export function player(
     // launches a complete run from the top with the previous settings.
     const fromHere = f.distance > 0 && f.course.line.length - f.distance > 3;
     run.s = fromHere ? f.distance : 0;
-    if (fromHere) run.mode = "explore";
+    if (fromHere) {
+      run.mode = "explore";
+      run.course = descents.course(launch);
+    }
     run.dropIn = fromHere || f.distance === 0;
     run.flight = undefined;
     start();
@@ -216,22 +225,35 @@ export function player(
       const motion = active() || !!run.flight?.playing || shifting || pointers.size > 0;
       scene.draw(run, outfit, dt, spin, lens, w, h, motion, weather, fitting);
       sounds.tick(run);
+      if (run.split && !best) {
+        best = {
+          course: run.split.line.key,
+          sport: run.sport,
+          mode: "explore",
+          points: 0,
+          gates: 0,
+          hits: 0,
+          medals: 0,
+          timeMs: run.split.timeMs,
+        };
+        events.finish(best);
+      }
       if (done) {
         clear();
         sounds.quiet();
-        best = run.eligible
-          ? {
-              course: run.course.line.key,
-              sport: run.sport,
-              mode: run.mode,
-              points: run.total,
-              medals: run.medals,
-              gates: run.mode === "gates" ? run.course.gates.length : 0,
-              hits: run.hits,
-              timeMs: Math.max(1, Math.round(run.seconds * 1000)),
-            }
-          : null;
-        if (best) events.finish(best);
+        if (run.eligible && !best) {
+          best = {
+            course: run.course.line.key,
+            sport: run.sport,
+            mode: run.mode,
+            points: run.total,
+            medals: run.medals,
+            gates: run.mode === "gates" ? run.course.gates.length : 0,
+            hits: run.hits,
+            timeMs: Math.max(1, Math.round(run.seconds * 1000)),
+          };
+          events.finish(best);
+        }
       }
       if (run.phase !== state || run.course !== prior || run.flight?.playing !== wasFlying || t - hud >= 80) {
         hud = t;
@@ -405,12 +427,32 @@ export function player(
   const watch = new ResizeObserver(() => {
     w = container.clientWidth;
     h = container.clientHeight;
+    // A fold can arrive over many small resize events. Measure from the
+    // layout where the gesture started. Safari toolbar movement alone
+    // should not release either thumb, and rotation should release both.
+    if (Math.abs(w - controlWidth) > 48 || Math.abs(h - controlHeight) > 120) {
+      clear();
+      last = 0;
+    }
+    if (!pointers.size && !keys.size) {
+      controlWidth = w;
+      controlHeight = h;
+    }
     invalidate();
   });
   watch.observe(container);
   lease.onScenery(invalidate);
   invalidate();
   return {
+    get launch() {
+      return launch;
+    },
+    lifts,
+    preview(start: Start) {
+      return run.mode === "gates" && !("kind" in start) && gateCount(start.length)
+        ? mountain.course(start)
+        : descents.course(start);
+    },
     get run() {
       return run;
     },

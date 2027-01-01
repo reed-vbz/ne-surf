@@ -92,7 +92,7 @@ uniform sampler2D canopy,tree,woods,lanes;
 uniform vec2 woodNear,woodFar;
 uniform float canopySize,forestShift;
 uniform vec3 pathBox;
-uniform vec4 practiceLine;
+uniform vec4 practiceLine,practiceNext;
 float opticalHeight(vec3 rgb,float correction){
  float l=dot(rgb,vec3(.26,.62,.12));
  float pond=(1.-smoothstep(.095,.18,l))*smoothstep(-.01,.03,rgb.b-rgb.r);
@@ -115,20 +115,22 @@ float canopyMeters(vec2 p,float lod){
  }
  return h;
 }
+float runout(vec2 p,vec4 line){
+ vec2 axis=line.zw;
+ float length2=dot(axis,axis);
+ if(length2<=0.)return 0.;
+ vec2 rel=p-line.xy;
+ float gap=length(rel-axis*clamp(dot(rel,axis)/length2,0.,1.));
+ return 1.-smoothstep(2.4,4.5,gap);
+}
 // Reuse Alpine's trail cuts, roads and building footprints. Red is the
 // centerline, green is a lift, blue distinguishes glades from groomers
-// and true mapped polygons. The only synthetic path is a practice line.
+// and true mapped polygons. Practice and simulated links share a cut.
 vec4 parcelAt(vec2 p){
  vec2 uv=chart(p-pathBox.xy,pathBox.z);
  vec4 parcel=vec4(0.,0.,0.,1.);
  if(rangeOf(uv-.5)<.5)parcel=textureLod(lanes,uv,0.);
- vec2 axis=practiceLine.zw;
- float length2=dot(axis,axis);
- if(length2>0.){
-   vec2 rel=p-practiceLine.xy;
-   float gap=length(rel-axis*clamp(dot(rel,axis)/length2,0.,1.));
-   parcel.b=max(parcel.b,1.-smoothstep(2.4,4.5,gap));
- }
+ parcel.b=max(parcel.b,max(runout(p,practiceLine),runout(p,practiceNext)));
  return parcel;
 }
 `;

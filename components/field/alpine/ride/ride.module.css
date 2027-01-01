@@ -302,6 +302,7 @@
 .course label {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding-bottom: 5px;
   cursor: pointer;
 }
@@ -320,6 +321,17 @@
   color: var(--orange);
   width: 24px;
   height: 24px;
+}
+.trail > span,
+.atlas[data-lifts] footer strong {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  white-space: normal;
+  text-wrap: balance;
 }
 .course select {
   position: absolute;
@@ -1261,12 +1273,28 @@
 
 .courseLine {
   display: flex;
+  container: start-line / inline-size;
   align-items: center;
   gap: 10px;
 }
 .courseLine label {
   flex: 1;
   min-width: 0;
+  container-type: inline-size;
+}
+/* Keep the place name legible after the lift and map buttons take
+   their share of the row, including the narrow side panel on Duo. */
+.courseLine .trail[data-long] {
+  font-size: clamp(16px, 9cqi, 21px);
+}
+@container (max-width: 185px) {
+  .courseLine .trail {
+    font-size: 18px;
+  }
+  .courseLine .trail svg {
+    width: 18px;
+    height: 18px;
+  }
 }
 .game .courseLine button {
   flex: none;
@@ -1274,6 +1302,67 @@
   font-size: 14px;
   background: #14232f;
   box-shadow: none;
+}
+.game .courseLine .liftStart {
+  width: auto;
+  min-height: 44px;
+}
+@container start-line (max-width: 390px) {
+  .game .courseLine button:not(.liftStart) {
+    width: 44px;
+    padding: 0;
+  }
+  .courseLine button span {
+    display: none;
+  }
+  .game .courseLine .liftStart {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .courseLine .eyebrow {
+    font-size: 10px;
+    gap: 4px;
+  }
+}
+@container start-line (max-width: 300px) {
+  .game .courseLine .liftStart svg,
+  .courseLine .eyebrow svg {
+    display: none;
+  }
+}
+.startTabs {
+  flex: none;
+}
+.game .startTabs button {
+  min-height: 44px;
+  padding-inline: 14px;
+}
+@media (max-width: 620px) {
+  .mapTitle {
+    display: none;
+  }
+  .game .startTabs button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 370px) {
+  .game .startTabs button svg {
+    display: none;
+  }
+}
+/* The lazy chart shouldn't move the start controls while its script loads. */
+.openingMap {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  background: var(--dark);
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  padding: 12px 16px;
+  z-index: 1;
+  pointer-events: none;
 }
 .game .atlas {
   position: fixed;
@@ -1295,6 +1384,40 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 14px;
+}
+.game .atlas[data-keyboard] {
+  margin-block: 0;
+  top: calc(var(--top) + var(--view-top));
+  bottom: auto;
+  height: calc(var(--view-height) - var(--top) - var(--bottom));
+  max-height: 730px;
+  padding-block: 6px;
+  gap: 6px;
+}
+.atlas[data-keyboard] .atlasBody {
+  display: flex;
+}
+.atlas[data-keyboard] .roster {
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.atlas[data-keyboard] .chart,
+.atlas[data-keyboard] .mapKey {
+  display: none;
+}
+.game .atlas[data-keyboard="short"] {
+  grid-template-rows: minmax(0, 1fr);
+}
+.game .doneSearch,
+.atlas[data-keyboard="short"] :is(header, footer) {
+  display: none;
+}
+.atlas[data-keyboard="short"] .doneSearch {
+  display: inline-flex;
+  color: var(--orange);
+  padding: 0 10px;
 }
 .atlas::backdrop {
   background: #07131dd6;
@@ -1495,6 +1618,17 @@
   }
   .atlas footer strong {
     font-size: 15px;
+  }
+}
+/* Preserve three tappable lift choices on the closed screen with Safari's
+   toolbars open. The fit button still zooms the map to a single descent. */
+@media (max-width: 415px) and (max-height: 660px) and (orientation: portrait) {
+  .atlas[data-lifts] .atlasBody {
+    grid-template-rows: minmax(0, 0.8fr) minmax(0, 1.14fr);
+  }
+  .atlas[data-lifts] .choices button {
+    padding-block: 5px;
+    min-height: 50px;
   }
 }
 @media (max-height: 480px) and (min-aspect-ratio: 24/25) {

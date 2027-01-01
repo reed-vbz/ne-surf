@@ -1,6 +1,7 @@
 import { medalCount, minimumRideMs, RIDE_MAX_MPS } from "@/lib/crew/rider";
 import { type Course, clamp, mix, type Line } from "./course";
 import { Glide, type Mountain } from "./mountain";
+import { sectionAt } from "./descent";
 import type { Flight } from "./flight";
 
 export type Sport = "ski" | "board";
@@ -46,6 +47,7 @@ export class Downhill {
   good = false;
   tracking = 0;
   connected = false;
+  split?: { line: Line; timeMs: number };
   perfect = 0;
   private phaseBefore: Phase = "ready";
   private carry = 0;
@@ -68,8 +70,20 @@ export class Downhill {
   }
   get eligible() {
     return (
+      !this.course.descent &&
       (!this.glide || this.glide.full) &&
       Math.round(this.seconds * 1000) >= minimumRideMs(this.course.line.length)
+    );
+  }
+  get section() {
+    return sectionAt(this.course, this.s);
+  }
+  get reachedBase() {
+    return (
+      this.phase === "finish" &&
+      this.mode === "explore" &&
+      this.s >= this.course.line.length &&
+      (this.course.descent?.base ?? !!this.mountain?.descents.atBase(this.course.line.end))
     );
   }
   junction(line: Line) {
@@ -96,7 +110,10 @@ export class Downhill {
   }
   start(skip = false) {
     this.input = still();
-    if (this.mode === "explore" && this.mountain) this.glide = new Glide(this.mountain, this.course, this.s);
+    if (this.mode === "explore" && this.mountain) {
+      if (!this.course.descent) this.course = this.mountain.descents.course(this.course.line);
+      this.glide = new Glide(this.mountain, this.course, this.s);
+    }
     this.speed = skip ? 6 : 2.4;
     this.countdown = skip ? 0 : 1.75;
     this.phase = skip ? "riding" : "start";
@@ -229,10 +246,29 @@ export class Downhill {
     }
     this.tracking += this.speed / HZ;
     if (this.glide) {
+      const previousS = this.s;
       const done = this.glide.move(1 / HZ, this.speed, steer, this.lean, airborne, board);
       this.s = this.glide.s;
       this.offset = this.glide.offset;
       if (c !== this.glide.course) this.joined();
+      else if (c.descent) {
+        const { start } = c.descent;
+        // The score service knows only catalogued trails. Capture the first
+        // uninterrupted split once. Never send a composite time or a lift ID.
+        if (
+          !this.split &&
+          this.glide.full &&
+          !this.connected &&
+          !("kind" in start) &&
+          previousS < start.length &&
+          this.s >= start.length
+        ) {
+          const timeMs = Math.round(this.seconds * 1000);
+          if (timeMs >= minimumRideMs(start.length)) this.split = { line: start, timeMs };
+        }
+        const here = this.section;
+        if (here && here.at > previousS && here.line) this.notice(here.line.name);
+      }
       if (done) {
         this.phase = "finish";
         this.input = still();

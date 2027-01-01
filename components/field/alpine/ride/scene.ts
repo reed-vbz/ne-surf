@@ -118,6 +118,7 @@ export function gameScene(lease: Lease) {
           onPiste: 1,
           viewport: [w, h],
           rider: [p.x, p.y, p.z],
+          clearRider: +!run.flight,
           ahead: [p.dx, p.dy],
           terrainDistance: 8,
         };

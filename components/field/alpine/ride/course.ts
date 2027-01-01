@@ -28,11 +28,28 @@ export type Line = {
   path: XYZ[];
   practice: boolean;
 };
+export type Lift = {
+  key: string;
+  label: string;
+  kind: "Chairlift" | "Gondola" | "Cable car";
+  index: number;
+  start: XYZ;
+  bottom: XYZ;
+};
+export type Start = Line | Lift;
+export type Leg = { at: number; line: Line | null };
+export type Descent = {
+  start: Start;
+  legs: Leg[];
+  simulated: boolean;
+  base: boolean;
+};
 export type Sample = { x: number; y: number; z: number; dx: number; dy: number; slope: number };
 export type Gate = { at: number; offset: number; radius: number; point: Sample };
 export type Fork = { at: number; line: Line };
 export type Course = {
   line: Line;
+  descent?: Descent;
   width: number;
   sample: (s: number, offset?: number) => Sample;
   gates: Gate[];
@@ -47,7 +64,7 @@ const gap = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 export const radians = Math.PI / 180;
 export const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-function idFor(name: string, path: number[][]) {
+export function idFor(name: string, path: number[][]) {
   // Stable across reloads and improved elevation tiles. A rerouted trail
   // gets its own record, even if the resort reuses the same name.
   let n = 0x811c9dc5;

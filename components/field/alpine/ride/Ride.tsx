@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { shareRide, trailLink } from "@/lib/platform/ride";
 import { setupForRide } from "@/lib/rideLink";
 import { useAccount } from "@/lib/stars";
-import { RIDE_MAX_MPS } from "@/lib/crew/rider";
+import { RIDE_MAX_MPS, gateCount } from "@/lib/crew/rider";
 import type { Unit } from "@/lib/units";
 import { elevationText } from "../../series";
 import { Guide } from "./Guide";
@@ -127,8 +127,19 @@ function Suit({ game, locker, back }: ViewProps & { back: () => void }) {
 
 function Launch({ game, locker, unit }: ViewProps) {
   const { run: r, lines, outfit: o } = game;
-  const [atlas, showMap] = useState(false);
-  const { line, steepest, gates } = r.course;
+  const [atlas, showMap] = useState<"trails" | "lifts" | null>(null);
+  const { line, steepest, gates, descent } = r.course;
+  const { launch, lifts } = game;
+  const lift = "kind" in launch;
+  const count = descent?.legs.filter((l) => l.line).length ?? 1;
+  const startLabel = lift ? launch.kind : line.practice ? "Practice only" : line.grade || "Mapped trail";
+  const routeLabel = descent
+    ? descent.base
+      ? "To base"
+      : "Linked ride"
+    : line.length < 14
+      ? "Short link"
+      : lines.length + (lines.length === 1 ? " line" : " lines");
   const previous = locker.book?.bests.find(
     (b) => b.course === line.key && b.sport === o.sport && b.mode === r.mode,
   );
@@ -139,39 +150,67 @@ function Launch({ game, locker, unit }: ViewProps) {
   return (
     <>
       {atlas && (
-        <Suspense fallback={<span role="status">Loading trail map…</span>}>
-          <TrailMap game={game} locker={locker} unit={unit} close={() => showMap(false)} />
+        <Suspense
+          fallback={
+            <span role="status" className={ui.openingMap}>
+              Loading trail map…
+            </span>
+          }
+        >
+          <TrailMap game={game} locker={locker} unit={unit} startAt={atlas} close={() => showMap(null)} />
         </Suspense>
       )}
       <div className={ui.course}>
         <div className={ui.courseLine}>
           <label>
             <span className={ui.eyebrow}>
-              <Glyph name="route" />
-              {line.practice ? "Practice only" : line.grade || "Mapped trail"} ·{" "}
-              {line.length < 14 ? "Short link" : lines.length + " " + (lines.length === 1 ? "line" : "lines")}
+              <Glyph name={lift ? "lift" : "route"} />
+              {startLabel} · {routeLabel}
             </span>
-            <span className={ui.trail}>
-              {line.label}
+            <span className={ui.trail} data-long={line.label.length > 14 || undefined}>
+              <span title={line.label}>{line.label}</span>
               <Glyph name="down" />
             </span>
             <select
-              aria-label="Choose a trail to ride"
+              aria-label={lifts.length ? "Choose a trail or lift to ride" : "Choose a trail to ride"}
               value={line.key}
-              onChange={(e) => game.pick(lines.find((l) => l.key === e.target.value)!)}
+              onChange={(e) => {
+                const key = e.target.value;
+                game.pick(lines.find((l) => l.key === key) ?? lifts.find((l) => l.key === key) ?? game.top);
+              }}
             >
-              {lines.map((l) => (
-                <option key={l.key} value={l.key}>
-                  {l.label}
-                  {l.grade ? " · " + l.grade : ""}
-                  {l === game.top ? " · Summit start" : l.length < 14 ? " · Short link" : ""}
-                  {locker.book?.bests.some((b) => b.course === l.key) ? " · ✓" : ""}
-                </option>
-              ))}
+              {lifts.length > 0 && (
+                <optgroup label="Lift tops">
+                  {lifts.map((l) => (
+                    <option key={l.key} value={l.key}>
+                      {l.label} · {elevationText(l.start[2], unit)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Trails">
+                {lines.map((l) => (
+                  <option key={l.key} value={l.key}>
+                    {l.label}
+                    {l.grade ? " · " + l.grade : ""}
+                    {l === game.top ? " · Summit start" : l.length < 14 ? " · Short link" : ""}
+                    {locker.book?.bests.some((b) => b.course === l.key) ? " · ✓" : ""}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
+          {lifts.length > 0 && (
+            <button
+              className={ui.pill + " " + ui.liftStart}
+              aria-label="Choose a lift top"
+              onClick={() => showMap("lifts")}
+            >
+              <Glyph name="lift" /> Lifts
+            </button>
+          )}
           {!line.practice && (
-            <button className={ui.pill} aria-label="Browse trail map" onClick={() => showMap(true)}>
+            <button className={ui.pill} aria-label="Browse trail map" onClick={() => showMap("trails")}>
               <Glyph name="map" />
               <span>Map</span>
             </button>
@@ -192,14 +231,15 @@ function Launch({ game, locker, unit }: ViewProps) {
       </div>
       <div className={ui.tuning}>
         <div className={ui.tabs} aria-label="Ride mode" role="group">
-          <button aria-pressed={r.mode === "explore"} onClick={() => game.pick(line, "explore")}>
+          <button aria-pressed={r.mode === "explore"} onClick={() => game.pick(launch, "explore")}>
             <Glyph name="summit" />
             Explore
           </button>
           <button
             aria-pressed={r.mode === "gates"}
-            disabled={!gates.length}
-            onClick={() => game.pick(line, "gates")}
+            disabled={lift || !gateCount(launch.length)}
+            title={lift ? "Choose a trail for a timed gate run" : undefined}
+            onClick={() => game.pick(launch, "gates")}
           >
             <Glyph name="flag" />
             Gates
@@ -226,21 +266,28 @@ function Launch({ game, locker, unit }: ViewProps) {
       </div>
       <div className={ui.controlRow + " " + ui.description}>
         <p>
-          {!gates.length
-            ? "Short connector. Pick the next run at the end."
-            : r.mode === "explore"
-              ? line.practice
-                ? "Steer anywhere on the practice slope."
-                : "Steer onto any trail. Release to follow your line."
-              : "Thread " +
-                gates.length +
-                " " +
-                (gates.length === 1 ? "gate" : "gates") +
-                ". Chain clean turns for bonus points."}
+          {descent
+            ? count > 1
+              ? count + " trail sections. Steer or follow the route."
+              : lift
+                ? "Start at the top. Steer onto any trail."
+                : "Steer or follow the route downhill."
+            : !gates.length
+              ? "Short connector. Pick the next run at the end."
+              : r.mode === "explore"
+                ? line.practice
+                  ? "Steer anywhere on the practice slope."
+                  : "Steer onto any trail. Release to follow your line."
+                : "Thread " +
+                  gates.length +
+                  " " +
+                  (gates.length === 1 ? "gate" : "gates") +
+                  ". Chain clean turns for bonus points."}
         </p>
         {previous && (
           <small className={ui.best}>
-            Best {r.mode === "explore" ? time(previous.timeMs / 1000) : previous.points}
+            {descent ? "Trail best" : "Best"}{" "}
+            {r.mode === "explore" ? time(previous.timeMs / 1000) : previous.points}
           </small>
         )}
       </div>
@@ -253,10 +300,12 @@ function Launch({ game, locker, unit }: ViewProps) {
           <Glyph name="play" />
         </button>
       </div>
-      <div className={ui.caption} data-practice={line.practice || undefined}>
+      <div className={ui.caption} data-practice={line.practice || descent?.simulated || undefined}>
         {line.practice
           ? "Simulation · No mapped runs here"
-          : "Simulation · OSM / 3DEP · Separate from ski log"}
+          : descent?.simulated
+            ? "Simulated links · OSM / 3DEP · Game only"
+            : "Simulation · OSM / 3DEP · Separate from ski log"}
       </div>
     </>
   );
@@ -266,7 +315,7 @@ function ShareTrail({ game }: { game: Player }) {
   const [status, set] = useState<"shared" | "copied" | "cancelled" | "failed" | null>(null);
   const share = async () => {
     try {
-      set(await shareRide(game.id, game.run.course.line.key));
+      set(await shareRide(game.id, game.launch.key));
     } catch {
       set("failed");
     }
@@ -282,7 +331,7 @@ function ShareTrail({ game }: { game: Player }) {
           aria-label="Trail link"
           readOnly
           onFocus={(e) => e.target.select()}
-          value={trailLink(game.id, game.run.course.line.key)}
+          value={trailLink(game.id, game.launch.key)}
         />
       )}
     </div>
@@ -292,12 +341,12 @@ function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) 
   const run = game.run,
     paused = run.phase === "paused",
     finish = run.phase === "finish";
-  const line = run.course.line;
+  const line = game.launch;
   // A save from the locker can outlast the run. Never present that old
   // confirmation as a saved result after a drop-in or a route change.
   let status = locker.message;
   if (locker.book && status === "Saved to profile") {
-    if (finish && !run.eligible) status = "No score recorded";
+    if (finish && !game.result) status = "No score recorded";
     if (paused) status = locker.book.trails === 1 ? "1 trail ridden" : locker.book.trails + " trails ridden";
   }
   const [suit, change] = useState(false);
@@ -393,11 +442,13 @@ function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) 
                 <h2>
                   {paused
                     ? "Paused"
-                    : !run.eligible
-                      ? "Free ride complete"
-                      : locker.newBest
-                        ? "Personal best"
-                        : "Run complete"}
+                    : run.reachedBase && run.course.descent
+                      ? "Base reached"
+                      : !run.eligible
+                        ? "Free ride complete"
+                        : locker.newBest
+                          ? "Personal best"
+                          : "Run complete"}
                 </h2>
               </div>
               <div className={ui.metrics}>
@@ -444,10 +495,19 @@ function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) 
                   </span>
                 </div>
               )}
-              {run.glide && !run.glide.full && (
+              {run.split ? (
                 <small className={ui.eyebrow}>
-                  {elevationText(run.glide.vertical, unit)} drop · Free ride · Unranked
+                  {elevationText(run.glide!.vertical, unit)} drop · Trail split{" "}
+                  {time(run.split.timeMs / 1000)}
+                  {locker.newBest ? " · PB" : ""}
                 </small>
+              ) : (
+                run.glide &&
+                !run.glide.full && (
+                  <small className={ui.eyebrow}>
+                    {elevationText(run.glide.vertical, unit)} drop · Free ride · Unranked
+                  </small>
+                )
               )}
             </div>
             <div className={ui.runActions}>
@@ -464,6 +524,7 @@ function Info({ game, locker, unit, close }: ViewProps & { close: () => void }) 
                   </button>
                 </div>
               ) : (
+                !run.reachedBase &&
                 run.course.next.length > 0 && (
                   <>
                     <small className={ui.eyebrow}>Nearby starts</small>
@@ -574,6 +635,8 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
   const progress = clamp(r.s / c.line.length, 0, 1);
   const at = r.position;
   const free = r.glide && !r.glide.onTrail;
+  const section = r.section;
+  const trail = free ? "Open terrain" : section ? (section.line?.label ?? "Simulated link") : c.line.label;
   const tuckTip = !gates && c.steepest > 25 * radians && c.line.length >= 180;
   const next = c.gates[r.gate];
   const offset = next?.offset - r.offset;
@@ -585,7 +648,7 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
             <small title={game.name}>
               {gates ? "Gates" : "Explore"} <span>· {game.label}</span>
             </small>
-            <b title={free ? undefined : c.line.label}>{free ? "Open terrain" : c.line.label}</b>
+            <b title={trail}>{trail}</b>
             <i>
               <span style={{ transform: "scaleX(" + progress + ")" }} />
             </i>
@@ -651,9 +714,9 @@ function HUD({ game, unit }: { game: Player; unit: Unit }) {
               </span>
             ) : (
               <span>
-                {free || r.connected
+                {free
                   ? elevationText(r.tracking, unit) + " ridden"
-                  : elevationText(c.line.length - r.s, unit) + " left"}
+                  : elevationText(c.line.length - r.s, unit) + (c.descent?.base ? " to base" : " left")}
               </span>
             )}
           </div>

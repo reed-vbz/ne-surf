@@ -156,6 +156,7 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
   const forest = grove(kit, branches);
   const slalom = new Float32Array(12);
   const practiceLine = new Float32Array(4);
+  const practiceNext = new Float32Array(4);
   function draw(
     view: View,
     params: Uniforms,
@@ -166,13 +167,34 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
     const g = kit.g;
     // Reuse the geographic masks. No per-course drawing surface, copies
     // of the resort, or new texture uploads when switching trails.
-    const { line, gates } = run.course;
-    if (line.practice) {
+    const { line, gates, descent } = run.course;
+    practiceLine.fill(0);
+    practiceNext.fill(0);
+    if (line.practice && !descent) {
       practiceLine[0] = line.start[0];
       practiceLine[1] = line.start[1];
       practiceLine[2] = line.end[0] - line.start[0];
       practiceLine[3] = line.end[1] - line.start[1];
-    } else practiceLine.fill(0);
+    } else if (descent?.simulated) {
+      // Keep game-only links skiable through gaps in the mapped clearing.
+      // Draw both sides of a bend through the turn. Clearing only the first
+      // link can leave an entire wall of trees across the next one.
+      const { legs } = descent;
+      let cut = practiceLine;
+      for (let i = 0; i < legs.length; i++) {
+        const leg = legs[i],
+          end = legs[i + 1]?.at ?? line.length;
+        if ((leg.line && !leg.line.practice) || run.s < leg.at - 160 || run.s > end + 24) continue;
+        const a = run.course.sample(leg.at),
+          b = run.course.sample(end);
+        cut[0] = a.x;
+        cut[1] = a.y;
+        cut[2] = b.x - a.x;
+        cut[3] = b.y - a.y;
+        if (cut === practiceNext) break;
+        cut = practiceNext;
+      }
+    }
     const from = Math.max(0, run.gate - 1);
     const gateCount = run.mode === "gates" && !run.flight ? Math.min(6, gates.length - from) : 0;
     for (let j = 0; j < gateCount; j++) {
@@ -182,6 +204,7 @@ export function winter(kit: Kit, branches: () => WebGLTexture | null) {
     }
     Object.assign(params, {
       practiceLine,
+      practiceNext,
       gateCount,
       slalom,
       powder: 19,

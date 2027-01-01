@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { parseMountains } from "../lib/mountains";
 import { mountainPlaces } from "../components/feed/model";
 import { mountain, unpack as field } from "../components/field/assets";
@@ -14,7 +14,7 @@ import { model } from "../components/field/alpine/load";
 import supplemental from "../components/field/alpine/pistes.json";
 import { Mountain } from "../components/field/alpine/ride/mountain";
 import { overhead } from "../components/field/alpine/ride/flight";
-import { linesAt, type Survey } from "../components/field/alpine/ride/course";
+import { linesAt, type Start, type Survey } from "../components/field/alpine/ride/course";
 import { Downhill } from "../components/field/alpine/ride/physics";
 import { minimumRideMs, RIDE_MAX_MPS } from "../lib/crew/rider";
 
@@ -25,8 +25,30 @@ const catalog = mountainPlaces(
 );
 const generate = process.argv.includes("--catalog");
 const quickly = process.argv.includes("--quick");
+const testTurns = process.argv.includes("--steering");
 const only = process.argv.slice(2).filter((x) => !x.startsWith("--"));
 const path = "lib/crew/ride-trails.json";
+// The scenic lift models stream after the launch menu. Keep a tiny, synchronous
+// index of the verified terminal pairs, without fetching every valley polygon.
+const liftIndex = "components/field/alpine/ride/airlifts.json";
+function checkLifts() {
+  const index: Record<string, string> = {};
+  const root = dir + "alpine/clearings/";
+  for (const file of readdirSync(root)
+    .filter((f) => f.endsWith(".json"))
+    .sort()) {
+    const { id, lifts } = JSON.parse(readFileSync(root + file, "utf8"));
+    if (!lifts?.length) continue;
+    const kinds: string[] = [];
+    for (const [i, kind] of lifts) {
+      assert(["chair_lift", "gondola", "cable_car"].includes(kind));
+      kinds[i] = kind === "chair_lift" ? "C" : kind === "gondola" ? "G" : "T";
+    }
+    index[id] = Array.from(kinds, (k) => k ?? "-").join("");
+  }
+  if (generate) writeFileSync(liftIndex, JSON.stringify(index, null, 2) + "\n");
+  else assert.deepEqual(JSON.parse(readFileSync(liftIndex, "utf8")), index, "Refresh the lift index");
+}
 const survey = async (p: (typeof catalog)[number]) => {
   const id = p.id;
   const blob = dir + (supplemental.includes(id) ? "alpine/pistes/" : "field/") + id + ".bin";
@@ -50,6 +72,7 @@ const survey = async (p: (typeof catalog)[number]) => {
   return model(t, p, [], tile, region) as Survey;
 };
 async function main() {
+  if (!only.length) checkLifts();
   const output: Record<string, Record<string, number>> = {};
   const check = {
     sites: 0,
@@ -66,6 +89,14 @@ async function main() {
     completed: 0,
     flyoverPositions: 0,
     explore: 0,
+    linked: 0,
+    chairlifts: 0,
+    liftStarts: 0,
+    steeredLiftFinishes: 0,
+    buttonTurns: 0,
+    liftSites: 0,
+    assisted: 0,
+    baseFinishes: 0,
     fullTuckAtLimit: 0,
     practice: 0,
   };
@@ -87,6 +118,137 @@ async function main() {
       if (p.mountain?.kind === "ski") check.resortsMapped++;
     }
     const available: Record<string, number> = {};
+    check.liftSites += +!!terrain.descents.lifts.length;
+    const verified = new Set<string>();
+    const checkDescent = (start: Start) => {
+      const lift = "kind" in start;
+      const label = id + " " + start.label;
+      const route = terrain.descents.course(start);
+      const { line, descent } = route;
+      assert(!verified.has(start.key) && line.key === start.key, label + " start identity");
+      verified.add(start.key);
+      if (!lift) assert.deepEqual(line.start, start.start, label + " launch point");
+      assert(line.length > 0 && Number.isFinite(line.length) && line.drop >= -1e-5, label + " descent");
+      if (lift) {
+        check.liftStarts++;
+        check.chairlifts += +(start.kind === "Chairlift");
+        const distance = (p: number[]) => Math.hypot(line.start[0] - p[0], line.start[1] - p[1]);
+        assert(
+          distance(start.start) <= 30.01 &&
+            terrain.descents.lifts.every((l) => distance(l.start) > 5 && distance(l.bottom) > 5),
+          label + " unload clearance",
+        );
+        assert(
+          start.start[2] >= start.bottom[2] && descent && start.key.length === 8,
+          label + " top terminal",
+        );
+      }
+      if (descent) {
+        assert.equal(descent.start, start);
+        const tracks = new Set();
+        for (const [i, leg] of descent.legs.entries()) {
+          const end = descent.legs[i + 1]?.at ?? line.length;
+          assert(leg.at < end && end <= line.length, label + " leg distance");
+          if (leg.line) {
+            assert(!tracks.has(leg.line), label + " cycle");
+            tracks.add(leg.line);
+          } else {
+            let low = Infinity;
+            for (let d = leg.at; d < end; d += 4) {
+              const z = route.sample(d).z;
+              assert(z <= low + 6, label + " uphill link");
+              low = Math.min(low, z);
+            }
+          }
+        }
+        check.linked += +(tracks.size > 1);
+        check.assisted += +descent.simulated;
+        for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+          const shot = overhead(route, s, f * line.length, 951, 585);
+          assert(
+            shot.eye.every(Number.isFinite) && shot.eye[2] > s.height(shot.eye[0], shot.eye[1]),
+            label + " descent camera",
+          );
+          check.flyoverPositions++;
+        }
+        for (const pt of route.points) {
+          assert(
+            Number.isFinite(pt.z) && Math.max(Math.abs(pt.x), Math.abs(pt.y)) < terrain.limit,
+            label + " route bounds",
+          );
+        }
+      }
+      if (quickly) return;
+      const free = new Downhill(route, terrain);
+      free.sport = check.explore % 2 ? "ski" : "board";
+      free.start(true);
+      free.input.tuck = true;
+      while (free.phase === "riding" && free.seconds < 15 + line.length / 2) free.update(0.1);
+      assert(free.phase === "finish" && free.s === line.length, label + " neutral finish");
+      assert(Number.isFinite(free.position.z) && free.course === route, label + " continuous path");
+      assert.equal(free.eligible, !descent, label + " score boundary");
+      if (lift) {
+        assert(descent && free.reachedBase && !free.split && !free.eligible, label + " unranked base finish");
+        // A neutral run follows the centreline exactly. Exercise free steering
+        // before a junction too, including overlapping ends at chair stations.
+        const at = (descent.legs[1]?.at ?? line.length * 0.25) - 16;
+        for (const direction of [0.15, -0.15]) {
+          const run = new Downhill(route, terrain);
+          run.sport = direction > 0 ? "ski" : "board";
+          run.start(true);
+          run.input.tuck = true;
+          let until: number | undefined;
+          while (run.phase === "riding" && run.seconds < 40 + line.length / 3) {
+            if (until === undefined && run.s >= at) until = run.seconds + 0.28;
+            run.input.steer = until !== undefined && run.seconds < until ? direction : 0;
+            run.update(1 / 16);
+          }
+          assert(run.reachedBase && !run.split && !run.eligible, label + " steered " + run.sport);
+          check.steeredLiftFinishes++;
+        }
+      } else if (descent)
+        assert(
+          free.split?.line === start && free.split.timeMs >= minimumRideMs(start.length),
+          label + " split",
+        );
+      // A held button applies full lock, unlike a small drag. Check a brief
+      // press just ahead of the first junction in both directions, even at
+      // a low frame rate. Most short connectors end before this manoeuvre.
+      if (testTurns && p.mountain?.kind === "ski" && line.length >= 60) {
+        const at = Math.max(6, (descent?.legs[1]?.at ?? line.length * 0.25) - 29);
+        for (const sport of ["ski", "board"] as const) {
+          for (const side of [-1, 1]) {
+            const run = new Downhill(route, terrain);
+            run.sport = sport;
+            run.start(true);
+            run.input.tuck = true;
+            let until: number | undefined;
+            while (run.phase === "riding" && run.seconds < 45 + line.length / 2) {
+              if (until === undefined && run.s >= at) until = run.seconds + 0.2;
+              run.input.steer = until !== undefined && run.seconds < until ? side : 0;
+              run.update(1 / 16);
+              if (run.glide!.gap > 115) break;
+            }
+            const test = label + " button " + sport + " " + side;
+            assert(run.phase === "finish" && run.s === run.course.line.length, test + " lost route");
+            assert(run.position.z <= line.end[2] + Math.max(25, line.drop * 0.2), test + " premature finish");
+            if (lift) assert(run.reachedBase && !run.split && !run.eligible, test + " lift finish");
+            check.buttonTurns++;
+          }
+        }
+      }
+      assert(
+        free.maxSpeed <= RIDE_MAX_MPS && Math.round(free.seconds * 1000) >= minimumRideMs(line.length),
+        label + " speed ceiling",
+      );
+      if (free.reachedBase) check.baseFinishes++;
+      if (free.maxSpeed === RIDE_MAX_MPS) {
+        check.fullTuckAtLimit++;
+        if (only.length) console.log("65 mph", label, start.key, Math.round(free.seconds * 1000));
+      }
+      check.explore++;
+    };
+    for (const lift of terrain.descents.lifts) checkDescent(lift);
     for (const line of lines) {
       const label = id + " " + line.label;
       assert.ok(!Object.hasOwn(available, line.key), label);
@@ -119,8 +281,11 @@ async function main() {
         const first = c.forks[0];
         console.log(line.key, line.label, Math.round(first.at), first.line.label, first.line.key);
       }
+      checkDescent(line);
       if (quickly) continue;
-      const run = new Downhill(c, terrain);
+      // Exercise the original score boundary even on a link too short for
+      // gates. The full Explore route is tested independently above.
+      const run = new Downhill(c, c.gates.length ? terrain : undefined);
       run.mode = c.gates.length ? "gates" : "explore";
       run.sport = check.completed % 2 ? "ski" : "board";
       run.start(true);
@@ -138,23 +303,6 @@ async function main() {
       )
         problems.push(label);
       else check.completed++;
-      const free = new Downhill(c, terrain);
-      free.sport = run.sport;
-      free.start(true);
-      free.input.tuck = true;
-      while (free.phase === "riding" && free.seconds < max) free.update(0.1);
-      assert(free.phase === "finish" && free.s === line.length && free.eligible, label + " neutral finish");
-      assert(Number.isFinite(free.position.z) && free.course === c, label + " neutral path");
-      assert(
-        free.maxSpeed <= RIDE_MAX_MPS &&
-          Math.round(free.seconds * 1000) >= minimumRideMs(available[line.key]),
-        label + " speed ceiling",
-      );
-      if (free.maxSpeed === RIDE_MAX_MPS) {
-        check.fullTuckAtLimit++;
-        if (only.length) console.log("65 mph", label, line.key, Math.round(free.seconds * 1000));
-      }
-      check.explore++;
     }
     output[id] = available;
     if (only.length)
