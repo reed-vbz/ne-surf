@@ -4,6 +4,14 @@ Added 2026-11-27 on top of `live-site-code`. Two new root cache layers, written 
 `refresh_forecast.best_effort()` and read by `lib/secondOpinions.ts`. Neither changes the served Hs or the score yet:
 wiring them in waits for the verification archive (S0) to show they help.
 
+The break report (`lib/report.ts`, shown by `BreakReport`) displays both. GEFS spread is the ± "offshore spread" under
+"Conditions & model agreement". It is offshore Hs only. The hour-by-hour whiskers show the face model range instead:
+the GFS-Wave and ECMWF heights carried through the same break transfer (`faceRange` from `scoreSpot`). NWPS gives the
+rip-current risk and the nearshore height under "In the water". `lib/report.ts` still computes a confidence word from
+spread over served Hs, but no view shows it, and it does not call `confidence()` below.
+`components/report/useSecondOpinions.ts` reads both files from the cache root, also when the data base is a versioned
+`runs/` folder.
+
 | Layer | Worker | What it holds | Plan step |
 |---|---|---|---|
 | `nwps/spots.json` | `fetch_nwps.py` | NWS nearshore model (SWAN), hourly to 144 h, per spot: Hs, Tp, direction and rip-current probability at the nearest point on the 5 m depth contour; Hs, setup and runup from the 20 m contour | S5 |

@@ -40,6 +40,8 @@ export default function About() {
           <li><strong>Spot wave height</strong>: the 50/50 average of the GFS-Wave and ECMWF WAM 9 km total wave height at each spot&apos;s offshore point, ECMWF via <a href="https://open-meteo.com/">Open-Meteo</a>. Periods, directions and the swell split stay GFS-Wave, and so does the map. An hour without an ECMWF value is GFS-Wave only.</li>
           <li><strong>Wind</strong>: NOAA HRRR 10 m wind and gusts, 3 km, hourly to 48 h. Beyond 48 h the coarser GFS wind carried in the wave files is used.</li>
           <li><strong>Buoys</strong>: live observations from 36 stations, re-read every 5 minutes: NOAA NDBC realtime, Scripps CDIP and NERACOOS, including the swell / wind-sea split where the buoy reports it.</li>
+          <li><strong>Offshore spread</strong>: NOAA GEFS-Wave, the ensemble version of GFS-Wave, every 6 h to 240 h at each spot&apos;s offshore point. Only the spread between its members is used; its mean runs high and is not shown.</li>
+          <li><strong>Nearshore waves and rip currents</strong>: the National Weather Service&apos;s nearshore wave model (NWPS), run by the Boston and Gray, Maine offices, hourly to 144 h: wave height and period at the 5 m depth contour off each beach (20 m where there is no 5 m point), and the rip-current probability at 5 m. A few breaks inside Narragansett and Buzzards Bays have no NWPS point.</li>
           <li><strong>Tides</strong>: NOAA CO-OPS predictions and observed water level for 15 stations.</li>
           <li><strong>Bathymetry.</strong> The 3D seafloor uses the 2023 Northeast <a href="https://www.ncei.noaa.gov/products/coastal-relief-model">NOAA Coastal Relief Model</a> at one arc second. Break calculations use separate depth profiles.</li>
           <li><strong>Snow.</strong> {SNOW_CREDITS.nbm} {SNOW_CREDITS.gfs} Snow on the ground and the past 7 days of snowfall on the mountain pages come from the NOAA and ECCC analyses credited under <Link href="#sources">All sources</Link>.</li>
@@ -59,8 +61,20 @@ export default function About() {
         <p>The score is shown as one of three words: <strong>Good</strong> (score 60 and above), <strong>Fair</strong> (30–59) and <strong>Poor</strong> (below 30). Good needs size, period, wind and tide all in their ideal zones at once.</p>
       </Fold>
 
+      <Fold title="The break report">
+        <p>Tap a break to open its report: one hour at that break, an hour-by-hour chart with a tab for each day, and the week. The report reads the same forecast and score as the pins and runs no model of its own. GEFS-Wave and NWPS appear in it, but they do not change the face height or the score.</p>
+        <ul>
+          <li><strong>Models</strong>: when the GFS-Wave and ECMWF heights give different rounded face heights, the range between them appears beside the face height, such as Models 3–4 ft. The whisker on each bar of the hour-by-hour chart shows the same range for that hour.</li>
+          <li><strong>Conditions &amp; model agreement</strong>: open this section under the face height for the score, the verdict, the buoy correction and the ± offshore spread. The ± is the GEFS-Wave spread in offshore wave height at the spot&apos;s offshore point for that hour. It describes the open ocean, not the faces at the break.</li>
+          <li><strong>Why it scores</strong>: open this section for each part of the score (size, period, direction, wind and tide) rated Ideal, Works, Marginal or Against it.</li>
+          <li><strong>This week</strong>: each day&apos;s best-scoring hour between sunrise and sunset at the break.</li>
+          <li><strong>In the water</strong>: the NWPS rip-current probability (Low under 35%, Moderate 35–69%, High 70% and above), the breaker type from the Breaking waves step above, the latest buoy water temperature, and the NWPS wave height near the beach.</li>
+          <li><strong>Sources</strong>: the last line names the models, buoy correction and tide station behind the hour shown.</li>
+        </ul>
+      </Fold>
+
       <Fold title="Map and time">
-        <p>The map, 3D view and Storm Mode share a seven-day clock. It steps hourly for three days, every three hours through day five and every six hours after that. The source panel identifies the model run. Radar, buoys and mountain reports show their own observation times.</p>
+        <p>The map, 3D view and Storm Mode share a seven-day clock. It steps hourly for three days, every three hours through day five and every six hours after that. The source panel identifies the model run. Radar, buoys and mountain reports show their own observation times. The break report follows the selected hour, and tapping an hour on the report&apos;s chart moves the map to it.</p>
         <p>For snow, Day follows local midnight. The first day may start later if the run begins partway through it. The 24 hr window starts at your selected time. The seven-day total spans 168 hours from the timeline start. A peak rate describes the interval shown, even when the model provides a single total for several hours.</p>
         <p>On Surf, tap a day to see the hour behind its height and energy. We estimate energy in kJ for one metre of wave crest over ten seconds, accounting for the break’s exposure. The 3D view illustrates how the leading swell bends over the seabed. It cannot predict the path or height of an individual breaking wave.</p>
       </Fold>
@@ -72,7 +86,8 @@ export default function About() {
       <Fold title="All sources" id="sources">
         <p>Everything on the map, with the credit each source asks for.</p>
         <ul>
-          <li><strong>Waves and wind</strong>: NOAA NCEP GFS-Wave (WAVEWATCH III), NOAA HRRR, NOAA GFS.</li>
+          <li><strong>Waves and wind</strong>: NOAA NCEP GFS-Wave (WAVEWATCH III), NOAA NCEP GEFS-Wave, NOAA HRRR, NOAA GFS.</li>
+          <li><strong>Nearshore waves and rip currents</strong>: NOAA National Weather Service Nearshore Wave Prediction System (NWPS), Boston and Gray, Maine forecast offices.</li>
           <li><strong>ECMWF wave model</strong>: ECMWF WAM 9 km. Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (free non-commercial API), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Modified: blended 50/50 with NOAA GFS-Wave for the spot wave heights; the map stays GFS-Wave.</li>
           <li><strong>Buoys</strong>: NOAA National Data Buoy Center; Coastal Data Information Program (CDIP), Scripps Institution of Oceanography; NERACOOS (Northeastern Regional Association of Coastal Ocean Observing Systems).</li>
           <li><strong>Tides</strong>: NOAA CO-OPS.</li>
