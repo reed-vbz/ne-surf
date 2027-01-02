@@ -33,7 +33,8 @@ ne-surf/
 │   │   ├── windAlign.ts           # offshore / cross / onshore vector math
 │   │   ├── tideWindow.ts          # tide state vs spot preference
 │   │   └── score.ts               # weighted 0–100 + colour band
-│   ├── spots.ts                   # zod-validated loader for data/spots.json
+│   ├── spots.ts                   # loader for data/spots.json (no runtime validation in the browser)
+│   ├── spotSchema.ts              # zod schema for data/spots.json, checked by `npm test`
 │   ├── cache.ts                   # typed readers for public/cache/* (all optional layers null-safe)
 │   ├── conditions.ts              # cache records → Conditions (trains, wind, tide state/phase, calibration)
 │   ├── forecast.ts                # whole-horizon series per spot, best window, by-day grouping
@@ -69,6 +70,9 @@ ne-surf/
 ## How it is hosted
 
 - Vercel serves the Next.js interface, prerendered reports and request-time services for accounts, buoy observations and web updates.
+- **Preview builds**: Vercel preview deployments ship browser source maps and send a `Document-Policy: js-profiling`
+  header, so a slow frame can be profiled on a real device. Production builds ship neither. Set `NESURF_SOURCEMAPS=1`
+  to build the same way elsewhere.
 - Python workers publish forecast and radar data separately. See the [forecast workflow](.github/workflows/ingest.yml)
   and [radar workflow](.github/workflows/radar.yml). The web app reads public data using `NEXT_PUBLIC_CACHE_BASE`
   and `NEXT_PUBLIC_RADAR_BASE` through [the cache module](lib/cache.ts).
@@ -84,7 +88,7 @@ npm run ingest         # ww3 + hrrr + ndbc + tides + calibrate → public/cache 
 npm run bathy          # NOAA CRM transects → data/bathymetry.json (only when spots change)
 npm run verify:spots   # chart-check spots.json (add -- --apply to rewrite it)
 npm run dev            # http://localhost:3000
-npm test               # score-engine unit tests (vitest)
+npm test               # unit tests (vitest), including the data/spots.json schema check
 ```
 
 ## Map engine
