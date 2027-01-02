@@ -1,0 +1,66 @@
+{
+ "version": 1,
+ "state": "ok",
+ "checked_at": "2027-01-02T13:15:11Z",
+ "last_success": "2027-01-02T13:15:11Z",
+ "nbm_cycle": "2027-01-02T12:00:00Z",
+ "gfs_cycle": "2027-01-02T06:00:00Z",
+ "timings": {
+  "bundle": 298.5,
+  "nbm": 48.7,
+  "gfs": 39.8,
+  "fill": 209.4,
+  "encode": 29.0,
+  "points": 1.5,
+  "compose": 124.6,
+  "lt": 65.0,
+  "warp": 107.1,
+  "snowpack": 21.9,
+  "publish": 15.6,
+  "total": 500.1
+ },
+ "sizes": {
+  "steps_mb": 18.488,
+  "lifts_mb": 19.2526,
+  "points_mb": 1.2193,
+  "run_mb": 52.1042
+ },
+ "seam_ratio_median": 0.975,
+ "error": null,
+ "building_since": "2027-01-02T13:06:51Z",
+ "run": "2027010212-97df6fb5",
+ "path": "../snow-candidate/runs/2027010212-97df6fb5",
+ "origin": "2027-01-02T14:00:00Z",
+ "n_steps": 78,
+ "method": "nbm_raw",
+ "method_refused": null,
+ "peak_rss_mb": 2052.0,
+ "bundle_built": true,
+ "nbm_reads": {
+  "cog": 6,
+  "core": 648,
+  "cached": 0
+ },
+ "points_check": {
+  "paint_checked": 303030,
+  "paint_violations": 0,
+  "paint_max_excess_in": 0.0,
+  "paint_max_abs_in": 0.092,
+  "pct_fallback": {
+   "24h": {
+    "points": 39,
+    "of": 3885,
+    "error": null
+   },
+   "72h": {
+    "points": 39,
+    "of": 3885,
+    "error": null
+   }
+  },
+  "pct_seconds": 0.894,
+  "sample_seconds": 0.588
+ },
+ "catalogue": 1295,
+ "past": null
+}
